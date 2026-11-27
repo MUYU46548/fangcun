@@ -10466,6 +10466,27 @@
         statusSel.dispatchEvent(new Event('change', { bubbles: true }))
         await sleep(300)
       }
+
+      // 逐条过堂（2026-11-27 C）：入口在、只取待审批、打开一条一条过、退出不写盘
+      const walkBtn = $$('.memory-view .mem-search button').find((b) => /逐条过堂/.test(b.textContent || ''))
+      check('★ 有待审批时有「逐条过堂」入口', !!walkBtn,
+        $$('.memory-view .mem-search button').map(b => (b.textContent || '').trim()).slice(0, 10).join('|'))
+      if (walkBtn) {
+        walkBtn.click()
+        check('★★ 点「逐条过堂」→ 只取待审批并打开过堂面板',
+          await waitFor(() => {
+            if (!$('.mem-walk')) return false
+            const last = window.__fcTest.calls().filter((c) => c.name === 'memorySearch').pop()
+            return !!last && (last.args[0] || {}).status === '待审批'
+          }, 3000, 'walk open'),
+          '.mem-walk=' + !!$('.mem-walk'))
+        const cur = (($('.mem-walk-claim') || {}).textContent || '').trim()
+        check('  过堂面板上只显示当前一条 claim（不是整页列表）', !!cur, cur)
+        const quit = $$('.mem-walk button').find((b) => (b.textContent || '').trim() === '退出')
+        if (quit) quit.click()
+        check('  退出过堂 → 面板消失（退出不写任何记忆）',
+          await waitFor(() => !$('.mem-walk'), 3000, 'walk close'))
+      }
       const notifyChkLbl = $$('.memory-view .mem-chk').find((l) => /待审批提醒/.test(l.textContent || ''))
       const notifyChk = notifyChkLbl && notifyChkLbl.querySelector('input')
       check('★ 检索行有「待审批提醒」开关', !!notifyChk)

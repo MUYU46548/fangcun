@@ -52,6 +52,8 @@
         <Button size="tool" variant="ghost" :disabled="busy" @click="load()">{{ busy ? '查…' : '搜索' }}</Button>
         <Button size="tool" variant="ghost" :disabled="busy" @click="rebuild()" title="重新读一遍记忆文件；改了磁盘上的文件后点这里">刷新列表</Button>
         <Button size="tool" variant="ghost" :disabled="busy" @click="openImport()">导入</Button>
+        <Button v-if="overview && overview.pending" size="tool" variant="ghost" :disabled="busy"
+          title="一次只过一条：Y 通过 / N 驳回 / → 跳过 / Esc 退出" @click="openWalk">逐条过堂 {{ overview.pending }}</Button>
         <Button size="tool" variant="ghost" :disabled="busy" @click="organizeAsk = true"
           title="从最近日志和已完成任务生成一份给 DSH 的整理包（不调模型、不写盘）；由 DSH 用 memory_write 起草，全部落待审批">生成整理包</Button>
         <Button size="tool" variant="primary" @click="openNew()">＋ 记一条</Button>
@@ -356,6 +358,41 @@
       </div>
     </div>
 
+    <!-- 逐条过堂（2026-11-27 用户拍板 C）：一次只看一条，键盘走完一批 -->
+    <div v-if="walkOpen" class="mem-edit-mask" @mousedown.self="closeWalk">
+      <div class="mem-walk">
+        <div class="mem-walk-h">
+          <b>逐条过堂</b>
+          <span>{{ walkIdx + 1 }} / {{ walkItems.length }}</span>
+          <span class="mem-walk-keys">Y 通过 · N 驳回 · → 跳过 · Esc 退出</span>
+          <Button size="sm" variant="ghost" @click="closeWalk">退出</Button>
+        </div>
+        <template v-if="walkCurrent">
+          <div class="mem-walk-claim">{{ walkCurrent.claim }}</div>
+          <div class="mem-walk-meta">
+            <span>{{ walkCurrent.type || '—' }}</span>
+            <span v-if="walkCurrent.project">{{ walkCurrent.project }}</span>
+            <span v-if="walkCurrent.source" class="mem-walk-src" :title="'来源：' + walkCurrent.source">来源 {{ walkCurrent.source }}</span>
+            <span>可信 {{ Math.round(Number(walkCurrent.confidence || 0) * 100) }}%</span>
+          </div>
+          <pre class="mem-walk-ev">{{ walkCurrent.evidence || '（没有证据正文）' }}</pre>
+          <div v-if="walkRejecting" class="mem-walk-rej">
+            <textarea v-model="walkReason" rows="3" placeholder="驳回理由（可空）——会写进「审批备注」"></textarea>
+            <div class="mem-walk-acts">
+              <Button size="tool" variant="ghost" :disabled="walkBusy" @click="cancelWalkReject">取消</Button>
+              <Button size="tool" variant="primary" :disabled="walkBusy" @click="confirmWalkReject">确认驳回</Button>
+            </div>
+          </div>
+          <div v-else class="mem-walk-acts">
+            <Button size="tool" variant="ghost" :disabled="walkBusy" @click="walkSkip">跳过</Button>
+            <Button size="tool" variant="ghost" :disabled="walkBusy" @click="startWalkReject">驳回</Button>
+            <Button size="tool" variant="primary" :disabled="walkBusy" @click="walkApprove">通过</Button>
+          </div>
+        </template>
+        <div v-else class="mem-walk-done">这一批过完了。</div>
+      </div>
+    </div>
+
     <!-- 导入（2026-11-20 问卷 M5 A）：全部落待审批，重复跳过 -->
     <div v-if="importAsk" class="mem-edit-mask" @mousedown.self="closeImport">
       <div class="mem-edit mem-import">
@@ -396,7 +433,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 
 /** App 的置顶条「去审批」传进来的非零序号：切到「待审批」筛选 */
@@ -497,6 +534,15 @@ const rejectFiles = ref<string[]>([])
 const rejectLabel = ref('')
 const rejectReason = ref('')
 const rejectBusy = ref(false)
+
+// ── 逐条过堂（2026-11-27 用户拍板 C）────────────────────────────────────
+const walkOpen = ref(false)
+const walkItems = ref<any[]>([])
+const walkIdx = ref(0)
+const walkBusy = ref(false)
+const walkRejecting = ref(false)
+const walkReason = ref('')
+const walkCurrent = computed(() => walkItems.value[walkIdx.value] || null)
 
 // ── 写入态 ──────────────────────────────────────────────────────────
 const editing = ref(false)
@@ -970,6 +1016,103 @@ async function runReject(): Promise<void> {
     rejectBusy.value = false
   }
 }
+
+// ── 逐条过堂（2026-11-27 C）：一次一条，键盘 Y/N/→/Esc ──────────────────
+async function openWalk(): Promise<void> {
+  try {
+    const r: any = await (window as any).tegula.memorySearch({
+      status: '待审批', includePending: true, limit: 50,
+    })
+    const items = (r?.rows || []).filter((x: any) => String(x.status) === '待审批')
+    if (!items.length) { notice.value = '没有待审批的记忆了。'; return }
+    walkItems.value = items
+    walkIdx.value = 0
+    walkReason.value = ''
+    walkRejecting.value = false
+    walkOpen.value = true
+  } catch (e: any) {
+    alert('读取待审批失败：' + (e?.message || e))
+  }
+}
+function closeWalk(): void {
+  if (walkBusy.value) return
+  walkOpen.value = false
+  walkRejecting.value = false
+  walkReason.value = ''
+  void load()
+}
+async function walkFinish(): Promise<void> {
+  walkOpen.value = false
+  walkRejecting.value = false
+  walkReason.value = ''
+  notice.value = '逐条过堂结束：这批处理完了。'
+  await load()
+}
+function advanceWalk(): void {
+  walkIdx.value++
+  walkRejecting.value = false
+  walkReason.value = ''
+  if (walkIdx.value >= walkItems.value.length) void walkFinish()
+}
+async function walkApprove(): Promise<void> {
+  const cur = walkCurrent.value
+  if (!cur || walkBusy.value) return
+  walkBusy.value = true
+  try {
+    const r: any = await (window as any).tegula.memorySetStatus(cur.file, '有效', '逐条过堂：通过')
+    if (!r?.ok) { alert('没通过：' + (r?.error || '未知原因')); return }
+    advanceWalk()
+  } catch (e: any) {
+    alert('通过失败：' + (e?.message || e))
+  } finally {
+    walkBusy.value = false
+  }
+}
+function startWalkReject(): void {
+  if (walkBusy.value) return
+  walkReason.value = ''
+  walkRejecting.value = true
+}
+function cancelWalkReject(): void {
+  if (walkBusy.value) return
+  walkRejecting.value = false
+  walkReason.value = ''
+}
+async function confirmWalkReject(): Promise<void> {
+  const cur = walkCurrent.value
+  if (!cur || walkBusy.value) return
+  walkBusy.value = true
+  try {
+    const r: any = await (window as any).tegula.memorySetStatus(
+      cur.file, '已撤销', walkReason.value.trim() || '逐条过堂：驳回')
+    if (!r?.ok) { alert('没驳回：' + (r?.error || '未知原因')); return }
+    advanceWalk()
+  } catch (e: any) {
+    alert('驳回失败：' + (e?.message || e))
+  } finally {
+    walkBusy.value = false
+  }
+}
+function walkSkip(): void {
+  if (walkBusy.value || !walkCurrent.value) return
+  advanceWalk()
+}
+function onWalkKey(e: KeyboardEvent): void {
+  if (!walkOpen.value) return
+  const tag = String((e.target as any)?.tagName || '').toLowerCase()
+  if (tag === 'input' || tag === 'textarea') {
+    if (e.key === 'Escape') { e.preventDefault(); if (walkRejecting.value) cancelWalkReject(); else closeWalk() }
+    return
+  }
+  if (walkRejecting.value) return
+  const k = e.key.toLowerCase()
+  if (k === 'y' || e.key === 'Enter') { e.preventDefault(); void walkApprove() }
+  else if (k === 'n') { e.preventDefault(); startWalkReject() }
+  else if (e.key === 'ArrowRight' || k === 's') { e.preventDefault(); walkSkip() }
+  else if (e.key === 'Escape') { e.preventDefault(); closeWalk() }
+}
+onMounted(() => { window.addEventListener('keydown', onWalkKey) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', onWalkKey) })
 
 async function saveNotify(): Promise<void> {
   try {
