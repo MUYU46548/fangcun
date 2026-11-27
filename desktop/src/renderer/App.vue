@@ -214,12 +214,11 @@
                ⚠ 位置在「排序」**之前**：排序按钮是顶栏右缘的几何锚点（断言按它算到栏右缘的距离），
                  把它挤离右缘会让"控件贴右端"这条判据变红 —— 那不是布局真的坏了，是锚点动了。 -->
           <button v-if="isBoardView" class="fbar-btn fbar-cancel-btn"
-            :class="{ on: showCancelledColumn }"
-            :title="showCancelledColumn
-              ? '现在会显示「已取消」这一列（点一下收起来）'
-              : '「已取消」这一列默认不显示（点一下展开）—— 它不影响完成/驳回的统计口径'"
-            @click="toggleCancelledColumn">
-            {{ showCancelledColumn ? '👁 含已取消' : '👁 已取消' }}<template v-if="cancelledCount"> {{ cancelledCount }}</template>
+            :title="cancelledCount
+              ? '打开「已取消」页面（' + cancelledCount + ' 张）—— 不再往看板旁边挤一列'
+              : '「已取消」页面（现在没有已取消的卡）'"
+            @click="openCancelledView">
+            👁 已取消<template v-if="cancelledCount"> {{ cancelledCount }}</template>
           </button>
 
           <PopoverRoot :open="fbarPanel === 'sort'" @update:open="onPanelOpen('sort', $event)">
@@ -501,6 +500,10 @@
     <AskView v-if="curView === 'ask'" :ctl="askCtl" />
 
     <BoardView v-if="curView === 'active' || curView === 'archive'" :ctl="boardViewCtl" />
+
+    <!-- 已取消（2026-11-27）：独立页面，不再往看板旁边挤一列 -->
+    <CancelledView v-else-if="curView === 'cancelled'" :tasks="tasks"
+      :project-name-of="projectNameOf" @open="openCancelledTask" @restore="restoreTask" />
 
     <!-- Project view -->
     <ProjectsView v-else-if="curView === 'projects'" :ctl="projectsCtl" />
@@ -869,7 +872,7 @@ import { statusClass } from '../shared/status'
 import { renderBody } from './markdown'
 import { readUiPref, saveUiPref } from './prefs'
 // 「已取消」列的开关与终态口径（2026-11-24 K2）：判定只此一份，别处 import
-import { CANCEL_STATUS, SHOW_CANCELLED_PREF_KEY, showCancelledEnabled, isClosedStatus } from '../shared/cancelColumn'
+import { CANCEL_STATUS, isClosedStatus } from '../shared/cancelColumn'
 // 顶部工具栏工作区（2026-11-18）：布局算法是纯函数，放 shared 里好断言
 // ⚠ import 必须单行（模板绑定守卫的正则不跨行）
 import { DEFAULT_HIDDEN, MAX_VISIBLE, MIN_VISIBLE, PRESETS as VIEW_PRESETS, applyPreset, defaultLayout, describeLayout, normalizeLayout, resolveOrder, splitVisible, toggleVisible, type ViewLayout } from '../shared/viewLayout'
@@ -940,6 +943,8 @@ import SkillsView from './views/SkillsView.vue'
 import PluginsView from './views/PluginsView.vue'
 import RoadmapView from './views/RoadmapView.vue'
 import TrashView from './views/TrashView.vue'
+// 已取消（2026-11-27）：独立页面 —— 不再往看板旁边挤一列
+import CancelledView from './views/CancelledView.vue'
 // 视图刀（2026-11-03）：项目页 / 问答 / 念头 / 启动台四块模板各自成组件。
 // 内部子视图（在途 / 作战计划 / 梯度榜 / 对不上 / 需求矩阵）由 ProjectsView 自己引。
 import ProjectsView from './views/ProjectsView.vue'
@@ -2377,6 +2382,8 @@ const views = [
   { id: 'roadmap', label: '路线图' },
   { id: 'calendar', label: '日历' },
   { id: 'archive', label: '归档' },
+  // 已取消（2026-11-27）：独立页签。看板只留未结状态，不再多一列。
+  { id: 'cancelled', label: '已取消' },
   { id: 'trash', label: '回收站' },
   { id: 'launchpad', label: '启动台' },
   { id: 'decisions', label: '决策' },
@@ -4259,25 +4266,17 @@ const columnsRaw = useBoardColumns({
  * ⚠ 不能只过滤"空列"：那样一旦有一张已取消的卡，列就自己冒出来了，
  *   用户会以为看板在随机变宽。开关就是开关，与数据里有没有卡无关。
  */
-const showCancelledColumn = ref<boolean>(
-  showCancelledEnabled(readUiPref<unknown>(SHOW_CANCELLED_PREF_KEY, false)),
+const columns = computed(() => columnsRaw.value.filter((c) => c.key !== CANCEL_STATUS))
+/** 已取消的卡数（2026-11-27）：入口上带数字，别让用户猜「里面到底有没有东西」。
+ *  用全量 tasks 而不是 columnsRaw —— columnsRaw 受看板筛选影响，数字会跟着搜索/项目变，
+ *  而「已取消」页面是独立页，显示的是全部已取消。 */
+const cancelledCount = computed(() =>
+  (tasks.value || []).filter((t: any) => String(t.status) === CANCEL_STATUS).length,
 )
-const columns = computed(() => (
-  showCancelledColumn.value
-    ? columnsRaw.value
-    : columnsRaw.value.filter((c) => c.key !== CANCEL_STATUS)
-))
-/** 已取消的卡数（2026-11-27）：开关上带数字，别让用户猜「这一列到底有没有东西」 */
-const cancelledCount = computed(() => {
-  const g: any = columnsRaw.value.find((c: any) => c.key === CANCEL_STATUS)
-  return Array.isArray(g?.tasks) ? g.tasks.length : 0
-})
-function toggleCancelledColumn(): void {
-  showCancelledColumn.value = !showCancelledColumn.value
-  saveUiPref(SHOW_CANCELLED_PREF_KEY, showCancelledColumn.value)
-  // 2026-11-27：按钮从「只在按状态分组时出现」改成**看板常驻** —— 用户根本找不到它。
-  // 非按状态分组时展开已取消列，先切回按状态，否则这个开关在别的分组里什么也看不见。
-  if (showCancelledColumn.value && groupMode.value !== 'status') groupMode.value = 'status'
+/** 2026-11-27（暮雨）：已取消不再挤在看板旁边，点入口进独立页面。 */
+function openCancelledView(): void {
+  if (cancelledCount.value <= 0) return
+  switchView('cancelled')
 }
 
 /**
@@ -4346,6 +4345,11 @@ async function finishTaskById(id: string): Promise<void> {
  * 但点不动 —— 得自己回看板找。这条通道让只读页有出口。
  * 口径：任务不在活跃区（被删/归档）就**如实说**，不假装打开一张空卡。
  */
+/** 已取消页的「打开」：留在原页面弹卡，不跳回看板（它本来就是个独立页）。 */
+function openCancelledTask(t: any): void {
+  openCard(t)
+}
+
 async function openTaskById(id: string): Promise<void> {
   const local = tasks.value.find(t => t.id === id)
   if (local && (curView.value === 'active' || curView.value === 'archive')) {

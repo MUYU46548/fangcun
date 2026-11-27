@@ -8,7 +8,8 @@
  *
  * 拆成三条可判定的要求，也就是本守卫的三段：
  *   ① **它是独立状态**（不是别名、不映射成「驳回」）；
- *   ② **看板默认不显示**这一列，且**给得出开关**；
+ *   ② **看板只留未结状态**；已取消是**独立页面**（2026-11-27 用户改判：
+ *      「在好好的整块平面旁边突然冒出来一块有没有毛病？哪怕单独开一个页面呢？」）；
  *   ③ 「已取消」在各处判定里算哪一头，**口径只有一份**，且真被用上了。
  *
  * ## 为什么第 ③ 段最要命
@@ -90,33 +91,34 @@ check('★★ TS 与 Python 的状态枚举逐字一致（含第八个）',
   `ts=${JSON.stringify(tsList)} py=${JSON.stringify(pyList)}`)
 check('★ 第八个排在末尾（不插到中间去动既有列的语义位置）', tsList[tsList.length - 1] === '已取消')
 
-// ── ② 看板默认隐藏 + 开关 ───────────────────────────────────────────────
-console.log('\n-- ② 看板默认隐藏，给一个开关 --')
-check('★ 偏好键存在且是稳定字符串', typeof cc.SHOW_CANCELLED_PREF_KEY === 'string' && cc.SHOW_CANCELLED_PREF_KEY.length > 0,
-  cc.SHOW_CANCELLED_PREF_KEY)
-check('★★ 缺省（没存过）判为**关** —— 老用户升级上来布局不许变',
-  cc.showCancelledEnabled(undefined) === false)
-check('★ 脏值（字符串 "false" / 0 / null）一律判关', [
-  cc.showCancelledEnabled('false'), cc.showCancelledEnabled(0),
-  cc.showCancelledEnabled(null), cc.showCancelledEnabled(''),
-].every((v) => v === false))
-check('显式 true 才开', cc.showCancelledEnabled(true) === true)
-check('显式 "true" 也开（prefs 落盘可能是字符串）', cc.showCancelledEnabled('true') === true)
-
+// ── ② 看板不再多一列：已取消是独立页面 ─────────────────────────────────
+console.log('\n-- ② 看板只有未结状态；已取消是独立页面 --')
 const APP = path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue')
 const appSrc = fs.readFileSync(APP, 'utf8')
-check('★ App.vue 从 shared/cancelColumn 取开关口径（不自己写 if）',
-  /SHOW_CANCELLED_PREF_KEY/.test(appSrc) && /showCancelledEnabled/.test(appSrc))
-check('★ 列过滤真的接在 columns 上（不是只算不用）',
-  /columnsRaw\.value\.filter\(\(c\) => c\.key !== CANCEL_STATUS\)/.test(appSrc))
-check('★ 有切换按钮且落盘（刷新后还记着）',
-  /function toggleCancelledColumn\(\)/.test(appSrc) && /saveUiPref\(SHOW_CANCELLED_PREF_KEY/.test(appSrc))
-check('★ 按钮绑在模板上（不是死控件）',
-  /@click="toggleCancelledColumn"/.test(appSrc))
-check('★ 按钮在看板常驻（2026-11-27 用户：找不到；不再只在「按状态」分组时出现）',
-  /v-if="isBoardView"/.test(appSrc) && !/v-if="isBoardView && groupMode === 'status'"/.test(appSrc))
-check('★ 非「按状态」分组时点它 → 自动切回按状态（否则开关在别的分组里什么也看不见）',
-  /if \(showCancelledColumn\.value && groupMode\.value !== 'status'\) groupMode\.value = 'status'/.test(appSrc))
+const CANCEL_VIEW = path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'CancelledView.vue')
+const cancelViewSrc = fs.existsSync(CANCEL_VIEW) ? fs.readFileSync(CANCEL_VIEW, 'utf8') : ''
+
+check('★ App.vue 从 shared/cancelColumn 取常量（不自己写字面量）',
+  /CANCEL_STATUS/.test(appSrc))
+check('★★ 看板列**无条件**排除已取消（不再有 showCancelledColumn 开关）',
+  /columnsRaw\.value\.filter\(\(c\) => c\.key !== CANCEL_STATUS\)/.test(appSrc)
+  && !/showCancelledColumn/.test(appSrc),
+  '旧开关还留着？')
+check('★★ 已取消是独立页签（views 里有 id=cancelled）',
+  /\{ id: 'cancelled', label: '已取消' \}/.test(appSrc))
+check('★★ 独立页面真渲染（CancelledView · curView === cancelled）',
+  /<CancelledView[^>]*v-else-if="curView === 'cancelled'"/.test(appSrc))
+check('★ 看板入口是「跳页面」不是「加一列」：openCancelledView → switchView(cancelled)',
+  /function openCancelledView\(\)/.test(appSrc)
+  && /switchView\('cancelled'\)/.test(appSrc)
+  && /@click="openCancelledView"/.test(appSrc))
+check('★ 页面按 CANCEL_STATUS 过滤，并给得出「打开 / 还原到待办」两个出口',
+  fs.existsSync(CANCEL_VIEW)
+  && /CANCEL_STATUS/.test(cancelViewSrc)
+  && /emit\('open'/.test(cancelViewSrc)
+  && /emit\('restore'/.test(cancelViewSrc)
+  && /还原到待办/.test(cancelViewSrc),
+  CANCEL_VIEW)
 
 // ── ③ 口径只有一份，且真被用上了 ───────────────────────────────────────
 console.log('\n-- ③ 终态口径只有一份，各处都改用常量 --')

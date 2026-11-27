@@ -4254,6 +4254,24 @@ button[data-cost]::after {
    覆盖了 flex-direction，我这两页当时只写了 padding-bottom，于是“标题栏”和“列表”
    被当成两个行内项目**并排**：左边只剩标题、右边挤着列表 —— 用户看到的就是"左边很空"。 */
 .trash-view { flex: 1; display: flex; flex-direction: column; padding: 14px; overflow-y: auto; }
+
+/* 已取消（2026-11-27）：独立页面，不再挤进看板 */
+#board.cancelled-view { display: block; overflow-x: hidden; overflow-y: auto; padding: 14px; }
+.cancel-inner { max-width: 1080px; margin: 0 auto; }
+.cancel-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 4px 2px 14px; }
+.cancel-head h3 { margin: 0; font-size: 18px; }
+.cancel-count { font-size: 12.5px; color: var(--muted); }
+.cancel-note { font-size: 12.5px; color: var(--muted); }
+.cancel-list { display: flex; flex-direction: column; gap: 8px; }
+.cancel-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+.cancel-main { flex: 1; min-width: 0; }
+.cancel-line1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cancel-title { font-size: 13.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cancel-pri { flex: 0 0 auto; font-size: 11px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 5px; padding: 1px 5px; }
+.cancel-line2 { display: flex; gap: 8px; align-items: center; margin-top: 5px; font-size: 11.5px; color: var(--muted); }
+.cancel-proj { padding: 1px 6px; border-radius: 5px; background: var(--tint-3); border: 1px solid var(--line-2); }
+.cancel-acts { display: flex; gap: 6px; flex: 0 0 auto; }
 .trash-header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; flex-wrap: wrap; }
 .trash-stats { font-size: 12px; color: var(--muted); }
 .trash-search {
