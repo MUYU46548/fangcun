@@ -6826,8 +6826,15 @@
       // 答完 → 汇总 → 批准
       const ta = $('#qn-modal .qn-edit textarea')
       if (ta) {
-        ta.value = '这题问错了：真正该问的是地图给谁看'
+        const want = '这题问错了：真正该问的是地图给谁看'
+        ta.value = want
         ta.dispatchEvent(new Event('input', { bubbles: true }))
+        // 2026-11-27 真 bug：350ms 防抖落盘写 answers → 整页重渲染 → `:value` 把文本域
+        // 重置回打开时的旧值，用户看到“输一个字秒没”。等过防抖再断言它还在。
+        await sleep(500)
+        const ta2 = $('#qn-modal .qn-edit textarea')
+        check('★★ 自由输入在防抖落盘后仍保留（不会被重渲染清空）',
+          !!ta2 && ta2.value === want, ta2 ? ta2.value : 'no textarea')
         $$('#qn-modal .qn-edit button').find((b) => (b.textContent || '').trim() === '确定').click()
       }
       await sleep(300)

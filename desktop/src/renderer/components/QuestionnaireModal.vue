@@ -344,7 +344,7 @@
                     : editing.kind === 'void'
                       ? '作废这一项：当时答得对、现在不作数了。必须写原因（三个月后只有这句话能解释）'
                       : '选项都不对？补一句（会原样落进 decision-log）' }}</div>
-                  <textarea :value="editText" rows="2" @input="onEditInput"></textarea>
+                  <textarea ref="editAllEl" rows="2" @input="onEditInput"></textarea>
                   <div class="qe-row">
                     <Button variant="ghost" size="tool" @click="cancelEdit">取消</Button>
                     <button class="pri" @click="commitEdit">确定</button>
@@ -409,7 +409,7 @@
                   : editing.kind === 'void'
                     ? '作废这一项：当时答得对、现在不作数了。必须写原因（三个月后只有这句话能解释）'
                     : '选项都不对？补一句（会原样落进 decision-log）' }}</div>
-                <textarea :value="editText" rows="3" @input="onEditInput"></textarea>
+                <textarea ref="editOneEl" rows="3" @input="onEditInput"></textarea>
                 <div class="qe-row">
                   <Button variant="ghost" size="tool" @click="cancelEdit">取消</Button>
                   <button class="pri" @click="commitEdit">确定</button>
@@ -499,7 +499,7 @@
 <script setup lang="ts">
 // UI 基座 · 第一刀迁移（2026-11-07）：本轮新增的三个按钮走 components/ui/Button.vue
 import Button from './ui/Button.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 列表分组口径（2026-11-11）：待答 / 已处理 / 历史卷三条的判定在纯函数里，e2e 能直接断言
 import { groupDecks } from '../../shared/deckGroups'
 import { copyText as copyToClipboard } from '../../shared/clipboard'
@@ -763,6 +763,24 @@ const curId = ref('')
 const summary = ref(false)
 const editing = ref<null | { id: string; kind: 'askback' | 'amend' }>(null)
 const editText = ref('')
+/**
+ * 文本域 DOM 引用（2026-11-27 修「输一个字秒没」）。
+ *
+ * 根因：2026-11-26 为了不卡改成 `:value="editText"` + 非响应式 `editDraftText`，
+ * 但 `flushEditDraft()` 350ms 后会写 `answers` → 整页重渲染 → Vue 按 `:value` 把
+ * 文本域**重置回打开时的旧值**，于是“打一个字、一会儿就没了”。
+ * 现在文本域是**非受控**：打开时用 ref 填一次初值，之后不再绑定 value；
+ * 重渲染不会碰它，输入只走 `editDraftText` + 防抖落盘。
+ */
+const editOneEl = ref<HTMLTextAreaElement | null>(null)
+const editAllEl = ref<HTMLTextAreaElement | null>(null)
+function fillEditArea(): void {
+  void nextTick(() => {
+    const el = editOneEl.value || editAllEl.value
+    if (el) el.value = editText.value
+  })
+}
+watch(view, () => { if (editing.value) fillEditArea() })
 /**
  * 正在编辑的**原文**（非响应式）。
  *
@@ -1061,6 +1079,7 @@ function startEdit(id: string, kind: 'askback' | 'amend'): void {
   editText.value = cur && cur.kind === kind ? String(cur.text || '') : ''
   editDraftText = editText.value
   editBefore.value = cur ? { ...cur } : null
+  fillEditArea()
 }
 function commitEdit(): void {
   const e = editing.value
@@ -1233,6 +1252,7 @@ function startVoid(id: string): void {
   editText.value = cur && cur.kind === 'void' ? String(cur.text || '') : ''
   editDraftText = editText.value
   editBefore.value = cur ? { ...cur } : null
+  fillEditArea()
 }
 
 /** 整卷作废（要求写原因 —— 三个月后唯一能救命的线索就是那句原因） */
