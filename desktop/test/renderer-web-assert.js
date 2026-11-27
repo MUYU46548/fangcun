@@ -8264,79 +8264,13 @@
       const plansBtn = $$('#board.pv .ms-detail .oacts button').find((b) => (b.textContent || '').indexOf('🗂') >= 0)
       if (plansBtn) {
         plansBtn.click()
-        check('★★ 点“🗂 规划”→ 弹窗开 + 夹具规划进列表（listPlans 走通 + 按项目过滤）',
-          await waitFor(() => !!$('#plans-modal') && $$('#plans-modal .plan-row').length === 1, 4000, 'plans list'),
-          'rows=' + $$('#plans-modal .plan-row').length)
-        check('  徽标显示“草稿”（plan_status=draft → 人话，不许英文露脸）',
-          (($('#plans-modal .plan-badge[data-plan-status="draft"]') || {}).textContent || '').trim() === '草稿',
-          (($('#plans-modal .plan-badge') || {}).textContent || '').trim())
-        // ── 详情态：决策点选择 + 留痕回看 ──
-        const seeDp = $$('#plans-modal button').find((b) => (b.textContent || '').indexOf('看决策点') >= 0)
-        check('  “看决策点 →”在（列表 → 详情态入口）', !!seeDp)
-        if (seeDp) {
-          seeDp.click()
-          check('★★ 详情态：2 个决策点都渲染（getPlan 走通）',
-            await waitFor(() => $$('#plans-modal .plan-dp').length === 2, 4000, 'plan detail'),
-            'dps=' + $$('#plans-modal .plan-dp').length)
-          check('  已定决策点回看：“✓ 已选”+ 选项文本都在（dp_001 留痕显示）',
-            (($('#plans-modal .plan-dp[data-dp-id="dp_001"]') || {}).textContent || '').indexOf('已选') >= 0
-            && (($('#plans-modal .plan-dp[data-dp-id="dp_001"]') || {}).textContent || '').indexOf('端口=观测结果') >= 0)
-          const friBtn = $$('#plans-modal .plan-dp[data-dp-id="dp_002"] button').find((b) => (b.textContent || '').trim() === '周五')
-          check('  待定决策点的选项按钮在（周五 / 下周一）', !!friBtn)
-          if (friBtn) {
-            friBtn.click()
-            check('★★ 点选项 → decidePlanPoint 走 IPC，重读后留痕显示“已选：周五”',
-              await waitFor(() => (($('#plans-modal .plan-dp[data-dp-id="dp_002"]') || {}).textContent || '').indexOf('已选') >= 0
-                && (($('#plans-modal .plan-dp[data-dp-id="dp_002"]') || {}).textContent || '').indexOf('周五') >= 0, 4000, 'decide dp'))
-            check('  全定完提示出现（决策点全定完 → 规划自动转“进行中”的人话说明）',
-              ($('#plans-modal').textContent || '').indexOf('决策点全定完') >= 0)
-          }
-          const backBtn = $$('#plans-modal button').find((b) => (b.textContent || '').indexOf('回列表') >= 0)
-          if (backBtn) {
-            backBtn.click()
-            check('★★ 回列表徽标转“进行中”（全 decided → active，假 preload 同 main 语义）',
-              await waitFor(() => !!$('#plans-modal .plan-badge[data-plan-status="active"]'), 4000, 'active badge'),
-              'badge=' + (($('#plans-modal .plan-badge') || {}).textContent || '').trim())
-          }
-        }
-        // ── 新建态：填表 → 建规划 → 载荷齐发 ──
-        const newBtn = $$('#plans-modal button').find((b) => (b.textContent || '').indexOf('新建规划') >= 0)
-        check('  “＋ 新建规划”在', !!newBtn)
-        if (newBtn) {
-          newBtn.click()
-          await sleep(200)
-          const ins = $$('#plans-modal input')
-          const tas = $$('#plans-modal textarea')
-          check('  表单态结构：标题/目标/决策点问题 input + 里程碑/选项 textarea',
-            ins.length >= 3 && tas.length >= 2, `ins=${ins.length} tas=${tas.length}`)
-          if (ins.length >= 3 && tas.length >= 2) {
-            const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })) }
-            set(ins[0], '断言用规划')
-            set(ins[1], '把规划管理收口')
-            set(ins[2], '端口模型走哪版？')
-            set(tas[1], '端口=配置项\n端口=观测结果')   // tas[0]=里程碑（刻意留空，断言空段过滤）
-            await sleep(150)
-            const mkBtn = $$('#plans-modal button').find((b) => (b.textContent || '').trim() === '建规划')
-            check('  标题非空后“建规划”可点', !!mkBtn && !mkBtn.disabled)
-            if (mkBtn) {
-              mkBtn.click()
-              check('★★ 建规划走 IPC 且列表多一条（createPlan → refresh 当场可见）',
-                await waitFor(() => $$('#plans-modal .plan-row').length === 2, 4000, 'plan created'),
-                'rows=' + $$('#plans-modal .plan-row').length)
-              check('★ 建规划载荷齐发：title/project/objective/milestones/decisions 一起进 IPC（决策点空段被滤掉）',
-                (() => {
-                  const a = ((window.__fcTest.calls().filter((c) => c.name === 'createPlan').pop() || {}).args || [])[0] || {}
-                  return a.title === '断言用规划' && a.project === 'demo' && a.objective === '把规划管理收口'
-                    && Array.isArray(a.milestones) && a.milestones.length === 0
-                    && Array.isArray(a.decisions) && a.decisions.length === 1
-                    && a.decisions[0].question === '端口模型走哪版？' && a.decisions[0].options.length === 2
-                })(), JSON.stringify(((window.__fcTest.calls().filter((c) => c.name === 'createPlan').pop() || {}).args || [])[0]))
-            }
-          }
-        }
-        const closeBtn = $$('#plans-modal button').find((b) => (b.textContent || '').trim() === '关闭')
-        if (closeBtn) closeBtn.click()
-        check('  “关闭”收弹窗', await waitFor(() => !$('#plans-modal'), 3000, 'close plans'))
+        // 2026-11-27 用户拍板 A：旧手动规划弹窗退役，这个入口改为打开「作战计划」。
+        check('★★ 点“🗂 规划”→ 打开「作战计划」页（不再开旧手动规划弹窗）',
+          await waitFor(() => !!$('.plan-view') && !$('#plans-modal'), 5000, 'plan view'),
+          'planView=' + !!$('.plan-view') + ' modal=' + !!$('#plans-modal'))
+        check('  “作战计划 · 裁决”标题在（同一入口里也能看到 DSH 规划备忘段）',
+          (($('.plan-view .plan-head h3') || {}).textContent || '').indexOf('作战计划') >= 0,
+          (($('.plan-view .plan-head h3') || {}).textContent || '').trim())
       } else {
         check('“🗂 规划”按钮存在', false, 'no plansBtn')
       }

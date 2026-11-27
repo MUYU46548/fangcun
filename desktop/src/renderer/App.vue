@@ -213,7 +213,7 @@
                用户想在当下这一屏看到它，不该跑一趟设置页再回来。
                ⚠ 位置在「排序」**之前**：排序按钮是顶栏右缘的几何锚点（断言按它算到栏右缘的距离），
                  把它挤离右缘会让"控件贴右端"这条判据变红 —— 那不是布局真的坏了，是锚点动了。 -->
-          <button v-if="isBoardView && groupMode === 'status'" class="fbar-btn fbar-cancel-btn"
+          <button v-if="isBoardView" class="fbar-btn fbar-cancel-btn"
             :class="{ on: showCancelledColumn }"
             :title="showCancelledColumn
               ? '现在会显示「已取消」这一列（点一下收起来）'
@@ -4270,6 +4270,9 @@ const columns = computed(() => (
 function toggleCancelledColumn(): void {
   showCancelledColumn.value = !showCancelledColumn.value
   saveUiPref(SHOW_CANCELLED_PREF_KEY, showCancelledColumn.value)
+  // 2026-11-27：按钮从「只在按状态分组时出现」改成**看板常驻** —— 用户根本找不到它。
+  // 非按状态分组时展开已取消列，先切回按状态，否则这个开关在别的分组里什么也看不见。
+  if (showCancelledColumn.value && groupMode.value !== 'status') groupMode.value = 'status'
 }
 
 /**
@@ -7200,10 +7203,16 @@ function planWhen(iso: string): string {
 }
 
 async function openPlans(p: any) {
-  plansModal.value = { id: p.id, name: p.name || p.id }
-  planDetail.value = null
-  planCreating.value = false
-  await refreshPlans()
+  // 2026-11-27 用户拍板 A：旧的手动规划弹窗退役 —— 这个入口改为打开「作战计划」。
+  // 计划卡 / 阶段 / 草案 / DSH 规划备忘都在那一页，一个入口看全。
+  // （旧弹窗的数据/函数先留着，等确认没人用再清；这里不再给它赋值，它就不会打开。）
+  const id = String(p?.id || '').trim()
+  if (!id) return
+  plansModal.value = null
+  pvSelected.value = id
+  pvView.value = 'plan'
+  saveUiPref(PV_VIEW_KEY, 'plan')
+  if (curView.value !== 'projects') navigateTo('projects')
 }
 function closePlans() {
   plansModal.value = null
