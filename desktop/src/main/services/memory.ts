@@ -448,6 +448,8 @@ export interface MemoryQuery {
   includeRevoked?: boolean
   /** 含待审批（agent 提案）；默认不返回 */
   includePending?: boolean
+  /** 排序：`recent` = 按记忆时间倒序（浏览用）；缺省按相关度/重要度/新鲜度加权 */
+  sort?: 'recent' | 'relevance'
   limit?: number
 }
 
@@ -498,6 +500,25 @@ export function searchMemory(q: MemoryQuery = {}): {
   // 空数组 = 不过滤（不是"只留 world"）—— 没有上下文时退化为全库检索。
   const active = activeScopes(q.scopes || [])
   if (active.length) hit = filterByScopes(hit, active)
+  // 2026-11-27（暮雨：找记忆不方便）：浏览时按**记忆时间倒序**，不跟重要度加权混排。
+  // 只影响界面的「不搜索」浏览；MCP/agent 检索不传 sort，排序口径不变。
+  if (q.sort === 'recent') {
+    const at = (r: MemoryEntry) => {
+      const t = Date.parse(String(r.time || ''))
+      return Number.isFinite(t) ? t : 0
+    }
+    const sorted = hit.slice().sort((a, b) => at(b) - at(a))
+    const limit = Math.max(1, Math.min(50, Number(q.limit) || 10))
+    const rows = sorted.slice(0, limit).map((r) => ({ ...r, score: 0, relevance: 0 }))
+    return {
+      rows,
+      total: sorted.length,
+      truncated: sorted.length > rows.length,
+      dropped: Math.max(0, sorted.length - rows.length),
+      chars: rows.reduce((n, r) => n + String(r.claim || '').length, 0),
+      legacy: sorted.filter((r) => r.legacy).length,
+    }
+  }
   // 使用强度 + 上次召回（R2=A：新鲜度锚=上次被召回，不是发生时间）。
   // 只算 recall（search/read/briefing）；core 注入留在 usage.jsonl 但不进这里（D3=B）。
   const withHits = withUsage(hit)

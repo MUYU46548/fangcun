@@ -66,7 +66,7 @@
         <Button size="sm" variant="ghost" @click="open(createdBar.file)">看原文</Button>
         <Button size="sm" variant="ghost" @click="createdBar = null">关闭</Button>
       </div>
-      <div v-if="moreCount" class="mem-more">还有 {{ moreCount }} 条没列出来（按相关度/预算截断，不是没有）</div>
+      <div v-if="moreCount" class="mem-more">还有 {{ moreCount }} 条没列出来（按当前排序/预算截断，不是没有）</div>
 
       <div v-if="pendingVisible.length || selectedFiles.length" class="mem-batch">
         <label class="mem-chk" title="勾上后整页条目一起选中；再点取消">
@@ -894,6 +894,8 @@ async function load() {
       // 2026-11-27（用户拍板 C）：页面以前只拿默认 10 条，第 11 条在默认视图里根本不存在。
       // 取 50（服务端上限），并用返回的 dropped 明说"还有 N 条没列出来"。
       limit: 50,
+      // 不搜索时按**记忆时间倒序**（浏览「最近记了什么」）；搜索时仍按相关度。
+      sort: q.value.trim() ? undefined : 'recent',
     })
     rows.value = r?.rows || []
     moreCount.value = Math.max(0, Number(r?.dropped) || 0)

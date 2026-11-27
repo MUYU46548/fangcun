@@ -169,6 +169,18 @@ check('★★ usage.jsonl 存在且真记了事件', fs.existsSync(path.join(tmp
 check('★ 召回计数里有刚才搜到的条目', u.counts.has(fork.id) || u.counts.has(made.id) || u.counts.has(t1.id),
   JSON.stringify([...u.counts.keys()]))
 
+// ── ⑨ 浏览排序（2026-11-27）：sort=recent 按记忆时间倒序，不跟重要度混排 ──
+console.log('\n-- ⑨ 浏览排序（sort=recent）--')
+const recent = mem.searchMemory({ sort: 'recent', limit: 50, includePending: true, includeRevoked: true })
+const rtimes = recent.rows.map((r) => String(r.time || ''))
+const desc = rtimes.every((t, i) => i === 0 || !t || !rtimes[i - 1] || t <= rtimes[i - 1])
+check('★★ sort=recent 按记忆时间倒序（界面浏览用）',
+  recent.rows.length > 0 && desc, JSON.stringify(rtimes.slice(0, 5)))
+const rel = mem.searchMemory({ q: '端到端', limit: 5 })
+check('★ 搜索时仍走相关度（不被 recent 顶掉）',
+  rel.rows.length > 0 && rel.rows.some((r) => r.id === made.id || r.id === fork.id),
+  JSON.stringify(rel.rows.map((r) => r.id)))
+
 console.log(`\nRESULT ${pass} / ${fail}`)
 if (fail) {
   console.log('失败项：')
