@@ -70,28 +70,8 @@ async function main() {
     check('再问已 acked', st.acked === true, JSON.stringify(st))
     check('确认时间是服务端给的', !!(st.ack && st.ack.at), JSON.stringify(st.ack))
 
-    console.log('\n【I4】咽喉：未确认时 chatDetailed 先抛许可错误（配置检查之前）')
-    const lic = require(path.join(DESKTOP, 'dist/main/license.js'))
-    lic.clear(tmp)
-    const chat = require(path.join(DESKTOP, 'dist/main/llm/chat.js'))
-    let err = ''
-    try { await chat.chatDetailed('hi') } catch (e) { err = String(e && e.message) }
-    check('抛的是许可拒绝', /未确认许可协议/.test(err), err)
-    check('不是“未配置 API Key”', !/未配置 API Key/.test(err), err)
-
-    console.log('\n【I4b】降级链：未确认时直接回人话，不去试三条通道')
-    const fb = require(path.join(DESKTOP, 'dist/main/llm/fallback.js'))
-    const fr = await fb.chatWithFallback('hi')
-    check('ok=false', fr.ok === false, JSON.stringify(fr))
-    check('error 是许可拒绝', /未确认许可协议/.test(String(fr.error)), fr.error)
-    check('没有尝试任何通道', Array.isArray(fr.attempts) && fr.attempts.length === 0, JSON.stringify(fr.attempts))
-
-    console.log('\n【I5】签后放行：越过闸，才轮到配置错误（不联网）')
-    await handlers['license:ack']({})
-    err = ''
-    try { await chat.chatDetailed('hi') } catch (e) { err = String(e && e.message) }
-    check('已不再是许可错误', !/未确认许可协议/.test(err), err)
-    check('到了配置检查（未配置 Key）', /未配置 API Key/.test(err), err)
+    // 【I4/I4b/I5】已退休（2026-11-27 BYOK 清理）：chatDetailed / chatWithFallback
+    // 随 BYOK 物理删除，不再有“未确认许可 → 模型调用被拦”的喉；许可只剩状态/签字（I1–I3）。
   } finally {
     Module._resolveFilename = origResolve
     delete process.env.FC_TEST_USERDATA

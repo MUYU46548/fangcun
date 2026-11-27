@@ -305,7 +305,7 @@ async function main() {
     const TOOLS = read('desktop/src/main/mcp/tools.ts')
     check('★★ plan_submit 存在，且复用 gateForDeck + generatePlanDraft（同一条管道，不另写一套校验）',
       /case 'plan_submit'/.test(TOOLS) && /gateForDeck\(deck, proj\)/.test(TOOLS) && /model: 'agent'/.test(TOOLS))
-    check('★★ 生成口不再有“关思考”开关（reasoning 参数已删）', !/reasoning:\s*'off'/.test(SRC) && !/reasoning\?:/.test(read('desktop/src/main/llm/chat.ts')))
+    check('★★ 生成口不再有“关思考”开关（reasoning 参数已删）', !/reasoning:\s*'off'/.test(SRC) && !/reasoning\?:/.test(SRC))
   }
 
   finish()

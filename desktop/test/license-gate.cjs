@@ -3,8 +3,8 @@
  *
  * 判据在 `src/main/license.ts`：未确认不许调模型、同意落数据根、
  * 版本/正文指纹变化即失效、测试旁路如实标 bypass。
- * 另外钉住“咽喉真的接了闸”（chat/stream/ping 三处都调 assertLicensed）
- * 与“三处常量同源”（shared / Python / disclaimer 正文指纹）。
+ * 2026-11-27 BYOK 清理：chat/stream/ping 已物理删除，许可协议只剩记录/状态，不再有模型调用可拦
+ * （L5 咽喉断言随之退休；L6 三处常量同源仍保留）。
  *
  * 用法：先 `npm run build`，再 `node test/license-gate.cjs`
  */
@@ -95,11 +95,8 @@ function main() {
     process.env.FANGCUN_LICENSE_ACK = '1'
     delete process.env.FANGCUN_LICENSE_ACK
 
-    console.log('\n【L5】咽喉：chat / stream / ping 三处都接了 assertLicensed')
-    const chatSrc = fs.readFileSync(path.join(ROOT, 'src/main/llm/chat.ts'), 'utf-8')
-    check('chatDetailed 调闸', /chatDetailed[\s\S]{0,300}assertLicensed/.test(chatSrc))
-    check('streamChat 调闸', /streamChat[\s\S]{0,300}assertLicensed/.test(chatSrc))
-    check('pingConnection 调闸', /pingConnection[\s\S]{0,300}assertLicensed/.test(chatSrc))
+    // 【L5】已退休（2026-11-27 BYOK 清理）：chat / stream / ping 物理删除，
+    // 许可协议只剩记录/状态（L1–L4），不再有模型调用可拦。
 
     console.log('\n【L6】三处常量同源：shared / Python / disclaimer 正文指纹')
     const py = fs.readFileSync(path.join(ROOT, '..', 'tegula_llm.py'), 'utf-8')

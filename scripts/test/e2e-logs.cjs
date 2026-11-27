@@ -921,7 +921,7 @@ function main() {
     const SRC_MAIN = path.resolve(__dirname, '../../desktop/src/main')
     const GUARD_FILES = [
       'services/logs.ts', 'services/notifications.ts', 'services/policies.ts',
-      'services/portRegistry.ts', 'services/prefs.ts', 'llm/config.ts',
+      'services/portRegistry.ts', 'services/prefs.ts',
       'backup/config.ts', 'launchpad/config.ts', 'data/index.ts',
     ]
     const readSrc = (f) => fs.readFileSync(path.join(SRC_MAIN, f), 'utf-8').replace(/\r/g, '')

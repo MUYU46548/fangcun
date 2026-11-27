@@ -33,13 +33,14 @@ function check(name, cond, detail = '') {
 console.log('== 时间戳时区守卫 ==')
 
 // ① TS 写 ai-trace：必须保留完整 ISO（含 Z）
-const chat = read('desktop/src/main/llm/chat.ts')
-check('chat.ts：ai-trace 的 ts 保留完整 ISO（含时区标记 Z）',
-  /ts:\s*new Date\(\)\.toISOString\(\),/.test(chat),
-  '期望 `ts: new Date().toISOString(),`')
-check('chat.ts：不再把 toISOString 切到 19 位（会切掉 Z）',
-  !/toISOString\(\)\.slice\(0,\s*19\)/.test(chat),
-  '发现 `toISOString().slice(0,19)`')
+// 2026-11-27 BYOK 清理：chat.ts 已删；现在 TS 侧写 trace 的是 archAi（nowIso）与 planDraft。
+const tsWriter = read('desktop/src/main/services/archAi.ts')
+check('archAi.ts：nowIso 保留完整 ISO（含时区标记 Z）',
+  /new Date\(\)\.toISOString\(\)/.test(tsWriter) && !/toISOString\(\)\.slice\(0,\s*19\)/.test(tsWriter),
+  '期望 `new Date().toISOString()`，且不许 slice(0,19)')
+check('archAi.ts：trace 的 ts 用 nowIso（不自己再截断）',
+  /ts:\s*nowIso/.test(tsWriter),
+  '期望 `ts: nowIso`')
 
 // ② Python 写 ai-trace：必须写 UTC 且带偏移
 const py = read('tegula_llm.py')
