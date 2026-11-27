@@ -6,9 +6,11 @@
 两次输出都长得完全正常（"全池 0 条"、"已决定 11 条"）。
 若守卫只是"读起来更严了"，那和没加的唯一区别是多一份虚假安全感。
 """
+import importlib.util
 import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(ROOT, "scripts", "project-portfolio.py")
@@ -88,13 +90,32 @@ def main():
         "project-tiers",
     ))
 
-    # 反例⑤：块式列表读不出来（模拟 `项目:\n  - x` 只抓同行 → 空串）
-    r.append(with_mutation(
-        "反例⑤：frontmatter 块式列表读不出 → 守卫必须在「能归因条数与真身一致」上红",
-        '        if v == "":\n            seq = []',
-        '        if False:\n            seq = []',
-        "能归因",
-    ))
+    # 反例⑤：块式列表读不出来（`项目:\n  - x` 只抓同行 → 空串）。
+    # 2026-11-27：这条原先靠"改源码再跑全表"注入，但真数据里 38 张块式卡的
+    # `项目` 都不在 ai-trace 归因里 → 归因数不变，反例空转（10/1）。
+    # 改成**直接单测解析器**（合成一份块式 frontmatter），与真数据解耦；
+    # 块式解析错了这里必须红，不再依赖"恰好有带用量的块式卡"。
+    try:
+        _spec = importlib.util.spec_from_file_location("pf_mut", SCRIPT)
+        _pf = importlib.util.module_from_spec(_spec)
+        _spec.loader.exec_module(_pf)
+        _fd, _tmp = tempfile.mkstemp(suffix=".md")
+        os.close(_fd)
+        try:
+            with open(_tmp, "w", encoding="utf-8") as _f:
+                _f.write("---\n标题: 块式\n项目:\n  - alpha\n  - beta\n---\n")
+            _got = _pf._quick_fm(_tmp).get("项目")
+        finally:
+            os.unlink(_tmp)
+        _ok = (_got == "alpha")
+        print(("PASS  " if _ok else "FAIL  ")
+              + "反例⑤：块式列表解析（合成 frontmatter）→ 必须读出第一个值 alpha")
+        if not _ok:
+            print("        实际读到：%r（应为 'alpha'）" % _got)
+        r.append(_ok)
+    except Exception as e:
+        print("FAIL  反例⑤：块式列表解析单测异常：%s" % e)
+        r.append(False)
 
     # 反例⑥：索引键全部错位（`id:` 前缀 + 不写裸 id）
     # ⚠ 这条换过两次注入，两次都假绿，记下来：
