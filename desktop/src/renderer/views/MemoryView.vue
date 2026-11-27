@@ -17,10 +17,35 @@
         </div>
       </div>
 
-      <!-- 检索行 -->
+      <!-- 检索行（2026-11-27 重做）：一排只留「搜索 / 筛选 / 逐条过堂 / 记一条」；
+           低频筛选与动作收进「筛选」面板，状态用带计数的胶囊一眼看清。 -->
       <div class="mem-search">
         <input class="mem-q" v-model="q" placeholder="搜一句话或一个词，比如：杀进程、授权、误删"
           @keydown.enter="load()" @input="onType()" />
+        <Button size="tool" variant="ghost" :class="{ on: moreOpen }" @click="moreOpen = !moreOpen">
+          {{ moreOpen ? '收起筛选' : '筛选' }}<template v-if="extraFilterCount"> {{ extraFilterCount }}</template>
+        </Button>
+        <Button v-if="overview && overview.pending" size="tool" variant="ghost" :disabled="busy"
+          title="一次只过一条：Y 通过 / N 驳回 / → 跳过 / Esc 退出" @click="openWalk">逐条过堂 {{ overview.pending }}</Button>
+        <Button size="tool" variant="primary" @click="openNew()">＋ 记一条</Button>
+      </div>
+
+      <div class="mem-status-chips">
+        <Button size="sm" :variant="statusChip === '有效' ? 'primary' : 'ghost'" @click="setStatusChip('有效')">
+          有效 {{ overview ? overview.effective : 0 }}
+        </Button>
+        <Button size="sm" :variant="statusChip === '待审批' ? 'primary' : 'ghost'" @click="setStatusChip('待审批')">
+          待审批 {{ overview ? overview.pending : 0 }}
+        </Button>
+        <Button size="sm" :variant="statusChip === '已撤销' ? 'primary' : 'ghost'" @click="setStatusChip('已撤销')">
+          已撤销 {{ overview ? overview.revoked : 0 }}
+        </Button>
+        <Button size="sm" :variant="statusChip === '全部' ? 'primary' : 'ghost'" @click="setStatusChip('全部')">
+          全部 {{ overview ? overview.total : 0 }}
+        </Button>
+      </div>
+
+      <div v-show="moreOpen" class="mem-more-panel">
         <select class="mem-sel" v-model="typeFilter" @change="load()">
           <option value="">全部类型</option>
           <option v-for="t in types" :key="t" :value="t">{{ t }}</option>
@@ -31,14 +56,6 @@
           <option value="__global__">通用 / 全局</option>
           <option v-for="p in projectOptions" :key="'mp-' + p" :value="p">{{ p }}</option>
         </select>
-        <select class="mem-sel" v-model="statusFilter" @change="load()" title="按状态筛；选「默认」时按下面两个开关走">
-          <option value="">默认（有效）</option>
-          <option value="待审批">待审批</option>
-          <option value="有效">有效</option>
-          <option value="已撤销">已撤销</option>
-        </select>
-        <Button size="tool" variant="ghost" @click="quickType('事故')"
-          title="只看事故（最近各项目事故频发；再点「全部类型」恢复）">事故</Button>
         <label class="mem-chk" title="已撤销的记忆默认不显示；打开可以看到它们">
           <input type="checkbox" v-model="includeRevoked" @change="load()" /> 显示已撤销
         </label>
@@ -49,14 +66,10 @@
         <label class="mem-chk" title="有新待审批记忆时：除了置顶条，还发系统通知（窗口不在前台时）">
           <input type="checkbox" v-model="memoryNotify" @change="saveNotify" /> 待审批提醒
         </label>
-        <Button size="tool" variant="ghost" :disabled="busy" @click="load()">{{ busy ? '查…' : '搜索' }}</Button>
         <Button size="tool" variant="ghost" :disabled="busy" @click="rebuild()" title="重新读一遍记忆文件；改了磁盘上的文件后点这里">刷新列表</Button>
         <Button size="tool" variant="ghost" :disabled="busy" @click="openImport()">导入</Button>
-        <Button v-if="overview && overview.pending" size="tool" variant="ghost" :disabled="busy"
-          title="一次只过一条：Y 通过 / N 驳回 / → 跳过 / Esc 退出" @click="openWalk">逐条过堂 {{ overview.pending }}</Button>
         <Button size="tool" variant="ghost" :disabled="busy" @click="organizeAsk = true"
           title="从最近日志和已完成任务生成一份给 DSH 的整理包（不调模型、不写盘）；由 DSH 用 memory_write 起草，全部落待审批">生成整理包</Button>
-        <Button size="tool" variant="primary" @click="openNew()">＋ 记一条</Button>
       </div>
 
       <div v-if="notice" class="mem-notice">{{ notice }}</div>
@@ -208,7 +221,7 @@
           <span v-if="r.legacy" class="mem-legacy">旧格式</span>
         </div>
         <div class="mem-i-acts">
-          <Button size="sm" variant="ghost" @click="open(r.file)" title="看这句话和原文">{{ opened === r.file ? '收起' : '看原文' }}</Button>
+          <Button size="sm" variant="ghost" @click="open(r.file)" title="看这句话和原文">看原文</Button>
           <Button size="sm" variant="ghost" @click="openEdit(r)" title="改这句话 / 原文 / 参数">✏ 编辑</Button>
           <template v-if="r.status === '待审批'">
             <Button size="sm" variant="primary" @click="setStatus(r, '有效')"
@@ -221,10 +234,18 @@
           <Button v-else size="sm" variant="ghost" @click="setStatus(r, '有效')"
             title="恢复成有效（撤销≠删除，所以能恢复）">↺ 恢复有效</Button>
         </div>
-        <div class="mem-detail" v-if="opened === r.file">
-          <div v-if="openedClaim" class="mem-detail-claim">{{ openedClaim }}</div>
-          <pre class="mem-body">{{ openedEvidence || openedText }}</pre>
+      </div>
+    </div>
+
+    <!-- 原文预览（2026-11-27）：浮层看，不再把列表撑开 -->
+    <div v-if="opened" class="mem-edit-mask" @mousedown.self="closePreview">
+      <div class="mem-preview">
+        <div class="mem-preview-h">
+          <b>原文</b>
+          <span class="mem-preview-claim">{{ openedClaim }}</span>
+          <Button size="sm" variant="ghost" @click="closePreview">关闭</Button>
         </div>
+        <pre class="mem-preview-body">{{ openedEvidence || openedText || '（原文为空）' }}</pre>
       </div>
     </div>
 
@@ -502,6 +523,41 @@ const batchBusy = ref(false)
 /** 2026-11-20：项目 / 状态筛选 + 多选 */
 const projectFilter = ref('')
 const statusFilter = ref('')
+/** 低频筛选/动作面板（2026-11-27）：一排只留搜索、筛选、过堂、记一条 */
+const moreOpen = ref(false)
+const extraFilterCount = computed(() =>
+  (typeFilter.value ? 1 : 0) + (projectFilter.value ? 1 : 0)
+  + (includeRevoked.value ? 1 : 0) + (includePending.value ? 1 : 0),
+)
+/** 当前状态胶囊：只认"能被四个胶囊之一完整描述"的组合，其余留空（自定义勾选） */
+const statusChip = computed(() => {
+  if (statusFilter.value === '待审批') return '待审批'
+  if (statusFilter.value === '已撤销') return '已撤销'
+  if (statusFilter.value === '有效') return '有效'
+  if (!statusFilter.value && includeRevoked.value && includePending.value) return '全部'
+  if (!statusFilter.value && !includeRevoked.value && !includePending.value) return '有效'
+  return ''
+})
+function setStatusChip(k: string): void {
+  if (k === '有效') {
+    statusFilter.value = ''
+    includeRevoked.value = false
+    includePending.value = false
+  } else if (k === '待审批') {
+    statusFilter.value = '待审批'
+    includeRevoked.value = false
+    includePending.value = true
+  } else if (k === '已撤销') {
+    statusFilter.value = '已撤销'
+    includeRevoked.value = true
+    includePending.value = false
+  } else {
+    statusFilter.value = ''
+    includeRevoked.value = true
+    includePending.value = true
+  }
+  void load()
+}
 const selectedFiles = ref<string[]>([])
 /** 人工合并（2026-11-27 用户拍板 C）：勾 ≥2 条 → 只允许同类型 + 同作用域 + 都是有效。 */
 const manualMergeAsk = ref(false)
@@ -927,11 +983,6 @@ async function load() {
   }
 }
 
-/** 事故快捷筛（最近各项目事故频发）：再点一次恢复全部 */
-function quickType(t: string): void {
-  typeFilter.value = typeFilter.value === t ? '' : t
-  void load()
-}
 
 /** 全选本页 / 取消全选 */
 function toggleAllVisible(): void {
@@ -1161,6 +1212,14 @@ async function open(file: string) {
   } catch (e: any) {
     alert('读取失败：' + (e?.message || e))
   }
+}
+
+/** 关预览浮层（2026-11-27：原文不再把列表撑开） */
+function closePreview(): void {
+  opened.value = ''
+  openedText.value = ''
+  openedClaim.value = ''
+  openedEvidence.value = ''
 }
 
 async function rebuild() {

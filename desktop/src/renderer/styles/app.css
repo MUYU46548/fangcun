@@ -4816,6 +4816,18 @@ button[data-cost]::after {
   background: var(--card); color: var(--ink);
 }
 .mem-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; }
+/* 记忆页筛选/预览重做（2026-11-27）：一排只留搜索/筛选/过堂/记一条；状态用带计数的胶囊 */
+.mem-status-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.mem-more-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px;
+  padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 10px; background: var(--tint-3); }
+.mem-more-panel .mem-sel { height: 30px; }
+.mem-preview { width: min(820px, 94vw); max-height: 86vh; overflow: auto; background: var(--card);
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; box-shadow: var(--el-3); }
+.mem-preview-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.mem-preview-claim { flex: 1; min-width: 0; font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-preview-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.75;
+  color: var(--ink); background: var(--tint-3); border: 1px solid var(--line-2); border-radius: 8px;
+  padding: 12px 14px; max-height: 60vh; overflow: auto; font-family: ui-monospace, Consolas, monospace; }
 
 .mem-stat {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;

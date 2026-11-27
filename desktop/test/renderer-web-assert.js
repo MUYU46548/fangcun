@@ -10461,19 +10461,36 @@
         projSel.dispatchEvent(new Event('change', { bubbles: true }))
         await sleep(250)
       }
-      const statusSel = memSels.find((s) => (s.getAttribute('title') || '').indexOf('按状态筛') >= 0)
-      check('★★ 有「状态」筛选（待审批/有效/已撤销）', !!statusSel)
-      if (statusSel) {
-        statusSel.value = '待审批'
-        statusSel.dispatchEvent(new Event('change', { bubbles: true }))
+      const chips = $$('.memory-view .mem-status-chips button')
+      check('★★ 状态用带计数的胶囊（待审批/有效/已撤销/全部）',
+        chips.length === 4 && chips.some((b) => /待审批/.test(b.textContent || ''))
+          && chips.some((b) => /已撤销/.test(b.textContent || '')),
+        chips.map((b) => (b.textContent || '').trim()).join('|'))
+      const pendingChip = chips.find((b) => /待审批/.test(b.textContent || ''))
+      if (pendingChip) {
+        pendingChip.click()
         const hit = await waitFor(() => {
           const a = window.__fcTest.calls().filter((c) => c.name === 'memorySearch').pop()
           return !!a && (a.args[0] || {}).status === '待审批'
         }, 3000, 'memorySearch(status)')
-        check('★★ 选「待审批」真按状态筛（includePending 不开也看得见）', hit)
-        statusSel.value = ''
-        statusSel.dispatchEvent(new Event('change', { bubbles: true }))
+        check('★★ 点「待审批」真按状态筛（includePending 不开也看得见）', hit)
+        const effectiveChip = $$('.memory-view .mem-status-chips button')
+          .find((b) => /有效/.test(b.textContent || ''))
+        if (effectiveChip) effectiveChip.click()
         await sleep(300)
+      }
+
+      // 看原文（2026-11-27）：改为浮层预览，不再把列表撑开
+      const openBtn = $$('.memory-view .mem-item button').find((b) => /看原文/.test(b.textContent || ''))
+      check('★ 每条有「看原文」出口', !!openBtn)
+      if (openBtn) {
+        openBtn.click()
+        check('★★ 看原文是浮层预览（不把列表撑开）',
+          await waitFor(() => !!$('.mem-preview'), 3000, 'preview'))
+        const closePrev = $$('.mem-preview button').find((b) => (b.textContent || '').trim() === '关闭')
+        if (closePrev) closePrev.click()
+        check('★ 关闭预览 → 浮层消失',
+          await waitFor(() => !$('.mem-preview'), 2000, 'preview close'))
       }
 
       // 逐条过堂（2026-11-27 C）：入口在、只取待审批、打开一条一条过、退出不写盘
