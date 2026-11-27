@@ -1591,6 +1591,11 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .ask-group-k { flex: 0 0 auto; width: 4.6em; font-size: 11px; color: var(--muted); }
 .ask-chip { height: 28px; padding: 0 11px; font-size: 12px; white-space: nowrap; }
 .ask-hint { margin-top: 10px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+/* 问 AI（2026-11-27）：常驻一行 —— 不用先问结构化、也不用等它答不出来 */
+.ask-dsh-row { margin-top: 9px; align-items: center; flex-wrap: wrap; }
+.ask-dsh-label { flex: none; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; box-shadow: none; }
+.ask-dsh-hint { flex: 1 1 100%; font-size: 11.5px; color: var(--muted); line-height: 1.6; }
 /* 答案卡：标题一句话说清，明细两列对齐（键窄、值宽，值下面还能挂来源小字） */
 .ask-ans { margin-top: 18px; margin-bottom: 26px; border: 1px solid var(--border); border-radius: 12px; background: #fff;
   padding: 16px 18px; box-shadow: var(--shadow-card); }

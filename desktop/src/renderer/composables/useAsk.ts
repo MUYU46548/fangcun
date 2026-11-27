@@ -29,6 +29,13 @@ export function useAsk(deps: AskDeps) {
   const askQ = ref('')
   const askBusy = ref(false)
   const askAns = ref<any>(null)
+  // 问 AI（2026-11-27）：方寸不调自己的模型；用户选一个项目，问题 + 台账上下文直接派进 DSH。
+  const askDshProject = ref('')
+  const askDshBusy = ref(false)
+  const askDshProjects = computed(() => {
+    const arr = Array.isArray((projects as any)?.value) ? (projects as any).value : []
+    return arr.filter((p: any) => p && p.id).map((p: any) => ({ id: String(p.id), name: String(p.name || p.id) }))
+  })
   const askPresets = ref<Array<{ label: string; q: string }>>([])
 
   /** 常用问题由**主进程**给（界面不许自己写一份文案 —— 两边一漂移就成了两套问题集） */
@@ -118,6 +125,8 @@ export function useAsk(deps: AskDeps) {
         askAns.value = null
       } else {
         askAns.value = r
+        // 结构化答完顺手把项目带进「问 AI」的选择器，少点一次
+        if (r.projectId && !askDshProject.value) askDshProject.value = String(r.projectId)
       }
     } catch (e: any) {
       showToast('查询异常：' + (e?.message || e), 'error')
@@ -168,6 +177,63 @@ export function useAsk(deps: AskDeps) {
       showToast(`已复制给 DSH 的问题包（${md.length} 字）—— 粘到 DSH 会话里即可`, 'success')
     } catch (e: any) {
       showToast('复制失败：' + (e?.message || e), 'error')
+    }
+  }
+
+  /**
+   * 问 AI（2026-11-27 · 暮雨：「找不到任何一个入口问 AI『你觉得好的地图应该是什么样？』」）。
+   *
+   * 与上面的「打包给 DSH」区别：**这个真的发出去**（走 `context:dispatchMessage`，
+   * 和项目页「发送给 DSH」同一条通道）。方寸不调自己的模型；DSH 用用户配的模型回答。
+   */
+  function askDshMessage(): string {
+    const a = askAns.value
+    const q = askQ.value.trim()
+    const parts = [
+      '【方寸里问 AI】',
+      `问题：${q}`,
+      '',
+      '这是用户在方寸里直接问你的判断题 / 设计题，不是派活。请用你在 DSH 里配置的模型回答。',
+      '方寸不调用自己的模型（llm:ask 已退役）。',
+    ]
+    if (a) {
+      parts.push('', '方寸按台账算出的结构化事实（**不是结论**，别把它当答案）：')
+      if (a.title) parts.push(`- 结论：${a.title}`)
+      for (const l of (Array.isArray(a.lines) ? a.lines : [])) parts.push(`- ${l}`)
+      for (const r of (Array.isArray(a.rows) ? a.rows : [])) {
+        parts.push(`- ${r.k}：${r.v}${r.sub ? `（${r.sub}）` : ''}`)
+      }
+      if (a.source) parts.push(`- 来源：${a.source}`)
+    }
+    return parts.join('\n')
+  }
+
+  async function askToDsh(): Promise<void> {
+    const q = askQ.value.trim()
+    if (!q) { showToast('先写一句要问 AI 的问题', 'error'); return }
+    const pid = String(askDshProject.value || '').trim()
+    if (!pid) { showToast('先选一个项目 —— DSH 派单要落到项目上', 'error'); return }
+    if (askDshBusy.value) return
+    askDshBusy.value = true
+    try {
+      const tegula = (window as any).tegula
+      if (typeof tegula?.dispatchMessageDsh !== 'function') {
+        showToast('这个版本还没有「发送给 DSH」通道 —— 请更新方寸后再试', 'error')
+        return
+      }
+      const md = askDshMessage()
+      const r: any = await tegula.dispatchMessageDsh(pid, 'work', md)
+      if (!r || r.ok === false) {
+        if (r?.disabled) showToast('派单总闸还没开：设置 → 派单 打开后才能发给 DSH', 'error')
+        else if (r?.cooling) showToast(`冷却中：还要等 ${Math.ceil(Number(r.leftMs || 0) / 1000)} 秒`, 'error')
+        else showToast('没发出去：' + (r?.error || '未知原因'), 'error')
+        return
+      }
+      showToast(`已把问题发给 DSH（${r.chars || md.length} 字）—— DSH 里会冒出新会话，回答在那儿`, 'success')
+    } catch (e: any) {
+      showToast('发送失败：' + (e?.message || e), 'error')
+    } finally {
+      askDshBusy.value = false
     }
   }
 
@@ -270,6 +336,7 @@ export function useAsk(deps: AskDeps) {
   return {
     askQ, askBusy, askAns, askGroups,
     runAsk, askQuick, askToDshPackage,
+    askDshProject, askDshBusy, askDshProjects, askToDsh,
     correctOpen, correctText, correctBusy, correctErr, openCorrect, closeCorrect, runCorrect,
     batchBusy, runBatch,
     usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,

@@ -14,6 +14,18 @@
                  @keyup.enter="ctl.runAsk()" />
           <button class="pri ask-go" :disabled="ctl.askBusy || !ctl.askQ.trim()" @click="ctl.runAsk()">{{ ctl.askBusy ? '查…' : '查一下' }}</button>
         </div>
+
+        <!-- 问 AI（2026-11-27）：方寸不调自己的模型；问题 + 项目上下文直接派进 DSH。 -->
+        <div class="ask-row ask-dsh-row">
+          <span class="ask-dsh-label">问 AI</span>
+          <select class="ask-in" v-model="ctl.askDshProject" :disabled="ctl.askDshBusy">
+            <option value="">选一个项目…</option>
+            <option v-for="p in ctl.askDshProjects" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+          <button class="ghost ask-chip" :disabled="ctl.askDshBusy || !ctl.askQ.trim() || !ctl.askDshProject"
+            @click="ctl.askToDsh">{{ ctl.askDshBusy ? '发送中…' : '发给 DSH' }}</button>
+          <span class="ask-dsh-hint">判断题 / 设计题走这里：方寸不调模型，直接把问题 + 项目上下文发进 DSH 会话，回答在那边。</span>
+        </div>
         <div class="ask-groups">
           <div class="ask-group" v-for="g in ctl.askGroups" :key="g.name">
             <span class="ask-group-k" v-if="ctl.askGroups.length > 1">{{ g.name }}</span>
@@ -22,11 +34,10 @@
           </div>
         </div>
         <div class="ask-hint">
-          这一页不花钱：答案都从台账现算。点上面任一个，或者自己写一句。
+          「查一下」不花钱：答案都从台账现算，点上面任一个或自己写一句。
           <br />
-          <b>“打包给 DSH”什么时候出现？</b>只有结构化真算不出来的时候（比如“这事该怎么办”这类要判断的问题）——
-          方寸不再调自己的模型，只把问题 + 台账事实打包复制，你粘到 DSH 里用你配的模型回答。
-          出现就一定给，不出现就是这题已经答完了，不用猜。
+          <b>「问 AI」和它不一样：</b>把问题 + 项目上下文发给 DSH，用你在 DSH 里配的模型回答（花的是 DSH 的额度）。
+          方寸不调自己的模型；答不了的结构化题会出现「打包给 DSH」，那只是复制，不会发。
         </div>
       </div>
 

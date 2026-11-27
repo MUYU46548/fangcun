@@ -398,6 +398,15 @@ Promise.all([wb.planBatch(''), wb.planBatch('not-exist')]).then(([b1, b2]) => {
   check('  ★★ 报错来自字段读取、**不是**"模型调用失败"（说明护栏真排在花钱之前）',
     !/LLM|模型|调用失败/.test(b2.error || ''), b2.error)
 
+  // 2026-11-27：问答页的「问 AI」入口 —— 必须常驻，且真走派单通道（不是只复制）
+  const askViewSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'AskView.vue'), 'utf8')
+  check('★★ 问答页有常驻「问 AI」入口（不用先等结构化答不出来）',
+    /ask-dsh-row/.test(askViewSrc) && /ctl\.askToDsh/.test(askViewSrc) && /发给 DSH/.test(askViewSrc))
+  const useAskSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'composables', 'useAsk.ts'), 'utf8')
+  check('★★ 「问 AI」真走 DSH 派单通道（不是只复制到剪贴板）',
+    /dispatchMessageDsh\(/.test(useAskSrc))
+  check('★ 没选项目时明确拒绝，不假装发出去了', /先选一个项目/.test(useAskSrc))
+
   console.log(`\n==== ${PASS} 通过 / ${FAILS.length} 失败 ====`)
   if (FAILS.length) { FAILS.forEach((f) => console.log('  FAILED: ' + f)); process.exit(1) }
 }).catch((e) => {
