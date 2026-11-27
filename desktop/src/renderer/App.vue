@@ -875,7 +875,7 @@ import { readUiPref, saveUiPref } from './prefs'
 import { CANCEL_STATUS, isClosedStatus } from '../shared/cancelColumn'
 // 顶部工具栏工作区（2026-11-18）：布局算法是纯函数，放 shared 里好断言
 // ⚠ import 必须单行（模板绑定守卫的正则不跨行）
-import { DEFAULT_HIDDEN, MAX_VISIBLE, MIN_VISIBLE, PRESETS as VIEW_PRESETS, applyPreset, defaultLayout, describeLayout, normalizeLayout, resolveOrder, splitVisible, toggleVisible, type ViewLayout } from '../shared/viewLayout'
+import { MAX_VISIBLE, MIN_VISIBLE, PRESETS as VIEW_PRESETS, applyPreset, canonicalLayout, defaultLayout, describeLayout, normalizeLayout, resolveOrder, splitVisible, toggleVisible, type ViewLayout } from '../shared/viewLayout'
 import { makeDirtyGuard, snapOf } from './dirtyGuard'
 import { useTodos } from './composables/useTodos'
 import { useNotifications } from './composables/useNotifications'
@@ -2417,11 +2417,14 @@ const VIEWS_MIN_VISIBLE = MIN_VISIBLE
 const VIEWS_MAX_VISIBLE = MAX_VISIBLE
 /** 默认收起：他点名的三个低频功能（页签 16 个、上限 13 —— 收 3 个正好 13） */
 
-const viewLayout = ref<ViewLayout>(normalizeLayout(
+const viewLayout = ref<ViewLayout>(canonicalLayout(normalizeLayout(
   readUiPref<unknown>(VIEW_LAYOUT_KEY, null),
   views.map(v => v.id),
-  readUiPref<unknown>(VIEWS_COLLAPSED_KEY, DEFAULT_HIDDEN),
-))
+  // 2026-11-27：老键只在**真的存在**时当 legacy；没存过就交给 normalizeLayout 走 defaultLayout()。
+  // 以前这里塞 DEFAULT_HIDDEN 当兜底 → 新用户也走"老键迁移"分支，初始只收 3 个，
+  // 与「日常」预设（收 4–5 个）不是同一套 —— 这就是"日常不太固定"的真因。
+  readUiPref<unknown>(VIEWS_COLLAPSED_KEY, null),
+), views.map(v => v.id)))
 const moreOpen = ref(false)
 /** 自定义画布开着没有 */
 const viewLayoutOpen = ref(false)
@@ -2447,7 +2450,9 @@ function pickMoreView(id: string): void {
  * 画布里拖到一半反悔按取消，不产生任何写入（那就该真的没有痕迹）。
  */
 function commitViewLayout(next: ViewLayout): void {
-  const clean = normalizeLayout(next, views.map(v => v.id))
+  const ids = views.map(v => v.id)
+  // 2026-11-27：preset 必须与内容一致 —— 被改过的布局不许再自称「日常」。
+  const clean = canonicalLayout(normalizeLayout(next, ids), ids)
   viewLayout.value = clean
   saveUiPref(VIEW_LAYOUT_KEY, toPlain(clean))
 }
@@ -2465,7 +2470,7 @@ function closeViewLayout(): void {
 function onViewLayoutSave(next: ViewLayout): void {
   commitViewLayout(next)
   viewLayoutOpen.value = false
-  showToast(`顶部工具栏已换：${describeLayout(next)}（顶栏 ${views.length - next.hidden.length} 个）`, 'success')
+  showToast(`顶部工具栏已换：${describeLayout(viewLayout.value)}（顶栏 ${views.length - viewLayout.value.hidden.length} 个）`, 'success')
 }
 
 /** 画布按了「恢复默认（日常）」—— 只是把草稿换掉，仍要按保存 */

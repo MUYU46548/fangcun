@@ -119,7 +119,11 @@ export function defaultLayout(): ViewLayout {
  *   加页签时漏改这里会当场红（而不是悄悄少一个）。
  */
 export const ALL_DEFAULT_IDS = ['active', 'ask', 'todos', 'ideas', 'memory', 'logs', 'projects',
-  'blockers', 'roadmap', 'calendar', 'archive', 'trash', 'launchpad', 'decisions', 'skills',
+  'blockers', 'roadmap', 'calendar', 'archive', 
+  // 2026-11-27：已取消独立页。它不进任何预设的可见列表（低频），默认落在「更多」；
+  // ⚠ 这里漏了会让 `defaultLayout()` 与「日常」预设各算一套 —— 正是"日常不太固定"的真因。
+  'cancelled',
+  'trash', 'launchpad', 'decisions', 'skills',
   // 2026-11-20：插件单开一页（暮雨：“完全可以从技能分立出去单干”）。
   // 它**不进任何预设的可见列表** —— 顶栏本来就挤（同一次反馈里他又说了一遍），
   // 新页默认落在「更多」里，要用时点一次就有；想常驻也可以自己拖进工作区。
@@ -272,6 +276,36 @@ export function applyPreset(presetId: string, allIds: string[], presets: ViewPre
     }
   }
   return { ok: true, layout: { order: visible.concat(hidden), hidden, preset: p.id }, error: '' }
+}
+
+function sameSeq(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i])
+}
+
+/**
+ * 预设身份必须**从内容反推**，不能只信存下来的 `preset` 字段（2026-11-27）。
+ *
+ * 暮雨：「工作区的日常好像不是固定预设，我自定义改了也跟着变。」
+ * 根因形状：只要任一条保存路径漏了把 `preset` 改成 `custom`，一个被改过的布局
+ * 仍然自称「日常」—— 用户点「日常」再也回不到出厂那一套，而且看起来像预设本身被改了。
+ *
+ * 所以：与哪套预设的**可见顺序 + 收起顺序**逐项相同，就叫哪套；都不相同 = `custom`。
+ * 这样「日常」永远是出厂快照，自定义永远是自定义，不靠调用方记得改字段。
+ */
+export function canonicalPreset(layout: ViewLayout, allIds: string[], presets: ViewPreset[] = PRESETS): string {
+  const a = splitVisible(layout, allIds)
+  for (const p of presets) {
+    const r = applyPreset(p.id, allIds, presets)
+    if (!r.ok) continue
+    const b = splitVisible(r.layout, allIds)
+    if (sameSeq(a.visible, b.visible) && sameSeq(a.hidden, b.hidden)) return p.id
+  }
+  return 'custom'
+}
+
+/** 规整 + 把 `preset` 校正成与内容一致的那一套（启动与保存都走它） */
+export function canonicalLayout(layout: ViewLayout, allIds: string[]): ViewLayout {
+  return { ...layout, preset: canonicalPreset(layout, allIds) }
 }
 
 /** 布局是不是"什么都没动过"（用于「恢复默认」按钮的禁用态） */

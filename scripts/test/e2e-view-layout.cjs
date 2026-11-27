@@ -50,7 +50,7 @@ const V = compile()
 
 /** 与 App.vue 的 `views` 表同序的 17 个页签（这里独立写一份，防"实现改了测试跟着改"的自证循环） */
 const ALL = ['active', 'ask', 'todos', 'ideas', 'memory', 'logs', 'projects', 'blockers',
-  'roadmap', 'calendar', 'archive', 'trash', 'launchpad', 'decisions', 'skills',
+  'roadmap', 'calendar', 'archive', 'cancelled', 'trash', 'launchpad', 'decisions', 'skills',
   // 2026-11-20：插件单开一页（技能页瘦身的另一半）
   'plugins', 'services']
 
@@ -234,6 +234,31 @@ console.log('\n=== 七、describeLayout（两处共用一份文案）===')
     V.isDefaultLayout({ order: [], hidden: ['archive'], preset: 'daily' }) === false)
   check('★ isDefaultLayout：只换了顺序也不算默认',
     V.isDefaultLayout({ order: ['logs'], hidden: V.DEFAULT_HIDDEN, preset: 'daily' }) === false)
+}
+
+console.log('\n=== 八、preset 身份从内容反推（2026-11-27：日常不许被自定义带跑）===')
+{
+  const DAILY = V.PRESETS[0].id
+  const def = V.defaultLayout()
+  check('★★ 出厂默认（日常）认得出自己是 daily',
+    V.canonicalPreset(def, ALL) === DAILY, V.canonicalPreset(def, ALL))
+  // 改过一个页签的顺序，却仍自称 daily —— 旧实现会把这个当成"日常"，于是点日常回不到出厂
+  const moved = { order: [ALL[1], ALL[0], ...ALL.slice(2)], hidden: [...def.hidden], preset: DAILY }
+  check('★★ 被改过的布局不许再自称「日常」→ custom',
+    V.canonicalPreset(moved, ALL) === 'custom', V.canonicalPreset(moved, ALL))
+  check('★★ canonicalLayout 落盘前把 preset 校正成 custom',
+    V.canonicalLayout(moved, ALL).preset === 'custom', V.canonicalLayout(moved, ALL).preset)
+  // 内容等于「专注」，只是字段写错成 daily → 以内容为准
+  const focus = V.applyPreset('focus', ALL)
+  check('★ 字段写错但内容等于「专注」→ 认成专注（内容优先，不信字段）',
+    focus.ok && V.canonicalPreset({ ...focus.layout, preset: DAILY }, ALL) === 'focus',
+    focus.ok ? V.canonicalPreset({ ...focus.layout, preset: DAILY }, ALL) : focus.error)
+  // 点「日常」仍然是出厂那套，不受前面自定义影响
+  const again = V.applyPreset(DAILY, ALL)
+  check('★★ 点「日常」永远回到出厂快照（自定义不会改到预设本身）',
+    again.ok && V.canonicalPreset(again.layout, ALL) === DAILY
+      && JSON.stringify(again.layout.hidden) === JSON.stringify(def.hidden),
+    again.ok ? JSON.stringify(again.layout.hidden) : again.error)
 }
 
 console.log('')

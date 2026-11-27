@@ -591,8 +591,10 @@
             return 'wrapper z=' + (wrap ? getComputedStyle(wrap).zIndex : '?')
           })())
 
-          check('★★ 浮层不臃肿（整体高度 <= 160px；旧版光那段说明就占两行）',
-              ph > 0 && ph <= 160, 'height=' + ph.toFixed(1))
+          // 高度预算按**行数**算，而不是写死 160：2026-11-27 起「更多」真多了一项（已取消），
+          // 6 行菜单 187px 不是臃肿；写死 160 会逼着把正常项删掉。行高 28 + 上下内距 ~44。
+          check('★★ 浮层不臃肿（高度 <= 行数×30 + 44；旧版光那段说明就占两行）',
+              ph > 0 && ph <= rows.length * 30 + 44, 'height=' + ph.toFixed(1) + ' rows=' + rows.length)
             const rowHs = rows.map((b) => b.getBoundingClientRect().height)
             check('  菜单行等高（28px ± 2），不像一排输入框',
               rowHs.length > 0 && rowHs.every((h) => Math.abs(h - 28) <= 2),
