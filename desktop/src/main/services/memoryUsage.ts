@@ -144,7 +144,13 @@ export function readMemoryUsage(days = 30, now = Date.now(), opts: { recallOnly?
     } catch {
       continue // 坏行跳过，不影响其余（坏行数量由 memory-audit 报）
     }
-    if (opts.recallOnly && !RECALL_TOOLS.has(String(ev.tool || ''))) continue
+    if (opts.recallOnly) {
+      const tool = String(ev.tool || '')
+      if (!RECALL_TOOLS.has(tool)) continue
+      // 2026-11-27（用户拍板 A）：空 q 的 search 是"看目录"，不是检索/召回。
+      // 旧日志里这类行没有 q 字段；这里一并排除，历史假数据也不再生效。
+      if (tool === 'search' && !String(ev.q || '').trim()) continue
+    }
     const at = String(ev.at || '')
     const ms = Date.parse(at)
     if (!Number.isFinite(ms) || ms < cut) continue

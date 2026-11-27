@@ -58,6 +58,7 @@
       </div>
 
       <div v-if="notice" class="mem-notice">{{ notice }}</div>
+      <div v-if="moreCount" class="mem-more">还有 {{ moreCount }} 条没列出来（按相关度/预算截断，不是没有）</div>
 
       <div v-if="pendingVisible.length || selectedFiles.length" class="mem-batch">
         <label class="mem-chk" title="勾上后整页条目一起选中；再点取消">
@@ -170,6 +171,7 @@
         <div class="mem-i-sub">
           <span v-if="r.time" class="mem-when">{{ fmtTime(r.time) }}</span>
           <span v-if="r.project" class="mem-proj">{{ r.project }}</span>
+          <span v-if="r.source" class="mem-source" :title="'来源：' + r.source">来源 {{ r.source }}</span>
           <span class="mem-conf" title="可信度：你亲口说的/已核实的高，AI 推断的低">可信 {{ confidencePct(r.confidence) }}</span>
           <span class="mem-imp-num" title="重要度 1–5">重要 {{ r.importance }}/5</span>
           <span v-for="tg in r.tags" :key="tg" class="mem-chip">{{ tg }}</span>
@@ -398,6 +400,7 @@ const props = defineProps<{ focusPending?: number }>()
  */
 const rows = ref<any[]>([])
 const overview = ref<any>(null)
+const moreCount = ref(0)
 const q = ref('')
 const typeFilter = ref('')
 const includeRevoked = ref(false)
@@ -764,8 +767,12 @@ async function load() {
       status: statusFilter.value || undefined,
       includeRevoked: includeRevoked.value || !!statusFilter.value,
       includePending: includePending.value || !!statusFilter.value,
+      // 2026-11-27（用户拍板 C）：页面以前只拿默认 10 条，第 11 条在默认视图里根本不存在。
+      // 取 50（服务端上限），并用返回的 dropped 明说"还有 N 条没列出来"。
+      limit: 50,
     })
     rows.value = r?.rows || []
+    moreCount.value = Math.max(0, Number(r?.dropped) || 0)
     overview.value = r?.overview || null
     // 合并候选（P16.3）：只读计算；老 preload 没有这口时静默跳过，不影响列表
     mergeCandidates.value = []

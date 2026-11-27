@@ -52,10 +52,18 @@ PARITY_PROBES = ['项目', '状态', '证据', '备份', '日志']
 MAX_HITS = 40  # 命中数取回上限（够判断"是不是全库"）
 
 
-def run_memory_q(q):
-    """跑一次 `memory.py --q <q> --json`，返回条目列表。"""
+def run_memory_q(q, include_all=False):
+    """跑一次 `memory.py --q <q> --json`，返回条目列表。
+
+    `include_all=True` = 与 TS 守卫同口径（`includePending/Revoked` 全含）。
+    2026-11-27 修：对账那条以前只传 `--q`，Python 默认排除待审批/已撤销，
+    TS 侧却全含 —— 一旦某条待审批/已撤销的记忆里出现探针词，就会假红（29 vs 31）。
+    """
+    args = [sys.executable, MEM_PY, '--q', q, '--json']
+    if include_all:
+        args.append('--all')
     out = subprocess.run(
-        [sys.executable, MEM_PY, '--q', q, '--json'],
+        args,
         cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace',
     )
     if out.returncode != 0:
@@ -147,7 +155,7 @@ def check(haystack_mode='normal'):
             ok('编译产物存在（否则这一节是空转）', False, DIST_MEM + ' 不存在，先 npm run build')
         else:
             for q in PARITY_PROBES + KEYNAME_PROBES + CONTENT_PROBES:
-                py = len(run_memory_q(q))
+                py = len(run_memory_q(q, include_all=True))
                 ts = ts_hits(q)
                 if ts is None:
                     ok('TS 侧可调用（%s）' % q, False, 'node 跑不起来或编译产物加载失败')

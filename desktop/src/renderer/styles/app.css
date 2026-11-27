@@ -4881,6 +4881,8 @@ button[data-cost]::after {
 .mem-legacy { padding: 1px 6px; border-radius: 5px; background: #f2f2f4; color: #888; font-size: 10.5px; }
 .mem-pin { padding: 1px 6px; border-radius: 5px; background: #eaf6ee; border: 1px solid #bfe3ca; color: #2c6b3f; font-size: 10.5px; }
 .mem-conf, .mem-imp-num { font-variant-numeric: tabular-nums; opacity: .85; }
+.mem-source { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-more { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .mem-count { align-self: flex-end; font-size: 10.5px; color: var(--muted); }
 .mem-num { width: 90px; }
 .mem-ta-claim { min-height: 52px; }

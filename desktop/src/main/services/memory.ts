@@ -511,7 +511,10 @@ export function searchMemory(q: MemoryQuery = {}): {
   const rows = ranked.rows.map((x) => ({ ...x.item, score: x.score, relevance: x.relevance }))
   // 记一次召回（2026-11-24）：不改源文件、写失败静默、只记 id。
   // 它让「哪条从没被用过」变成可算的，而不是要人读全库去判 —— 那是几千万 token 的根源。
-  try { recordMemoryUsage('search', rows.map((x) => x.id), q.q) } catch { /* 静默 */ }
+  // 2026-11-27（用户拍板 A）：**空 q 的列表加载不算召回**。页面一打开就把 top-10 记成
+  // "刚用过"，会让新鲜度/使用强度自我固化 —— 这正是"使用率 96.4%"的假象来源。
+  const recallQuery = String(q.q || '').trim()
+  try { if (recallQuery) recordMemoryUsage('search', rows.map((x) => x.id), recallQuery) } catch { /* 静默 */ }
   return {
     rows,
     total: ranked.total,
@@ -669,7 +672,7 @@ export function searchLedgers(q: {
  *
  * 返回的 `text` 是 body（不含 frontmatter）；`chars` 是 body 字符数。
  */
-export function memoryCore(): {
+export function memoryCore(opts: { record?: boolean } = {}): {
   ok: boolean
   text: string
   chars: number
@@ -710,11 +713,15 @@ export function memoryCore(): {
     const truncated = text.length > budget
     // 记一次 core 注入（2026-11-24）：core 是**每轮都带**的，所以它覆盖到的条目
     // 使用强度天然最高 —— 这个信号对"哪条该留"很关键。
-    try {
-      const ids = (String(text).match(/→\s*(mem-[\w-]+)/g) || [])
-        .map((x) => x.replace(/^→\s*/, '').trim())
-      recordMemoryUsage('core', ids, '')
-    } catch { /* 静默 */ }
+    // 2026-11-27（用户拍板 A）：只有**真注入**才记。概览/体检只是读一眼 core 多长，
+    // 以前它们也走这里 → 5 秒/10 秒轮询把 core 刷成 95.5% 的"使用"，必须分开。
+    if (opts.record !== false) {
+      try {
+        const ids = (String(text).match(/→\s*(mem-[\w-]+)/g) || [])
+          .map((x) => x.replace(/^→\s*/, '').trim())
+        recordMemoryUsage('core', ids, '')
+      } catch { /* 静默 */ }
+    }
     const pinnedCount = scanEntries().filter((r) => r.status === '有效' && r.pinned).length
     return {
       ok: true,
@@ -988,7 +995,7 @@ export function memoryOverview() {
   const pendingLatest = pendingRows[0]
     ? { file: pendingRows[0].file, claim: pendingRows[0].claim, project: pendingRows[0].project || '', time: pendingRows[0].time || '' }
     : null
-  const core = memoryCore()
+  const core = memoryCore({ record: false })
   return {
     total: rows.length,
     effective: rows.filter((r) => r.status === '有效').length,
@@ -1057,7 +1064,7 @@ export function memoryCheck(): {
       }
     }
   }
-  const core = memoryCore()
+  const core = memoryCore({ record: false })
   if (!core.missing && core.chars > core.budget) {
     issues.push(`memory/core.md ${core.chars} 字，超过预算 ${core.budget}`)
   }

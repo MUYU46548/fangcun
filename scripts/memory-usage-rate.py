@@ -83,6 +83,10 @@ def main():
                     continue
                 if not isinstance(ev, dict) or ev.get('tool') not in RECALL:
                     continue
+                # 2026-11-27（用户拍板 A）：空 q 的 search 是列表浏览，不是检索/召回。
+                # 旧日志里这些行没有 q 字段 —— 一并排除，历史的 96.4% 假象也不再生效。
+                if ev.get('tool') == 'search' and not str(ev.get('q') or '').strip():
+                    continue
                 ids = ev.get('ids')
                 if not isinstance(ids, list):
                     continue
