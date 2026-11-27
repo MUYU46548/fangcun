@@ -4823,6 +4823,7 @@ button[data-cost]::after {
 .mem-merge-claim { color: var(--ink); }
 .mem-merge-ids { font-size: 11.5px; color: var(--muted); }
 .mem-merge-confirm { color: var(--danger-text); font-size: 12px; }
+.mem-merge-why { color: var(--danger-text); font-size: 12px; }
 
 .mem-empty {
   margin-top: 18px; padding: 22px 18px; text-align: center;

@@ -227,8 +227,13 @@ export function registerIpcHandlers(): void {
 
   // 合并有根（P16.3）：候选只读；合并是用户点的，会撤销被并条目 —— 不删文件。
   guardedHandle('memoryMergeCandidates', () => memoryService.mergeCandidates())
-  guardedHandle('memoryMerge', (_event, ids: any) => {
-    const r = memoryService.mergeMemories(Array.isArray(ids) ? ids.map((x: any) => String(x)) : [])
+  guardedHandle('memoryMerge', (_event, input: any) => {
+    // 兼容两种调用：旧 preload 直接传 ids[]；新调用传 { ids, manual?, note? }
+    const ids = Array.isArray(input) ? input : (Array.isArray(input?.ids) ? input.ids : [])
+    const opts = Array.isArray(input)
+      ? {}
+      : { manual: input?.manual === true, note: String(input?.note || '') }
+    const r = memoryService.mergeMemories(ids.map((x: any) => String(x)), opts)
     if (r.ok) { try { memoryService.rebuildIndex() } catch { /* 同上 */ } }
     return r
   })

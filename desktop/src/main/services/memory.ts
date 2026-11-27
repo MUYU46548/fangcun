@@ -1865,7 +1865,7 @@ export function mergeCandidates(): { ok: boolean; clusters: MemoryMergeCandidate
  * 拒绝条件（说清楚，不许静默）：不足 2 条 / id 不存在 / 不是有效 / 类型或作用域不同 /
  * 覆盖比不够 45%（不构成重复簇）/ 合并句没有根。
  */
-export function mergeMemories(ids: string[], opts: { note?: string } = {}): MemoryMergeResult {
+export function mergeMemories(ids: string[], opts: { note?: string; manual?: boolean } = {}): MemoryMergeResult {
   const want = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x || '').trim()).filter(Boolean))]
   if (want.length < 2) return { ok: false, error: '合并至少要选两条' }
 
@@ -1881,17 +1881,33 @@ export function mergeMemories(ids: string[], opts: { note?: string } = {}): Memo
     return { ok: false, error: '只能合并同类型、同作用域的条目（不串味）' }
   }
 
-  const entries: MergeEntry[] = rows.map((r) => ({
-    id: r.id, scope: r.scopeV3, kind: r.type, claim: r.claim, evidence: r.evidence,
-  }))
-  const cluster = clusterEntries(entries).find((c) => want.every((id) => c.ids.includes(id)))
-  if (!cluster) return { ok: false, error: '这几条不构成重复簇（覆盖比不够 45%），拒绝合并' }
-  const plan = mergeCluster(cluster)
-  if (!plan) return { ok: false, error: '合并计划不成立（合并句没有根）' }
-
-  // 幸存者 = 最长的那句原话（plan.claim 就是它；claim 相同则取第一条）
-  const survivor = rows.find((r) => r.claim === plan.claim)
-    || rows.slice().sort((a, b) => b.claim.length - a.claim.length)[0]
+  let survivor: MemoryEntry
+  let planClaim = ''
+  let planScope = scope
+  let planKind = kind
+  let planShare = 0
+  if (opts.manual) {
+    // 2026-11-27（用户拍板 C）：**人工合并**不要求 45% 字面簇 —— 用户自己看出重复就该能合。
+    // 仍然只允许同类型、同作用域（上面已校验），幸存者取最长原句，不生成新句子。
+    survivor = rows.slice().sort((a, b) => b.claim.length - a.claim.length)[0]
+    planClaim = survivor.claim
+    planScope = survivor.scopeV3
+    planKind = survivor.type
+  } else {
+    const entries: MergeEntry[] = rows.map((r) => ({
+      id: r.id, scope: r.scopeV3, kind: r.type, claim: r.claim, evidence: r.evidence,
+    }))
+    const cluster = clusterEntries(entries).find((c) => want.every((id) => c.ids.includes(id)))
+    if (!cluster) return { ok: false, error: '这几条不构成重复簇（覆盖比不够 45%），拒绝合并' }
+    const plan = mergeCluster(cluster)
+    if (!plan) return { ok: false, error: '合并计划不成立（合并句没有根）' }
+    survivor = rows.find((r) => r.claim === plan.claim)
+      || rows.slice().sort((a, b) => b.claim.length - a.claim.length)[0]
+    planClaim = plan.claim
+    planScope = plan.scope
+    planKind = plan.kind
+    planShare = plan.share
+  }
   const mergedIds = want.filter((id) => id !== survivor.id)
   const done: string[] = []
   for (const id of mergedIds) {
@@ -1915,10 +1931,11 @@ export function mergeMemories(ids: string[], opts: { note?: string } = {}): Memo
       at: localIso(new Date()),
       ids: want,
       survivor: survivor.id,
-      claim: plan.claim,
-      scope: plan.scope,
-      kind: plan.kind,
-      share: plan.share,
+      claim: planClaim,
+      scope: planScope,
+      kind: planKind,
+      share: planShare,
+      manual: opts.manual === true,
       note: opts.note || '',
     }) + '\n', 'utf-8')
   } catch (e: any) {

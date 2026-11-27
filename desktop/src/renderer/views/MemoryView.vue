@@ -139,6 +139,25 @@
         </div>
       </div>
 
+      <!-- 人工合并（2026-11-27 用户拍板 C）：自己看出重复也能合，不必等 45% 字面簇 -->
+      <div v-if="selectedFiles.length >= 2" class="mem-merge">
+        <div class="mem-merge-h">
+          <b>把选中的 {{ selectedFiles.length }} 条合成一条</b>
+          <span>保留最长原句；其余标「已撤销 + 被合并」，文件不删。</span>
+          <span v-if="!manualMerge.ok" class="mem-merge-why">{{ manualMerge.why }}</span>
+        </div>
+        <div class="mem-merge-row">
+          <span class="mem-merge-ids">只能合「同类型、同作用域」的有效条目</span>
+          <template v-if="manualMergeAsk">
+            <span class="mem-merge-confirm">确认合并 {{ manualMerge.ids.length }} 条？</span>
+            <Button size="tool" variant="primary" :disabled="mergeBusy" @click="doManualMerge">确认合并</Button>
+            <Button size="tool" variant="ghost" :disabled="mergeBusy" @click="manualMergeAsk = false">取消</Button>
+          </template>
+          <Button v-else size="tool" variant="ghost" :disabled="!manualMerge.ok || mergeBusy"
+            :title="manualMerge.ok ? '' : manualMerge.why" @click="manualMergeAsk = true">合并选中</Button>
+        </div>
+      </div>
+
       <!-- 空态：必须分清"还没录"与"筛出来没有" -->
       <div class="mem-empty" v-if="!rows.length && !busy">
         <template v-if="overview && overview.total === 0">
@@ -438,6 +457,19 @@ const batchBusy = ref(false)
 const projectFilter = ref('')
 const statusFilter = ref('')
 const selectedFiles = ref<string[]>([])
+/** 人工合并（2026-11-27 用户拍板 C）：勾 ≥2 条 → 只允许同类型 + 同作用域 + 都是有效。 */
+const manualMergeAsk = ref(false)
+const manualMerge = computed(() => {
+  const picked = rows.value.filter((r) => selectedFiles.value.includes(r.file))
+  const no = (why: string) => ({ ok: false, why, ids: [] as string[] })
+  if (picked.length < 2) return no('至少选两条')
+  if (picked.length !== selectedFiles.value.length) return no('有选中项不在当前列表，刷新后再试')
+  if (picked.some((r) => r.status !== '有效')) return no('只能合并「有效」条目')
+  const k = picked[0].type
+  const s = picked[0].scopeV3
+  if (picked.some((r) => r.type !== k || r.scopeV3 !== s)) return no('必须同类型、同作用域')
+  return { ok: true, why: '', ids: picked.map((r) => String(r.id)) }
+})
 const memoryNotify = ref(true)
 const projectOptions = computed<string[]>(() => {
   const bp = (overview.value && overview.value.byProject) || {}
@@ -708,6 +740,27 @@ async function doMerge(c: any): Promise<void> {
     }
     notice.value = `已合并 ${r.merged ? r.merged.length : 0} 条进「${r.claim || r.id}」；合并记录写进 memory/merged.jsonl。`
     mergeAsk.value = ''
+    await load()
+  } catch (e: any) {
+    alert('合并失败：' + (e?.message || e))
+  } finally {
+    mergeBusy.value = false
+  }
+}
+
+/** 人工合并（2026-11-27 C）：不要求 45% 字面簇，服务端只校验同类型 + 同作用域 */
+async function doManualMerge(): Promise<void> {
+  if (!manualMerge.value.ok) return
+  mergeBusy.value = true
+  try {
+    const r: any = await (window as any).tegula.memoryMerge(manualMerge.value.ids, { manual: true })
+    if (!r?.ok) {
+      alert('没合并：' + (r?.error || '未知原因'))
+      return
+    }
+    notice.value = `已合并 ${r.merged ? r.merged.length : 0} 条进「${r.claim || r.id}」；文件没删。`
+    manualMergeAsk.value = false
+    selectedFiles.value = []
     await load()
   } catch (e: any) {
     alert('合并失败：' + (e?.message || e))

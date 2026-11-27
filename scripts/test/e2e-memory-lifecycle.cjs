@@ -139,6 +139,29 @@ check('★★ 被并条目标「已撤销 + 被合并」', /^状态: 已撤销$/
 check('★★ merged.jsonl 追加了记录', fs.existsSync(path.join(tmpRoot, 'memory', 'merged.jsonl'))
   && /"survivor":"/.test(fs.readFileSync(path.join(tmpRoot, 'memory', 'merged.jsonl'), 'utf-8')))
 
+// ── ⑦b 人工合并（2026-11-27 用户拍板 C）──────────────────────────────
+// 用户自己看出重复也要能合：不要求 45% 字面簇，但仍必须同类型 + 同作用域。
+console.log('\n-- ⑦b 人工合并（不要求 45%，但不许串味）--')
+const h1 = makeTopic('人工合并：备份只留最近十份', 'world')
+const h2 = makeTopic('人工合并：周末不跑自动清理', 'world')
+mem.setMemoryStatus(h1.file, '有效')
+mem.setMemoryStatus(h2.file, '有效')
+const autoRefuse = mem.mergeMemories([h1.id, h2.id])
+check('★★ 自动合并仍拒绝低重合（45% 门槛没被拆掉）',
+  autoRefuse.ok === false && /45%/.test(autoRefuse.error || ''), autoRefuse.error || '')
+const manual = mem.mergeMemories([h1.id, h2.id], { manual: true })
+check('★★ 人工合并放行（同类型 + 同作用域）', manual.ok === true && manual.merged.length === 1, manual.error || '')
+check('★ 人工合并仍不新增句子、幸存者是原句',
+  manual.ok === true && [h1.claim, h2.claim].includes(manual.claim), manual.claim || '')
+const x1 = makeTopic('人工合并：类型不同不许合（纪律）', 'world')                    // 纪律
+const x2 = mem.createMemory({
+  type: '事故', claim: '人工合并：类型不同不许合（事故）', evidence: '证据',
+  source: 'e2e-lifecycle', project: 'p1',
+}, { force: true })
+const crossKind = mem.mergeMemories([x1.id, x2.id], { manual: true })
+check('★★ 人工合并仍拒绝不同类型（不串味）',
+  crossKind.ok === false && /同类型/.test(crossKind.error || ''), crossKind.error || '')
+
 // ── ⑧ 计量：usage.jsonl 真有召回记录 ──────────────────────────────────
 console.log('\n-- ⑧ 计量（召回才记；core 不进召回）--')
 const u = usage.readMemoryUsage(30, Date.now(), { recallOnly: true })

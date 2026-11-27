@@ -33,7 +33,8 @@ contextBridge.exposeInMainWorld('tegula', {
   memoryBatchUpdate: (files: string[], patch: any) => ipcRenderer.invoke('memoryBatchUpdate', files, patch),
   /** 合并有根：候选只读；合并由用户点（会撤销被并条目，不删文件） */
   memoryMergeCandidates: () => ipcRenderer.invoke('memoryMergeCandidates'),
-  memoryMerge: (ids: string[]) => ipcRenderer.invoke('memoryMerge', ids),
+  memoryMerge: (ids: string[], opts?: { manual?: boolean; note?: string }) =>
+    ipcRenderer.invoke('memoryMerge', opts ? { ids, ...opts } : ids),
   /** 有新待审批 → 通知中心/系统通知（主进程自己算 count，不信渲染层） */
   memoryNotifyPending: () => ipcRenderer.invoke('memoryNotifyPending'),
   
