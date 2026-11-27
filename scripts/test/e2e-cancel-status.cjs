@@ -113,8 +113,10 @@ check('★ 有切换按钮且落盘（刷新后还记着）',
   /function toggleCancelledColumn\(\)/.test(appSrc) && /saveUiPref\(SHOW_CANCELLED_PREF_KEY/.test(appSrc))
 check('★ 按钮绑在模板上（不是死控件）',
   /@click="toggleCancelledColumn"/.test(appSrc))
-check('★ 按钮只在「按状态」分组时出现（按项目/优先级时这一列不存在，显示开关是错的）',
-  /v-if="isBoardView && groupMode === 'status'"/.test(appSrc))
+check('★ 按钮在看板常驻（2026-11-27 用户：找不到；不再只在「按状态」分组时出现）',
+  /v-if="isBoardView"/.test(appSrc) && !/v-if="isBoardView && groupMode === 'status'"/.test(appSrc))
+check('★ 非「按状态」分组时点它 → 自动切回按状态（否则开关在别的分组里什么也看不见）',
+  /if \(showCancelledColumn\.value && groupMode\.value !== 'status'\) groupMode\.value = 'status'/.test(appSrc))
 
 // ── ③ 口径只有一份，且真被用上了 ───────────────────────────────────────
 console.log('\n-- ③ 终态口径只有一份，各处都改用常量 --')
