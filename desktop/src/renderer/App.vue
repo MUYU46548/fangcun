@@ -219,7 +219,7 @@
               ? '现在会显示「已取消」这一列（点一下收起来）'
               : '「已取消」这一列默认不显示（点一下展开）—— 它不影响完成/驳回的统计口径'"
             @click="toggleCancelledColumn">
-            {{ showCancelledColumn ? '👁 含已取消' : '👁 已取消' }}
+            {{ showCancelledColumn ? '👁 含已取消' : '👁 已取消' }}<template v-if="cancelledCount"> {{ cancelledCount }}</template>
           </button>
 
           <PopoverRoot :open="fbarPanel === 'sort'" @update:open="onPanelOpen('sort', $event)">
@@ -4267,6 +4267,11 @@ const columns = computed(() => (
     ? columnsRaw.value
     : columnsRaw.value.filter((c) => c.key !== CANCEL_STATUS)
 ))
+/** 已取消的卡数（2026-11-27）：开关上带数字，别让用户猜「这一列到底有没有东西」 */
+const cancelledCount = computed(() => {
+  const g: any = columnsRaw.value.find((c: any) => c.key === CANCEL_STATUS)
+  return Array.isArray(g?.tasks) ? g.tasks.length : 0
+})
 function toggleCancelledColumn(): void {
   showCancelledColumn.value = !showCancelledColumn.value
   saveUiPref(SHOW_CANCELLED_PREF_KEY, showCancelledColumn.value)

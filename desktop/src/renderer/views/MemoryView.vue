@@ -60,6 +60,12 @@
       </div>
 
       <div v-if="notice" class="mem-notice">{{ notice }}</div>
+      <div v-if="createdBar" class="mem-created">
+        <b>刚记下</b>
+        <span class="mem-created-claim">{{ createdBar.claim }}</span>
+        <Button size="sm" variant="ghost" @click="open(createdBar.file)">看原文</Button>
+        <Button size="sm" variant="ghost" @click="createdBar = null">关闭</Button>
+      </div>
       <div v-if="moreCount" class="mem-more">还有 {{ moreCount }} 条没列出来（按相关度/预算截断，不是没有）</div>
 
       <div v-if="pendingVisible.length || selectedFiles.length" class="mem-batch">
@@ -177,7 +183,8 @@
       </div>
 
       <!-- 结果 -->
-      <div class="mem-item" v-for="r in rows" :key="r.file">
+      <div class="mem-item" :class="{ 'mem-created-hit': createdBar && createdBar.id === r.id }"
+        :data-mem-row="r.id" v-for="r in rows" :key="r.file">
         <div class="mem-i-h">
           <label class="mem-pick" title="选中后可批量通过 / 驳回 / 改项目分类">
             <input type="checkbox" :value="r.file" v-model="selectedFiles" />
@@ -433,7 +440,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 
 /** App 的置顶条「去审批」传进来的非零序号：切到「待审批」筛选 */
@@ -457,6 +464,8 @@ const props = defineProps<{ focusPending?: number }>()
 const rows = ref<any[]>([])
 const overview = ref<any>(null)
 const moreCount = ref(0)
+/** 刚建的那条（2026-11-27）：常驻一条，列表被筛选/上限挡掉也找得到 */
+const createdBar = ref<{ id: string; file: string; claim: string } | null>(null)
 const q = ref('')
 const typeFilter = ref('')
 const includeRevoked = ref(false)
@@ -728,6 +737,7 @@ async function saveEdit(approve = false): Promise<void> {
     // 通过后 setMemoryStatus 会把「取代」指向的旧版自动撤销。
     const approved = !!file && formStatus.value === '有效' && !!formId.value
     let targetFile = file
+    let created: any = null
     if (approved) {
       const made: any = await api.memoryCreate({ ...f, supersedes: formId.value })
       if (!made?.ok) {
@@ -753,6 +763,7 @@ async function saveEdit(approve = false): Promise<void> {
           + (r?.duplicate ? `（已有：${r.duplicate.claim}）` : '')
         return
       }
+      created = r
     }
     // 编辑待审批条目：存完顺手转正（一次点击完成「改 + 通过」）；
     // 已批准条目的新版本也一样 —— 通过的是新文件，旧版随之撤销。
@@ -768,6 +779,20 @@ async function saveEdit(approve = false): Promise<void> {
     formId.value = ''
     formStatus.value = ''
     await load()
+    // 2026-11-27（用户：刚建的记忆「石沉大海」）：新建后必须立刻找得到。
+    // 插一条常驻「刚记下」，并在列表里定位高亮；列表被筛选/上限挡掉也不会丢。
+    if (created?.id) {
+      createdBar.value = {
+        id: String(created.id),
+        file: String(created.file || ''),
+        claim: String(f.claim || ''),
+      }
+      await nextTick()
+      const el = document.querySelector(`[data-mem-row="${created.id}"]`)
+      if (el && typeof (el as any).scrollIntoView === 'function') {
+        (el as any).scrollIntoView({ block: 'center', behavior: 'smooth' })
+      }
+    }
   } catch (e: any) {
     editErr.value = '保存失败：' + (e?.message || e)
   } finally {
