@@ -1122,6 +1122,16 @@ export type ScanMode = 'active' | 'all'
 
 interface TaskCache { sig: string; tasks: Task[]; errors: string[] }
 const _taskCaches: Partial<Record<ScanMode, TaskCache>> = {}
+/**
+ * 单文件解析缓存（2026-11-27 性能）：签名缓存失效时，不再把所有 330+ 个文件重读一遍，
+ * 只重解析 **size / mtime 变了** 的那几个。
+ *
+ * 为什么必须做：agent 每写一张卡就会让签名变一次；旧实现一变就全量 `parseTask`，
+ * 用户表现就是「点个页签卡一下」。这里按文件粒度兜住，语义不变（mtime 变了才重读）。
+ * 缓存条目是只读 Task 对象，和签名缓存返回同一批对象，调用方本就当只读用。
+ */
+interface TaskFileCacheEntry { size: number; mtimeMs: number; task: Task | null }
+const _taskFileCache = new Map<string, TaskFileCacheEntry>()
 
 /**
  * 文件头是否像任务文件（以 --- 或 === 开头）。
@@ -1161,6 +1171,7 @@ const ARCHIVE_SEG_RE = /[\\/]archive[\\/]/i
 export function invalidateTaskCache(): void {
   delete _taskCaches.active
   delete _taskCaches.all
+  _taskFileCache.clear()
 }
 
 /**
@@ -1172,7 +1183,7 @@ export function loadAllTasksRaw(mode: ScanMode = 'all'): Task[] {
   if (!fs.existsSync(TASK_DIR)) return []
 
   const skipArchive = mode === 'active'
-  const files: string[] = []
+  const files: Array<{ p: string; size: number; mtimeMs: number }> = []
   let h = 0x811c9dc5
   let count = 0
   const mix = (s: string) => {
@@ -1205,7 +1216,7 @@ export function loadAllTasksRaw(mode: ScanMode = 'all'): Task[] {
         }
         // 保留 mtimeMs 原始精度（NTFS 为 100ns）—— 同一毫秒内的重复写也能区分
         mix(entry.name + '|' + st.size + '|' + st.mtimeMs)
-        files.push(fullPath)
+        files.push({ p: fullPath, size: st.size, mtimeMs: st.mtimeMs })
         count++
       }
     }
@@ -1227,23 +1238,31 @@ export function loadAllTasksRaw(mode: ScanMode = 'all'): Task[] {
   const byKey = new Map<string, Task>()
   const dup: string[] = []
   for (const f of files) {
-    const task = parseTask(f)
+    // 单文件缓存命中：size + mtime 都没变 → 直接复用上次解析结果（不读文件内容）
+    const hit = _taskFileCache.get(f.p)
+    let task: Task | null
+    if (hit && hit.size === f.size && hit.mtimeMs === f.mtimeMs) {
+      task = hit.task
+    } else {
+      task = parseTask(f.p)
+      _taskFileCache.set(f.p, { size: f.size, mtimeMs: f.mtimeMs, task })
+    }
     if (task) {
       // 归档与否 = 路径说了算（唯一权威定义，见 AGENTS.md 归档视图语义铁律）。
       // 在这里统一盖章，避免"状态标签 / 路径标签 / archived 字段"三套并存互相打架。
-      if (ARCHIVE_SEG_RE.test(f)) task.archived = true
+      if (ARCHIVE_SEG_RE.test(f.p)) task.archived = true
       const key = task.id + (task.archived ? '|arch' : '|act')
       const prev = byKey.get(key)
       if (!prev) {
         byKey.set(key, task)
       } else {
-        dup.push(path.relative(TASK_DIR, f))
+        dup.push(path.relative(TASK_DIR, f.p))
         const canonical = (t: Task) => path.basename(t.path) === `${t.id}.md`
         if (canonical(task) && !canonical(prev)) byKey.set(key, task)
       }
-    } else if (looksLikeTaskFile(f)) {
+    } else if (looksLikeTaskFile(f.p)) {
       // 有 frontmatter 却解析不出来 = 文件真的坏了，不能静默跳过
-      errors.push(path.relative(TASK_DIR, f))
+      errors.push(path.relative(TASK_DIR, f.p))
     }
   }
   if (dup.length) {
@@ -1254,6 +1273,8 @@ export function loadAllTasksRaw(mode: ScanMode = 'all'): Task[] {
       console.warn(`[tasks] 同一任务存在多份副本，已按规范名取一份：${dup.join(', ')}`)
     } catch { /* 日志永不抛 */ }
   }
+  // 缓存只增不减会随删卡慢慢涨；几千条以内无所谓，超了整表清空（下次全量重解析一次）
+  if (_taskFileCache.size > 4000) _taskFileCache.clear()
   const deduped = [...byKey.values()]
   _taskCaches[mode] = { sig, tasks: deduped, errors }
   return deduped

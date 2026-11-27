@@ -171,7 +171,7 @@
         </div>
         <div v-for="m in memos" v-show="memoOpen[m.id]" :key="'pmb-' + m.id" class="pm-body" :data-plan-memo-body="m.id">
           <div v-if="m.focus" class="pm-focus">焦点：{{ m.focus }}</div>
-          <div class="pm-text">{{ m.body || '（正文为空）' }}</div>
+          <div class="pm-text markdown" v-html="renderBody(m.body || '（正文为空）')"></div>
         </div>
       </template>
     </div>
@@ -403,6 +403,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
+import { renderBody } from '../markdown'
 import { useWasteLedger } from '../composables/useWasteLedger'
 import { linesToList, listToLines, missingOf, normalizeCopyRows, parseCopyTable, tableToText } from '../../shared/draftEdit'
 import { explainCriteria, foldPlan } from '../../shared/criteriaExplain'

@@ -78,7 +78,10 @@ export function registerPlanIpcHandlers(): void {
     try {
       const rows = loadTasks('all')
         // 归档 = 用户已经处置过（移出活跃区），不在「待读」清单里再翻出来
-        .filter((t) => isPlanMemo(t) && !t.archived)
+        // 2026-11-27：已取消 / 完成 / 驳回的卡不再当备忘 —— 旧「施工记录」卡只因带
+        // 「规划备忘」标签就混进来，页面上会变成「2 条备忘，其中 1 条是取消的施工记录」。
+        .filter((t) => isPlanMemo(t) && !t.archived
+          && !['已取消', '完成', '驳回'].includes(String((t.fm as any).status || '')))
         .map((t) => {
           const project = (t.fm as any).project
           return {
