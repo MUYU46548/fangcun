@@ -34,10 +34,7 @@
       <div v-if="mode === 'targeted'" class="ps-focus">
         <label class="ps-lb" for="ps-focus-input">只规划哪一块？</label>
         <textarea id="ps-focus-input" v-model="focus" rows="3" class="ps-ta font-[inherit]"
-          placeholder="例：只规划记忆系统：检索质量、合并、审批体验"></textarea>
-        <div class="ps-chips">
-          <Button v-for="c in chips" :key="c" variant="ghost" size="sm" @click="focus = c">{{ c }}</Button>
-        </div>
+          placeholder="例：只规划登录与权限：密码重置、会话过期、审计日志"></textarea>
         <div v-if="focusError" class="ps-bad">{{ focusError }}</div>
         <div v-else class="ps-hint">范围写越窄，规划越省；留空不能发。</div>
       </div>
@@ -95,11 +92,9 @@ const canSend = computed(() => {
   return focusResult.value.ok && !!focusResult.value.focus
 })
 
-const chips = [
-  '只规划记忆系统：检索质量、合并、审批体验',
-  '只规划决策系统：决策卡、审批入口、与任务卡的关系',
-  '只规划前端交互：项目页按钮太多，怎么收',
-]
+// 2026-11-27：这里原来写死三条「方寸自己的子系统」（记忆 / 决策 / 前端），
+// 对别的项目就是噪音 —— 方寸要发布，不能把自己的内容当成通用示例。
+// 用户原话：「如果是写死的不如不写」。所以不猜、不推荐，留空让用户自己写。
 
 function send(): void {
   if (!canSend.value) return
@@ -149,7 +144,6 @@ function send(): void {
   outline: none;
   resize: vertical;
 }
-.ps-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .ps-deck { margin: 2px 0 10px; font-size: 11.5px; line-height: 1.65; }
 .ps-hint { color: var(--muted); font-size: 11.5px; line-height: 1.65; }
 .ps-ok { color: var(--success); }

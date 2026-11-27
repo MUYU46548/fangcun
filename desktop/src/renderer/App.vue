@@ -4624,9 +4624,8 @@ async function dispatchToDsh(
       return false
     }
     const what = kind === 'plan' ? '规划任务' : '上下文包'
-    // 倒计时长度以主进程为准（见函数头注释）；0 = 不冷却，别说"0 秒内不会重发"
+    // 倒计时长度以主进程为准（见函数头注释）；0 = 不冷却
     const coolMs = Math.max(0, Number(r.cooldownMs) || 0)
-    const coolSec = Math.round(coolMs / 1000)
     armDispatchCooldown(pid, coolMs)
     // 2026-11-24（暮雨第 8 条：「DSH 未启动时会不会卡着骗用户已成功？」）：
     // 原来这里无条件弹绿色「已发送给 DSH…DSH 那边会冒出一个新会话」——
@@ -4635,13 +4634,10 @@ async function dispatchToDsh(
     // 拿不到就退回"已排队"，**绝不**再说"会冒出一个新会话"。
     const hint = String(r.deliveryHint || '').trim()
     const queuedOnly = r.delivery !== 'will-consume' && r.delivery !== 'sent'
-    const head = queuedOnly ? `已排队：「${p.name || p.id}」的${what}` : `已发送给 DSH：「${p.name || p.id}」的${what}`
-    showToast(
-      (hint ? `${head} —— ${hint}` : `${head}（${r.chars || 0} 字）`)
-      + (coolSec > 0 ? `；${coolSec} 秒内不会重发` : '')
-      + (queuedOnly ? '' : '（若被 DSH 限流，去 设置 → Agent → DSH 派单 看原因）'),
-      queuedOnly ? 'info' : 'ok',
-    )
+    // 2026-11-27：原来这条成功提示塞了三件事（结果 + 10 秒冷却 + 限流排查入口），
+    // 顶在页面上像块补丁。现在只说结果与字数；冷却/限流只在真的触发时用错误提示说。
+    const head = `${queuedOnly ? '已排队' : '已发给 DSH'}：${p.name || p.id} · ${what}（${r.chars || 0} 字）`
+    showToast(hint ? `${head} —— ${hint}` : head, queuedOnly ? 'info' : 'ok')
     void refreshDispatchGate()
     // 缺项单独一条，不混在"已派出"里（与 copyContextPack 同一口径）
     if (Array.isArray(r.missing) && r.missing.length) {
