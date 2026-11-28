@@ -33,6 +33,8 @@ import { ensureDispatchSecret, newDispatchNonce, signDispatch } from './dispatch
 import { DISPATCH_SETTINGS_DEFAULTS, checkDispatch, dispatchGateText } from '../../shared/dispatchGate'
 import { appendDispatchAudit, lastDispatchAttemptMs, readDispatchAudit, readDispatchSettings } from './dispatchConfig'
 import { describeDispatchDelivery } from '../../shared/dispatchDelivery'
+// 开工拷问（2026-11-28）：任务书第一屏就把 5 问摆出来；不写进卡 → 状态闸会拒。
+import { INTERROGATION_BRIEF } from '../../shared/interrogation'
 import type { DispatchConsumerProbe, DispatchDelivery } from '../../shared/dispatchDelivery'
 // 2026-11-24（暮雨第 2 条）：材料的新鲜度由一份纯判定管，别在包拼装里就地写 if
 import { judgeFreshness, freshnessNote, STALE_DAYS } from '../../shared/contextFreshness'
@@ -118,6 +120,9 @@ export function buildContextPack(projectId: string, opts: { maxTasks?: number; m
   out.push(`> 生成：${stamp}　项目 id：\`${pid}\``)
   out.push('> 这一包只把现状拼在一起，**不评价、不建议**。要我干啥，看第 5 节和你自己的活儿。')
   out.push('')
+  // 开工拷问放在第 1 节之前：agent 一进来先看到“动卡之前要答什么”，
+  // 而不是先读一屏现状再往下翻。硬闸在主进程 MCP（进进行中/待验收时查卡正文）。
+  out.push(INTERROGATION_BRIEF, '')
 
   // ── ① 立项契约 ────────────────────────────────────────────────
   const repo = repoOfProject(pid)

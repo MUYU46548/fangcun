@@ -8,6 +8,8 @@ import * as logs from '../services/logs'
 import type { Task } from '../data'
 import { appendTrace } from '../llm/trace'
 import { buildExternalUsageRecord, isUsageReportOk } from '../../shared/usageReport'
+// 开工拷问（2026-11-28）：进「进行中」/「待验收」前必须写全 5 答。判法只有一份，在 shared。
+import { interrogationGate } from '../../shared/interrogation'
 import { recordRead, readStats } from './usage'
 // 行为审计（2026-11-14 · 卡「拷问 AI」）：纯逻辑在 shared，持久层在 services
 import { auditRound, auditReportText, observedFromReadStats } from '../../shared/behaviorAudit'
@@ -326,7 +328,8 @@ export const MCP_TOOLS: MCPTool[] = [
   {
     name: 'update_task',
     description: 'Update a task. **收工回写就走这里**：body 写「做了什么 / 判据 / 没做到的」，'
-      + '状态改动用 move_status。不要改 task-data/ 下的文件，也不要往执行日志里写成果。',
+      + '状态改动用 move_status。不要改 task-data/ 下的文件，也不要往执行日志里写成果。'
+      + '⚠ 把 status 改成「进行中」/「待验收」时，卡正文必须有 `## 开工拷问` 5 答（证据/最小改动/完成判据/反例/替代方案），否则被硬拒。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -339,7 +342,8 @@ export const MCP_TOOLS: MCPTool[] = [
   {
     name: 'move_status',
     description: 'Move a task to a different status. 最多到「待验收」——「完成」与「驳回」是用户的签字，会被硬拒，'
-      + '不要试图替用户验收。',
+      + '不要试图替用户验收。'
+      + '⚠ 进「进行中」/「待验收」前，卡正文必须有 `## 开工拷问` 5 答（证据/最小改动/完成判据/反例/替代方案），否则被硬拒。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1371,6 +1375,23 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
     }
 
     case 'update_task': {
+      // 开工拷问（2026-11-28）：agent 想把状态改成「进行中」/「待验收」时，先查卡正文的 5 答。
+      // 只拦 agent 面（MCP）；用户界面走 IPC，不经过这里 —— 不能逼用户在界面上答题。
+      const nextFields: any = (args.fields && typeof args.fields === 'object') ? args.fields : {}
+      if (nextFields.status === '进行中' || nextFields.status === '待验收') {
+        const cur = tasks.readTask(args.id)
+        const nextBody = nextFields.body !== undefined ? String(nextFields.body) : String(cur?.body || '')
+        const gate = interrogationGate(String(nextFields.status), nextBody)
+        if (gate.required && !gate.ok) {
+          return { content: [{ type: 'text', text: JSON.stringify({
+            ok: false,
+            code: 'interrogation-required',
+            error: gate.error,
+            missing: gate.missing,
+            weak: gate.weak,
+          }) }], isError: true }
+        }
+      }
       // 进队列闸（2026-11-11）：状态要变「待办」时数据层会抛 —— 必须原样回给 agent，
       // 不能让它只看到一句 "内部错误"（那样它只会换个工具再试一次）。
       try {
@@ -1392,6 +1413,22 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           error: `“${want}”只能由用户验收裁决：agent 最多移到“待验收”。`,
           suggested: '待验收',
         }) }], isError: true }
+      }
+      // 开工拷问（2026-11-28）：进「进行中」/「待验收」前必须写全 5 答。
+      if (want === '进行中' || want === '待验收') {
+        const cur = tasks.readTask(args.id)
+        if (cur) {
+          const gate = interrogationGate(want, cur.body)
+          if (gate.required && !gate.ok) {
+            return { content: [{ type: 'text', text: JSON.stringify({
+              ok: false,
+              code: 'interrogation-required',
+              error: gate.error,
+              missing: gate.missing,
+              weak: gate.weak,
+            }) }], isError: true }
+          }
+        }
       }
       try {
         const task = tasks.moveStatus(args.id, args.status)

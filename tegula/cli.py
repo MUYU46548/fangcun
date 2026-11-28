@@ -48,6 +48,8 @@ from tegula.core import (
     # ⚠ 这两个必须进这张显式导入清单 —— 漏一个就是 NameError（export/import 四条命令的历史事故）。
     project_contract_exists, _task_kind, _queue_gate_reason, _redact_secrets,
     DISPATCH_PLAN_MAX, _dispatch_precheck,
+    # 开工拷问（2026-11-28）：CLI 回写也要过同一套 5 答闸，不能只卡 DSH 那条路。
+    interrogation_check,
     _rules_path, load_rules, save_rules, _plan_all_checked, evaluate_rules,
     esc, _status_snapshot_path, _load_status_snapshot, _read_port_file,
     _write_port_file, _clear_port_file, _diagnose_port_conflict, tegula_alive, find_edge,
@@ -454,6 +456,13 @@ def cmd_done(args):
     d = parse_task(fn)
     if d is None:
         print("解析失败")
+        return
+
+    # 开工拷问（2026-11-28 · 硬闸）：没写 5 答不许回写「待验收」。
+    # 这是 DSH 之外（Hermes / CLI）的兜底：MCP 侧进「进行中」时就拦，CLI 侧在 done 拦。
+    _iq = interrogation_check(d.get("_body") or "")
+    if not _iq["ok"]:
+        print("[拒绝] " + _iq["error"])
         return
 
     # ── 验收闸门（行为层体检）

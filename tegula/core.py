@@ -3845,6 +3845,90 @@ BUG_LOOP_BLOCK = [
     " 改三行即可；装了 Git Bash 的机器可用同目录 `.sh` 版）—— 本机按契约 REV-006 只用 Windows 11。",
 ]
 
+INTERROGATION_BLOCK = [
+    "## 开工拷问（先答再动手 —— 方寸硬闸）",
+    "动这张卡之前，先在卡片正文末尾加一节 `## 开工拷问`（用 fangcun_write update 改 body；先读卡再追加，别把原正文冲掉），5 行，缺一不可：",
+    "- 证据：<文件路径:符号 / 卡 id / 用户原话>（不许只写“用户要求”）",
+    "- 最小改动：<改哪几个文件；明确**不改什么**>",
+    "- 完成判据：<一条机器可判的 `cmd:` / `file:` / `str:` / `num:`>",
+    "- 反例：<什么情况下这个方案是错的？你怎么发现？>",
+    "- 替代方案：<如果推翻这个方案，最可能的另一种做法是什么？为什么不选？>",
+    "**没写、写空、或只有“按要求做”这类空话 → 卡进不了「进行中」/「待验收」。**",
+    "这不是形式：方寸按这 5 行检查；答不出来，说明还没想清。",
+]
+
+INTERROGATION_KEYS = ["证据", "最小改动", "完成判据", "反例", "替代方案"]
+_INTERROGATION_PLACEHOLDER = re.compile(
+    r"^(无|没有|暂无|待补|待定|todo|tbd|n/a|不知道|随便|看情况|按要求做|按需)[。.!！?？\s]*$", re.I)
+_INTERROGATION_EVIDENCE = re.compile(
+    r"([A-Za-z]:)?[\\/]?[\w.\-一-龥]+(?:[\\/][\w.\-一-龥]+)*\.(?:ts|tsx|js|cjs|mjs|py|md|json|vue|ya?ml|txt|html|css)"
+    r"|task-\d{8}-\d{3}|D-\d{3}|「[^」]{4,}」|\"[^\"]{4,}\"|'[^']{4,}'")
+
+
+def _canon_interrogation_key(raw):
+    k = str(raw or "").strip()
+    alias = {"判据": "完成判据", "验收判据": "完成判据", "失败条件": "反例", "替代": "替代方案"}
+    k = alias.get(k, k)
+    return k if k in INTERROGATION_KEYS else None
+
+
+def interrogation_parse(body):
+    """抽卡正文里的 `## 开工拷问` 一节；与 desktop/src/shared/interrogation.ts 同一形状。"""
+    text = str(body or "").replace("\r\n", "\n").replace("\r", "\n")
+    m = re.search(r"^##\s*开工拷问(?:\s*[（(][^\n）)]*[）)])?\s*$", text, re.M)
+    if not m:
+        return {}
+    rest = text[m.end():]
+    nxt = re.search(r"^##\s+", rest, re.M)
+    section = rest[:nxt.start()] if nxt else rest
+    out = {}
+    for line in section.split("\n"):
+        mm = re.match(r"^\s*[-*]\s*([^：:]{1,12})\s*[：:]\s*(.*)$", line)
+        if not mm:
+            continue
+        key = _canon_interrogation_key(mm.group(1))
+        if key:
+            out[key] = mm.group(2).strip()
+    return out
+
+
+def interrogation_check(body):
+    """检查 5 答是否写全；返回 {ok, missing, weak, error}。
+    口径必须与 desktop/src/shared/interrogation.ts 一致（两侧都有测试钉住）。"""
+    answers = interrogation_parse(body)
+    missing = []
+    weak = []
+    for key in INTERROGATION_KEYS:
+        raw = str(answers.get(key) or "").strip()
+        if not raw:
+            missing.append(key)
+            continue
+        if _INTERROGATION_PLACEHOLDER.match(raw):
+            weak.append((key, "空话/占位"))
+        elif key == "证据" and (len(raw) < 6 or not _INTERROGATION_EVIDENCE.search(raw)):
+            weak.append((key, "要给出文件路径 / 卡 id / 引用原话"))
+        elif key == "最小改动" and (len(raw) < 6 or not re.search(r"不改|不碰|范围外|只改|仅改|只动|不动", raw)):
+            weak.append((key, "要写清楚“不改什么”"))
+        elif key == "完成判据" and not re.search(r"(^|\s)(cmd|file|str|num)\s*[：:]", raw, re.I):
+            weak.append((key, "要一条机器判据：cmd: / file: / str: / num:"))
+        elif key in ("反例", "替代方案") and len(raw) < 10:
+            weak.append((key, "太短，至少写清一个具体条件/做法"))
+    parts = []
+    if missing:
+        parts.append("缺「" + "、".join(missing) + "」")
+    if weak:
+        parts.append("太虚：" + "；".join(f"{k}（{w}）" for k, w in weak))
+    ok = not parts
+    return {
+        "ok": ok,
+        "missing": missing,
+        "weak": weak,
+        "error": "" if ok else (
+            "开工拷问未通过：" + "；".join(parts)
+            + "。先在卡正文写「## 开工拷问」5 行（证据/最小改动/完成判据/反例/替代方案），再回写。"),
+    }
+
+
 REVIEW_AXES_BLOCK = [
     "## 评审两轴（独立跑 · 各 400 字 · 不合并 · 不重排）",
     "- **Standards 轴**：只查仓库文档里写过的规则 + 固定异味基线；每条发现必须引到具体 hunk 或标准文件；"
@@ -3952,6 +4036,9 @@ def _build_prompt(d, tid, repo, done_cmd, fn):
         "写进回写的结果/证据（归档卡就是人能读的变更日志）。\n"
         "- 引用代码用 `路径:符号名`，**禁写行号**（行号一天就过期；要引用片段就给符号名或原文三五行）。"
         + map_line)
+    # 开工拷问（2026-11-28 · 暮雨拍板）：把“用户拷问 AI”的 5 问随任务书下发；
+    # 答案写进卡正文，MCP 侧进「进行中」/「待验收」时硬闸检查（desktop shared/interrogation.ts）。
+    lines += INTERROGATION_BLOCK
     if ziliao:
         lines.append(f"资料：{ziliao}")
     if tools:

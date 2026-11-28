@@ -342,6 +342,23 @@ function main() {
         log(`  安装包与其余文件已是新的；**完整产物在 ${STAGE}**（退出索引器后可整目录替换，不用重打）`)
         verifyDir = STAGE
       }
+      // 保留策略必须在退路分支也跑（2026-11-28 缺口：旧包被占时走这里，retention 被整段跳过，
+      // pkg 里 0.8.0–0.8.7 越堆越多）。清的是「更早的版本化安装包」，锁住的留着并如实报。
+      try {
+        const ret = pickRetention(fs.readdirSync(OUT), KEEP_INSTALLERS)
+        const pruned = []
+        for (const name of ret.prune) {
+          try { fs.rmSync(path.join(OUT, name), { force: true }); pruned.push(name) } catch { /* 锁住的留着 */ }
+        }
+        if (pruned.length) {
+          log(`  保留策略（退路）：留最近 ${KEEP_INSTALLERS} 个安装包 → 清掉 ${pruned.length} 个更早的产物：`
+            + pruned.slice(0, 4).join('、') + `${pruned.length > 4 ? ' 等' : ''}`)
+        } else {
+          log(`  保留策略（退路）：留最近 ${KEEP_INSTALLERS} 个安装包 → 没有需要清理的更早产物`)
+        }
+      } catch (e) {
+        log(`  ⚠ 保留策略（退路）没跑成（${e && e.message}）—— 旧包原样留着`)
+      }
     } catch (e2) {
       log(`✗ 切换失败：${e2.message}`)
       log(`  **完整产物在 ${STAGE}**（这一轮不用重打，处理掉占用后把它拷进 ${OUT}）`)

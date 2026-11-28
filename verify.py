@@ -227,10 +227,17 @@ os.makedirs(os.path.join(dep_dir, "archive"), exist_ok=True)
 os.makedirs(os.path.join(dep_dir, ".trash"), exist_ok=True)
 _saved_td, teg.TASK_DIR = teg.TASK_DIR, dep_dir
 
+_IQ_BLOCK = ("## 开工拷问\n"
+             "- 证据：verify.py:_w 夹具\n"
+             "- 最小改动：只改 verify.py 夹具；不改产品\n"
+             "- 完成判据：cmd: python verify.py\n"
+             "- 反例：如果夹具不带这一节，done 闸会把所有用例误红\n"
+             "- 替代方案：每个用例单独补；但夹具统一补更省事，也更像真实卡\n")
+
 def _w(tid, title, status, blk=None, sub=""):
     body = (f"---\nid: {tid}\n标题: {title}\n项目: [fangcun-base]\n状态: {status}\n"
             + (f"阻塞: [{', '.join(blk)}]\n" if blk else "")
-            + f"创建: 1000\n更新: 1000\n---\n## 方案\n- [ ] x\n## 结果记录\n")
+            + f"创建: 1000\n更新: 1000\n---\n## 方案\n- [ ] x\n{_IQ_BLOCK}\n## 结果记录\n")
     with open(os.path.join(dep_dir, sub, tid + ".md"), "w", encoding="utf-8") as f:
         f.write(body)
 
@@ -287,7 +294,7 @@ def _wt(tid, title, status, plan=None, fy="", blk=None, st=""):
     body = (f"---\nid: {tid}\n标题: {title}\n项目: [fangcun-base]\n状态: {status}\n"
             + (f"阻塞: [{', '.join(blk)}]\n" if blk else "")
             + (f"附言: {fy}\n" if fy else "")
-            + f"创建: 1000\n更新: 1000\n---\n## 方案\n{plan_lines}\n## 结果记录\n")
+            + f"创建: 1000\n更新: 1000\n---\n## 方案\n{plan_lines}\n{_IQ_BLOCK}\n## 结果记录\n")
     with open(os.path.join(dep_dir, st, tid + ".md"), "w", encoding="utf-8") as f:
         f.write(body)
 
@@ -387,6 +394,20 @@ try:
     _run_done(g_nors, 结果="重做一遍", 证据="reports/x.md")
     check("done 闸门：正常回写不被误拦",
           "证据：reports/x.md" in (teg.parse_task(os.path.join(dep_dir, g_nors + ".md")).get("结果记录") or ""))
+
+    # 开工拷问硬闸（2026-11-28）：不带 5 答的卡，done 必须拒（--force 也不能绕）。
+    g_noiq = "task-20990101-932"
+    with open(os.path.join(dep_dir, g_noiq + ".md"), "w", encoding="utf-8") as f:
+        f.write("---\nid: " + g_noiq + "\n标题: 闸门：没写开工拷问\n项目: [fangcun-base]\n"
+                "状态: 进行中\n创建: 1000\n更新: 1000\n---\n## 方案\n- [ ] x\n## 结果记录\n")
+    out_noiq = _run_done(g_noiq, 结果="做了点事")
+    check("★★ done 闸门：没写开工拷问 → 拒绝回写",
+          "开工拷问未通过" in out_noiq
+          and teg.parse_task(os.path.join(dep_dir, g_noiq + ".md")).get("状态") == "进行中", out_noiq)
+    out_noiq_force = _run_done(g_noiq, 结果="做了点事", force=True)
+    check("★★ done 闸门：--force 也绕不过开工拷问",
+          "开工拷问未通过" in out_noiq_force
+          and teg.parse_task(os.path.join(dep_dir, g_noiq + ".md")).get("状态") == "进行中", out_noiq_force)
 
     # ---- next：agent 面取活（含方针卡）----
     _wt("task-20990101-940", "next 取活目标", "待办")
@@ -1785,6 +1806,33 @@ try:
     check("★ 009 有契约的项目要「触碰哪节」自报",
           "触碰了契约哪一节" in _p9 and teg.project_contract_exists("fangcun-base"))
     os.remove(os.path.join(_q_repo, "立项契约.md"))
+
+    # 开工拷问（2026-11-28）：把“用户拷问 AI”的 5 问随任务书下发；
+    # 答案写进卡正文，桌面 MCP 进「进行中」/「待验收」时硬闸（shared/interrogation.ts）。
+    check("★★ 开工拷问 5 问随任务书下发",
+          "## 开工拷问" in _prompt and all(k in _prompt for k in
+                                          ("- 证据：", "- 最小改动：", "- 完成判据：", "- 反例：", "- 替代方案：")))
+    check("★★ 开工拷问问的是机器判据", "cmd:" in _prompt and "file:" in _prompt)
+    _iq_good = (
+        "## 开工拷问\n"
+        "- 证据：desktop/src/main/data/tasks.ts:moveStatus\n"
+        "- 最小改动：只改 tools.ts；不改任务数据层\n"
+        "- 完成判据：cmd: node scripts/test/e2e-interrogation.cjs\n"
+        "- 反例：如果 agent 用 update_task 绕开 move_status，闸就白下了\n"
+        "- 替代方案：也可以在数据层统一拦；但那会挡住用户在界面上的操作，所以选 MCP 层\n"
+    )
+    _iq = teg.interrogation_check(_iq_good)
+    check("★★ 开工拷问判定：完整 5 答 → 过", _iq["ok"] is True, str(_iq))
+    _iq_missing = teg.interrogation_check(_iq_good.replace(
+        "- 反例：如果 agent 用 update_task 绕开 move_status，闸就白下了\n", ""))
+    check("★★ 开工拷问判定：少一项 → 精确点名", _iq_missing["missing"] == ["反例"], str(_iq_missing))
+    _iq_weak = teg.interrogation_check(_iq_good.replace(
+        "- 完成判据：cmd: node scripts/test/e2e-interrogation.cjs", "- 完成判据：做得更好"))
+    check("★★ 开工拷问判定：判据没前缀 → 太虚",
+          any(k == "完成判据" for k, _ in _iq_weak["weak"]), str(_iq_weak))
+    _iq_empty = teg.interrogation_check(_iq_good.replace(
+        "- 反例：如果 agent 用 update_task 绕开 move_status，闸就白下了", "- 反例：无"))
+    check("★★ 开工拷问判定：写「无」→ 空话", _iq_empty["ok"] is False, str(_iq_empty))
 
     # 012 范围外 + 禁行号
     _p12 = teg._build_prompt(_d(_body="## 范围外\n别动 web.py，只改 core.py"),

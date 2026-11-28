@@ -1,0 +1,118 @@
+/**
+ * 开工拷问（2026-11-28）· 口径与接线守卫
+ *
+ * 判据来自暮雨：“方寸不会问AI，每次都要我问。我每次都攻击根基，反复拷问，才勉强能做出一点好东西。”
+ * 这一刀只做第一问：**动卡之前，agent 必须答 5 问，写进卡正文；没答/空话就进不了「进行中」/「待验收」。**
+ *
+ * 这里钉四件事：
+ *  ① 5 答写全 → 过；缺一项 / 空话 / 判据没前缀 → 精确拒；
+ *  ② 闸只认「进行中」「待验收」，不拦「待办」（否则派活都派不出去）；
+ *  ③ 任务书两侧（Python `_build_prompt` / 桌面上下文包）都带同一份 5 问；
+ *  ④ MCP 的 `move_status` 与 `update_task` 都真的调了闸（不是只写在注释里）。
+ *
+ * 运行：node scripts/test/e2e-interrogation.cjs
+ */
+const path = require('path')
+const fs = require('fs')
+
+const REPO = path.resolve(__dirname, '..', '..')
+const SHARED = path.join(REPO, 'desktop', 'dist', 'shared', 'interrogation.js')
+
+let pass = 0, fail = 0
+const failures = []
+function check(name, cond, detail = '') {
+  if (cond) { pass++; console.log(`PASS  ${name}`) }
+  else { fail++; failures.push(`${name}${detail ? ' :: ' + detail : ''}`); console.log(`FAIL  ${name}  → ${detail}`) }
+}
+
+console.log('== 开工拷问 · 口径与接线 ==')
+check('★★ 编译产物在（先跑 npm run build）', fs.existsSync(SHARED), SHARED)
+if (!fs.existsSync(SHARED)) {
+  console.log(`\nRESULT ${pass} / ${fail}`)
+  process.exit(1)
+}
+
+const {
+  INTERROGATION_BRIEF,
+  INTERROGATION_KEYS,
+  checkInterrogation,
+  interrogationGate,
+  parseInterrogation,
+} = require(SHARED)
+
+const GOOD = {
+  证据: 'desktop/src/main/data/tasks.ts:moveStatus',
+  最小改动: '只改 desktop/src/main/mcp/tools.ts；不改任务数据层',
+  完成判据: 'cmd: node scripts/test/e2e-interrogation.cjs',
+  反例: '如果 agent 用 update_task 绕开 move_status，闸就白下了',
+  替代方案: '也可以在数据层统一拦；但那会挡住用户在界面上的正常操作，所以选 MCP 层',
+}
+function body(over = {}, opts = {}) {
+  const a = { ...GOOD, ...over }
+  const colon = opts.colon || '：'
+  const lines = INTERROGATION_KEYS.map((k) => `- ${k}${colon}${a[k]}`)
+  return `## 方案\n- [ ] 做点事\n\n## 开工拷问\n${lines.join('\n')}\n\n## 结果记录\n`
+}
+
+// ── ① 解析与判定 ──────────────────────────────
+check('★★ 完整 5 答 → 过', checkInterrogation(body()).ok === true, JSON.stringify(checkInterrogation(body())))
+check('★★ 没有这一节 → 缺 5 项',
+  checkInterrogation('## 方案\n- [ ] 做点事\n').missing.length === 5)
+check('★★ 少写「反例」→ 精确点名',
+  JSON.stringify(checkInterrogation(body({ 反例: '' })).missing) === JSON.stringify(['反例']))
+check('★★ 完成判据没前缀 → 太虚',
+  checkInterrogation(body({ 完成判据: '做得更好' })).weak.some((w) => w.key === '完成判据'))
+check('★★ 最小改动没写「不改什么」→ 太虚',
+  checkInterrogation(body({ 最小改动: '改一下 tools.ts' })).weak.some((w) => w.key === '最小改动'))
+check('★★ 证据只有「用户要求」→ 太虚',
+  checkInterrogation(body({ 证据: '用户要求' })).weak.some((w) => w.key === '证据'))
+check('★★ 反例写「无」→ 空话',
+  checkInterrogation(body({ 反例: '无' })).weak.some((w) => w.key === '反例'))
+check('★ 全角冒号也认',
+  parseInterrogation(body({}, { colon: '：' }))['证据'] === GOOD['证据'])
+check('★ 标题带括号也认',
+  parseInterrogation('## 开工拷问（先答再动手）\n- 证据：a.ts\n').证据 === 'a.ts')
+check('★ 判据并列写法认（cmd: …）',
+  checkInterrogation(body({ 完成判据: 'cmd: node x.cjs 且 file: docs/x.md' })).ok === true)
+
+// ── ② 状态闸 ──────────────────────────────────
+check('★★ 待办不拦（否则派活都出不去）', interrogationGate('待办', '## 方案\n').required === false
+  && interrogationGate('待办', '## 方案\n').ok === true)
+check('★★ 进行中没答 → 拒', interrogationGate('进行中', '## 方案\n').ok === false)
+check('★★ 进行中答全 → 过', interrogationGate('进行中', body()).ok === true)
+check('★★ 待验收没答 → 拒（防止绕过）', interrogationGate('待验收', '## 方案\n').ok === false)
+check('★★ 待验收答全 → 过', interrogationGate('待验收', body()).ok === true)
+check('★ 拒的时候 error 说清怎么补',
+  /开工拷问未通过/.test(interrogationGate('进行中', '').error)
+  && /## 开工拷问/.test(interrogationGate('进行中', '').error))
+
+// ── ③ 任务书两侧都带 5 问 ─────────────────────
+check('★★ 桌面任务书 brief 含 5 个键',
+  INTERROGATION_KEYS.every((k) => INTERROGATION_BRIEF.includes(k)))
+check('★★ 桌面任务书 brief 含四类判据前缀',
+  ['cmd:', 'file:', 'str:', 'num:'].every((x) => INTERROGATION_BRIEF.includes(x)))
+
+const corePy = fs.readFileSync(path.join(REPO, 'tegula', 'core.py'), 'utf8')
+check('★★ Python 任务书有同一节', corePy.includes('## 开工拷问（先答再动手 —— 方寸硬闸）'))
+check('★★ Python 任务书 5 个键齐全', INTERROGATION_KEYS.every((k) => corePy.includes(`- ${k}：`)))
+check('★★ Python `_build_prompt` 真拼接了它', /lines \+= INTERROGATION_BLOCK/.test(corePy))
+
+const ctxPath = path.join(REPO, 'desktop', 'src', 'main', 'services', 'contextPack.ts')
+const ctxSrc = fs.readFileSync(ctxPath, 'utf8')
+check('★★ 桌面上下文包 import 并 push 了 brief',
+  ctxSrc.includes('INTERROGATION_BRIEF') && /out\.push\(INTERROGATION_BRIEF/.test(ctxSrc))
+
+// ── ④ MCP 两个入口都真调了闸 ──────────────────
+const toolsSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'mcp', 'tools.ts'), 'utf8')
+check('★★ MCP 引入了 interrogationGate', /import \{[^}]*interrogationGate[^}]*\} from '\.\.\/\.\.\/shared\/interrogation'/.test(toolsSrc))
+const moveBlock = toolsSrc.slice(toolsSrc.indexOf("case 'move_status'"), toolsSrc.indexOf("case 'delete_task'"))
+const updateBlock = toolsSrc.slice(toolsSrc.indexOf("case 'update_task'"), toolsSrc.indexOf("case 'move_status'"))
+check('★★ move_status 里调了闸（不是只写注释）', /interrogationGate\(want, cur\.body\)/.test(moveBlock))
+check('★★ update_task 里调了闸（防绕道）', /interrogationGate\(String\(nextFields\.status\), nextBody\)/.test(updateBlock))
+
+console.log(`\nRESULT ${pass} / ${fail}`)
+if (fail) {
+  console.log('FAILURES:')
+  for (const f of failures) console.log('  - ' + f)
+  process.exit(1)
+}
