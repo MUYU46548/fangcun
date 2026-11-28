@@ -1799,8 +1799,25 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     })()`),
     String(await js(`[...document.querySelectorAll('.skill-state')].map(e => e.textContent).join('|')`)))
 
+  // 2026-11-28：技能页在 0.7.0 就迁到基座 Button 了（`.skills-btn` 已不存在），
+  // 旧断言一直按这个类名找 → 真点击从那时起必红（不是产品坏，是断言过期）。
+  // 现在改成**按可见文案找 button**，并限定在 skills-view 内，避免撞上别页同名按钮。
+  // ⚠ 赋值语句本身会返回那个函数，Electron 的 executeJavaScript 会尝试 clone 它并报
+  //   “An object could not be cloned” —— 末尾必须显式返回 true（本次首跑就栽在这）。
+  await js(`window.__skBtn = (txt) => {
+    const b = [...document.querySelectorAll('main.skills-view button')].find(x => (x.textContent || '').includes(txt))
+    if (b) b.click(); return !!b
+  }; true`)
+  await js(`window.__skBtnIn = (sel, txt) => {
+    const root = document.querySelector(sel)
+    const b = root && [...root.querySelectorAll('button')].find(x => (x.textContent || '').includes(txt))
+    if (b) b.click(); return !!b
+  }; true`)
+
   // 17a. 复制安装提示词（核心诉求：让 agent 自己装、杜绝手抄）
-  await js(`(() => { const b = [...document.querySelectorAll('.skills-btn')].find(x => x.textContent.includes('复制安装提示词')); if (b) b.click(); return !!b })()`)
+  check('★ 技能卡有“📋 复制安装提示词”按钮（基座 Button，不再按 .skills-btn 找）',
+    await js(`[...document.querySelectorAll('main.skills-view .skill-actions button')].some(b => b.textContent.includes('复制安装提示词'))`))
+  await js(`window.__skBtn('复制安装提示词')`)
   const promptCopied = await waitFor(`window.__fcTest.callCount('clipboardWriteText') >= 1`, 5000, '复制走到 clipboardWriteText')
   check('★ 点“复制安装提示词”真的走到剪贴板通道（不是死按钮）', promptCopied)
   check('★ 复制的内容里带绝对路径（杜绝手抄出错）',
@@ -1808,32 +1825,34 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     String(await js(`window.__fcTest.calls().filter(c => c.name === 'clipboardWriteText').map(c => JSON.stringify(c.args)).join('|').slice(0, 120)`)))
 
   // 17b. 复制 SKILL.md 全文
-  await js(`(() => { const b = [...document.querySelectorAll('.skills-btn')].find(x => x.textContent.includes('复制 SKILL.md 全文')); if (b) b.click(); return !!b })()`)
+  await js(`window.__skBtn('复制 SKILL.md 全文')`)
   check('★ 点“复制 SKILL.md 全文”把正文复制出去',
     await waitFor(`window.__fcTest.calls().some(c => c.name === 'clipboardWriteText' && JSON.stringify(c.args).includes('正文甲'))`, 5000, '全文复制'),
     String(await js(`window.__fcTest.callCount('clipboardWriteText')`)))
 
-  // 17c. 一键装到 Hermes
-  await js(`(() => { const b = [...document.querySelectorAll('.skills-btn')].find(x => x.textContent.includes('装到 Hermes')); if (b) b.click(); return !!b })()`)
-  check('★ 点“⚡ 装到 Hermes”真的调到了 skillsInstall（这条通道早就存在，此前没人能点）',
-    await waitFor(`window.__fcTest.callCount('skillsInstall') >= 1`, 5000, 'skillsInstall'))
+  // 17c. 一键装到 Hermes（当前 DOM 是 agent 行的「⚡ 装到 Hermes」）
+  await js(`window.__skBtn('装到 Hermes')`)
+  check('★ 点“⚡ 装到 Hermes”真的调到了 skillsInstallTo（多目标通道，不是旧的 skillsInstall）',
+    await waitFor(`window.__fcTest.callCount('skillsInstallTo') >= 1`, 5000, 'skillsInstallTo')
+    && await js(`window.__fcTest.calls().some(c => c.name === 'skillsInstallTo' && c.args[0] === 'hermes')`),
+    String(await js(`JSON.stringify(window.__fcTest.calls().filter(c => c.name === 'skillsInstallTo'))`)))
 
-  // 17d. 打开目录（两个都点，参数必须分得开）
-  await js(`(() => { const b = [...document.querySelectorAll('.skills-btn')].find(x => x.textContent.includes('📂 技能目录')); if (b) b.click(); return !!b })()`)
-  await js(`(() => { const b = [...document.querySelectorAll('.skills-btn')].find(x => x.textContent.includes('Hermes 目录')); if (b) b.click(); return !!b })()`)
-  const dirCalls = await waitFor(`window.__fcTest.callCount('skillsOpenDir') >= 2`, 5000, 'skillsOpenDir 两次')
-  check('★ “技能目录 / Hermes 目录”两个按钮分别传出 resources / hermes',
-    dirCalls && await js(`window.__fcTest.calls().filter(c => c.name === 'skillsOpenDir').map(c => JSON.stringify(c.args)).join('|') === '["resources"]|["hermes"]'`),
+  // 17d. 打开技能目录（2026-11-21 起只剩“技能目录”一个按钮：装到谁由检测到的 agent 决定，
+  //      不再单列“Hermes 目录”）
+  await js(`window.__skBtn('技能目录')`)
+  const dirCalls = await waitFor(`window.__fcTest.callCount('skillsOpenDir') >= 1`, 5000, 'skillsOpenDir')
+  check('★ “技能目录”按钮传出 resources（Hermes 目录按钮已随按 agent 组织撤掉）',
+    dirCalls && await js(`window.__fcTest.calls().some(c => c.name === 'skillsOpenDir' && JSON.stringify(c.args) === '["resources"]')`),
     String(await js(`window.__fcTest.calls().filter(c => c.name === 'skillsOpenDir').map(c => JSON.stringify(c.args)).join('|')`)))
-  check('“装到别的 agent”区在界面上',
+  check('“装到本机 agent”区在界面上',
     await js(`!!document.querySelector('main.skills-view .skills-agents') &&
-              !!document.querySelector('main.skills-view .skills-agents-title')`))
+              [...document.querySelectorAll('main.skills-view .sk-sec-h h4')].some(h => (h.textContent || '').includes('装到本机 agent'))`))
 
   // ── 17e. 技能直接导入（2026-09-26 卡 005，用户参照 WorkBuddy 的导入面板）──
   //     钉住四件事：入口点得通、拖拽能投放、**重名必须问一句才覆盖**、移除只删导入的
   check('★ 有“📥 导入技能…”“📁 导入文件夹…”两个入口（Windows 上选文件/选目录不能同一个框）',
-    await js(`[...document.querySelectorAll('.skills-btn')].some(b => b.textContent.includes('导入技能')) &&
-              [...document.querySelectorAll('.skills-btn')].some(b => b.textContent.includes('导入文件夹'))`))
+    await js(`[...document.querySelectorAll('main.skills-view .sk-head-acts button')].some(b => b.textContent.includes('导入技能')) &&
+              [...document.querySelectorAll('main.skills-view .sk-head-acts button')].some(b => b.textContent.includes('导入文件夹'))`))
 
   check('★ 已导入的外部技能单独成列（不和自发布技能混着数）',
     await js(`document.querySelectorAll('.skill-card.imported').length === 1`),
@@ -1846,7 +1865,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
 
   // 17e-1. 点“导入技能…”→ 选包 → 导入
   await js(`window.__fcTest.reset()`)
-  await js(`(() => { const b = [...document.querySelectorAll('.skills-btn')].find(x => x.textContent.includes('导入技能')); if (b) b.click(); return !!b })()`)
+  await js(`window.__skBtn('导入技能')`)
   check('★ 点“导入技能…”真的调起选包（不是死按钮）',
     await waitFor(`window.__fcTest.callCount('skillsImportPick') >= 1`, 5000, 'skillsImportPick'))
   check('  选的是文件（kind=file）',
@@ -1892,7 +1911,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   await js(`window.__fcTest.reset()`)
   await js(`window.__fcTest.setImport('incoming-skill', { exists: true, pickPath: 'D:/dropped/dup.zip' })`)
   await js(`(() => { window.confirm = () => false; return true })()`)
-  await js(`(() => { const b = [...document.querySelectorAll('.skills-btn')].find(x => x.textContent.includes('导入技能')); if (b) b.click(); return !!b })()`)
+  await js(`window.__skBtn('导入技能')`)
   await waitFor(`window.__fcTest.callCount('skillsImport') >= 1`, 5000, '重名第一次调用')
   await sleep(250)
   check('★ 重名 + 用户取消 → 绝不覆盖（没有带 overwrite=true 的第二次调用）',
@@ -1901,7 +1920,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
 
   await js(`window.__fcTest.reset()`)
   await js(`(() => { window.confirm = () => true; return true })()`)
-  await js(`(() => { const b = [...document.querySelectorAll('.skills-btn')].find(x => x.textContent.includes('导入技能')); if (b) b.click(); return !!b })()`)
+  await js(`window.__skBtn('导入技能')`)
   check('★ 重名 + 用户确认 → 第二次带上 overwrite=true',
     await waitFor(`window.__fcTest.calls().some(c => c.name === 'skillsImport' && c.args[1] === true)`, 5000, 'overwrite 重试'),
     String(await js(`JSON.stringify(window.__fcTest.calls().filter(c => c.name === 'skillsImport'))`)))
@@ -1909,9 +1928,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   // 17e-4. 移除：只删带导入标记的那条
   await js(`window.__fcTest.reset()`)
   await js(`(() => { window.confirm = () => true; return true })()`)
-  await js(`(() => { const c = document.querySelector('.skill-card.imported');
-    const b = c && [...c.querySelectorAll('.skills-btn')].find(x => x.textContent.includes('移除'));
-    if (b) b.click(); return !!b })()`)
+  await js(`window.__skBtnIn('.skill-card.imported', '🗑 移除')`)
   check('★ 点“🗑 移除”走到 skillsRemove',
     await waitFor(`window.__fcTest.callCount('skillsRemove') >= 1`, 5000, 'skillsRemove'))
   check('  传的是技能 name（不是猜的 id/目录）',
@@ -2204,8 +2221,13 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   check('★ 目标行区分“可直装”与“给文件手动导入”',
     await js(`[...document.querySelectorAll('.agent-row')].some(r => r.textContent.includes('可直装')) &&
               [...document.querySelectorAll('.agent-row')].some(r => r.textContent.includes('给文件手动导入'))`))
-  check('★ 没检测到的 agent 行变灰且不给按钮',
-    await js(`(() => { const r = [...document.querySelectorAll('.agent-row')].find(x => x.textContent.includes('Claude Code')); return !!r && r.classList.contains('agent-off') && r.querySelectorAll('button').length === 0 })()`))
+  check('★ 没检测到的 agent 只列一行、不占可装行（也不给按钮）',
+    await js(`(() => {
+      const off = document.querySelector('main.skills-view .sk-agents-off')
+      const rows = [...document.querySelectorAll('main.skills-view .agent-row')]
+      return !!off && (off.textContent || '').includes('Claude Code')
+        && !rows.some(r => (r.textContent || '').includes('Claude Code'))
+    })()`))
   await js(`window.__fcTest.reset()`)
   await js(`(() => { const r = [...document.querySelectorAll('.agent-row')].find(x => x.textContent.includes('WorkBuddy')); const b = r && [...r.querySelectorAll('button')].find(x => x.textContent.includes('打开')); if (b) b.click(); return !!b })()`)
   check('★ 点“▶ 打开 WorkBuddy”走到 agentsOpen（真去开对方）',
@@ -2219,7 +2241,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     await waitFor(`window.__fcTest.callCount('skillsReveal') >= 1`, 5000, 'skillsReveal'),
     String(await js(`JSON.stringify(window.__fcTest.calls().filter(c => c.name === 'skillsReveal'))`)))
   check('  技能卡片上也有“📂 显示 SKILL.md”按钮',
-    await js(`[...document.querySelectorAll('.skill-card .skills-btn')].some(b => b.textContent.includes('显示 SKILL.md'))`))
+    await js(`[...document.querySelectorAll('.skill-card .skill-actions button')].some(b => b.textContent.includes('显示 SKILL.md'))`))
 
   // ── 22. 服务页：导出快照 + 空闲一键启动（回执第 3 条）──────────────────
   //   原话：“服务页没看到 8090 有动静：绒花墨坊 :8090 空闲 启动台 没有进程在监听

@@ -129,6 +129,19 @@ for (const id of ['default', ...listNonDefault]) {
   }
 }
 
+// ── 记忆待审批横幅的徽标（2026-11-28）──────────────────────────────────
+// e2e 真跑量出来的：`.mem-top-badge` 11px 白字压 #b7791f = **3.64**（AA 要 4.5）。
+// 它是写死色，主题循环覆盖不到；这里单独钉「白字 vs 徽标底色」。
+{
+  const block = (src.match(/\.mem-top-badge\s*\{([\s\S]*?)\}/) || [])[1] || ''
+  const fg = (block.match(/\bcolor\s*:\s*(#[0-9a-fA-F]{3,8})/) || [])[1]
+  const bg = (block.match(/\bbackground\s*:\s*(#[0-9a-fA-F]{3,8})/) || [])[1]
+  const c = contrast(fg, bg)
+  check('★★ 记忆待审批徽标：白字/底 ≥ 4.5（11px 小字，硬编码色，主题循环覆盖不到）',
+    !!fg && !!bg && c != null && c >= AA,
+    c == null ? `解析失败 fg=${fg} bg=${bg}` : `${c.toFixed(2)}（fg=${fg} bg=${bg}）`)
+}
+
 // ── 散落在组件里的文字颜色（2026-10-06 卡 007）────────────────────────
 //
 // 为什么要单独量：`.card-date.dim` 当年写死 `#8b90a0`，在卡片底色上只有 **3.18**，

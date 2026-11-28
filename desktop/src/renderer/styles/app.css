@@ -5035,7 +5035,9 @@ button[data-cost]::after {
 }
 .mem-top-badge {
   display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
-  background: #b7791f; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .02em;
+  /* 2026-11-28：底色从 #b7791f 压深到 #8a5a10 —— 11px 白字原来只有 3.64:1（AA 要 4.5），
+     e2e 真跑当场量出来的；现在是 5.91:1。改色同时 check-themes 已加一条静态守卫。 */
+  background: #8a5a10; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .02em;
 }
 .mem-top-latest {
   max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
