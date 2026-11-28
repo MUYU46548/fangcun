@@ -467,7 +467,7 @@
                  现在改成去决策页「开施工单」——交付物 + 机器判据 + AI 草稿。 -->
             <Button v-if="approved && !voidedAt && !askCount" variant="primary" size="sm" data-qn="open-work"
               title="去决策页，从批准的决策开施工单（交付物 + 机器判据）"
-              @click="emit('open-work-orders', deck.deck)">🧾 去开施工单</Button>
+              @click="emit('open-work-orders', deck.deck)">去开施工单</Button>
             <Button variant="ghost" size="tool" v-if="voidedAt" @click="doReopen">恢复这卷</Button>
             <button v-else class="danger" @click="voidOpen = !voidOpen">⌫ 作废这卷</button>
             <!-- 历史卷（2026-11-11）：已批准、没人再引用了才能收起。收起不影响裁决 ——

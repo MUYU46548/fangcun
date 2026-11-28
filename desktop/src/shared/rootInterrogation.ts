@@ -115,6 +115,10 @@ function cardLine(c: CardLike, now: number): string {
  */
 export function buildRootInterrogation(input: {
   project: string
+  /** 显示名（如「司天」）；缺省回落到 project */
+  projectLabel?: string
+  /** 该项目在决策/卡里可能出现的其它写法（id 或 name）；用于把「司天」和「sitian」算成同一个项目 */
+  projectAliases?: string[]
   policy?: PolicyLike | null
   decisions?: DecisionLike[]
   cards?: CardLike[]
@@ -122,12 +126,23 @@ export function buildRootInterrogation(input: {
 }): RootInterrogation {
   const now = input.now ?? Date.now()
   const project = String(input.project || '').trim()
+  const projectLabel = String(input.projectLabel || '').trim() || project
+  const aliases = new Set(
+    [project, ...(input.projectAliases || [])]
+      .map((x) => String(x || '').trim())
+      .filter(Boolean),
+  )
+  // 空 / 「全局」也算这个项目的规矩（与 shared/decisionScope 同一口径）
+  const belongs = (p: unknown): boolean => {
+    const s = String(p ?? '').trim()
+    return !s || s === '全局' || aliases.has(s)
+  }
   const policy = input.policy || null
   const decisions = (input.decisions || []).filter(
-    (d) => d && d.状态 === '有效' && String(d.项目 || '').trim() === project,
+    (d) => d && d.状态 === '有效' && belongs(d.项目),
   )
   const cards = (input.cards || []).filter(
-    (c) => c && String(c.project || '').trim() === project && !CLOSED.includes(String(c.status || '')),
+    (c) => c && belongs(c.project) && !CLOSED.includes(String(c.status || '')),
   )
   const recent30 = cards.filter((c) => {
     const t = parseTs(c.updated || c.created)
@@ -244,7 +259,7 @@ export function buildRootInterrogation(input: {
   if (!cards.length) missing.push('没有该项目的未完成卡')
 
   return {
-    project,
+    project: projectLabel,
     generatedAt: new Date(now).toISOString(),
     questions,
     meta: {

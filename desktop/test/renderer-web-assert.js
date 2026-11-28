@@ -5660,10 +5660,13 @@
     // 根基拷问（2026-11-28 · 问卷出口重构第三件）：真选项目、真点、真调 IPC
     check('★ 决策页有「拷问项目」按钮', !!$('[data-dec="root-iq"]'))
     check('★★ 选具体项目 → 拷问卷弹窗真调 interrogateProject（带项目 id）', await (async () => {
-      const sel = $('[data-dec="proj-filter"]')
-      if (!sel) return false
-      sel.value = '司天'
-      sel.dispatchEvent(new Event('change', { bubbles: true }))
+      const pj = $('[data-dec="proj-filter"]')
+      if (!pj) return false
+      pj.click()
+      await sleep(150)
+      const opt = $$('[data-proj-option]').find((o) => (o.textContent || '').indexOf('司天') >= 0)
+      if (!opt) return false
+      opt.click()
       await sleep(250)
       const b = $('[data-dec="root-iq"]')
       if (!b || b.disabled) return false
@@ -5674,6 +5677,11 @@
       return got && call[0] === '司天' && /根基拷问卷/.test(($('.task-modal') || {}).textContent || '')
     })(), (($('.task-modal') || {}).textContent || '(没弹窗)').replace(/\s+/g, ' ').slice(0, 80))
     ;(() => { const b = $$('.task-modal button').find((x) => (x.textContent || '').trim() === '✕'); if (b) b.click(); return true })()
+    await sleep(200)
+    // 复位到「全部项目」，别把项目筛选漏给后面的断言
+    ;(() => { const pj = $('[data-dec="proj-filter"]'); if (pj) pj.click() })()
+    await sleep(150)
+    ;(() => { const o = $$('[data-proj-option]').find((x) => (x.textContent || '').indexOf('全部项目') >= 0); if (o) o.click() })()
     await sleep(200)
 
 
@@ -7992,25 +8000,39 @@
     check('★ 状态筛选是分段控件（五个 tab，且计数跟着数据走）',
       $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|') === '全部3|待审批0|有效1|已撤销1|已合并1',
       $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|'))
-    // ── 开发清单第 4 条：按项目筛选（数据早就支持项目列，界面前面一直缺）──
+    // ── 开发清单第 4 条：按项目筛选（2026-11-28 改成登记表驱动的自定义下拉）──
     {
       const pj = $('[data-dec="proj-filter"]')
       check('★ 决策页有“按项目筛选”', !!pj, 'no proj-filter')
       if (pj) {
-        const opts = [...pj.options].map((o) => o.value)
-        check('  筛选项 = 全部项目 + 数据里出现过的项目 +（未归属）',
-          opts[0] === '全部项目' && opts.includes('司天') && opts.includes('绒花墨坊') && opts.includes('（未归属）'),
+        pj.click()
+        await sleep(150)
+        const opts = $$('[data-proj-option]').map((o) => (o.textContent || '').trim())
+        check('  筛选项：登记表项目 + 未登记旧名标出来 + 全局',
+          opts[0] === '全部项目' && opts.some((x) => x.indexOf('司天') >= 0)
+          && opts.some((x) => x.indexOf('绒花墨坊') >= 0) && opts.includes('全局'),
           opts.join('|'))
-        pj.value = '司天'
-        pj.dispatchEvent(new Event('change', { bubbles: true }))
-        await sleep(250)
+        // 先选回「全部项目」把菜单关掉；再按项目选
+        const all = $$('[data-proj-option]').find((x) => (x.textContent || '').indexOf('全部项目') >= 0)
+        if (all) all.click()
+        await sleep(200)
+        const pick = async (txt) => {
+          const b = $('[data-dec="proj-filter"]')
+          if (!b) return false
+          b.click()
+          await sleep(120)
+          const o = $$('[data-proj-option]').find((x) => (x.textContent || '').indexOf(txt) >= 0)
+          if (!o) return false
+          o.click()
+          await sleep(250)
+          return true
+        }
+        check('  能选“司天”', await pick('司天'))
         check('★★ 选“司天”→ 只剩该项目的 1 张，且**计数跟着项目筛走**（不是全局数）',
           $$('[data-dec="card"]').length === 1
           && $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|') === '全部1|待审批0|有效1|已撤销0|已合并0',
           'cards=' + $$('[data-dec="card"]').length + ' tabs=' + $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|'))
-        pj.value = '全部项目'
-        pj.dispatchEvent(new Event('change', { bubbles: true }))
-        await sleep(250)
+        check('  能切回“全部项目”', await pick('全部项目'))
         check('  切回“全部项目”→ 3 张回来', $$('[data-dec="card"]').length === 3, 'cards=' + $$('[data-dec="card"]').length)
       }
     }

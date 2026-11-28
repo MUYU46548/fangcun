@@ -17,10 +17,17 @@
  * ⚠ 测试钩子用 `data-dec="…"` 而不是"没有样式的类名"：类名只该承载样式，
  *   e2e 想找元素就找属性，改名/改样式不会互相绊倒。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { TabsRoot, TabsList, TabsTrigger } from 'reka-ui'
 import { parseDecisionLine } from '../../shared/decisionInput'
 import { WORK_STATE_LABELS, type WorkDraft, type WorkState } from '../../shared/decisionWork'
+import {
+  DECISION_SCOPE_GLOBAL,
+  buildProjectAlias,
+  normalizeDecisionProjectForWrite,
+  resolveDecisionScope,
+  type ProjectRef,
+} from '../../shared/decisionScope'
 // 撤销条是全站一个（状态在 renderer/undo.ts）：子组件直接 offer，不用往上一层 emit
 import { offerUndo } from '../undo'
 import Button from './ui/Button.vue'
@@ -69,8 +76,27 @@ const WORK_FILTERS: { k: '全部' | WorkState; label: string }[] = [
 /** “项目筛选”里代表"没填项目"的那一项；数据支持（decisions.md 的项目列），界面补上 */
 const NO_PROJECT = '（未归属）'
 const ALL_PROJECTS = '全部项目'
+/** 未登记项目的显示名（不是筛选值；筛选值用原始字符串本身） */
+const UNREGISTERED = '未登记项目'
 
 const items = ref<Decision[]>([])
+/** 登记表（id / name）：决策里的 `项目` 可能写 id 也可能写中文名，要靠它归一 */
+const registry = ref<ProjectRef[]>([])
+const projectAlias = computed(() => buildProjectAlias(registry.value))
+const projectMenuOpen = ref(false)
+const projWrap = ref<HTMLElement | null>(null)
+
+/** 一条决策的归属（全局 / 项目 id / 未登记），与上下文包同一份口径 */
+function scopeOf(d: Decision) {
+  return resolveDecisionScope(d.项目, projectAlias.value)
+}
+function projectLabelOf(d: Decision): string {
+  const s = scopeOf(d)
+  if (s.kind === 'global') return '全局'
+  if (s.kind === 'unknown') return s.raw || UNREGISTERED
+  const p = registry.value.find((x) => String(x.id || '') === s.id)
+  return String(p?.name || p?.id || s.id)
+}
 const filter = ref('全部')
 /** 施工状态筛（未开工/施工中/已落地/明确不做） */
 const workFilter = ref<'全部' | WorkState>('全部')
@@ -185,23 +211,50 @@ async function doBatchDelete(): Promise<void> {
   await refresh()
 }
 
+/** 归全局的决策（空 / 全局）在筛选里单列 */
+const GLOBAL_SCOPE = '__global__'
+
 /** 现有条目里出现过的项目名（给筛选下拉与录入时的 datalist 用；不含"未归属"那一项） */
 const knownProjects = computed(() => {
   const set = new Set<string>()
-  for (const d of items.value) if (d.项目) set.add(d.项目)
+  for (const p of registry.value) if (p.name) set.add(String(p.name))
+  // 没登记的旧写法（司天 / 绒花墨坊 / 龙猫…）也留着：录入时打这几个词还能认出来
+  for (const d of items.value) {
+    const raw = String(d.项目 || '').trim()
+    if (raw) set.add(raw)
+  }
   return [...set].sort()
 })
-const projOptions = computed(() => {
-  const opts = [ALL_PROJECTS, ...knownProjects.value]
-  if (items.value.some((d) => !d.项目)) opts.push(NO_PROJECT)
+/** 筛选项：只用登记表的 id/name，不再把历史别名（方寸 vs fangcun-base）铺成一堆 */
+const projectOptions = computed(() => {
+  const opts: Array<{ value: string; label: string }> = [{ value: ALL_PROJECTS, label: '全部项目' }]
+  for (const p of registry.value) {
+    const id = String(p.id || '').trim()
+    if (id) opts.push({ value: id, label: String(p.name || id) })
+  }
+  if (items.value.some((d) => scopeOf(d).kind === 'global')) opts.push({ value: GLOBAL_SCOPE, label: '全局' })
+  // 未登记的历史项目名：保留成独立筛选项，但标「未登记」，不假装它是登记过的项目
+  const unknown = new Set(
+    items.value.filter((d) => scopeOf(d).kind === 'unknown').map((d) => scopeOf(d).raw).filter(Boolean),
+  )
+  for (const raw of [...unknown].sort()) opts.push({ value: raw, label: `${raw}（未登记）` })
   return opts
 })
+const currentProjectLabel = computed(
+  () => projectOptions.value.find((o) => o.value === projFilter.value)?.label || ALL_PROJECTS,
+)
 
 /** 项目筛 → 问卷卷筛 → 状态筛，三级串联（顺序不影响结果，但读取顺序要跟界面一致，好排查） */
 const byProject = computed(() => {
   if (projFilter.value === ALL_PROJECTS) return items.value
-  if (projFilter.value === NO_PROJECT) return items.value.filter((d) => !d.项目)
-  return items.value.filter((d) => d.项目 === projFilter.value)
+  if (projFilter.value === GLOBAL_SCOPE) return items.value.filter((d) => scopeOf(d).kind === 'global')
+  const registered = registry.value.some((p) => String(p.id || '') === projFilter.value)
+  return items.value.filter((d) => {
+    const s = scopeOf(d)
+    return registered
+      ? s.kind === 'project' && s.id === projFilter.value
+      : s.kind === 'unknown' && s.raw === projFilter.value
+  })
 })
 /** 只看某一卷的决策：`出处` 形如 `问卷 <deck> · S1`，用 includes 认；别按 `·` 切，卷名里可能带分隔符 */
 const byDeck = computed(() => {
@@ -221,13 +274,13 @@ const filtered = computed(() =>
 /** 空态得说清是"哪一层筛空了的" —— 只说"没有决策"会在项目筛空时骗人 */
 const emptyHint = computed(() => {
   if (!items.value.length) return '还没有决策记录——定了大事，记一条，防它消失'
-  if (!byProject.value.length) return `“${projFilter.value}”下还没有决策`
+  if (!byProject.value.length) return `“${currentProjectLabel.value}”下还没有决策`
   if (deckFilter.value && !byDeck.value.length) return `《${deckFilter.value}》还没有落到决策记录`
   if (workFilter.value !== '全部' && !byWork.value.length) {
     return `当前筛法下没有「${WORK_STATE_LABELS[workFilter.value]}」的决策`
   }
   if (query.value.trim()) return `没有匹配“${query.value.trim()}”的决策（搜的是内容 / 出处 / 项目 / 备注）`
-  return filter.value === '全部' ? '这里没有决策' : `“${projFilter.value}”下没有“${filter.value}”的决策`
+  return filter.value === '全部' ? '这里没有决策' : `“${currentProjectLabel.value}”下没有“${filter.value}”的决策`
 })
 
 /**
@@ -294,8 +347,16 @@ const pendingCount = computed(() => items.value.filter((d) => d.状态 === '待�
 
 async function refresh() {
   try {
-    const r: any = await window.tegula.decisionList()
+    const [r, ps] = await Promise.all([
+      window.tegula.decisionList(),
+      Promise.resolve(window.tegula.loadProjects()).catch(() => []),
+    ])
     if (r?.ok) items.value = r.items || []
+    const list = Array.isArray(ps) ? ps : []
+    registry.value = list.length
+      ? list.map((p: any) => ({ id: String(p.id || ''), name: String(p.name || p.id || '') })).filter((p: ProjectRef) => p.id)
+      : Array.from(new Set(items.value.map((d) => String(d.项目 || '').trim()).filter(Boolean)))
+          .map((x) => ({ id: x, name: x }))
   } catch (e: any) {
     emit('notify', `读取决策记录失败：${e?.message || e}`, 'error')
   }
@@ -310,7 +371,7 @@ async function add() {
       内容: content,
       日期: newDate.value || new Date().toISOString().slice(0, 10),
       出处: newSource.value.trim(),
-      项目: newProject.value.trim(),
+      项目: normalizeDecisionProjectForWrite(newProject.value.trim(), projectAlias.value),
     })
     if (r?.ok) {
       emit('notify', `已记 ${r.id}`, 'success')
@@ -401,7 +462,10 @@ async function saveEdit(): Promise<void> {
   }
   busy.value = true
   try {
-    const r: any = await window.tegula.decisionUpdate(editingId.value, { ...draft.value })
+    const r: any = await window.tegula.decisionUpdate(editingId.value, {
+      ...draft.value,
+      项目: normalizeDecisionProjectForWrite(draft.value.项目, projectAlias.value),
+    })
     if (r?.ok) {
       emit('notify', r.message || '已更新', 'success')
       editingId.value = ''
@@ -450,12 +514,25 @@ function openWork(ds: Decision[]): void {
   workDecisions.value = pick
   workOpen.value = true
 }
-/** 根基拷问只能对“一个具体项目”做；全部项目/未归属时按钮置灰 */
-const rootIqAvailable = computed(() => projFilter.value !== ALL_PROJECTS && projFilter.value !== NO_PROJECT)
+/** 根基拷问只能对“一个具体项目”做；全部项目/全局/未登记时按钮置灰 */
+const rootIqAvailable = computed(
+  () => projFilter.value !== ALL_PROJECTS && projFilter.value !== GLOBAL_SCOPE && projFilter.value !== UNREGISTERED && projFilter.value !== NO_PROJECT,
+)
+const rootIqName = ref('')
 function openRootIq(): void {
   if (!rootIqAvailable.value) return
   rootIqProject.value = projFilter.value
+  rootIqName.value = currentProjectLabel.value
   rootIqOpen.value = true
+}
+function selectProject(value: string): void {
+  projFilter.value = value
+  projectMenuOpen.value = false
+}
+function onDocMouseDown(e: MouseEvent): void {
+  if (!projectMenuOpen.value) return
+  const el = projWrap.value
+  if (el && !el.contains(e.target as Node)) projectMenuOpen.value = false
 }
 function clearDeckFocus(): void {
   deckFilter.value = ''
@@ -476,7 +553,13 @@ function workBadgeOf(s: WorkState): 'ok' | 'pending' | 'neutral' | 'revoked' {
 
 // 进门即加载 —— 与 `loadViewData` 同一条纪律（状态字段懒加载 = 界面说假话）。
 // 视图是 v-if 挂载：离开再回来会重新挂载，所以这里 onMounted 就等价于"每次进门拉一次"。
-onMounted(refresh)
+onMounted(() => {
+  document.addEventListener('mousedown', onDocMouseDown)
+  void refresh()
+})
+onUnmounted(() => {
+  document.removeEventListener('mousedown', onDocMouseDown)
+})
 </script>
 
 <template>
@@ -509,16 +592,35 @@ onMounted(refresh)
         placeholder="搜内容 / 出处 / 项目…"
         title="在内容、出处、项目、备注里搜"
       />
-      <!-- 按项目筛选（开发清单第 4 条）：数据早就支持项目列，这里补界面。
-           用原生 select 而不是 Tabs —— 项目是**动态**集合（Tabs 那套是固定三态） -->
-      <select
-        v-model="projFilter"
-        data-dec="proj-filter"
-        title="按项目筛选"
-        class="h-[var(--btn-h)] max-w-[170px] cursor-pointer appearance-none rounded-[var(--btn-r)] border border-[var(--ui-input)] bg-[var(--ui-card)] pl-2.5 pr-[26px] font-[inherit] text-[12px] text-[var(--ui-foreground)] outline-none hover:bg-[var(--ui-accent)]"
-      >
-        <option v-for="o in projOptions" :key="o" :value="o">{{ o }}</option>
-      </select>
+      <!-- 按项目筛选（2026-11-28 重做）：不再用原生 select 铺一长串历史别名。
+           选项来自登记表 id/name（`方寸` 与 `fangcun-base` 归成一个），未登记的旧名单独标出。 -->
+      <div ref="projWrap" class="relative flex-none">
+        <Button
+          variant="outline"
+          size="tool"
+          data-dec="proj-filter"
+          :title="'按项目筛选（当前：' + currentProjectLabel + '）'"
+          :aria-expanded="projectMenuOpen"
+          @click="projectMenuOpen = !projectMenuOpen"
+        >{{ currentProjectLabel }}<span class="ml-1 text-[10px] opacity-60">▾</span></Button>
+        <div
+          v-if="projectMenuOpen"
+          data-dec="proj-menu"
+          class="absolute left-0 top-[calc(100%+4px)] z-50 max-h-[320px] w-[220px] overflow-auto rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-card)] py-1 shadow-[var(--shadow)]"
+        >
+          <div
+            v-for="o in projectOptions"
+            :key="o.value"
+            data-proj-option
+            :data-value="o.value"
+            role="option"
+            :aria-selected="projFilter === o.value"
+            class="cursor-pointer px-3 py-1.5 text-[12px] hover:bg-[var(--ui-accent)]"
+            :class="projFilter === o.value ? 'bg-[var(--ui-accent)] font-semibold' : ''"
+            @click="selectProject(o.value)"
+          >{{ o.label }}</div>
+        </div>
+      </div>
       <!-- 2026-11-12（暮雨：“有些按钮偷偷变大”）：这一排原来**三种高度**混在一起 ——
            Tabs 28 / Input 与 select 34 / 两个按钮 34（本行没写 size，吃了 Button 默认 md）。
            全站工具行是 28，34 是“弹窗主按钮”档，所以统一到 28。
@@ -530,7 +632,7 @@ onMounted(refresh)
         :variant="selectMode ? 'primary' : 'outline'"
         :title="selectMode ? '退出多选' : '多选：批量改状态 / 批量删除'"
         @click="toggleSelectMode"
-      >☑ 多选</Button>
+      >多选</Button>
       <Button
         data-dec="root-iq"
         size="tool"
@@ -538,7 +640,7 @@ onMounted(refresh)
         :disabled="!rootIqAvailable"
         :title="rootIqAvailable ? '从方针卡 / 决策 / 未完成卡生成 5 个根基问题' : '先按项目筛选，再拷问这个项目'"
         @click="openRootIq"
-      >🧠 拷问项目</Button>
+      >拷问项目</Button>
       <Button variant="outline" size="sm" class="w-[28px] px-0" title="刷新" @click="refresh">⟳</Button>
     </div>
 
@@ -773,8 +875,8 @@ onMounted(refresh)
             >{{ d.id }}</span
           >
           <span>{{ d.日期 }}</span>
-          <template v-if="d.项目">
-            <span class="opacity-50">·</span><span>{{ d.项目 }}</span>
+          <template v-if="projectLabelOf(d)">
+            <span class="opacity-50">·</span><span>{{ projectLabelOf(d) }}</span>
           </template>
           <span v-if="d.出处" class="min-w-0 flex-1 truncate">← {{ d.出处 }}</span>
           <!-- 变动时刻（生命周期第 ③ 条：看得见什么时候被动过）—— 解析不出来就不显示，不糊假时间 -->
@@ -812,8 +914,8 @@ onMounted(refresh)
             <span v-else-if="d.状态 === '有效' && d.work?.cardIds?.length"
               class="mr-auto text-[11.5px] text-[var(--ui-muted-foreground)]"
               :title="'关联卡：' + d.work.cardIds.join('、')">已关联 {{ d.work.cardIds.length }} 张卡</span>
-            <Button variant="ghost" size="sm" data-dec="edit" @click="startEdit(d)">✏️ 编辑</Button>
-            <Button variant="ghost" size="sm" data-dec="delete" @click="askDelete(d)">🗑 删除</Button>
+            <Button variant="ghost" size="sm" data-dec="edit" @click="startEdit(d)">编辑</Button>
+            <Button variant="ghost" size="sm" data-dec="delete" @click="askDelete(d)">删除</Button>
           </template>
         </div>
         </template>
@@ -830,7 +932,7 @@ onMounted(refresh)
     <RootInterrogationModal
       v-if="rootIqOpen"
       :project="rootIqProject"
-      :project-name="rootIqProject"
+      :project-name="rootIqName"
       @close="rootIqOpen = false"
       @toast="(m, k) => emit('notify', m, k || 'info')"
     />

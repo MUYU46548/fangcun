@@ -168,7 +168,7 @@ async function submit(): Promise<void> {
               <b>{{ d.id }}</b><span class="max-w-[180px] truncate">{{ d.内容 }}</span>
             </span>
             <span class="flex-1"></span>
-            <span v-if="hasDraft" class="text-[11.5px] font-semibold text-[var(--ui-primary)]">✦ AI 已预写</span>
+            <span v-if="hasDraft" class="text-[11.5px] font-semibold text-[var(--ui-primary)]">AI 已预写</span>
             <Button v-if="hasDraft" variant="ghost" size="sm" :disabled="busy" @click="askAi">重新起草</Button>
           </div>
 
@@ -193,7 +193,7 @@ async function submit(): Promise<void> {
             ></textarea>
             <div v-if="!hasDraft" class="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[var(--ui-muted-foreground)]">
               <span>还没有 AI 草稿。</span>
-              <Button variant="outline" size="sm" :disabled="busy" @click="askAi">✦ AI 起草</Button>
+              <Button variant="outline" size="sm" :disabled="busy" @click="askAi">AI 起草</Button>
               <Button variant="ghost" size="sm" :disabled="copying" @click="copyPrompt">复制指令</Button>
             </div>
           </div>
@@ -265,7 +265,7 @@ async function submit(): Promise<void> {
               <div v-if="!previewCriteria.length" class="text-[var(--ui-muted-foreground)]">（还没有判据）</div>
             </div>
             <div class="mt-2 rounded-lg bg-[var(--badge-merged-bg)] px-2 py-1.5 text-[11.5px] leading-[1.5] text-[var(--badge-merged-fg)]">
-              ⚠ 开工拷问：待执行 agent 答（证据 / 最小改动 / 完成判据 / 反例 / 替代方案）
+              开工拷问：待执行 agent 答（证据 / 最小改动 / 完成判据 / 反例 / 替代方案）
             </div>
             <div class="mt-2 flex items-center gap-2">
               <span class="rounded-full bg-[var(--ui-muted)] px-2 py-0.5 text-[11px] font-semibold">看板 · 待办</span>
