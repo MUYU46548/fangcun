@@ -91,8 +91,10 @@ check('★★ TS 与 Python 的状态枚举逐字一致（含第八个）',
   `ts=${JSON.stringify(tsList)} py=${JSON.stringify(pyList)}`)
 check('★ 第八个排在末尾（不插到中间去动既有列的语义位置）', tsList[tsList.length - 1] === '已取消')
 
-// ── ② 看板不再多一列：已取消是独立页面 ─────────────────────────────────
-console.log('\n-- ② 看板只有未结状态；已取消是独立页面 --')
+// ── ② 看板不再多一列：已取消是**看板子页**（2026-11-28 二次改判）─────────────
+// 暮雨：「「已取消」三个字放在上面就很严重，会让人看不懂又不敢点。而且实际上这玩意
+//        本来就是看板的子页面，早就应该到看板里呆着了。」
+console.log('\n-- ② 看板只有未结状态；已取消是看板子页（不是顶栏页签） --')
 const APP = path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue')
 const appSrc = fs.readFileSync(APP, 'utf8')
 const CANCEL_VIEW = path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'CancelledView.vue')
@@ -104,14 +106,23 @@ check('★★ 看板列**无条件**排除已取消（不再有 showCancelledCol
   /columnsRaw\.value\.filter\(\(c\) => c\.key !== CANCEL_STATUS\)/.test(appSrc)
   && !/showCancelledColumn/.test(appSrc),
   '旧开关还留着？')
-check('★★ 已取消是独立页签（views 里有 id=cancelled）',
-  /\{ id: 'cancelled', label: '已取消' \}/.test(appSrc))
-check('★★ 独立页面真渲染（CancelledView · curView === cancelled）',
-  /<CancelledView[^>]*v-else-if="curView === 'cancelled'"/.test(appSrc))
-check('★ 看板入口是「跳页面」不是「加一列」：openCancelledView → switchView(cancelled)',
-  /function openCancelledView\(\)/.test(appSrc)
+check('★★ 顶栏页签表里**没有**「已取消」（它是看板子页，不是顶层页签）',
+  (() => {
+    const start = appSrc.indexOf('const views = [')
+    const end = appSrc.indexOf('const ALL_VIEWS')
+    const block = start >= 0 && end > start ? appSrc.slice(start, end) : ''
+    return !!block && !/id: 'cancelled'/.test(block)
+  })(),
+  '还挂在 views 里？')
+check('★★ 看板页头有子页切换（.board-subnav：看板 | 已取消）',
+  /class="viewsw board-subnav"/.test(appSrc)
   && /switchView\('cancelled'\)/.test(appSrc)
-  && /@click="openCancelledView"/.test(appSrc))
+  && /switchView\('active'\)/.test(appSrc))
+check('★ 「已取消」入口不再是一条孤零零的筛选栏按钮（旧的 👁 按钮已撤）',
+  !/fbar-cancel-btn/.test(appSrc) && !/openCancelledView/.test(appSrc),
+  '筛选栏里还留着「👁 已取消」？')
+check('★★ 子页真的渲染（CancelledView · curView === cancelled）',
+  /<CancelledView[^>]*v-else-if="curView === 'cancelled'"/.test(appSrc))
 check('★ 页面按 CANCEL_STATUS 过滤，并给得出「打开 / 还原到待办」两个出口',
   fs.existsSync(CANCEL_VIEW)
   && /CANCEL_STATUS/.test(cancelViewSrc)

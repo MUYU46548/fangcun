@@ -39,7 +39,7 @@ data.setDataDir(DATA)
 const store = require(path.join(DIST, 'main', 'data', 'questionnaires.js'))
 const tasks = require(path.join(DIST, 'main', 'data', 'tasks.js'))
 const gate = require(path.join(DIST, 'main', 'data', 'qnGate.js'))
-const { groupDecks } = require(path.join(DIST, 'shared', 'deckGroups.js'))
+const { groupDecks, isPendingDeck } = require(path.join(DIST, 'shared', 'deckGroups.js'))
 
 let pass = 0, fail = 0
 const failures = []
@@ -214,6 +214,24 @@ console.log('== ⑥ 接线守卫（界面真的用这些口径，不是只写在
   const ipc = strip(fs.readFileSync(path.join(REPO, 'desktop/src/main/questionnaire-ipc.ts'), 'utf-8'))
   check('★★ 主进程四条都注册了', /questionnaire:search/.test(ipc) && /questionnaire:archivable/.test(ipc)
     && /questionnaire:archive'/.test(ipc) && /questionnaire:unarchive/.test(ipc))
+}
+
+console.log('== ⑦ 顶栏角标 / 通知 与「待答」同一份口径（2026-11-28）==')
+{
+  // 暮雨：「都没问卷了还显示一个“1”是几个意思？刷新几遍了还在。」
+  // 真因：App.vue 的角标自己写了一遍 `!approved && total>0`，漏了 voided ——
+  // 一卷已作废的卷让它挂了一整天。现在三处（弹窗 / 角标 / 通知）共用 isPendingDeck。
+  const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\/\/.*$/gm, '')
+  const app = strip(fs.readFileSync(path.join(REPO, 'desktop/src/renderer/App.vue'), 'utf-8'))
+  check('★★ 顶栏问卷角标用 isPendingDeck（不再自己写 !approved && total>0）',
+    /isPendingDeck\(/.test(app) && !/!d\.approved\s*&&\s*d\.total\s*>\s*0/.test(app))
+  const notifierSrc = strip(fs.readFileSync(path.join(REPO, 'desktop/src/main/services/notifier.ts'), 'utf-8'))
+  check('★★ 通知扫描也走 isPendingDeck（作废 / 被取代 / 归档的卷不许再提醒）',
+    /isPendingDeck\(/.test(notifierSrc) && !/d\.approved \|\| d\.voided/.test(notifierSrc))
+  check('★★ 作废卷不算待答（角标挂着的那条真因）',
+    isPendingDeck({ deck: '已作废的卷', approved: false, voided: true }) === false)
+  check('对照：既没批准也没作废 → 仍算待答（修过头会变成“永远没角标”）',
+    isPendingDeck({ deck: '还在等我答', approved: false }) === true)
 }
 
 console.log(`\nRESULT ${pass} / ${fail}`)

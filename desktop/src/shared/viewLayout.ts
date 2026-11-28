@@ -67,7 +67,7 @@ export const PRESETS: ViewPreset[] = [
     id: 'daily',
     label: '日常',
     desc: '默认：高频页签在外，启动台 / 技能 / 插件 / 服务收进「更多」',
-    visible: ['active', 'ask', 'todos', 'ideas', 'memory', 'logs', 'projects', 'blockers',
+    visible: ['active', 'ask', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects', 'blockers',
       'roadmap', 'calendar', 'archive', 'trash', 'decisions'],
   },
   {
@@ -118,11 +118,11 @@ export function defaultLayout(): ViewLayout {
  * ⚠ 与 `App.vue` 的 `views` 表同序 —— `e2e-view-layout` 有一条断言比对两边，
  *   加页签时漏改这里会当场红（而不是悄悄少一个）。
  */
-export const ALL_DEFAULT_IDS = ['active', 'ask', 'todos', 'ideas', 'memory', 'logs', 'projects',
-  'blockers', 'roadmap', 'calendar', 'archive', 
-  // 2026-11-27：已取消独立页。它不进任何预设的可见列表（低频），默认落在「更多」；
-  // ⚠ 这里漏了会让 `defaultLayout()` 与「日常」预设各算一套 —— 正是"日常不太固定"的真因。
-  'cancelled',
+export const ALL_DEFAULT_IDS = ['active', 'ask', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects',
+  'blockers', 'roadmap', 'calendar', 'archive',
+  // 2026-11-28：已取消**不再是顶栏页签**（它搬进看板页头当子页），所以这里不给它留位；
+  // 换成「成本」—— 暮雨：「成本控制藏在问答里，这种东西才值得单开一个页签」。
+  // ⚠ 这里与 App.vue 的 `views` 必须同序；漏改会让 `defaultLayout()` 与「日常」预设各算一套。
   'trash', 'launchpad', 'decisions', 'skills',
   // 2026-11-20：插件单开一页（暮雨：“完全可以从技能分立出去单干”）。
   // 它**不进任何预设的可见列表** —— 顶栏本来就挤（同一次反馈里他又说了一遍），

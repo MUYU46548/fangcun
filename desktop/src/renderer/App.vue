@@ -207,19 +207,10 @@
             </PopoverPortal>
           </PopoverRoot>
 
-          <!-- 「显示已取消」(2026-11-23 K2 · 暮雨：「已取消默认隐藏，多搞一个按钮当开关，
-               不影响当前看板已经完美的整屏全状态布局」)。
-               放在筛选栏而不是设置页：它是**看板摆法**的一部分，和分组/排序是同一类问题 ——
-               用户想在当下这一屏看到它，不该跑一趟设置页再回来。
-               ⚠ 位置在「排序」**之前**：排序按钮是顶栏右缘的几何锚点（断言按它算到栏右缘的距离），
-                 把它挤离右缘会让"控件贴右端"这条判据变红 —— 那不是布局真的坏了，是锚点动了。 -->
-          <button v-if="isBoardView" class="fbar-btn fbar-cancel-btn"
-            :title="cancelledCount
-              ? '打开「已取消」页面（' + cancelledCount + ' 张）—— 不再往看板旁边挤一列'
-              : '「已取消」页面（现在没有已取消的卡）'"
-            @click="openCancelledView">
-            👁 已取消<template v-if="cancelledCount"> {{ cancelledCount }}</template>
-          </button>
+          <!-- ⚠ 2026-11-28：「已取消」入口**已从这条筛选栏移走**（暮雨：「已取消三个字放在上面
+               就很严重，会让人看不懂又不敢点」）。它现在是看板页头里的子页切换
+               （见下方 `.board-subnav`）—— 那里有「看板 | 已取消 N」两个同类项并排，
+               语义是“看哪一页”，不是“执行取消”。 -->
 
           <PopoverRoot :open="fbarPanel === 'sort'" @update:open="onPanelOpen('sort', $event)">
             <PopoverTrigger as-child>
@@ -274,7 +265,7 @@
         v-for="v in visibleViews"
         :key="v.id"
         class="vbtn"
-        :class="{ on: curView === v.id }"
+        :class="{ on: curView === v.id || (v.id === 'active' && curView === 'cancelled') }"
         @click="switchView(v.id)"
       >
         {{ v.label }}<span v-if="v.id === 'memory' && memPending" class="vbadge" :title="memPending + ' 条记忆待审批'">{{ memPending }}</span>
@@ -459,9 +450,24 @@
     <!-- 视图切换器（页头，2026-09-28 用户第 ① 条 + 卡 033）。
          刻意**不塞进顶栏**：顶栏已经有 9 个控件，再加一个横排按钮组只会更挤。
          页头只有一行，左边是"换一种摆法"，右边用一句话说明这个摆法擅长什么 ——
-         用户不必先点一遍才知道两个视图差在哪。 -->
-    <div v-if="viewOptions.length" class="pagehead">
-      <div class="viewsw">
+         用户不必先点一遍才知道两个视图差在哪。
+         ⚠ 2026-11-28：看板子页（看板 / 已取消）也住这一行。暮雨原话：
+            「已取消现在的位置太尴尬了……这玩意本来就是看板的子页面，早就应该到看板里呆着了」。
+            所以它从顶栏页签搬到这里：**和「看板」并排**，语义是“看哪一页”，
+            不是筛选栏里一个孤零零的「已取消」按钮（那个会被读成“执行取消”）。 -->
+    <div v-if="viewOptions.length || isBoardSubpage" class="pagehead">
+      <div v-if="isBoardSubpage" class="viewsw board-subnav" role="group" aria-label="看板子页">
+        <button class="vsb" :class="{ on: curView === 'active' }"
+          title="看板：所有状态列（已取消除外），拖卡片即改状态"
+          @click="switchView('active')">看板</button>
+        <button class="vsb" :class="{ on: curView === 'cancelled' }"
+          :title="cancelledCount
+            ? '已取消的卡（' + cancelledCount + ' 张）—— 这些卡决定不做了，随时可以还原'
+            : '已取消的卡 —— 这里现在没有卡（不是“取消失败”）'"
+          @click="switchView('cancelled')">已取消<template v-if="cancelledCount"><span class="bsub-n">{{ cancelledCount }}</span></template></button>
+      </div>
+      <span v-if="isBoardSubpage && viewOptions.length" class="pagehead-sep" aria-hidden="true"></span>
+      <div v-if="viewOptions.length" class="viewsw">
         <button
           v-for="o in viewOptions"
           :key="o.v"
@@ -479,7 +485,7 @@
           @change="toggleCardWallOpenOnly($event)" />
         <span>只看未完成</span>
       </label>
-      <span class="pagehead-hint">{{ viewHint }}</span>
+      <span class="pagehead-hint">{{ pageheadHint }}</span>
     </div>
 
     <!-- 看板横幅（超期归档 + 驳回返工台 + 待验收欠条）：已切到 components/BoardBanners.vue
@@ -499,9 +505,14 @@
          ⚠ 独立 v-if、不接在别人家的 v-else-if 链上：插在链中间会让后面整片视图不渲染。 -->
     <AskView v-if="curView === 'ask'" :ctl="askCtl" />
 
+    <!-- 成本（2026-11-28）：单开一页。原来是问答页最底下那张报表 —— 用户找账要翻到底，
+         问答页也被报表撑长。数据/口径仍走同一个 composable（`askCtl`），只是换个页放。 -->
+    <CostView v-if="curView === 'cost'" :ctl="askCtl" />
+
     <BoardView v-if="curView === 'active' || curView === 'archive'" :ctl="boardViewCtl" />
 
-    <!-- 已取消（2026-11-27）：独立页面，不再往看板旁边挤一列 -->
+    <!-- 已取消（2026-11-27）：独立页面，不再往看板旁边挤一列。
+         2026-11-28：从顶栏页签降为**看板子页**（入口在看板页头的「看板 | 已取消」切换）。 -->
     <CancelledView v-else-if="curView === 'cancelled'" :tasks="tasks"
       :project-name-of="projectNameOf" @open="openCancelledTask" @restore="restoreTask" />
 
@@ -873,6 +884,10 @@ import { renderBody } from './markdown'
 import { readUiPref, saveUiPref } from './prefs'
 // 「已取消」列的开关与终态口径（2026-11-24 K2）：判定只此一份，别处 import
 import { CANCEL_STATUS, isClosedStatus } from '../shared/cancelColumn'
+// 2026-11-28：问卷「待答」口径只有一份（`shared/deckGroups.isPendingDeck`）。
+// 这里原来自己写 `!approved && total > 0`，漏了 voided / replacedBy / archived ——
+// 一卷已被作废的问卷让顶栏「问卷 1」挂了一整天（暮雨：「都没问卷了还显示一个 1」）。
+import { isPendingDeck } from '../shared/deckGroups'
 // 顶部工具栏工作区（2026-11-18）：布局算法是纯函数，放 shared 里好断言
 // ⚠ import 必须单行（模板绑定守卫的正则不跨行）
 import { MAX_VISIBLE, MIN_VISIBLE, PRESETS as VIEW_PRESETS, applyPreset, canonicalLayout, defaultLayout, describeLayout, normalizeLayout, resolveOrder, splitVisible, toggleVisible, type ViewLayout } from '../shared/viewLayout'
@@ -944,11 +959,15 @@ import PluginsView from './views/PluginsView.vue'
 import RoadmapView from './views/RoadmapView.vue'
 import TrashView from './views/TrashView.vue'
 // 已取消（2026-11-27）：独立页面 —— 不再往看板旁边挤一列
+// 2026-11-28：它成为**看板的子页**（顶栏不再有它的页签，入口在看板页头 `.board-subnav`）
 import CancelledView from './views/CancelledView.vue'
 // 视图刀（2026-11-03）：项目页 / 问答 / 念头 / 启动台四块模板各自成组件。
 // 内部子视图（在途 / 作战计划 / 梯度榜 / 对不上 / 需求矩阵）由 ProjectsView 自己引。
 import ProjectsView from './views/ProjectsView.vue'
 import AskView from './views/AskView.vue'
+// 成本（2026-11-28）：AI 花销 / 用量 / 预算 / 跨渠道从问答页搬出来单开一页。
+// 暮雨：「成本控制（AI 花销）藏在一个叫“问答”的东西里，简直有什么大病。」
+import CostView from './views/CostView.vue'
 import IdeasView from './views/IdeasView.vue'
 import MemoryView from './views/MemoryView.vue'
 import LaunchpadView from './views/LaunchpadView.vue'
@@ -1101,7 +1120,8 @@ const countView = ref('')
 const countText = computed(() =>
   countView.value === curView.value ? `${tasks.value.length} 条` : '—')
 const countTitle = computed(() => {
-  const label = views.find(v => v.id === curView.value)?.label || curView.value
+  // 2026-11-28：已取消不在 `views`（它是看板子页），但这里仍要查到人话名字 —— 用 ALL_VIEWS。
+  const label = ALL_VIEWS.find(v => v.id === curView.value)?.label || curView.value
   return countView.value === curView.value
     ? `${label}页签内 ${tasks.value.length} 条任务。归档任务不计入，除非勾选顶栏“含归档”。`
     : '这个页签不加载任务列表，所以不显示条数（此前会残留上一个页签的旧数字）'
@@ -1113,6 +1133,9 @@ const countTitle = computed(() => {
 // 作用。用户的原话是“右边一堆看起来能点的 UI，但实际什么都不能点”。
 // 这里按视图收口：看板专属只在看板/归档出现；“+ 新建”只在有"任务"这个对象的视图出现。
 const isBoardView = computed(() => curView.value === 'active' || curView.value === 'archive')
+/** 看板子页（2026-11-28）：看板本身 + 已取消。只有这两个视图共用页头那条子页切换。
+ *  ⚠ 归档仍走顶栏自己的页签（它是另一块地方：文件在 archive/ 里，不只是状态不同）。 */
+const isBoardSubpage = computed(() => curView.value === 'active' || curView.value === 'cancelled')
 const isTaskView = computed(() =>
   ['active', 'archive', 'projects', 'blockers', 'roadmap', 'calendar'].includes(curView.value))
 
@@ -1743,6 +1766,11 @@ const currentViewMode = computed(() =>
       : boardView.value)
 const viewHint = computed(() =>
   viewOptions.value.find(o => o.v === currentViewMode.value)?.hint || '')
+/** 页头那句说明：已取消子页没有“摆法”，要有自己的一句 —— 否则右侧一片空白。 */
+const pageheadHint = computed(() =>
+  curView.value === 'cancelled'
+    ? '这些卡已经决定不做了 —— 不是完成、也不是驳回；随时可以还原回「待办」，不算逾期也不催你'
+    : viewHint.value)
 
 /** 切视图：只改"摆法"，数据与筛选一律不动 */
 function setViewMode(v: string): void {
@@ -2313,7 +2341,7 @@ const {
   correctOpen, correctText, correctBusy, correctErr, openCorrect, closeCorrect, runCorrect,
   batchBusy, runBatch,
   usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,
-  balanceStatus, providerLabel, balanceObserving, refreshBalance, fmtCost, initAsk,
+  balanceStatus, providerLabel, balanceObserving, refreshBalance, fmtCost, initAsk, initCost,
 } = ask
 
 /** 模型单价表（2026-10-25 卡 005 B 档）：**空表 = 一律未折算**，方寸不预置任何默认价 */
@@ -2370,6 +2398,10 @@ const views = [
   { id: 'active', label: '看板' },
   // “问”一个字没人看得懂（2026-10-22 暮雨原话）—— 两个字的“问答”才一眼明白这页是干什么的
   { id: 'ask', label: '问答' },
+  // 成本（2026-11-28 · 暮雨：「成本控制（AI 花销）藏在一个叫“问答”的东西里，简直有什么大病。
+  // 这种东西才值得单开一个页签」）—— 花销是用量的事，不是查询的事；两件事混在一页，
+  // 用户既找不到账，也读不懂问答那一屏为什么那么长。
+  { id: 'cost', label: '成本' },
   { id: 'todos', label: '待办' },
   // 想法（2026-10-22 · 暮雨：“随手记一个念头，之后决定做/不做/搁置，现有待办/日志/任务都放不下”）
   // 页面紧挨“待办”：两者是同一件事的两个阶段（念头 → 要做的事）
@@ -2383,8 +2415,9 @@ const views = [
   { id: 'roadmap', label: '路线图' },
   { id: 'calendar', label: '日历' },
   { id: 'archive', label: '归档' },
-  // 已取消（2026-11-27）：独立页签。看板只留未结状态，不再多一列。
-  { id: 'cancelled', label: '已取消' },
+  // 已取消（2026-11-27 先立成独立页；2026-11-28 暮雨：「这玩意本来就是看板的子页面，
+  // 早就应该到看板里呆着了」）—— 所以它**不在这张顶栏页签表里**，而是看板页里的子页
+  // （见模板 `.board-subnav`）。它仍需出现在 ALL_VIEWS：标签/返回/统计要按 id 查得到。
   { id: 'trash', label: '回收站' },
   { id: 'launchpad', label: '启动台' },
   { id: 'decisions', label: '决策' },
@@ -2396,8 +2429,10 @@ const views = [
 ]
 /** 视图表（含**非页签**视图）—— 2026-10-12：`help` 只走顶栏“?”入口，
     不在页签行里再放一个重复的（页签行已经 13 个）。
-    但 `curViewLabel` 与视图分支都按 id 查表，所以它必须在这里。 */
-const ALL_VIEWS = [...views, { id: 'help', label: '帮助手册' }]
+    2026-11-28：`cancelled` 同理 —— 它是看板的子页（看板页头 `.board-subnav`），
+    不占顶栏页签；但 `curViewLabel` / 返回 / 计数都按 id 查表，所以必须在这里。
+    ⚠ 这里**不是**页签表：`views` 才决定顶栏显示与工作区布局。 */
+const ALL_VIEWS = [...views, { id: 'help', label: '帮助手册' }, { id: 'cancelled', label: '已取消' }]
 
 // ── 顶栏“更多”：低频页签折叠（2026-10-25 暮雨 → 2026-11-18 升级成工作区）─────────
 // 原话（10-25）：“帮我搞个更多菜单，该折叠的就折叠。我认为"技能""服务""启动台"都可以收起来，
@@ -3008,7 +3043,10 @@ function loadViewData(v: string) {
   } else if (v === 'logs') {
     loadLogs()
   } else if (v === 'ask') {
-    // 问答页的数据由 AskView 自己 onMounted 拉（常用问题 / 月报表 / 跨渠道 / 余额）
+    // 问答页的数据由 AskView 自己 onMounted 拉（常用问题）—— 花销已搬去成本页
+  } else if (v === 'cost') {
+    // 成本页的数据由 CostView 自己 onMounted 拉（月报表 / 跨渠道）——
+    // 显式列出来，别掉到 else 白跑一次全量扫描（同 help / decisions / memory 那条教训）。
   } else if (v === 'trash') {
     // 回收站不加载任务列表（顶栏计数显示“—”是刻意的，见 countText 注释）；
     // 列表本身由组件 onMounted 拉（views/TrashView.vue）
@@ -4273,17 +4311,13 @@ const columnsRaw = useBoardColumns({
  *   用户会以为看板在随机变宽。开关就是开关，与数据里有没有卡无关。
  */
 const columns = computed(() => columnsRaw.value.filter((c) => c.key !== CANCEL_STATUS))
-/** 已取消的卡数（2026-11-27）：入口上带数字，别让用户猜「里面到底有没有东西」。
+/** 已取消的卡数（2026-11-27 起挂在入口上）：别让用户猜「里面到底有没有东西」。
  *  用全量 tasks 而不是 columnsRaw —— columnsRaw 受看板筛选影响，数字会跟着搜索/项目变，
- *  而「已取消」页面是独立页，显示的是全部已取消。 */
+ *  而「已取消」子页显示的是全部已取消（与看板的筛选互不相干）。
+ *  2026-11-28：入口在看板页头的 `.board-subnav`（不再是筛选栏那个「👁 已取消」按钮）。 */
 const cancelledCount = computed(() =>
   (tasks.value || []).filter((t: any) => String(t.status) === CANCEL_STATUS).length,
 )
-/** 2026-11-27（暮雨）：已取消不再挤在看板旁边，点入口进独立页面。 */
-function openCancelledView(): void {
-  if (cancelledCount.value <= 0) return
-  switchView('cancelled')
-}
 
 /**
  * 顶栏“活跃优先 / 最近更新 / 创建时间”排序 —— 2026-09-29 修。
@@ -6541,7 +6575,9 @@ async function refreshQnPending(): Promise<void> {
   try {
     const r: any = await (window as any).tegula.questionnaireList()
     const list = Array.isArray(r?.decks) ? r.decks : []
-    qnPending.value = list.filter((d: any) => !d.approved && d.total > 0).length
+    // 口径与问卷弹窗的「待答」完全一致（2026-11-28）：没批准、没作废、没被取代、没归档。
+    // `total > 0` 额外排除解析不出题的坏卷 —— 那种卷点开也是空的，不该顶个角标。
+    qnPending.value = list.filter((d: any) => Number(d?.total) > 0 && isPendingDeck(d)).length
   } catch { qnPending.value = 0 }
 }
 // ── 记忆待审批 · 置顶 / 角标 / 系统通知（2026-11-20）──────────────────────
@@ -8444,7 +8480,9 @@ const launchpadCtl = reactive({
   launchAppClick, openEditApp, openAppFolder, askRemoveApp,
 })
 
-/** 问答页（领域刀）：整块逻辑在 composables/useAsk.ts，这里只把返回的那一坨包一层 */
+/** 问答页 / 成本页（领域刀）：整块逻辑在 composables/useAsk.ts，这里只把返回的那一坨包一层。
+ *  ⚠ 2026-11-28：成本页也吃这一份 —— `initCost` 必须一起放进来，否则 CostView 的
+ *    onMounted 会调一个 undefined（界面不报错、只是永远没数据；首跑就是这么静默空的）。 */
 const askCtl = reactive({
   askQ, askBusy, askAns, askGroups,
   runAsk, askQuick, askToDshPackage,
@@ -8452,7 +8490,7 @@ const askCtl = reactive({
   correctOpen, correctText, correctBusy, correctErr, openCorrect, closeCorrect, runCorrect,
   batchBusy, runBatch,
   usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,
-  balanceStatus, providerLabel, balanceObserving, refreshBalance, fmtCost, initAsk,
+  balanceStatus, providerLabel, balanceObserving, refreshBalance, fmtCost, initAsk, initCost,
 })
 
 /**
@@ -8613,7 +8651,9 @@ onMounted(() => {
       updateState.value.checked = true
       updateState.value.busy = false
       updateState.value.msg = '更新出错：' + (d?.message || '未知')
-      showToast('更新出错：' + (d?.message || '未知'), 'error')
+      // 2026-11-28：启动自动检查失败**不弹 toast**（开机没网是常态，不该一开窗就红条）。
+      // 设置页那行状态照样写 —— 用户主动打开设置时能看见发生了什么。
+      if (!d?.auto) showToast('更新出错：' + (d?.message || '未知'), 'error')
     })
   }
   // 备份状态全局订阅：顶栏指示灯随调度结果实时变化（失败会显红）

@@ -535,6 +535,45 @@
         check('  收尾：设置已关闭', !$('#smodal'))
       }
 
+      // ── 已取消是**看板子页**（2026-11-28 · 暮雨：「这玩意本来就是看板的子页面，
+      //    早就应该到看板里呆着了」）──────────────────────────────────────────
+      // 判据：① 顶栏不再有它的页签（“三个字放在上面很严重，看不懂又不敢点”）；
+      //      ② 看板页头有「看板 | 已取消」子页切换；③ 点得进去、有说明、能切回来；
+      //      ④ 进去时顶栏「看板」仍高亮（不许出现“不知道自己在哪”的鬼状态）。
+      // ⚠ 放在「返回是 disabled」那条断言**之后**：这组会走两次 switchView（产生历史），
+      //   放前面会让那条真断言变成假红（2026-11-28 首跑就是这么红的）。
+      {
+        const tabTexts = $$('#views .vbtn').map((b) => (b.textContent || '').trim())
+        check('★★ 顶栏页签里没有「已取消」（它不再是顶层页签）',
+          tabTexts.every((t) => t.indexOf('已取消') < 0), tabTexts.join(' | '))
+        const sub = $('.pagehead .board-subnav')
+        check('★★ 看板页头有子页切换（看板 | 已取消）',
+          !!sub && (sub.textContent || '').indexOf('已取消') >= 0,
+          sub ? (sub.textContent || '').replace(/\s+/g, ' ').trim() : '(没有 .board-subnav)')
+        const subTabs = $$('.pagehead .board-subnav button.vsb')
+        check('★ 子页切换是分段控件（两个同类项：看板 / 已取消）', subTabs.length === 2,
+          String(subTabs.length))
+        const cancelTab = subTabs.find((b) => (b.textContent || '').indexOf('已取消') >= 0)
+        if (cancelTab) {
+          cancelTab.click()
+          check('★★ 点「已取消」→ 切到已取消子页（.cancelled-view 渲染）',
+            await waitFor(() => !!$('#board.cancelled-view'), 4000, 'cancelled view'))
+          check('★★ 子页里说清它不是完成也不是驳回，并给「还原到待办」出口',
+            (($('#board.cancelled-view') || {}).textContent || '').indexOf('不是完成') >= 0
+            && (($('#board.cancelled-view') || {}).textContent || '').indexOf('还原') >= 0)
+          check('★★ 进去时顶栏「看板」仍高亮（不是“不知道自己在哪”）',
+            (($('#views .vbtn.on') || {}).textContent || '').trim().indexOf('看板') >= 0,
+            (($('#views .vbtn.on') || {}).textContent || '').trim())
+          const backTab = $$('.pagehead .board-subnav button.vsb').find((b) => (b.textContent || '').trim() === '看板')
+          check('★ 子页里点「看板」切得回去', !!backTab)
+          if (backTab) {
+            backTab.click()
+            check('★★ 回到看板（列渲染出来、子页消失）',
+              await waitFor(() => !!$('#board .col') && !$('#board.cancelled-view'), 4000, 'back board'))
+          }
+        }
+      }
+
       // ── 顶栏“更多”：低频页签折叠（2026-10-25 暮雨）────────────────────────
       // 原话：“帮我搞个更多菜单，该折叠的就折叠。我认为"技能""服务""启动台"都可以收起来……
       //        最少维持 7 个功能按钮在场。”
@@ -8297,18 +8336,21 @@
         askTab.click()
         check('★ 点进“问答”→ 查询面渲染（输入框 + 常用问题）',
           await waitFor(() => !!$('#board.ask-view .ask-in') && $$('#board.ask-view .ask-chip').length > 0, 4000, 'ask view'))
-        check('★★ 问答页是**纵向单栏**（几何门禁：标题/输入框区/月报表左边缘对齐、上下依次排）', (() => {
+        check('★★ 问答页是**纵向单栏**（几何门禁：标题/输入框区左边缘对齐、上下依次排）', (() => {
           // 2026-10-22 目检踩过两次：#board 是 flex 横排，不显式改成 block 会把
-          // “输入框区 / 答案 / 月报表”排成三列、挤在左边 1/3；改成 column 又会因为
+          // “输入框区 / 答案”排成三列、挤在左边 1/3；改成 column 又会因为
           // 继承 align-items:flex-start 让各块按内容宽各排各的。只有 block 是确定的。
           const h = $('#board.ask-view .ask-head')
           const b = $('#board.ask-view .ask-box')
-          const r = $('#board.ask-view .ask-report')
-          if (!h || !b || !r) return false
-          const rh = h.getBoundingClientRect(), rb = b.getBoundingClientRect(), rr = r.getBoundingClientRect()
-          return Math.abs(rh.left - rb.left) < 1 && Math.abs(rb.left - rr.left) < 1
-            && rb.top > rh.top && rr.top > rb.top
-        })(), '取的 .ask-head / .ask-box / .ask-report 三块')
+          if (!h || !b) return false
+          const rh = h.getBoundingClientRect(), rb = b.getBoundingClientRect()
+          return Math.abs(rh.left - rb.left) < 1 && rb.top > rh.top
+        })(), '取的 .ask-head / .ask-box 两块')
+        // 2026-11-28 暮雨：「成本控制（AI 花销）藏在一个叫“问答”的东西里，简直有什么大病。」
+        // 搬走之后这一页**不许**再残留任何花销块 —— 否则就是“搬了一半”。
+        check('★★ 花销块**不在**问答页（月报表 / 用量概览 / 跨渠道都已搬去「成本」页）',
+          !$('#board.ask-view .ask-report') && !$('#board.ask-view [data-usage-chart]')
+          && !$('#board.ask-view .chan-report'))
         check('★ 常用问题按组排（不是九个按钮挤一行、最后孤零零剩一个）',
           $$('#board.ask-view .ask-group').length >= 2, String($$('#board.ask-view .ask-group').length))
         check('  进视图就去主进程取常用问题（界面不自己写文案）',
@@ -8470,42 +8512,54 @@
           }, 4000, 'vague') && !$('#board.ask-view .ask-correct-open'))
         check('★ 含糊句同样不给“出下一批”入口（出单得先说清给哪个项目出）',
           !$('#board.ask-view .ask-batch-btn'))
-        // 回到“欠着什么”，后面的报表断言要看这一屏
-        const chipBack = $$('#board.ask-view .ask-chip').find((b) => (b.textContent || '').trim() === '欠着什么')
-        if (chipBack) { chipBack.click(); await sleep(400) }
+        // ⚠ 2026-11-28：花销相关的断言全部搬去下面的「成本」页那一块。
+        // 这一页只留“问答”自己的判据 —— 两件事混在一页正是这次要拆掉的病。
 
-        // ── 月度花销报表（2026-10-22 · 03 任务三）：常驻在这一页，不用翻设置页 ──
-        check('★ 月度花销报表常驻在“问”页底部',
-          await waitFor(() => $$('#board.ask-view .ask-report').length === 1, 4000, 'report'),
-          String($$('#board.ask-view .ask-report').length))
-        const rp = (($('#board.ask-view .ask-report') || {}).textContent || '').replace(/\s+/g, ' ')
+        // 2026-11-20 BYOK 退场：账户口径/余额块随 Key/端点配置一起删除。
+        check('★★ 问答页不再有账户口径/余额块（BYOK 已退役）', !$('#board.ask-view .ask-acc'))
+      }
+    }
+
+    // ══ 成本页（2026-11-28 · 暮雨：「成本控制（AI 花销）藏在一个叫“问答”的东西里，
+    //    简直有什么大病。这种东西才值得单开一个页签」）════════════════════════════
+    // 判据：① 顶栏有独立「成本」页签；② 点进去月报表/用量/预算/跨渠道都在这一页；
+    //      ③ 口径一个字没改（只算真报 token 的调用、金额只转述、不编额度）；
+    //      ④ 预算保存真过 prefs 桥。
+    {
+      check('★★ 顶栏有独立「成本」页签（不再藏在问答页最底下）', await openViewTab('成本'))
+      check('★★ 成本页真渲染（.cost-view）', await waitFor(() => !!$('#board.cost-view'), 4000, 'cost view'))
+      if ($('#board.cost-view')) {
+        // ── 月度花销报表 ──
+        check('★ 月度花销报表在成本页',
+          await waitFor(() => $$('#board.cost-view .ask-report-row').length === 2, 4000, 'report rows'),
+          String($$('#board.cost-view .ask-report-row').length))
+        const rp = (($('#board.cost-view .cost-block') || {}).textContent || '').replace(/\s+/g, ' ')
         const nowU = new Date()
         const curMonthU = `${nowU.getFullYear()}-${String(nowU.getMonth() + 1).padStart(2, '0')}`
         const prevU = new Date(nowU.getFullYear(), nowU.getMonth() - 1, 1)
         const prevMonthU = `${prevU.getFullYear()}-${String(prevU.getMonth() + 1).padStart(2, '0')}`
         check('★ 按月列（两个月两行，月份跟着今天走，token 带千分位）',
-          $$('#board.ask-view .ask-report-row').length === 2
-          && rp.indexOf(curMonthU) >= 0 && rp.indexOf(prevMonthU) >= 0 && rp.indexOf('1,300') >= 0, rp.slice(0, 80))
+          rp.indexOf(curMonthU) >= 0 && rp.indexOf(prevMonthU) >= 0 && rp.indexOf('1,300') >= 0, rp.slice(0, 80))
         check('★ 没给用量数字的那次明说“只计数”（不拿字符数折算 token）',
           rp.indexOf('没给数字') >= 0, rp.slice(0, 100))
 
         // ── 成本用量概览（2026-11-19）：参考 11-17 两张图，不是每月两根柱 ──
-        check('★★ 成本用量概览在花销页（data-usage-chart）',
-          await waitFor(() => !!$('#board.ask-view [data-usage-chart]'), 3000, 'usage-chart'))
+        check('★★ 成本用量概览在成本页（data-usage-chart）',
+          await waitFor(() => !!$('#board.cost-view [data-usage-chart]'), 3000, 'usage-chart'))
         {
-          const cards = $$('#board.ask-view [data-ucard]')
-          const dayBars = $$('#board.ask-view [data-uday="tokens"]')
-          const callBars = $$('#board.ask-view [data-uday="calls"]')
+          const cards = $$('#board.cost-view [data-ucard]')
+          const dayBars = $$('#board.cost-view [data-uday="tokens"]')
+          const callBars = $$('#board.cost-view [data-uday="calls"]')
           check('★★ 三张卡：token / 调用 / 预测（不是每月两根柱）',
             cards.length === 3
-              && !!$('#board.ask-view [data-ucard="tokens"]')
-              && !!$('#board.ask-view [data-ucard="calls"]')
-              && !!$('#board.ask-view [data-ucard="forecast"]'),
+              && !!$('#board.cost-view [data-ucard="tokens"]')
+              && !!$('#board.cost-view [data-ucard="calls"]')
+              && !!$('#board.cost-view [data-ucard="forecast"]'),
             String(cards.length))
           check('★★ 每日柱按天数出现（夹具 3 天），不是按月份',
             dayBars.length === 3 && callBars.length === 3,
             JSON.stringify({ day: dayBars.length, calls: callBars.length }))
-          const uc = (($('#board.ask-view [data-usage-chart]') || {}).textContent || '').replace(/\s+/g, ' ')
+          const uc = (($('#board.cost-view [data-usage-chart]') || {}).textContent || '').replace(/\s+/g, ' ')
           check('★ 明说不是限额、不编订阅额度、不按 token 估钱',
             uc.indexOf('不是限额') >= 0 && uc.indexOf('不编额度') >= 0
               && uc.indexOf('不按 token 估钱') >= 0, uc.slice(0, 160))
@@ -8519,37 +8573,37 @@
         //      ⑤ 保存真过 prefs 桥（不是只改本地 ref）。
         {
           const BUDGET_KEY = 'fc_usage_budget_tokens'
-          const ub = $('#board.ask-view [data-usage-budget]')
+          const ub = $('#board.cost-view [data-usage-budget]')
           check('★★ 用量概览里有 token 预算块（data-usage-budget）', !!ub)
-          const ubText = () => (($('#board.ask-view [data-usage-budget]') || {}).textContent || '').replace(/\s+/g, ' ')
+          const ubText = () => (($('#board.cost-view [data-usage-budget]') || {}).textContent || '').replace(/\s+/g, ' ')
           check('★★ 未设预算时**不画 0% 环**，并明说“未设 ≠ 没超支”',
-            !$('#board.ask-view [data-budget-ring]') && ubText().indexOf('未设') >= 0 && ubText().indexOf('未设 ≠ 没超支') >= 0,
+            !$('#board.cost-view [data-budget-ring]') && ubText().indexOf('未设') >= 0 && ubText().indexOf('未设 ≠ 没超支') >= 0,
             ubText().slice(0, 100))
 
-          const bars = $$('#board.ask-view [data-ubar]')
+          const bars = $$('#board.cost-view [data-ubar]')
           check('★★ 近 14 天柱恰好 14 根（跨月补零，缺日画 1px 桩）',
             bars.length === 14 && bars.some((b) => b.getAttribute('data-empty') === '1'), String(bars.length))
           const dkey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
           const todayKey = dkey(new Date())
           const firstKey = dkey(new Date(Date.now() - 13 * 86400000))
-          const titleOf = (b) => ((b.querySelector('title') || {}).textContent || '')
+          const titleOf = (b) => ((b && typeof b.querySelector === 'function' ? b.querySelector('title') : null) || {}).textContent || ''
           check('★ 末根是今天、首根是 13 天前（本地时区，不用 toISOString）',
             titleOf(bars[13] || {}).indexOf(todayKey) === 0 && titleOf(bars[0] || {}).indexOf(firstKey) === 0,
             JSON.stringify({ first: titleOf(bars[0] || {}), last: titleOf(bars[13] || {}) }))
 
           const setBudget = async (v) => {
-            const input = $('#board.ask-view [data-usage-budget] .ub-in')
+            const input = $('#board.cost-view [data-usage-budget] .ub-in')
             input.value = String(v)
             input.dispatchEvent(new Event('input', { bubbles: true }))
             await sleep(30)
-            const save = $$('#board.ask-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '保存')
+            const save = $$('#board.cost-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '保存')
             if (save) save.click()
             await sleep(120)
           }
 
           window.__fcTest.reset()
           await setBudget(200)
-          const ring = $('#board.ask-view [data-budget-ring]')
+          const ring = $('#board.cost-view [data-budget-ring]')
           check('★★ 保存预算真过 prefs 桥（键 fc_usage_budget_tokens = 200）',
             window.__fcTest.calls().some((c) => c.name === 'prefsSet' && c.args && c.args[0] === BUDGET_KEY && Number(c.args[1]) === 200),
             JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'prefsSet').map((c) => c.args)))
@@ -8558,23 +8612,23 @@
             JSON.stringify({ pct: ring && ring.getAttribute('data-pct'), state: ring && ring.getAttribute('data-budget-state') }))
 
           await setBudget(100)
-          const ring2 = $('#board.ask-view [data-budget-ring]')
+          const ring2 = $('#board.cost-view [data-budget-ring]')
           check('★★ 超支时 state=over、弧封顶 100%、文案写“超 110%”（不出现负的剩余）',
             !!ring2 && ring2.getAttribute('data-pct') === '100' && ring2.getAttribute('data-budget-state') === 'over'
             && ubText().indexOf('超 110%') >= 0,
             JSON.stringify({ pct: ring2 && ring2.getAttribute('data-pct'), text: ubText().slice(0, 120) }))
 
-          const clear = $$('#board.ask-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '清除')
+          const clear = $$('#board.cost-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '清除')
           if (clear) { clear.click(); await sleep(120) }
           check('★★ 清除后回到“未设预算”（环消失，不画 0%）',
-            !$('#board.ask-view [data-budget-ring]') && ubText().indexOf('未设预算') >= 0, ubText().slice(0, 100))
+            !$('#board.cost-view [data-budget-ring]') && ubText().indexOf('未设预算') >= 0, ubText().slice(0, 100))
         }
 
         // ── 逐笔金额（2026-10-25 卡 005 B 档）────────────────────────────────
         // 有金额就写“≈ ¥X”并带上"还有几笔没折算"；一笔都没有就写“未折算”。
         // ⚠ 绝不出现“¥0”：那会把"没数据"说成"没花钱"。
         {
-          const rows = $$('#board.ask-view .ask-report-row')
+          const rows = $$('#board.cost-view .ask-report-row')
           const t10 = rows[0] ? (rows[0].textContent || '') : ''
           const t09 = rows[1] ? (rows[1].textContent || '') : ''
           check('★★ 有金额的月显示“≈ ¥0.42”（夹具真身，不是写死的）', t10.indexOf('¥0.42') >= 0, t10)
@@ -8584,7 +8638,7 @@
           // 外部上报（MCP usage_report）必须**单列**，不许混进"方寸自己的账"
           check('★★ 有外部上报的月点名“其中 1 笔是外部上报”', t10.indexOf('其中 1 笔是外部上报') >= 0, t10)
           check('  没有外部上报的月不出现这句（不留空话）', t09.indexOf('外部上报') < 0, t09)
-          const rh = (($('#board.ask-view .ask-report-h') || {}).textContent || '')
+          const rh = (($('#board.cost-view .ask-report-h') || {}).textContent || '')
           check('★★ 标题里的口径说清"外部上报另计、不混算"',
             rh.indexOf('外部客户端经 MCP 上报的另计') >= 0, rh.slice(0, 100))
         }
@@ -8592,13 +8646,13 @@
         // ── 跨渠道 token 对比（0.6.0 第 2 批 · 2026-11-02）──────────────────
         // 判据：① 只比 token；② 金额列只有三种标注；③ local 与 external 分开；④ 切换筛选真重读。
         {
-          check('★ “跨渠道 token 对比”块在花销页（不是另开一页）',
-            await waitFor(() => $$('#board.ask-view .chan-report').length === 1, 4000, 'chan'),
-            String($$('#board.ask-view .chan-report').length))
-          const chanRows = $$('#board.ask-view .chan-row[data-chan]')
+          check('★ “跨渠道 token 对比”块也在成本页',
+            await waitFor(() => $$('#board.cost-view .chan-report').length === 1, 4000, 'chan'),
+            String($$('#board.cost-view .chan-report').length))
+          const chanRows = $$('#board.cost-view .chan-row[data-chan]')
           check('★★ 三条渠道各占一行（夹具真身：local 两个模型 + ext 一个客户端）',
             chanRows.length === 3, String(chanRows.length))
-          const chanTxt = (($('#board.ask-view .chan-report') || {}).textContent || '').replace(/\s+/g, ' ')
+          const chanTxt = (($('#board.cost-view .chan-report') || {}).textContent || '').replace(/\s+/g, ' ')
           check('★★ 金额列只有三种标注（供应商自报 / 用户自填 / 未折算）',
             chanTxt.indexOf('供应商自报') >= 0 && chanTxt.indexOf('用户自填') >= 0 && chanTxt.indexOf('未折算') >= 0,
             chanTxt.slice(0, 120))
@@ -8611,20 +8665,20 @@
           check('★ 没给 token 数字的那次单列“没给数字”', chanTxt.indexOf('没给数字') >= 0)
           // 切换渠道筛选 → 真重读且只剩一行
           window.__fcTest.reset()
-          const chanSel = $$('#board.ask-view .chan-sel').pop()
+          const chanSel = $$('#board.cost-view .chan-sel').pop()
           if (chanSel) { chanSel.value = 'ext:hermes'; chanSel.dispatchEvent(new Event('change')) }
           check('★★ 按渠道筛 → 真调 channelsGet 且带上 channels 参数',
             await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'channelsGet'
               && c.args && c.args[0] && Array.isArray(c.args[0].channels) && c.args[0].channels[0] === 'ext:hermes'), 5000, 'channelsGet'),
             JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'channelsGet').map((c) => c.args)))
           check('★★ 筛完只剩一行（界面用的是服务端返回，不自己过滤）',
-            await waitFor(() => $$('#board.ask-view .chan-row[data-chan]').length === 1, 4000, 'filtered'),
-            String($$('#board.ask-view .chan-row[data-chan]').length))
+            await waitFor(() => $$('#board.cost-view .chan-row[data-chan]').length === 1, 4000, 'filtered'),
+            String($$('#board.cost-view .chan-row[data-chan]').length))
         }
-
-        // 2026-11-20 BYOK 退场：账户口径/余额块随 Key/端点配置一起删除。
-        check('★★ 问答页不再有账户口径/余额块（BYOK 已退役）', !$('#board.ask-view .ask-acc'))
       }
+      // 收尾回看板，后面的手册/其他断言按“从看板出发”的老路径走。
+      clickText('看板')
+      await sleep(400)
     }
 
     // ══ 帮助手册视图（2026-10-12 暮雨第 4 条：“想加其他主按钮，比如首页、帮助手册、同步”）

@@ -326,10 +326,14 @@ export function useAsk(deps: AskDeps) {
     }
   }
 
-  /** 进页面时拉一次（原来在 App 的 loadViewData 里，现在由 AskView 自己 onMounted 调） */
+  /** 问答页进页面时拉一次：常用问题（成本数据已搬去「成本」页，不再在这一页拉） */
   async function initAsk(): Promise<void> {
     if (!askPresets.value.length) await loadAskPresets()
-    // 月报表每次都重读：花销是会变的数，界面上的旧数比没有数更误导
+  }
+
+  /** 成本页进页面时拉一次（2026-11-28 单开页签）：月报表每次都重读 —— 花销是会变的数，
+   *  界面上的旧数比没有数更误导。 */
+  async function initCost(): Promise<void> {
     await Promise.all([loadUsageMonths(), loadChannels()])
   }
 
@@ -341,6 +345,6 @@ export function useAsk(deps: AskDeps) {
     batchBusy, runBatch,
     usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,
     fmtCost,
-    initAsk,
+    initAsk, initCost,
   }
 }

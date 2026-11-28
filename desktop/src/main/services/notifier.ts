@@ -32,6 +32,9 @@ import * as data from '../data'
 import * as tasks from '../data/tasks'
 // 问卷待答（2026-11-11）：卷是 agent 那边落盘的，用户不会自己知道
 import * as questionnaires from '../data/questionnaires'
+// 2026-11-28：「待答」的判定只有一份 —— 与问卷弹窗、顶栏角标共用 `shared/deckGroups`。
+// 这里原来也自己写了一遍四个条件；哪天有人改口径漏一处，界面与通知就会各说各话。
+import { isPendingDeck } from '../../shared/deckGroups'
 // 计划草案（0.7.0 规划根基）：草案落盘后没人知道 = 决策链卡在“没人看见”
 import * as planDrafts from '../data/planDrafts'
 // 结构地图「最后核实」日期（只读日期，不做 git 比对 —— 见 scanStructMap 的注释）
@@ -433,7 +436,7 @@ export function scanOnce(now = new Date()): { scanned: boolean; newNotifications
   try {
     const decks = questionnaires.listDecks().decks
     for (const d of decks) {
-      if (d.approved || d.voided || d.replacedBy || d.archived) continue
+      if (!isPendingDeck(d)) continue
       pendingDecks.add(d.deck)
       const allAnswered = Number(d.answered || 0) >= Number(d.total || 0)
       if (push({

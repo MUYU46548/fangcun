@@ -104,7 +104,39 @@ async function onAutoStartChange(e: Event): Promise<void> {
 // 已搬进「设置 → Agent」：见 components/settings/DshAgentSettings.vue。
 // 这里一行也不留 —— 两处都能改同一份 prefs 的话，用户永远不知道哪份才是真的。
 
-onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); })
+// ── 启动时自动检查更新（2026-11-28 · 暮雨：「启动时自动检查更新要做，而且必须可以在设置里
+// 关闭（默认开启）」）────────────────────────────────────────────────────
+// 真身 prefs.json（键 autoCheckUpdate）；缺省开 —— `!== false` 与主进程同一口径。
+// 只在打包态真发请求（开发态会跳过并落日志），窗口缩在托盘也照样查、照样进通知中心。
+const autoCheckUpdate = ref(true)
+const autoCheckMsg = ref('')
+
+async function loadAutoCheck(): Promise<void> {
+  try {
+    const p: any = await (window as any).tegula.prefsGet()
+    autoCheckUpdate.value = p?.autoCheckUpdate !== false
+  } catch { /* 读不到按默认开；不挡设置页 */ }
+}
+
+async function saveAutoCheck(e: Event): Promise<void> {
+  const want = !!(e.target as HTMLInputElement | null)?.checked
+  autoCheckUpdate.value = want
+  autoCheckMsg.value = '存…'
+  try {
+    const r: any = await (window as any).tegula.prefsSetMany({ autoCheckUpdate: want })
+    if (r?.ok === false) {
+      autoCheckMsg.value = '没存进去：' + (r?.error || '未知原因')
+    } else {
+      autoCheckMsg.value = want
+        ? '已开启：下次启动会自动查一次（只查版本号，不自动下载）'
+        : '已关闭：启动时不再联网查版本，仍可手动点「检查更新」'
+    }
+  } catch (err: any) {
+    autoCheckMsg.value = '没存进去：' + (err?.message || err)
+  }
+}
+
+onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoCheck() })
 </script>
 
 <template>
@@ -126,6 +158,17 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); })
               </button>
             </div>
             <div class="hint">更新包托管在 GitHub Releases，检查与下载需联网。</div>
+            <!-- 启动自动检查更新（2026-11-28）：默认开；关掉后只有手动点「检查更新」才联网。
+                 只查版本号（latest.yml），不自动下载 —— 下不下、装不装仍由你点。 -->
+            <label class="chk" title="启动后约 10 秒查一次 GitHub Releases 的版本号；只在打包版生效。发现新版本会进通知中心，不会自动下载。">
+              <input type="checkbox" :checked="autoCheckUpdate" @change="saveAutoCheck" />
+              启动时自动检查更新（默认开启，只有手动关闭）
+            </label>
+            <div class="hint">
+              只访问 GitHub Releases 查<b>版本号</b>，不下载安装包；发现新版本会进通知中心 + 弹系统通知。
+              关掉后启动不再联网，仍可随时点上面的「检查更新」。
+            </div>
+            <div v-if="autoCheckMsg" class="hint">{{ autoCheckMsg }}</div>
             <!-- 2026-09-25（用户第 1/3/9 条）：界面卡顿/点不动的人工验证杠杆。 -->
             <label class="chk gpu-chk" title="关掉 Chromium 的 GPU 合成。若“点输入框要切窗口才恢复”仍复发，勾上它重启再试。">
               <input type="checkbox" v-model="disableGpu" @change="onDisableGpuChange" />

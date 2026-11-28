@@ -1455,7 +1455,10 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
       if (!head) return { ok: false }
       return {
         ok: true,
-        btns: [...head.querySelectorAll('button.vsb')].map(b => ({ t: (b.textContent || '').trim(), on: b.classList.contains('on') })),
+        // 2026-11-28：看板页头多了「看板 | 已取消」子页切换（也走 button.vsb）——
+        // 这条断言要的是**摆法**那三个，必须把 .board-subnav 排除掉，否则 3 变 5 假红。
+        btns: [...head.querySelectorAll('.viewsw:not(.board-subnav) button.vsb')].map(b => ({ t: (b.textContent || '').trim(), on: b.classList.contains('on') })),
+        sub: [...head.querySelectorAll('.board-subnav button.vsb')].map(b => (b.textContent || '').trim()),
         hint: (head.querySelector('.pagehead-hint') || {}).textContent || '',
       }
     })()`)
@@ -1469,6 +1472,10 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     JSON.stringify(sw.btns))
   check('  切换器旁有说明（不必先点一遍才知道两个摆法差在哪）',
     sw.ok && String(sw.hint).length > 6, String(sw.hint))
+  // 2026-11-28 暮雨：「已取消……本来就是看板的子页面，早就应该到看板里呆着了」
+  check('★ 看板页头还有子页切换「看板 | 已取消」（已取消不再是顶栏页签）',
+    sw.ok && sw.sub.length === 2 && sw.sub.some(t => t.includes('看板')) && sw.sub.some(t => t.includes('已取消')),
+    JSON.stringify(sw.sub))
 
   const colState = await js(`({
     cols: document.querySelectorAll('#board .col').length,

@@ -967,19 +967,20 @@ function main() {
 ` : ''}
   ${extra === 'askbudget' ? `
   // 2026-11-21：token 预算 —— 先补两根“今天/昨天”的用量让柱形有内容，再填 200 保存
+  // 2026-11-28：预算块已搬去独立「成本」页（不再在问答页最底下）
   if (window.__fcTest && window.__fcTest.setUsageRecent) window.__fcTest.setUsageRecent(true)
-  clickText('待办'); await sleep(250); clickText('问答'); await sleep(900)
+  clickText('待办'); await sleep(250); clickText('成本'); await sleep(900)
   await sleep(300)
-  const bi = document.querySelector('#board.ask-view [data-usage-budget] .ub-in')
+  const bi = document.querySelector('#board.cost-view [data-usage-budget] .ub-in')
   if (bi) {
     bi.value = '200'
     bi.dispatchEvent(new Event('input', { bubbles: true }))
     await sleep(80)
-    const bsave = all('#board.ask-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '保存')
+    const bsave = all('#board.cost-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '保存')
     if (bsave) bsave.click()
     await sleep(400)
   }
-  const ubel = document.querySelector('#board.ask-view [data-usage-budget]')
+  const ubel = document.querySelector('#board.cost-view [data-usage-budget]')
   if (ubel) ubel.scrollIntoView({ block: 'center' })
   await sleep(400)
 ` : ''}

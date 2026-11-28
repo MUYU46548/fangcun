@@ -48,15 +48,15 @@ function compile() {
 
 const V = compile()
 
-/** 与 App.vue 的 `views` 表同序的 17 个页签（这里独立写一份，防"实现改了测试跟着改"的自证循环） */
-const ALL = ['active', 'ask', 'todos', 'ideas', 'memory', 'logs', 'projects', 'blockers',
-  'roadmap', 'calendar', 'archive', 'cancelled', 'trash', 'launchpad', 'decisions', 'skills',
+/** 与 App.vue 的 `views` 表同序的 18 个页签（这里独立写一份，防"实现改了测试跟着改"的自证循环） */
+const ALL = ['active', 'ask', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects', 'blockers',
+  'roadmap', 'calendar', 'archive', 'trash', 'launchpad', 'decisions', 'skills',
   // 2026-11-20：插件单开一页（技能页瘦身的另一半）
   'plugins', 'services']
 
 console.log('=== 一、常量口径 ===')
 check('★ 下限是 7（2026-10-25 暮雨定的那条，不许悄悄改）', V.MIN_VISIBLE === 7, String(V.MIN_VISIBLE))
-check('★ 上限是 15（2026-11-18；15 = 页签 17 个里至少留 2 个在「更多」里）',
+check('★ 上限是 15（2026-11-18；15 = 页签 18 个里至少留 3 个在「更多」里）',
   V.MAX_VISIBLE === 15, String(V.MAX_VISIBLE))
 check('★ 上限 > 下限（写反了就是"怎么配都不合法"）', V.MAX_VISIBLE > V.MIN_VISIBLE)
 check('★★ 上限不许低于默认布局的可见数 —— 否则默认值自己就越界（第一稿就是这样被抓出来的）',
