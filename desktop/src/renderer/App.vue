@@ -61,6 +61,13 @@
           :disabled="!canGoBack"
           :title="canGoBack ? '返回上一个视图' : '返回：还没有可回退的视图'"
           @click="goBack">← 返回</button>
+        <!-- 撤销（2026-11-28 暮雨：“全世界几百万软件都把撤销和主页、返回并排放”）：
+             入口固定在这一组里，不再只靠左下角的小胶囊。没有可撤动作时置灰（和“返回”同一套语义），
+             有动作时带步数角标；点一下撤上一步，Ctrl+Z 等价。 -->
+        <button class="ghost nav-back undo-top" :class="{ disabled: !undoCount }"
+          :disabled="!undoCount"
+          :title="undoCount ? ('撤销上一步（Ctrl+Z）：' + ((undoBar && undoBar.label) || '')) : '撤销：现在没有可撤的动作'"
+          @click="runUndo()">↩ 撤销<span v-if="undoCount" class="undo-top-n">{{ undoCount }}</span></button>
         <span class="navgroup-sep"></span>
         <button class="ghost nav ico" title="首页：回到看板，并清掉搜索与筛选"
           @click="goHome">⌂</button>
@@ -310,9 +317,12 @@
              `quickAdd` 通道在主进程里一直存在，界面却从没有入口。它支持一句话简写
              （p0/p1/p2 优先级 · #标签 · @指派 · to:状态 · due:MM-DD），随手记比开弹窗填六个字段顺手。 -->
         <Button variant="ghost" size="tool" v-if="isTaskView" title="一句话快速建卡：可写 p0 / #标签 / @指派 / to:状态 / due:12-31" @click="openQuickAdd()">⚡ 快速记</Button>
+        <!-- 2026-11-28 暮雨：“带保存图标的『备份』按钮太容易误导 —— 10000 人里 9999 个会觉得它是保存；
+             但方寸没有任何保存功能，只有本地备份和 git 同步。” 不再用 💾（软盘 = 全世界的保存符），
+             直接写“备份”两个字；状态点/转圈照旧。 -->
         <button class="ghost backup-btn" :class="bkDotClass" :title="bkTooltip" @click="showBackup">
           <span v-if="bkBusy" class="bk-spin">⟳</span>
-          <span v-else>💾</span>
+          <span v-else class="bk-txt">备份</span>
           <span v-if="bkAlert" class="bk-alert-dot"></span>
         </button>
         <button v-if="ncReady" class="ghost nc-bell" title="通知中心" @click.stop="ncToggle">
@@ -822,10 +832,8 @@
       <button class="ub-btn" title="撤回上一步（同 Ctrl+Z）" @click="runUndo">↩ 撤销</button>
       <button class="ub-x" title="不再提示这些可撤动作（不会替你撤回）" @click="dismissUndo">✕</button>
     </div>
-    <!-- 收起后的极小入口：条子不挂在顶上了，但"还能撤"必须一眼可见（否则误点就真找不回来） -->
-    <button v-else-if="undoBar" id="undo-chip"
-      :title="'还有 ' + undoCount + ' 步可撤 —— 点开撤销条（Ctrl+Z 直接撤上一步）'"
-      @click="showUndoBar">↩ {{ undoCount }}</button>
+    <!-- 收起后的极小入口：撤销入口已固定在顶栏（← 返回 旁边），这里不再保留左下角小胶囊；
+         条子收起后 Ctrl+Z 与顶栏「↩ 撤销」照旧可用（2026-11-28）。 -->
     <!-- 撤销历史（2026-10-30 暮雨第 5 条）：不只是"上一笔" —— 点哪一条就退到那一步之前。 -->
     <div id="undo-hist" v-if="undoHistOpen && undoCount" role="dialog" aria-label="可撤动作">
       <div class="uh-head">可撤动作（{{ undoCount }}）<span>点一条 = 把它及之后一起撤掉</span></div>
@@ -877,7 +885,7 @@ import { decideUndoKey, isEditableTarget } from '../shared/undoKey'
 // 核心判词词表与判定（唯一真源；界面与闸都从这里取，不许各自写死）
 import { isUnjudged } from '../shared/coreVerdict'
 // 撤销条中枢（全站一个）：日志/待办/决策都在改数据，谁改谁 offer，条子只此一条
-import { undoBar, undoBarVisible, undoCount, undoHistory, offerUndo, dismissUndo, showUndoBar, runUndo as runUndoCore, runUndoTo as runUndoToCore } from './undo'
+import { undoBar, undoBarVisible, undoCount, undoHistory, offerUndo, dismissUndo, runUndo as runUndoCore, runUndoTo as runUndoToCore } from './undo'
 // “整段被一对括号包住 = 模板占位”的单一来源（与契约读取、Python 侧同一规则）
 import { statusClass } from '../shared/status'
 import { renderBody } from './markdown'

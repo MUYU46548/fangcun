@@ -5373,24 +5373,31 @@
         return !!b && (b.textContent || '').indexOf('撤销条样例·甲') >= 0
       }, 4000, '撤销条出现'),
       (($('#undo-bar') || {}).textContent || '(没读到)').slice(0, 80))
-    // ⚠ 2026-11-05 暮雨第 5 条换位：原话“撤回提示一直藏在最顶上消不掉，就连我编辑日志的时候
-    //   都是高亮。能不能挪到哪个安静的地方？”→ 从**顶部居中挪到左下角**。
-    //   （2026-10-21 那次是从底部挪到顶部，理由是"他在顶部那条提示上找撤销"——
-    //    现在诉求反过来了：顶部正是写东西的地方，最不能被动。）
-    //   判据三条，缺一条这条改动就等于没守：① 贴左 ② 在下半屏 ③ 与 toast 拉开（不再同一视觉带）。
-    check('  撤销条在**左下角**（不压正文开头，也不跟 toast 抢同一视觉带）', (() => {
+    // 2026-11-28 暮雨：“全世界几百万软件都把撤销和主页、返回并排放” ——
+    //   入口从「左下角小胶囊」改为**顶栏 ← 返回 旁边**的常驻按钮；条子/历史也跟着挪到顶栏下方，
+    //   “撤销相关的一切”不再散在左下角。判据：① 贴左 ② 在上半屏（顶栏下方） ③ 与 toast 拉开。
+    check('  撤销条在顶栏下方左侧（撤销入口已固定到 ← 返回 旁边）', (() => {
       const ub = $('#undo-bar'); const ts = $('#toast')
       if (!ub || !ts) return false
       const rb = rect(ub); const rt = rect(ts)
       const onLeft = rb.x < window.innerWidth / 2
-      const belowFold = rb.y > window.innerHeight * 0.6
-      const awayFromToast = rb.y - rt.y > 120
-      return onLeft && belowFold && awayFromToast
+      const nearTop = rb.y < window.innerHeight * 0.35
+      const awayFromToast = Math.abs(rb.y - rt.y) > 60
+      return onLeft && nearTop && awayFromToast
     })(), (() => {
       const u = $('#undo-bar'); const t2 = $('#toast')
       return (u ? 'undo.y=' + Math.round(rect(u).y) + '/x=' + Math.round(rect(u).x) : '(无撤销条)')
         + ' ' + (t2 ? 'toast.y=' + Math.round(rect(t2).y) : '(无 toast)')
         + ' 视口 ' + window.innerWidth + 'x' + window.innerHeight
+    })())
+    check('★ 撤销入口固定在顶栏「← 返回」旁边（常见软件位置，不是左下角小胶囊）', (() => {
+      const u = $('#bar .navgroup .undo-top'); const back = $('#bar .navgroup .nav-back')
+      if (!u || !back) return false
+      const ru = rect(u); const rb = rect(back)
+      return Math.abs(ru.y - rb.y) <= 2 && ru.x > rb.x && (ru.x - rb.x) < 140
+    })(), (() => {
+      const u = $('#bar .navgroup .undo-top'); const back = $('#bar .navgroup .nav-back')
+      return (u && back) ? ('undo.x=' + Math.round(rect(u).x) + ' back.x=' + Math.round(rect(back).x)) : '(缺入口)'
     })())
     check('★ 撤销条上写着快捷键 Ctrl+Z（用户按了没反应时会以为"没这功能"）',
       /Ctrl\+Z/.test((($('#undo-bar .ub-key') || {}).textContent) || ''),

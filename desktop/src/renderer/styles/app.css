@@ -571,7 +571,7 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.98); }
 .fpop-clear:disabled { opacity: .45; cursor: default; }
 
 #views {
-  position: relative; z-index: 2; padding: 6px 16px; display: flex; gap: 6px;
+  position: relative; z-index: 2; padding: 6px 12px; display: flex; gap: 5px;
   /* ⚠ 2026-10-12“看与做分两层”：写操作与全局图标搬进这一行右端 →
      要 `flex-wrap: wrap`（窄窗换行而不是溢出）＋ 一个 `flex:1` 的撑杆把右侧那组推到头。
      与顶栏同一条纪律：**按钮不折行、不许溢出**（溢出的触发按钮会把浮层锚到视口外）。 */
@@ -601,7 +601,8 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.98); }
 }
 #views.batch-on { background: #fffdf5; border-bottom-color: #f0e8d0; }
 .vbtn {
-  font-size: 12px; cursor: pointer; padding: 4px 14px; border: 1px solid var(--border);
+  font-size: 12px; cursor: pointer; height: var(--btn-h); display: inline-flex; align-items: center;
+  padding: 0 12px; border: 1px solid var(--border); white-space: nowrap;
   border-radius: 999px; background: #fff; color: var(--muted); font-weight: 600;
 }
 .vbtn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -2022,7 +2023,10 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
      且整行 `flex-wrap`，条子一进一出会让顶栏每次跳一下、还会把固定宽的搜索框挤走。
      左下角是全屏最安静的一处：出现时会盖住一小块列表底部，5 秒就收成小胶囊。
    ③ 收起后的小胶囊贴着同一个角，不再“藏在最顶上”。 */
-#undo-bar { position: fixed; left: 16px; bottom: 16px; z-index: 9999;
+/* 2026-11-28：撤销入口已固定在顶栏（← 返回 旁边），条子不再从底角冒出来。
+   它是“刚才那一步做了什么”的 5 秒回执，放在顶栏下方，与入口同一条视觉动线；
+   历史面板也跟到同一侧，不再让“撤销相关的一切”散在左下角。 */
+#undo-bar { position: fixed; left: 16px; top: 96px; z-index: 9999;
   display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px));
   padding: 9px 10px 9px 16px; border-radius: 12px; font-size: 13px;
   background: var(--card); color: var(--ink); border: 1px solid var(--border);
@@ -2050,7 +2054,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
   font: inherit; font-size: 11px; font-weight: 700; line-height: 1;
   color: var(--ink); background: var(--card); border: 1px solid var(--border); box-shadow: var(--el-2); }
 #undo-chip:hover { background: var(--tint); }
-#undo-hist { position: fixed; left: 16px; bottom: 56px; z-index: 9999;
+#undo-hist { position: fixed; left: 16px; top: 150px; z-index: 9999;
   width: min(520px, calc(100vw - 32px)); max-height: min(60vh, 440px); overflow: auto;
   background: var(--card); color: var(--ink); border: 1px solid var(--border);
   border-radius: 12px; box-shadow: var(--el-3); padding: 8px; }
@@ -2164,7 +2168,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
    筛选栏一宽，`.ctrls` 就整体换到下一行，而 space-between 会把“返回”**甩到第一行最右端** ——
    它没消失，但离开了原位，用户就是"找不到"。
    `flex: none` 让它不许被压缩；`.fbar` 改 `flex: 0 1 auto` + `nowrap` 让整条不再撑出第二行。 */
-.nav-back { margin-left: 0; padding: 2px 10px; font-size: 12px; flex: none; }
+.nav-back { margin-left: 0; padding: 0 10px; height: var(--btn-h); display: inline-flex; align-items: center; font-size: 12px; flex: none; }
 /* ⚠⚠ 左侧按钮组（2026-10-12 暮雨：“放顶栏左侧，参考 Edge”）——
    里面全是 `flex: none`（不许折行），整组也是 `flex: none`，否则窄窗下会被压缩变形。
    它 + `.title` + `.ctrls` 三者必须能在**同一行**放下（有几何断言钉住）。
@@ -2177,7 +2181,16 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 /* `.nav` 与 `.ico` 都带 `#bar` 前缀 —— 守卫 check-button-styles 要求每个 class 都有规则，
    而且顶栏有 `#bar button`（1,0,1），不带前缀的 (0,1,0) 压不过它。 */
 #bar .navgroup .nav { font-weight: 600; }
-#bar .navgroup .ico { padding: 2px 8px; min-width: 26px; }
+/* 顶栏撤销（2026-11-28）：与「返回」并排 —— 这是全世界软件的通用位置。
+   没有可撤动作时 disabled 置灰；有动作时右上角带步数。 */
+#bar .navgroup .undo-top { gap: 5px; }
+#bar .navgroup .undo-top .undo-top-n {
+  display: inline-block; min-width: 15px; height: 15px; line-height: 15px; padding: 0 4px;
+  border-radius: 999px; background: var(--accent); color: #fff;
+  font-size: 9.5px; font-weight: 700; text-align: center;
+}
+#bar .navgroup .ico { padding: 0 8px; min-width: 28px; height: var(--btn-h);
+  display: inline-flex; align-items: center; justify-content: center; }
 #bar .nav-back.disabled, #bar .nav-back:disabled {
   color: #c3c6d2; border-color: #eef0f5; cursor: default; background: #fbfbfd;
 }
@@ -2203,7 +2216,11 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
    转的是**字符**不是按钮本体 —— `check-button-styles ④` 专门守着这条。 */
 /* 紧凑版：页签行本来就挤（15 个页签 + 六个操作按钮），多 70px 会把
    “☑ 任务多选”挤到下一行 —— 目检抓到过一次，所以 padding/字号都收一档。 */
-.views-ops { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.views-ops { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+/* 2026-11-28：页签行所有按钮统一 28（页签 / + 新建 / 快速记 / 备份 / 通知 / 日志 / 多选 / ⚙ / 刷新）。
+   页签原来是 4px 内距自然撑到 ~26，和右边 28 的操作钮差 2px —— 同一行两种高度。 */
+#views > .vbtn, #views > .pri, #views > .ghost,
+#views .views-ops > .ghost, #views .views-ops > button { height: var(--btn-h); }
 /* 顶栏“更多”(2026-10-25)：页签行放不下的低频页签收进这里。观感与 .vbtn 一致。 */
 #views .more-btn { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 #views .more-btn .more-caret { font-size: 9px; opacity: .7; line-height: 1; }
@@ -2810,7 +2827,8 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .wizard-footer-right { margin-left: auto; }
 
 /* ── 备份 v2 ─────────────────────────────────────────────────────── */
-.backup-btn { position: relative; }
+.backup-btn { position: relative; padding: 0 9px; }
+.backup-btn .bk-txt { font-size: 11.5px; }
 .backup-btn.bk-bad { border-color: #e2c4c4; background: #fdf5f5; }
 .backup-btn.bk-ok { border-color: #bcd4b4; }
 .bk-alert-dot { position: absolute; top: 1px; right: 1px; width: 7px; height: 7px; border-radius: 50%; background: #c96a6a; box-shadow: 0 0 0 2px #fff; }
