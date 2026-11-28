@@ -7912,11 +7912,16 @@
     // 不靠印象，直接量计算样式：决策卡必须与**看板老卡 `.card`** 同一档圆角/阴影，
     // 且决策页里的按钮一律不许自带投影（老按钮全是扁平的）。
     {
-      const decCard = $('[data-dec="card"]')
-      const decCS = decCard ? getComputedStyle(decCard) : null
-      // ⚠ 立刻把值取成字符串：换页签后组件会被卸载，CSSStyleDeclaration 会变空
-      const decRadius = decCS ? decCS.borderTopLeftRadius : ''
-      const decShadow = decCS ? decCS.boxShadow : ''
+      // 2026-11-28：决策页改成**一整块列表容器**（小样定稿），行不再各自成卡。
+      // 量容器：圆角 14px、同看板卡阴影；行本身不许有独立圆角/阴影（那是“一排卡”不是一整块）。
+      const decList = $('[data-dec="list"]')
+      const decRow = $('[data-dec="card"]')
+      const decLCS = decList ? getComputedStyle(decList) : null
+      const decRCS = decRow ? getComputedStyle(decRow) : null
+      const decRadius = decLCS ? decLCS.borderTopLeftRadius : ''
+      const decShadow = decLCS ? decLCS.boxShadow : ''
+      const decRowRadius = decRCS ? decRCS.borderTopLeftRadius : ''
+      const decRowShadow = decRCS ? decRCS.boxShadow : ''
       // 换个页签把老卡的实测值取回来（同一份 CSS，同一屏比）
       clickText('看板'); await sleep(350)
       const boardCard = $('.card')
@@ -7924,9 +7929,10 @@
       const boardRadius = boardCS ? boardCS.borderTopLeftRadius : ''
       const boardShadow = boardCS ? boardCS.boxShadow : ''
       clickText('决策'); await sleep(500)
-      check('★★ 决策卡与看板老卡**同圆角**（两套 UI 的分界线就在这两个值上）',
-        !!decRadius && decRadius === boardRadius,
-        `dec=${decRadius} board=${boardRadius}`)
+      check('★★ 决策列表是一整块容器（14px 圆角；行不再各自成卡）',
+        !!decRadius && decRadius === '14px' && decRowRadius === '0px'
+        && (!decRowShadow || decRowShadow === 'none'),
+        `list=${decRadius} row=${decRowRadius} rowShadow=${decRowShadow || '(none)'} board=${boardRadius}`)
       // ⚠ 不能直接比字符串：Tailwind 的 box-shadow 会带两层**全透明占位**。
       // 2026-10-31：过渡收尾时颜色已是 `rgba(90,90,130,0)`（alpha=0，肉眼不可见），
       // 偏移量还留着 8e-10px 的尾巴 —— 按“alpha=0 的层一律算没有”归一，
@@ -7939,7 +7945,7 @@
       const isEmptyShadow = (v) => { const s = normShadow(v); return !s || s === 'none' }
       const decN = normShadow(decShadow)
       const boardN = normShadow(boardShadow)
-      check('★★ 决策卡与看板老卡**同阴影**（此前是 14px 圆角 + 独立投影 = 一眼两套）',
+      check('★★ 决策列表与看板老卡**同阴影**（容器跟老卡同一档，行不另加）',
         !!decN && decN === boardN,
         `dec=${decN} board=${boardN}`)
       // 2026-10-31（用户：外观只影响卡片，按钮从不变）：按钮也必须跟着外观走。
@@ -7957,9 +7963,9 @@
       document.documentElement.dataset.appearance = 'shadow'
       await sleep(120)
       const shadowBtn = decBtn ? getComputedStyle(decBtn).boxShadow : ''
-      // ⚠ 必须重新查：换过页签后旧 `decCard` 已经脱离 DOM，量它是空值（本断言第一版就栽在这）
-      const decCardNow = $('[data-dec="card"]')
-      const shadowCard2 = decCardNow ? getComputedStyle(decCardNow).boxShadow : ''
+      // ⚠ 必须重新查：换过页签后旧 `decList` 已经脱离 DOM，量它是空值（本断言第一版就栽在这）
+      const decListNow = $('[data-dec="list"]')
+      const shadowCard2 = decListNow ? getComputedStyle(decListNow).boxShadow : ''
       // 2026-11-02：光有投影还不够 —— 暮雨记着的是'带高光'。判据 = inset 高光 + 真渐变，
       // 而不是 alpha 0.05 那种在 24 寸屏上看不见的淡影（上一版就是这么失败的）。
       const shadowBtnBg = decBtn ? getComputedStyle(decBtn).backgroundImage : ''
@@ -7968,9 +7974,9 @@
       check('★★ 阴影档按钮带高光（inset 高光线 + 竖向渐变）',
         /inset/.test(shadowBtn) && /gradient/.test(shadowBtnBg),
         `shadow=${shadowBtn} bg=${shadowBtnBg}`)
-      check('★★ 切“阴影”外观 → 卡片与按钮同一档高度都在',
+      check('★★ 切“阴影”外观 → 列表容器与按钮同一档高度都在',
         !isEmptyShadow(shadowCard2) && !isEmptyShadow(shadowBtn),
-        `card=${shadowCard2 || '(none)'} btn=${shadowBtn || '(none)'}`)
+        `list=${shadowCard2 || '(none)'} btn=${shadowBtn || '(none)'}`)
       document.documentElement.dataset.appearance = beforeAppearance
       await sleep(120)
       const flatAgain = decBtn ? getComputedStyle(decBtn).boxShadow : 'X'

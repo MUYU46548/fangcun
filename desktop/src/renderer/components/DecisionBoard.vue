@@ -754,12 +754,12 @@ onUnmounted(() => {
       <div>{{ emptyHint }}</div>
     </div>
 
-    <div v-else class="flex flex-col gap-2">
+    <div v-else data-dec="list" class="ui-elev-1 overflow-hidden rounded-[14px] border border-[var(--ui-border)] bg-[var(--ui-card)]">
       <template v-for="d in filtered" :key="d.id">
         <div
           v-if="editingId === d.id"
           data-dec="edit-form"
-          class="rounded-[var(--radius)] border border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-3"
+          class="border-b border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-3"
         >
           <div class="flex flex-col gap-2">
             <Input v-model="draft.内容" data-dec="edit-content" class="w-full" placeholder="决策内容（一句话）" @keydown.enter="saveEdit" />
@@ -782,10 +782,10 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <Card
+        <div
           v-else
           data-dec="card"
-          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_260px] items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--ui-muted)]"
+          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_260px] items-center gap-3 border-b border-[#f0eef6] px-4 py-3 transition-colors last:border-b-0 hover:bg-[var(--ui-muted)]"
           :class="[
             d.状态 === '有效' ? '' : 'bg-[var(--ui-muted)]',
             selected.includes(d.id) ? 'bg-[var(--ui-accent)]' : '',
@@ -874,7 +874,7 @@ onUnmounted(() => {
               <Button variant="outline" size="sm" data-dec="delete" @click="askDelete(d)">删除</Button>
             </template>
           </div>
-        </Card>
+        </div>
       </template>
     </div>
 
