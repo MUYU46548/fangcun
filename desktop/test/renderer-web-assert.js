@@ -5593,11 +5593,14 @@
     window.__fcTest.clearUndo?.()
     clickText('看板'); await sleep(350); clickText('决策'); await sleep(700)
     check('决策改状态 → 撤销条写清“从什么改成什么”', await (async () => {
-      const sel = $('[data-dec="status"]')
-      if (!sel) return false
-      const prev = sel.value
-      sel.value = '已撤销'
-      sel.dispatchEvent(new Event('change', { bubbles: true }))
+      const trigger = $('[data-dec="status"]')
+      if (!trigger) return false
+      const prev = (trigger.textContent || '').replace(/[▾\s]/g, '')
+      trigger.click()
+      await sleep(120)
+      const opt = $$('[data-dec="status-option"]').find((o) => (o.textContent || '').indexOf('已撤销') >= 0)
+      if (!opt) return false
+      opt.click()
       return waitFor(() => {
         const t = (($('#undo-bar') || {}).textContent) || ''
         return /已撤销/.test(t) && t.indexOf(prev) >= 0
@@ -8085,16 +8088,18 @@
     } else {
       check('  新增输入框存在', false, 'add-input not found')
     }
-    // 改状态：下拉换“已合并”→ decisionSetStatus mock → toast
-    const decSel = $('[data-dec="status"]')
-    if (decSel) {
-      decSel.value = '已合并'
-      decSel.dispatchEvent(new Event('change', { bubbles: true }))
+    // 改状态：自定义状态下拉换“已合并”→ decisionSetStatus mock → toast
+    const decStatusBtn = $('[data-dec="status"]')
+    if (decStatusBtn) {
+      decStatusBtn.click()
+      await sleep(120)
+      const opt = $$('[data-dec="status-option"]').find((o) => (o.textContent || '').indexOf('已合并') >= 0)
+      if (opt) opt.click()
       check('  改状态走 IPC（decisionSetStatus 被调）',
         await waitFor(() => window.__fcTest.callCount('decisionSetStatus') >= 1, 3000, 'decSet'),
         'calls=' + window.__fcTest.callCount('decisionSetStatus'))
     } else {
-      check('  状态下拉存在', false, 'status not found')
+      check('  状态菜单存在', false, 'status not found')
     }
     // ══ 编辑 / 删除（2026-10-17 暮雨第 5 条：“决策并不能编辑和删除，给人失控感”）══
     // 判据三条：① 每张卡都有入口；② 编辑是**就地展开**（改一句话不该跨三层）；

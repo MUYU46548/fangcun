@@ -118,7 +118,12 @@ const newContent = ref('')
 const newDate = ref('')
 const newSource = ref('')
 const newProject = ref('')
+/** 「更多字段」是否展开（日期/项目/出处/贴一句话） */
+const moreOpen = ref(false)
 const busy = ref(false)
+/** 当前打开状态菜单的决策 id（空 = 没开） */
+const statusMenuFor = ref('')
+const STATUSES = ['待审批', '有效', '已撤销', '已合并']
 
 /* ── 生命周期管理（2026-10-17 暮雨：“决策卡当然需要有生命周期管理”）──────────
    三态本身是"还作不作数"，生命周期管的是**一条决策从记下到失效的整段**：
@@ -529,10 +534,30 @@ function selectProject(value: string): void {
   projFilter.value = value
   projectMenuOpen.value = false
 }
+function toggleStatusMenu(d: Decision): void {
+  statusMenuFor.value = statusMenuFor.value === d.id ? '' : d.id
+}
+function chooseStatus(d: Decision, s: string): void {
+  statusMenuFor.value = ''
+  if (s !== d.状态) void setStatus(d, s)
+}
+/** 没开工/明确不做的有效决策才给「开施工单」；已经关联卡的不重复开 */
+function canOpenWork(d: Decision): boolean {
+  return d.状态 === '有效' && (!d.work || d.work.state === 'none' || d.work.state === 'dropped')
+}
+/** 施工状态徽章只对“还算数”的决策显示；已撤销/已合并不硬塞「未开工」 */
+function showWork(d: Decision): boolean {
+  return d.状态 === '有效' || d.状态 === '待审批'
+}
 function onDocMouseDown(e: MouseEvent): void {
-  if (!projectMenuOpen.value) return
-  const el = projWrap.value
-  if (el && !el.contains(e.target as Node)) projectMenuOpen.value = false
+  if (projectMenuOpen.value) {
+    const el = projWrap.value
+    if (el && !el.contains(e.target as Node)) projectMenuOpen.value = false
+  }
+  if (statusMenuFor.value) {
+    const menu = document.querySelector('[data-dec="status-menu"]')
+    if (!menu || !menu.contains(e.target as Node)) statusMenuFor.value = ''
+  }
 }
 function clearDeckFocus(): void {
   deckFilter.value = ''
@@ -563,37 +588,19 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-[1080px] flex-col gap-3.5">
-    <!-- 页头：标题 + 状态筛选（reka-ui Tabs 当分段控件用）+ 刷新 -->
+  <div class="mx-auto flex w-full max-w-[1080px] flex-col gap-3">
+    <!-- 页头：标题 + 搜索 + 项目筛（只留一个记一条入口，在下面单行） -->
     <div class="flex flex-wrap items-center gap-2.5">
-      <h3 class="mr-1 text-[16px] font-bold tracking-[0.2px]">决策记录</h3>
-      <TabsRoot
-        v-model="filter"
-        class="inline-flex gap-0.5 rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-muted)] p-0.5"
-      >
-        <TabsList class="inline-flex gap-0.5">
-          <TabsTrigger
-            v-for="s in FILTERS"
-            :key="s"
-            :value="s"
-            data-dec="tab"
-            class="inline-flex h-[28px] cursor-pointer appearance-none items-center gap-1 rounded-md border-0 border-solid bg-transparent px-[13px] text-[12.5px] font-medium text-[var(--ui-muted-foreground)] outline-none transition-colors hover:text-[var(--ui-foreground)] data-[state=active]:bg-[var(--ui-card)] data-[state=active]:font-semibold data-[state=active]:text-[var(--ui-foreground)]"
-          >
-            {{ s }}<span class="text-[11px] font-normal text-[var(--ui-muted-foreground)]">{{ countOf(s) }}</span>
-          </TabsTrigger>
-        </TabsList>
-      </TabsRoot>
+      <h3 class="m-0 text-[21px] font-bold tracking-[0.2px]">决策</h3>
+      <span class="rounded-full bg-[var(--ui-muted)] px-2.5 py-0.5 text-[11.5px] text-[var(--ui-muted-foreground)]">{{ items.length }} 条</span>
       <span class="flex-1"></span>
-      <!-- 搜索（生命周期第 ① 条：找得到）。四个字段都认，记不住写在哪时靠它 -->
       <Input
         v-model="query"
         data-dec="search"
-        class="w-[190px] flex-none h-[var(--btn-h)] rounded-[var(--btn-r)]"
+        class="w-[210px] flex-none h-[var(--btn-h)] rounded-[var(--btn-r)]"
         placeholder="搜内容 / 出处 / 项目…"
         title="在内容、出处、项目、备注里搜"
       />
-      <!-- 按项目筛选（2026-11-28 重做）：不再用原生 select 铺一长串历史别名。
-           选项来自登记表 id/name（`方寸` 与 `fangcun-base` 归成一个），未登记的旧名单独标出。 -->
       <div ref="projWrap" class="relative flex-none">
         <Button
           variant="outline"
@@ -621,42 +628,27 @@ onUnmounted(() => {
           >{{ o.label }}</div>
         </div>
       </div>
-      <!-- 2026-11-12（暮雨：“有些按钮偷偷变大”）：这一排原来**三种高度**混在一起 ——
-           Tabs 28 / Input 与 select 34 / 两个按钮 34（本行没写 size，吃了 Button 默认 md）。
-           全站工具行是 28，34 是“弹窗主按钮”档，所以统一到 28。
-           ⚠ 这三个 `tool` / `h-[var(--btn-h)]` 是**显式**写死的：基座默认是 md(34)，
-              漏写就会在工具栏里凭空高出一截 —— 这类“漏写默认值”肉眼很难发现，只有量才知道。 -->
-      <Button
-        data-dec="select-mode"
-        size="tool"
-        :variant="selectMode ? 'primary' : 'outline'"
-        :title="selectMode ? '退出多选' : '多选：批量改状态 / 批量删除'"
-        @click="toggleSelectMode"
-      >多选</Button>
-      <Button
-        data-dec="root-iq"
-        size="tool"
-        variant="outline"
-        :disabled="!rootIqAvailable"
-        :title="rootIqAvailable ? '从方针卡 / 决策 / 未完成卡生成 5 个根基问题' : '先按项目筛选，再拷问这个项目'"
-        @click="openRootIq"
-      >拷问项目</Button>
-      <Button variant="outline" size="sm" class="w-[28px] px-0" title="刷新" @click="refresh">⟳</Button>
     </div>
 
-    <div v-if="reminder" data-dec="reminder"
-      class="-mt-2 text-[11.5px] text-[var(--ui-muted-foreground)]">{{ reminder }}</div>
+    <!-- 生命周期 tabs -->
+    <TabsRoot
+      v-model="filter"
+      class="inline-flex w-max gap-0.5 rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-muted)] p-0.5"
+    >
+      <TabsList class="inline-flex gap-0.5">
+        <TabsTrigger
+          v-for="s in FILTERS"
+          :key="s"
+          :value="s"
+          data-dec="tab"
+          class="inline-flex h-[28px] cursor-pointer appearance-none items-center gap-1 rounded-md border-0 border-solid bg-transparent px-[13px] text-[12.5px] font-medium text-[var(--ui-muted-foreground)] outline-none transition-colors hover:text-[var(--ui-foreground)] data-[state=active]:bg-[var(--ui-card)] data-[state=active]:font-semibold data-[state=active]:text-[var(--ui-foreground)]"
+        >
+          {{ s }}<span class="text-[11px] font-normal text-[var(--ui-muted-foreground)]">{{ countOf(s) }}</span>
+        </TabsTrigger>
+      </TabsList>
+    </TabsRoot>
 
-    <!-- 从问卷「去开施工单」跳过来：先把这一卷的决策缩出来，别让用户在全量 123 条里找 -->
-    <div v-if="deckFilter" data-dec="deck-filter"
-      class="flex flex-wrap items-center gap-2 rounded-[var(--btn-r)] border border-[var(--ui-ring)] bg-[var(--ui-muted)] px-3 py-2 text-[12px]">
-      <span class="font-semibold">只看问卷《{{ deckFilter }}》的决策</span>
-      <span class="text-[var(--ui-muted-foreground)]">共 {{ byDeck.length }} 条 · 点每条的「开施工单」</span>
-      <span class="flex-1"></span>
-      <Button size="sm" variant="ghost" data-dec="deck-filter-clear" @click="clearDeckFocus">看全部决策</Button>
-    </div>
-
-    <!-- 施工状态筛（2026-11-28）：生命周期三态回答“还算不算数”，这一排回答“有没有人干” -->
+    <!-- 施工状态 + 右侧动作：同一行，不再各占一层 -->
     <div class="flex flex-wrap items-center gap-1.5" data-dec="work-filter-row">
       <span class="mr-1 text-[11.5px] text-[var(--ui-muted-foreground)]">施工状态</span>
       <Button
@@ -667,9 +659,34 @@ onUnmounted(() => {
         :variant="workFilter === w.k ? 'primary' : 'outline'"
         @click="workFilter = w.k"
       >{{ w.label }}<span v-if="w.k !== '全部'" class="ml-1 text-[10.5px] opacity-70">{{ items.filter((d) => (d.work?.state || 'none') === w.k).length }}</span></Button>
+      <span class="flex-1"></span>
+      <Button
+        data-dec="select-mode"
+        size="tool"
+        :variant="selectMode ? 'primary' : 'outline'"
+        :title="selectMode ? '退出多选' : '多选：批量改状态 / 批量删除'"
+        @click="toggleSelectMode"
+      >{{ selectMode ? '退出多选' : '多选' }}</Button>
+      <Button
+        data-dec="root-iq"
+        size="tool"
+        variant="outline"
+        :disabled="!rootIqAvailable"
+        :title="rootIqAvailable ? '从方针卡 / 决策 / 未完成卡生成 5 个根基问题' : '先按项目筛选，再拷问这个项目'"
+        @click="openRootIq"
+      >拷问项目</Button>
     </div>
 
-    <!-- 批量栏（生命周期第 ② 条：成批动）。删除同样两段式，不因为"批量的"就少一道确认 -->
+    <!-- 从问卷跳过来：只看这一卷的决策 -->
+    <div v-if="deckFilter" data-dec="deck-filter"
+      class="flex flex-wrap items-center gap-2 rounded-[var(--btn-r)] border border-[var(--ui-ring)] bg-[var(--ui-muted)] px-3 py-2 text-[12px]">
+      <span class="font-semibold">只看问卷《{{ deckFilter }}》的决策</span>
+      <span class="text-[var(--ui-muted-foreground)]">共 {{ byDeck.length }} 条 · 点每条的「开施工单」</span>
+      <span class="flex-1"></span>
+      <Button size="sm" variant="ghost" data-dec="deck-filter-clear" @click="clearDeckFocus">看全部决策</Button>
+    </div>
+
+    <!-- 批量栏 -->
     <div
       v-if="selectMode"
       data-dec="batch-bar"
@@ -698,228 +715,173 @@ onUnmounted(() => {
       <Button size="sm" variant="ghost" @click="toggleSelectMode">退出多选</Button>
     </div>
 
-    <!-- 贴一句话自动拆字段（第 5 条）：拆完只**预填**，四栏都还能改，不直接落库 -->
-    <Card class="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
-      <Input
-        v-model="smartText"
-        data-dec="smart-input"
-        class="min-w-[280px] flex-[1_1_320px]"
-        placeholder="贴一句话，自动拆出日期 / 项目 / 出处（回车即拆）"
-        @keydown.enter="splitSmart"
-      />
-      <Button variant="outline" size="md" :disabled="!smartText.trim()" @click="splitSmart">拆分</Button>
-    </Card>
-
-    <!-- 记一条：内容 / 日期 / 项目 / 出处 / 记下 -->
-    <Card class="flex flex-wrap items-center gap-2 px-3.5 py-3">
-      <Input
-        v-model="newContent"
-        data-dec="add-input"
-        class="min-w-[240px] flex-[1_1_260px]"
-        placeholder="记一条新决策（一句话，回车即记）"
-        @keydown.enter="add"
-      />
-      <Input
-        v-model="newDate"
-        data-dec="add-date"
-        type="date"
-        class="w-[150px] flex-none"
-        title="哪天定的（默认今天）"
-      />
-      <Input
-        v-model="newProject"
-        data-dec="add-project"
-        class="w-[130px] flex-none"
-        list="dec-proj-list"
-        placeholder="项目（可留空）"
-        title="这条决策属于哪个项目（可留空 = 跨项目 / 未归属）"
-      />
-      <datalist id="dec-proj-list">
-        <option v-for="p in knownProjects" :key="p" :value="p" />
-      </datalist>
-      <Input
-        v-model="newSource"
-        data-dec="add-source"
-        class="w-[200px] min-w-0 shrink"
-        placeholder="出处（如 10-14 群 18:40）"
-      />
-      <Button variant="primary" size="md" :disabled="busy || !newContent.trim()" @click="add">记下</Button>
-    </Card>
-
-    <div class="mx-auto flex w-full max-w-[900px] flex-col gap-2.5">
-      <div
-        v-if="!filtered.length"
-        class="flex flex-col items-center gap-2 py-11 text-[12.5px] text-[var(--ui-muted-foreground)]"
-      >
-        <div class="text-[26px] opacity-55">🧭</div>
-        <div>{{ emptyHint }}</div>
+    <!-- 记一条：单行；日期/项目/出处收进「更多字段」 -->
+    <Card class="px-3.5 py-2.5">
+      <div class="flex items-center gap-2">
+        <span class="flex h-6 w-6 flex-none items-center justify-center rounded-lg bg-[var(--ui-muted)] text-[var(--ui-primary)]">＋</span>
+        <Input
+          v-model="newContent"
+          data-dec="add-input"
+          class="min-w-0 flex-1"
+          placeholder="记一条新决策（一句话，回车即记）"
+          @keydown.enter="add"
+        />
+        <Button variant="ghost" size="sm" :title="moreOpen ? '收起日期 / 项目 / 出处' : '填日期 / 项目 / 出处，或贴一句话自动拆'" @click="moreOpen = !moreOpen">
+          {{ moreOpen ? '收起' : '更多字段' }}
+        </Button>
+        <Button variant="primary" size="md" data-dec="add" :disabled="busy || !newContent.trim()" @click="add">记下</Button>
       </div>
-
-      <Card
-        v-for="d in filtered"
-        :key="d.id"
-        data-dec="card"
-        class="px-3.5 py-3 transition-colors hover:border-[var(--ui-ring)]"
-        :class="[
-          d.状态 === '有效' ? '' : 'bg-[var(--ui-muted)]',
-          selected.includes(d.id) ? 'border-[var(--ui-ring)] ring-1 ring-[var(--ui-ring)]' : '',
-        ]"
-      >
-        <!-- 多选（生命周期第 ② 条）：只给勾选框，不把整张卡变成点击区 ——
-             卡里还有编辑/删除/下拉，整卡可点会让"想改状态"变成"选中了"。 -->
-        <label
-          v-if="selectMode"
-          class="mb-2 flex w-fit cursor-pointer items-center gap-2 text-[11.5px] text-[var(--ui-muted-foreground)]"
-        >
-          <input
-            type="checkbox"
-            data-dec="pick"
-            class="h-3.5 w-3.5 cursor-pointer accent-[var(--ui-primary)]"
-            :checked="selected.includes(d.id)"
-            @change="toggleOne(d.id)"
-          />
-          选中这条
-        </label>
-        <!-- 编辑态：就地展开（不弹新窗 —— 改一句话不该跨三层） -->
-        <div v-if="editingId === d.id" class="flex flex-col gap-2" data-dec="edit-form">
-          <Input
-            v-model="draft.内容"
-            data-dec="edit-content"
-            class="w-full"
-            placeholder="决策内容（一句话）"
-            @keydown.enter="saveEdit"
-          />
-          <div class="flex flex-wrap items-center gap-2">
-            <Input v-model="draft.日期" data-dec="edit-date" type="date" class="w-[150px] flex-none" title="哪天定的" />
-            <Input
-              v-model="draft.项目"
-              data-dec="edit-project"
-              class="w-[140px] flex-none"
-              list="dec-proj-list"
-              placeholder="项目（可留空）"
-            />
-            <Input
-              v-model="draft.出处"
-              data-dec="edit-source"
-              class="min-w-[160px] flex-1"
-              placeholder="出处（可留空）"
-            />
-          </div>
-          <!-- 备注用原生 textarea：备注在数据里本来就是多行（渲染时 whitespace-pre-line），
-               用单行 input 会让"可多行"变成假话。preflight 关着 → font-[inherit] 必须写。 -->
-          <textarea
-            v-model="draft.备注"
-            data-dec="edit-note"
-            rows="2"
-            class="w-full resize-y rounded-[var(--btn-r)] border border-[var(--ui-input)] bg-[var(--ui-card)] px-3 py-2 font-[inherit] text-[12.5px] leading-[1.6] text-[var(--ui-foreground)] outline-none transition-colors placeholder:text-[var(--ui-muted-foreground)] hover:border-[var(--ui-ring)] focus-visible:border-[var(--ui-ring)] focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--ui-ring)_20%,transparent)]"
-            placeholder="备注（可留空，可多行）"
-          ></textarea>
-          <div class="flex items-center justify-end gap-2">
-            <Button variant="ghost" size="sm" data-dec="edit-cancel" @click="cancelEdit">取消</Button>
-            <Button variant="primary" size="sm" data-dec="edit-save" :disabled="busy" @click="saveEdit">保存</Button>
-          </div>
+      <div v-show="moreOpen" class="mt-3 grid grid-cols-1 gap-2 border-t border-dashed border-[var(--ui-border)] pt-3 sm:grid-cols-3">
+        <Input v-model="newDate" data-dec="add-date" type="date" class="w-full" title="哪天定的（默认今天）" />
+        <Input v-model="newProject" data-dec="add-project" class="w-full" list="dec-proj-list" placeholder="项目（可留空）" title="这条决策属于哪个项目（可留空）" />
+        <Input v-model="newSource" data-dec="add-source" class="w-full" placeholder="出处（如 10-14 群 18:40）" />
+        <div class="flex items-center gap-2 sm:col-span-3">
+          <Input v-model="smartText" data-dec="smart-input" class="min-w-0 flex-1" placeholder="贴一句话，自动拆出日期 / 项目 / 出处（回车即拆）" @keydown.enter="splitSmart" />
+          <Button variant="outline" size="md" :disabled="!smartText.trim()" @click="splitSmart">拆分</Button>
         </div>
+        <datalist id="dec-proj-list">
+          <option v-for="p in knownProjects" :key="p" :value="p" />
+        </datalist>
+      </div>
+    </Card>
 
-        <template v-else>
-        <div class="flex items-start gap-2.5">
-          <Badge data-dec="badge" :variant="badgeOf(d.状态)">
-            <span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ d.状态 }}
-          </Badge>
-          <Badge v-if="d.状态 === '有效'" data-dec="work-badge" :variant="workBadgeOf(d.work?.state || 'none')">
-            {{ WORK_STATE_LABELS[d.work?.state || 'none'] }}<span v-if="d.work?.cardIds?.length"> · {{ d.work.cardIds.length }} 张</span>
-          </Badge>
-          <div
-            class="flex-1 pt-px text-[13.5px] font-semibold leading-[1.55]"
-            :class="
-              d.状态 === '已撤销' ? 'line-through opacity-75' : d.状态 === '已合并' ? 'opacity-85' : ''
-            "
-          >
-            {{ d.内容 }}
-          </div>
-          <!--
-            「批准 / 驳回」两个按钮（2026-11-24 · 2026-11-23 问卷 K1：
-            「审批就不该走任务卡……决策应该有自己的审批入口」）。
-            它们只在「待审批」时出现 —— 别的档已经定案了，再摆两个按钮只会让人以为
-            还能重签。走的是与下拉同一套 setStatus（留痕/撤销条一致，不另开捷径）。
-          -->
-          <template v-if="d.状态 === '待审批'">
-            <Button variant="ghost" size="tool" :disabled="busy" data-dec="approve"
-              title="通过：状态 → 有效，从这一刻起它才算现行规矩" @click="setStatus(d, '有效')">通过</Button>
-            <Button variant="ghost" size="tool" :disabled="busy" data-dec="reject"
-              title="驳回：状态 → 已撤销（留痕不删，日后能查这条被否过）" @click="setStatus(d, '已撤销')">驳回</Button>
-          </template>
-          <span class="relative flex-none">
-            <select
-              data-dec="status"
-              class="h-[var(--btn-h-lg)] cursor-pointer appearance-none rounded-[var(--btn-r-lg)] border border-[var(--ui-input)] bg-[var(--ui-card)] pl-2.5 pr-[26px] font-[inherit] text-[12px] font-semibold text-[var(--ui-foreground)] outline-none hover:bg-[var(--ui-accent)] disabled:opacity-50"
-              :value="d.状态"
-              :disabled="busy"
-              @change="setStatusFromEvent(d, $event)"
-            >
-              <!-- 2026-11-24：待审批排第一 —— 它是唯一"还没定"的一档，排在三档定案之前 -->
-              <option>待审批</option>
-              <option>有效</option>
-              <option>已撤销</option>
-              <option>已合并</option>
-            </select>
-            <span
-              class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-[var(--ui-muted-foreground)]"
-              >▾</span
-            >
-          </span>
-        </div>
+    <!-- 列表：紧凑行；编辑时就地展开表单 -->
+    <div
+      v-if="!filtered.length"
+      class="flex flex-col items-center gap-2 py-11 text-[12.5px] text-[var(--ui-muted-foreground)]"
+    >
+      <div class="text-[26px] opacity-55">🧭</div>
+      <div>{{ emptyHint }}</div>
+    </div>
 
-        <div class="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--ui-muted-foreground)]">
-          <span
-            class="rounded-md border border-[var(--ui-border)] bg-[var(--ui-muted)] px-1.5 py-px font-mono text-[11px]"
-            >{{ d.id }}</span
-          >
-          <span>{{ d.日期 }}</span>
-          <template v-if="projectLabelOf(d)">
-            <span class="opacity-50">·</span><span>{{ projectLabelOf(d) }}</span>
-          </template>
-          <span v-if="d.出处" class="min-w-0 flex-1 truncate">← {{ d.出处 }}</span>
-          <!-- 变动时刻（生命周期第 ③ 条：看得见什么时候被动过）—— 解析不出来就不显示，不糊假时间 -->
-          <span v-if="relTime(d.更新)" class="flex-none opacity-75" :title="'最近一次变动：' + relTime(d.更新)">
-            动于 {{ relTime(d.更新) }}
-          </span>
-        </div>
-
+    <div v-else class="flex flex-col gap-2">
+      <template v-for="d in filtered" :key="d.id">
         <div
-          v-if="d.备注"
-          class="mt-2 whitespace-pre-line border-t border-dashed border-[var(--ui-border)] pt-2 text-[12px] leading-[1.65] text-[var(--ui-muted-foreground)]"
+          v-if="editingId === d.id"
+          data-dec="edit-form"
+          class="rounded-[var(--radius)] border border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-3"
         >
-          {{ d.备注 }}
+          <div class="flex flex-col gap-2">
+            <Input v-model="draft.内容" data-dec="edit-content" class="w-full" placeholder="决策内容（一句话）" @keydown.enter="saveEdit" />
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <Input v-model="draft.日期" data-dec="edit-date" type="date" class="w-full" title="哪天定的" />
+              <Input v-model="draft.项目" data-dec="edit-project" class="w-full" list="dec-proj-list" placeholder="项目（可留空）" />
+              <Input v-model="draft.出处" data-dec="edit-source" class="w-full" placeholder="出处（可留空）" />
+            </div>
+            <textarea
+              v-model="draft.备注"
+              data-dec="edit-note"
+              rows="2"
+              class="w-full resize-y rounded-[var(--btn-r)] border border-[var(--ui-input)] bg-[var(--ui-card)] px-3 py-2 font-[inherit] text-[12.5px] leading-[1.6] text-[var(--ui-foreground)] outline-none"
+              placeholder="备注（可留空，可多行）"
+            ></textarea>
+            <div class="flex items-center justify-end gap-2">
+              <Button variant="ghost" size="sm" data-dec="edit-cancel" @click="cancelEdit">取消</Button>
+              <Button variant="primary" size="sm" data-dec="edit-save" :disabled="busy" @click="saveEdit">保存</Button>
+            </div>
+          </div>
         </div>
 
-        <!-- 操作区（2026-10-17）：删除是两段式 —— 先变成“取消 / 确认删除”，
-             不会一点就没；确认后主进程还会先留底再删。 -->
-        <div class="mt-2 flex flex-wrap items-center justify-end gap-1.5">
-          <template v-if="pendingDeleteId === d.id">
-            <span class="mr-auto text-[11.5px] text-[var(--ui-muted-foreground)]">
-              删除前会先把这条留底到 decisions-deleted.md
-            </span>
-            <Button variant="ghost" size="sm" data-dec="delete-cancel" @click="pendingDeleteId = ''">取消</Button>
-            <Button variant="danger" size="sm" data-dec="delete-confirm" :disabled="busy" @click="confirmDelete(d)">
-              确认删除
-            </Button>
-          </template>
-          <template v-else>
+        <Card
+          v-else
+          data-dec="card"
+          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_260px] items-center gap-3 px-4 py-3 transition-colors hover:bg-[var(--ui-muted)]"
+          :class="[
+            d.状态 === '有效' ? '' : 'bg-[var(--ui-muted)]',
+            selected.includes(d.id) ? 'bg-[var(--ui-accent)]' : '',
+          ]"
+        >
+          <div class="flex items-center gap-2">
+            <input
+              v-if="selectMode"
+              type="checkbox"
+              data-dec="pick"
+              class="h-3.5 w-3.5 cursor-pointer accent-[var(--ui-primary)]"
+              :checked="selected.includes(d.id)"
+              @change="toggleOne(d.id)"
+            />
+            <Badge data-dec="badge" :variant="badgeOf(d.状态)">
+              <span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ d.状态 }}
+            </Badge>
+          </div>
+
+          <div class="min-w-0">
+            <div
+              class="truncate text-[14px] font-semibold leading-[1.5]"
+              :class="d.状态 === '已撤销' ? 'line-through opacity-60' : d.状态 === '已合并' ? 'opacity-75' : ''"
+            >{{ d.内容 }}</div>
+            <div class="mt-1 truncate text-[11.5px] text-[var(--ui-muted-foreground)]">
+              <span class="rounded bg-[var(--ui-muted)] px-1 py-px font-mono text-[10.5px] text-[var(--ui-primary)]">{{ d.id }}</span>
+              <span class="mx-1 opacity-50">·</span>{{ d.日期 }}
+              <span class="mx-1 opacity-50">·</span>{{ projectLabelOf(d) }}
+              <template v-if="d.出处"><span class="mx-1 opacity-50">·</span>{{ d.出处 }}</template>
+              <span v-if="relTime(d.更新)" class="ml-2 opacity-70">动于 {{ relTime(d.更新) }}</span>
+            </div>
+          </div>
+
+          <div>
+            <span
+              v-if="showWork(d)"
+              data-dec="work-badge"
+              class="inline-flex h-[23px] items-center rounded-[7px] px-2 text-[11px] font-semibold"
+              :class="{
+                'bg-[#f1f2f5] text-[#5f6474]': (d.work?.state || 'none') === 'none',
+                'bg-[var(--badge-merged-bg)] text-[var(--badge-merged-fg)]': d.work?.state === 'doing',
+                'bg-[var(--badge-ok-bg)] text-[var(--badge-ok-fg)]': d.work?.state === 'done',
+                'bg-[var(--badge-revoked-bg)] text-[var(--badge-revoked-fg)]': d.work?.state === 'dropped',
+              }"
+            >{{ WORK_STATE_LABELS[d.work?.state || 'none'] }}<span v-if="d.work?.cardIds?.length"> · {{ d.work.cardIds.length }} 张</span></span>
+          </div>
+
+          <div class="relative">
             <Button
-              v-if="d.状态 === '有效' && (!d.work || d.work.state === 'none' || d.work.state === 'dropped')"
-              variant="primary" size="sm" data-dec="open-work"
-              title="从这条决策开一张施工单（交付物 + 机器判据）"
-              @click="openWork([d])"
-            >开施工单</Button>
-            <span v-else-if="d.状态 === '有效' && d.work?.cardIds?.length"
-              class="mr-auto text-[11.5px] text-[var(--ui-muted-foreground)]"
-              :title="'关联卡：' + d.work.cardIds.join('、')">已关联 {{ d.work.cardIds.length }} 张卡</span>
-            <Button variant="ghost" size="sm" data-dec="edit" @click="startEdit(d)">编辑</Button>
-            <Button variant="ghost" size="sm" data-dec="delete" @click="askDelete(d)">删除</Button>
-          </template>
-        </div>
-        </template>
-      </Card>
+              variant="outline"
+              size="sm"
+              data-dec="status"
+              :title="'改状态（当前：' + d.状态 + '）'"
+              @click.stop="toggleStatusMenu(d)"
+            >{{ d.状态 }}<span class="ml-0.5 text-[9px] opacity-50">▾</span></Button>
+            <div
+              v-if="statusMenuFor === d.id"
+              data-dec="status-menu"
+              class="absolute right-0 top-[calc(100%+4px)] z-50 w-[120px] overflow-hidden rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-card)] py-1 shadow-[var(--shadow)]"
+            >
+              <div
+                v-for="s in STATUSES"
+                :key="'st-' + s"
+                data-dec="status-option"
+                class="cursor-pointer px-3 py-1.5 text-[12px] hover:bg-[var(--ui-accent)]"
+                :class="s === d.状态 ? 'font-semibold' : ''"
+                @click="chooseStatus(d, s)"
+              >{{ s }}</div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-end gap-1.5">
+            <template v-if="pendingDeleteId === d.id">
+              <span class="text-[11px] text-[var(--ui-muted-foreground)]">删除前留底</span>
+              <Button variant="ghost" size="sm" data-dec="delete-cancel" @click="pendingDeleteId = ''">取消</Button>
+              <Button variant="danger" size="sm" data-dec="delete-confirm" :disabled="busy" @click="confirmDelete(d)">确认删除</Button>
+            </template>
+            <template v-else>
+              <template v-if="d.状态 === '待审批'">
+                <Button variant="success" size="sm" data-dec="approve" :disabled="busy" @click="setStatus(d, '有效')">通过</Button>
+                <Button variant="danger" size="sm" data-dec="reject" :disabled="busy" @click="setStatus(d, '已撤销')">驳回</Button>
+              </template>
+              <Button v-if="canOpenWork(d)" variant="primary" size="sm" data-dec="open-work" @click="openWork([d])">开施工单</Button>
+              <span v-else-if="d.work?.cardIds?.length" class="mr-1 text-[11px] text-[var(--ui-muted-foreground)]">已关联 {{ d.work.cardIds.length }} 张卡</span>
+              <Button variant="outline" size="sm" data-dec="edit" @click="startEdit(d)">编辑</Button>
+              <Button variant="outline" size="sm" data-dec="delete" @click="askDelete(d)">删除</Button>
+            </template>
+          </div>
+        </Card>
+      </template>
+    </div>
+
+    <div class="flex items-center gap-2 text-[11.5px] text-[var(--ui-muted-foreground)]">
+      <span>显示 {{ filtered.length }} / {{ items.length }} 条</span>
+      <span class="flex-1"></span>
+      <span v-if="reminder">{{ reminder }}</span>
     </div>
 
     <WorkOrderModal
@@ -938,3 +900,4 @@ onUnmounted(() => {
     />
   </div>
 </template>
+
