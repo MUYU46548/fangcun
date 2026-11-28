@@ -68,7 +68,6 @@ contextBridge.exposeInMainWorld('tegula', {
   batchEdit: (ids: string[], fields: any) => ipcRenderer.invoke('batchEdit', ids, fields),
   batchArchive: (ids: string[]) => ipcRenderer.invoke('batchArchive', ids),
   batchDelete: (ids: string[]) => ipcRenderer.invoke('batchDelete', ids),
-  quickAdd: (text: string) => ipcRenderer.invoke('quickAdd', text),
   naturalQuery: (q: string, opts?: any) => ipcRenderer.invoke('naturalQuery', q, opts),
   // 表单字段清单（唯一来源在主进程 data/index.ts）
   taskFieldSpecs: () => ipcRenderer.invoke('taskFieldSpecs'),

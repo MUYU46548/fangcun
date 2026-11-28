@@ -7588,25 +7588,10 @@
     // 断言盯的是“**能从界面真用上**”，不是“通道存在”—— 后者早就是真的，前者才是有意义的判据。
     clickText('看板'); await sleep(400)
 
-    // ① 快速记（quickAdd）
-    const qaBtn = $$('button').find((b) => (b.textContent || '').trim() === '⚡ 快速记')
-    check('★ 顶栏有“快速记”入口（quickAdd 通道此前**没有任何界面入口**）', !!qaBtn)
-    if (qaBtn) {
-      qaBtn.click(); await sleep(300)
-      check('★ 点开是自建模态（**不是 window.prompt** —— Electron 里调用即抛）', !!$('#quickadd-modal'))
-      const qi = $('#quickadd-modal .quickadd-in')
-      if (qi) { qi.value = 'p0 修登录 #bug @hermes'; qi.dispatchEvent(new Event('input', { bubbles: true })) }
-      await sleep(150)
-      const qaCreate = $$('#quickadd-modal button').find((b) => (b.textContent || '').trim() === '创建')
-      check('  有“创建”按钮', !!qaCreate)
-      if (qaCreate) qaCreate.click()
-      check('★★ 创建真调了 quickAdd', await waitFor(() => window.__fcTest.callCount('quickAdd') >= 1, 4000, 'quickAdd'),
-        'calls=' + window.__fcTest.callCount('quickAdd'))
-      const qaCall = window.__fcTest.calls().filter((c) => c.name === 'quickAdd').pop()
-      check('★★ 原样把**简写串整段**传下去（解析在主进程 quickAdd 里，界面不许自己拆字段）',
-        !!qaCall && qaCall.args[0] === 'p0 修登录 #bug @hermes', JSON.stringify(qaCall && qaCall.args))
-      check('  创建成功后模态自动关闭', await waitFor(() => !$('#quickadd-modal'), 4000, '快速记关闭'))
-    }
+    // ① 快速记（2026-11-28 移除）：看板全给 AI 写，用户写的东西走日志；
+    //    它直接往看板塞手写卡，和流程相反，与「＋ 新建」也重复。这里钉住“不再有它”。
+    check('★ 顶栏不再有「⚡ 快速记」（用户明确不用；手写卡走「＋ 新建」/ 日志）',
+      !$$('button').some((b) => (b.textContent || '').trim() === '⚡ 快速记'))
 
     // ② 跨项目建议条（suggestCrossProject）
     clickText('项目'); await sleep(800)

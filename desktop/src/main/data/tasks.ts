@@ -72,57 +72,6 @@ export function batchDelete(ids: string[]): { ok: number; fails: { id: string; e
   return { ok, fails }
 }
 
-// ── Quick Add ─────────────────────────────────────────────────────────
-
-const QUICK_PRIO: Record<string, string> = { p0: '高', p1: '中', p2: '低', p3: '低' }
-
-export function quickAdd(text: string): { ok: boolean; id?: string; error?: string } {
-  const raw = (text || '').trim()
-  if (!raw) return { ok: false, error: '内容为空' }
-
-  const titleTokens: string[] = []
-  const tags: string[] = []
-  let priority = ''
-  let assignee = ''
-  let status: Status = '待办'
-  let deadline = ''
-
-  for (const tk of raw.split(/\s+/)) {
-    const low = tk.toLowerCase()
-    if (low in QUICK_PRIO && !priority) {
-      priority = QUICK_PRIO[low]
-    } else if (tk.startsWith('#') && tk.length > 1) {
-      const t = tk.slice(1).trim()
-      if (t && !tags.includes(t)) tags.push(t)
-    } else if (tk.startsWith('@') && tk.length > 1) {
-      assignee = tk.slice(1).trim()
-    } else if (low.startsWith('to:') && tk.length > 3) {
-      const sv = tk.slice(3).trim()
-      if ((STATUSES as readonly string[]).includes(sv)) {
-        status = sv as Status
-      } else {
-        return { ok: false, error: `未知状态“${sv}”` }
-      }
-    } else if (low.startsWith('due:') && tk.length > 4) {
-      const dv = tk.slice(4).trim()
-      // Validate MM-DD format
-      if (/^\d{1,2}-\d{1,2}$/.test(dv)) {
-        deadline = dv
-      } else {
-        return { ok: false, error: `截止日期格式错误“${dv}”，应为 MM-DD（如 due:12-31）` }
-      }
-    } else {
-      titleTokens.push(tk)
-    }
-  }
-
-  const title = titleTokens.join(' ').trim()
-  if (!title) return { ok: false, error: '标题为空' }
-
-  const task = createTask({ title, status, priority: priority || undefined, assignee: assignee || undefined, tags, deadline })
-  return { ok: true, id: task.id }
-}
-
 // ── Natural Query ─────────────────────────────────────────────────────
 
 export function parseNaturalQuery(

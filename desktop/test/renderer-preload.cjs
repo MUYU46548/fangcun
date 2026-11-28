@@ -2453,17 +2453,6 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('suggestActions', [projectId])
     return ['夹具建议：先把 P1 批次收口', '夹具建议：这条卡挡着两张待办']
   },
-  quickAdd: (t) => {
-    rec('quickAdd', [t])
-    const title = String(t || '')
-    store.tasks.unshift({
-      id: 'task-quick-1', title, status: '待办', priority: '', project: '', tags: [], body: '',
-      created: new Date().toISOString(), updated: new Date().toISOString(),
-      fm: { id: 'task-quick-1', title, status: '待办' },
-      path: 'C:/mock/task-data/task-quick-1.md',
-    })
-    return ok({ id: 'task-quick-1' })
-  },
   backupSizeReport: () => ok({ report: { ok: true, root: 'C:/mock', files: 3, totalBytes: 1024, keptBytes: 1024, omittedBytes: 0, omitted: [], byTop: [], logAttachments: { bytes: 0, files: 0 }, largest: [] } }),
   cronCheck: () => ({}),
 

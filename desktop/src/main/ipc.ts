@@ -410,11 +410,6 @@ export function registerIpcHandlers(): void {
     return tasks.batchDelete(ids)
   })
 
-  // ── Quick Add ───────────────────────────────────────────────────────
-  guardedHandle('quickAdd', (_event, text: string) => {
-    return tasks.quickAdd(text)
-  })
-
   // ── Natural Query ───────────────────────────────────────────────────
   // ── Task metadata（新建/编辑表单的唯一字段来源） ────────────────────
   guardedHandle('taskFieldSpecs', () => data.TASK_FIELD_SPECS)

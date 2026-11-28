@@ -266,7 +266,7 @@
     <!-- ⚠ 2026-10-12“看”与“做”分两层（暮雨圈选 丙）：
          顶栏只留**看与筛**（搜索/筛选/分组/排序/折叠）；**写操作与全局图标搬到这一行右端** ——
          这一行本来就空着大半，搬过来既不增行数、也不改任何功能的点击次数。
-         搬过来的按钮 `v-if` 条件原样保留（新建/快速记/任务多选仍只在任务视图出现）。 -->
+         搬过来的按钮 `v-if` 条件原样保留（新建/任务多选仍只在任务视图出现）。 -->
     <nav id="views" :class="{ 'batch-on': batchMode }">
       <button
         v-for="v in visibleViews"
@@ -313,10 +313,6 @@
       </PopoverRoot>
       <span class="views-grow"></span>
         <button v-if="isTaskView" class="pri" title="新建任务（走完整表单）" @click="openNew">+ 新建</button>
-        <!-- 快速记（2026-10-11，卡 20261006-002 E 组死通道接回）：
-             `quickAdd` 通道在主进程里一直存在，界面却从没有入口。它支持一句话简写
-             （p0/p1/p2 优先级 · #标签 · @指派 · to:状态 · due:MM-DD），随手记比开弹窗填六个字段顺手。 -->
-        <Button variant="ghost" size="tool" v-if="isTaskView" title="一句话快速建卡：可写 p0 / #标签 / @指派 / to:状态 / due:12-31" @click="openQuickAdd()">⚡ 快速记</Button>
         <!-- 2026-11-28 暮雨：“带保存图标的『备份』按钮太容易误导 —— 10000 人里 9999 个会觉得它是保存；
              但方寸没有任何保存功能，只有本地备份和 git 同步。” 不再用 💾（软盘 = 全世界的保存符），
              直接写“备份”两个字；状态点/转圈照旧。 -->
@@ -339,7 +335,7 @@
           <span v-else>☑ <i style="color:#fff">{{ selectedBatch.length || 0 }}</i></span>
         </button>
         <!-- ⚠ 2026-11-18 实测（截图目检）：**不要**再往这一行右侧加一枚独立按钮。
-             第一稿加过「▦ 日常」，结果这一行已经排满 13 个页签 + 新建/快速记/备份/通知/日志/多选/⚙/刷新，
+             第一稿加过「▦ 日常」，结果这一行已经排满 13 个页签 + 新建/备份/通知/日志/多选/⚙/刷新，
              它被挤到视口外（截图里根本看不见）—— 又是"加了个入口等于没加"。
              入口留在「更多 ▾」里（那条菜单永远可见），设置页也有一个。
              ↑ 教训记在这里，别再手滑把 ⚙ 也一起注释掉（本轮已犯过一次，39 条断言全红）。 -->
@@ -689,8 +685,6 @@
          现在补齐：是什么 / 谁做的 / 什么许可 / 会花钱的地方 / 三个配套入口。 -->
     <AboutModal v-if="aboutOpen" :ctl="aboutCtl" />
 
-    <!-- 快速记（2026-10-11，E 组死通道接回）：一句话建卡。 -->
-    <QuickAddModal v-if="quickAddOpen" :ctl="quickAddCtl" />
 
     <!-- 绑定附属日志（2026-10-30 暮雨第 4 条；第 2 条二次返工）：
          一篇主日志带若干附属，关系落盘。候选来自**全量日志**，弹窗自己有
@@ -925,7 +919,6 @@ import BoardBanners from './components/BoardBanners.vue'
 import NotificationCenter from './components/NotificationCenter.vue'
 import TaskPreview from './components/TaskPreview.vue'
 import AboutModal from './components/AboutModal.vue'
-import QuickAddModal from './components/QuickAddModal.vue'
 import LogProjectPicker from './components/LogProjectPicker.vue'
 import PolicyEditModal from './components/PolicyEditModal.vue'
 import ViewLayoutModal from './components/ViewLayoutModal.vue'
@@ -2229,7 +2222,7 @@ const reviewModal = ref<{ id: string; title: string; kind: 'approval' | 'accepta
 const launchpadApps = ref<any[]>([])
 // 待办：数据 / 筛选 / 排序 / 多选 / 编辑弹窗在 composables/useTodos.ts（2026-10-23 · 拆分第 9 块）。
 // 模板在 views/TodosView.vue（第 10 块）。
-// `todos` 这个 ref 全文件 60 处共用（日历 / 在途一屏 / 日志转待办 / 快速记 / 项目统计），
+// `todos` 这个 ref 全文件 60 处共用（日历 / 在途一屏 / 日志转待办 / 项目统计），
 // 所以**不能**把状态交给组件自持：先抽组合式函数（第 9 块，零行为变化），再搬模板（第 10 块）。
 // ⚠ 这里保留 `todosApi` 这个整体引用 —— 视图组件要拿它的全部返回值当控制器（见文件末尾 todoViewCtl）。
 const todosApi = useTodos({ toast: showToast, offerUndo })
@@ -3606,60 +3599,11 @@ function openNew() {
   taskEditSnap = snapOf(editTask_.value)   // P0-1：关窗按“改没改”判
 }
 
-// ── 快速记（2026-10-11，卡 20261006-002 E 组死通道接回）─────────────────────
-// `quickAdd(text)` 在主进程里躺了很久，界面从来没有入口。它支持一句话简写，
-// 随手记一条比开弹窗填六个字段顺手得多。
-const quickAddOpen = ref(false)
-/** 快速记弹窗控制器（后三刀第一刀「浮层」）：只转接，不复制逻辑 */
-const quickAddCtl = reactive({
-  get quickAddOpen() { return quickAddOpen.value },
-  get quickAddText() { return quickAddText.value },
-  set quickAddText(v: string) { quickAddText.value = v },
-  get quickAddErr() { return quickAddErr.value },
-  get quickAddBusy() { return quickAddBusy.value },
-  closeQuickAdd, submitQuickAdd,
-})
-const quickAddText = ref('')
-const quickAddErr = ref('')
-const quickAddBusy = ref(false)
-
-function openQuickAdd(): void {
-  quickAddText.value = ''
-  quickAddErr.value = ''
-  quickAddOpen.value = true
-}
-
-function closeQuickAdd(): void {
-  // 有内容就先问一声（与任务/日志编辑器、接力同一套防丢纪律）
-  if (quickAddText.value.trim() && !confirm('快速记的内容还没创建，确定丢弃吗？')) return
-  quickAddOpen.value = false
-  quickAddText.value = ''
-  quickAddErr.value = ''
-}
-
-async function submitQuickAdd(): Promise<void> {
-  if (quickAddBusy.value) return
-  const text = quickAddText.value.trim()
-  if (!text) return
-  quickAddBusy.value = true
-  quickAddErr.value = ''
-  try {
-    const r: any = await (window as any).tegula.quickAdd(text)
-    if (!r?.ok) {
-      // ⚠ 保持对话框开着并把原因摆在眼前（简写写错时要能改），不静默关掉
-      quickAddErr.value = r?.error || '创建失败（主进程没有返回原因）'
-      return
-    }
-    showToast(`已创建 ${r.id || '新任务'}`, 'success')
-    quickAddOpen.value = false
-    quickAddText.value = ''
-    await loadAll()
-  } catch (e: any) {
-    quickAddErr.value = '创建异常：' + (e?.message || e)
-  } finally {
-    quickAddBusy.value = false
-  }
-}
+// ── 快速记（2026-11-28 移除）─────────────────────────────────────────────
+// 用户原话：「快速记可以去除，我自己都从来不用，也想不出任何用途。」
+// 看板是全给 AI 写的，用户写的东西一律走日志；「快速记」直接往看板塞手写卡，
+// 和这条工作流相反，而且与「＋ 新建」重复。按钮 / 弹窗 / 桌面 quickAdd 通道一起清，
+// 不留死通道。Python CLI 的 parse_quick_add 是另一条入口，不受影响。
 
 async function openEdit(t: Task) {
   // 表单值统一从主进程取：字段清单在主进程，前端不重复维护字段映射
