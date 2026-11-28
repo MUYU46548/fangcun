@@ -2221,6 +2221,11 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
    页签原来是 4px 内距自然撑到 ~26，和右边 28 的操作钮差 2px —— 同一行两种高度。 */
 #views > .vbtn, #views > .pri, #views > .ghost,
 #views .views-ops > .ghost, #views .views-ops > button { height: var(--btn-h); }
+/* 2026-11-28：实心「+ 新建」的外框是 28，但白底描边按钮的**可见白面**只有 26（上下各 1px 边），
+   同一行并排时紫块看起来比旁边高。给它在 `#views` 里加 1px 透明边 + padding-box：
+   总高仍 28（点击区不变），可见色块收到 26，和旁边按钮的面同高。
+   （2026-11-28 暮雨二次反馈“新建看起来还是比旁边高”——量过是 28/28，差在面孔不是盒子。） */
+#views > .pri { border: 1px solid transparent; background-clip: padding-box; }
 /* 顶栏“更多”(2026-10-25)：页签行放不下的低频页签收进这里。观感与 .vbtn 一致。 */
 #views .more-btn { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 #views .more-btn .more-caret { font-size: 9px; opacity: .7; line-height: 1; }
