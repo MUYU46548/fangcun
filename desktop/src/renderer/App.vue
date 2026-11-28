@@ -566,6 +566,8 @@
       v-else-if="curView === 'decisions'"
       id="board"
       class="decisions-view"
+      :focus-deck="decisionFocusDeck"
+      @clear-deck-focus="decisionFocusDeck = ''"
       @notify="showToast"
     />
 
@@ -749,7 +751,7 @@
 
     <QuestionnaireModal v-if="qnOpen" :initial-deck="qnFocusDeck"
       @close="qnOpen = false; qnFocusDeck = ''; refreshQnPending()"
-      @open-work-orders="qnOpen = false; qnFocusDeck = ''; refreshQnPending(); switchView('decisions')"
+      @open-work-orders="onOpenWorkOrders"
       @toast="(m, k) => showToast(m, k === 'error' ? 'error' : k === 'success' ? 'success' : 'info')" />
 
     <SMapModal :ctl="smapCtl" />
@@ -6549,6 +6551,10 @@ const qnOpen = ref(false)
 /** 点「问卷待答」通知时定位到哪一卷（空 = 打开列表；2026-11-11） */
 const qnFocusDeck = ref('')
 const qnPending = ref(0)
+/** 从问卷「去开施工单」跳过来时，决策页只看这一卷的决策（2026-11-28 暮雨：跳过去直接被淹没） */
+const decisionFocusDeck = ref('')
+// 离开决策页就清掉卷过滤；否则下次从导航回决策页，会莫名其妙只剩一卷
+watch(curView, (v) => { if (v !== 'decisions') decisionFocusDeck.value = '' })
 async function refreshQnPending(): Promise<void> {
   try {
     const r: any = await (window as any).tegula.questionnaireList()
@@ -6557,6 +6563,14 @@ async function refreshQnPending(): Promise<void> {
     // `total > 0` 额外排除解析不出题的坏卷 —— 那种卷点开也是空的，不该顶个角标。
     qnPending.value = list.filter((d: any) => Number(d?.total) > 0 && isPendingDeck(d)).length
   } catch { qnPending.value = 0 }
+}
+/** 问卷「去开施工单」：把这一卷的名字带给决策页做过滤，别让用户在全量决策里找 */
+function onOpenWorkOrders(deck: string): void {
+  qnOpen.value = false
+  qnFocusDeck.value = ''
+  void refreshQnPending()
+  decisionFocusDeck.value = String(deck || '').trim()
+  switchView('decisions')
 }
 // ── 记忆待审批 · 置顶 / 角标 / 系统通知（2026-11-20）──────────────────────
 const memPending = ref(0)

@@ -17,7 +17,7 @@
  * ⚠ 测试钩子用 `data-dec="…"` 而不是"没有样式的类名"：类名只该承载样式，
  *   e2e 想找元素就找属性，改名/改样式不会互相绊倒。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { TabsRoot, TabsList, TabsTrigger } from 'reka-ui'
 import { parseDecisionLine } from '../../shared/decisionInput'
 import { WORK_STATE_LABELS, type WorkDraft, type WorkState } from '../../shared/decisionWork'
@@ -44,7 +44,12 @@ interface Decision {
   draft?: WorkDraft | null
 }
 
-const emit = defineEmits<{ (e: 'notify', msg: string, type: 'success' | 'error' | 'info'): void }>()
+const emit = defineEmits<{
+  (e: 'notify', msg: string, type: 'success' | 'error' | 'info'): void
+  (e: 'clear-deck-focus'): void
+}>()
+/** 从问卷「去开施工单」跳来时，只看这一卷的决策（2026-11-28 暮雨：跳过去直接被淹没） */
+const props = defineProps<{ focusDeck?: string }>()
 
 /**
  * 筛选项 = 四态 + 全部；与主进程 `DECISION_STATUSES` 同一套词（改一处要改两处）。
@@ -70,6 +75,12 @@ const filter = ref('全部')
 /** 施工状态筛（未开工/施工中/已落地/明确不做） */
 const workFilter = ref<'全部' | WorkState>('全部')
 const projFilter = ref(ALL_PROJECTS)
+/** 只看某一卷问卷产生的决策（空 = 全部）；从问卷「去开施工单」跳过来时自动带上 */
+const deckFilter = ref(String(props.focusDeck || '').trim())
+watch(
+  () => props.focusDeck,
+  (v) => { deckFilter.value = String(v || '').trim() },
+)
 /** 开施工单：当前选中的决策（空 = 没开） */
 const workOpen = ref(false)
 const workDecisions = ref<Decision[]>([])
@@ -186,15 +197,21 @@ const projOptions = computed(() => {
   return opts
 })
 
-/** 项目筛 → 状态筛，两级串联（顺序不影响结果，但读取顺序要跟界面一致，好排查） */
+/** 项目筛 → 问卷卷筛 → 状态筛，三级串联（顺序不影响结果，但读取顺序要跟界面一致，好排查） */
 const byProject = computed(() => {
   if (projFilter.value === ALL_PROJECTS) return items.value
   if (projFilter.value === NO_PROJECT) return items.value.filter((d) => !d.项目)
   return items.value.filter((d) => d.项目 === projFilter.value)
 })
+/** 只看某一卷的决策：`出处` 形如 `问卷 <deck> · S1`，用 includes 认；别按 `·` 切，卷名里可能带分隔符 */
+const byDeck = computed(() => {
+  const deck = deckFilter.value.trim()
+  if (!deck) return byProject.value
+  return byProject.value.filter((d) => String(d.出处 || '').includes(deck))
+})
 const byWork = computed(() => {
-  if (workFilter.value === '全部') return byProject.value
-  return byProject.value.filter((d) => (d.work?.state || 'none') === workFilter.value)
+  if (workFilter.value === '全部') return byDeck.value
+  return byDeck.value.filter((d) => (d.work?.state || 'none') === workFilter.value)
 })
 const filtered = computed(() =>
   (filter.value === '全部' ? byWork.value : byWork.value.filter((d) => d.状态 === filter.value))
@@ -205,6 +222,7 @@ const filtered = computed(() =>
 const emptyHint = computed(() => {
   if (!items.value.length) return '还没有决策记录——定了大事，记一条，防它消失'
   if (!byProject.value.length) return `“${projFilter.value}”下还没有决策`
+  if (deckFilter.value && !byDeck.value.length) return `《${deckFilter.value}》还没有落到决策记录`
   if (workFilter.value !== '全部' && !byWork.value.length) {
     return `当前筛法下没有「${WORK_STATE_LABELS[workFilter.value]}」的决策`
   }
@@ -237,7 +255,7 @@ const reminder = computed(() => {
 
 /** 计数跟着**当前项目筛与搜索词**走 —— 否则页签上的数字加起来对不上列表里的张数（界面说假话） */
 function countOf(s: string): number {
-  const base = byProject.value.filter(matchesQuery)
+  const base = byDeck.value.filter(matchesQuery)
   return s === '全部' ? base.length : base.filter((d) => d.状态 === s).length
 }
 
@@ -439,6 +457,10 @@ function openRootIq(): void {
   rootIqProject.value = projFilter.value
   rootIqOpen.value = true
 }
+function clearDeckFocus(): void {
+  deckFilter.value = ''
+  emit('clear-deck-focus')
+}
 function onWorkCreated(msg: string): void {
   workOpen.value = false
   workDecisions.value = []
@@ -522,6 +544,15 @@ onMounted(refresh)
 
     <div v-if="reminder" data-dec="reminder"
       class="-mt-2 text-[11.5px] text-[var(--ui-muted-foreground)]">{{ reminder }}</div>
+
+    <!-- 从问卷「去开施工单」跳过来：先把这一卷的决策缩出来，别让用户在全量 123 条里找 -->
+    <div v-if="deckFilter" data-dec="deck-filter"
+      class="flex flex-wrap items-center gap-2 rounded-[var(--btn-r)] border border-[var(--ui-ring)] bg-[var(--ui-muted)] px-3 py-2 text-[12px]">
+      <span class="font-semibold">只看问卷《{{ deckFilter }}》的决策</span>
+      <span class="text-[var(--ui-muted-foreground)]">共 {{ byDeck.length }} 条 · 点每条的「开施工单」</span>
+      <span class="flex-1"></span>
+      <Button size="sm" variant="ghost" data-dec="deck-filter-clear" @click="clearDeckFocus">看全部决策</Button>
+    </div>
 
     <!-- 施工状态筛（2026-11-28）：生命周期三态回答“还算不算数”，这一排回答“有没有人干” -->
     <div class="flex flex-wrap items-center gap-1.5" data-dec="work-filter-row">

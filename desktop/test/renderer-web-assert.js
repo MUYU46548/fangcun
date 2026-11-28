@@ -7047,6 +7047,21 @@
         const backD = $$('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('返回题目') >= 0)
         if (backD) backD.click()
         await sleep(200)
+        // 2026-11-28 暮雨报障：答完问卷点「去开施工单」→ 决策页全量 123 条，根本找不到这一卷。
+        // 修法是把卷名带过去，决策页只看这一卷；这里钉“跳过去真的带着卷过滤”。
+        const openWork = $$('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('去开施工单') >= 0)
+        check('★★ 试卷汇总页有「去开施工单」', !!openWork,
+          $$('#qn-modal .qn-ft button').map((b) => (b.textContent || '').trim()).join(' | '))
+        check('★★ 点它 → 决策页带着这一卷的名字过滤（不再被全量淹没）', await (async () => {
+          if (!openWork) return false
+          openWork.click()
+          const ok = await waitFor(() => !$('#qn-modal') && !!$('[data-dec="deck-filter"]'), 4000, 'deck filter')
+          const txt = (($('[data-dec="deck-filter"]') || {}).textContent || '').replace(/\s+/g, ' ')
+          return ok && txt.indexOf('墨坊') >= 0
+        })(), (($('[data-dec="deck-filter"]') || {}).textContent || '(没过滤条)').replace(/\s+/g, ' ').slice(0, 80))
+        const clearDeck = $('[data-dec="deck-filter-clear"]')
+        if (clearDeck) clearDeck.click()
+        await sleep(200)
         const closeQn2 = $$('#qn-modal .qn-ft button, #qn-modal .qn-hd button').find((b) => (b.textContent || '').trim() === '关闭')
         if (closeQn2) closeQn2.click()
         await sleep(300)
