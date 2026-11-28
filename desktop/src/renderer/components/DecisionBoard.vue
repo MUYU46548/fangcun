@@ -121,8 +121,9 @@ const newProject = ref('')
 /** 「更多字段」是否展开（日期/项目/出处/贴一句话） */
 const moreOpen = ref(false)
 const busy = ref(false)
-/** 当前打开状态菜单的决策 id（空 = 没开） */
+/** 当前打开状态菜单的决策 id（空 = 没开）；靠近底部的行向上弹，别掉出视口 */
 const statusMenuFor = ref('')
+const statusMenuUp = ref(false)
 const STATUSES = ['待审批', '有效', '已撤销', '已合并']
 
 /* ── 生命周期管理（2026-10-17 暮雨：“决策卡当然需要有生命周期管理”）──────────
@@ -534,11 +535,18 @@ function selectProject(value: string): void {
   projFilter.value = value
   projectMenuOpen.value = false
 }
-function toggleStatusMenu(d: Decision): void {
-  statusMenuFor.value = statusMenuFor.value === d.id ? '' : d.id
+function toggleStatusMenu(d: Decision, e?: MouseEvent): void {
+  const opening = statusMenuFor.value !== d.id
+  statusMenuFor.value = opening ? d.id : ''
+  if (opening && e) {
+    const el = e.currentTarget as HTMLElement | null
+    // 菜单约 120px 高；下方放不下就向上弹（否则最后几行点了像“没拉开”）
+    statusMenuUp.value = !!el && el.getBoundingClientRect().bottom + 140 > window.innerHeight
+  }
 }
 function chooseStatus(d: Decision, s: string): void {
   statusMenuFor.value = ''
+  statusMenuUp.value = false
   if (s !== d.状态) void setStatus(d, s)
 }
 /** 没开工/明确不做的有效决策才给「开施工单」；已经关联卡的不重复开 */
@@ -754,12 +762,12 @@ onUnmounted(() => {
       <div>{{ emptyHint }}</div>
     </div>
 
-    <div v-else data-dec="list" class="ui-elev-1 overflow-hidden rounded-[14px] border border-[var(--ui-border)] bg-[var(--ui-card)]">
+    <div v-else data-dec="list" class="ui-elev-1 overflow-visible rounded-[14px] border border-[var(--ui-border)] bg-[var(--ui-card)]">
       <template v-for="d in filtered" :key="d.id">
         <div
           v-if="editingId === d.id"
           data-dec="edit-form"
-          class="border-b border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-3"
+          class="border-b border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-3 first:rounded-t-[14px] last:rounded-b-[14px]"
         >
           <div class="flex flex-col gap-2">
             <Input v-model="draft.内容" data-dec="edit-content" class="w-full" placeholder="决策内容（一句话）" @keydown.enter="saveEdit" />
@@ -785,7 +793,7 @@ onUnmounted(() => {
         <div
           v-else
           data-dec="card"
-          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_260px] items-center gap-3 border-b border-[#f0eef6] px-4 py-3 transition-colors last:border-b-0 hover:bg-[var(--ui-muted)]"
+          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_260px] items-center gap-3 border-b border-[#f0eef6] px-4 py-3 transition-colors first:rounded-t-[14px] last:rounded-b-[14px] last:border-b-0 hover:bg-[var(--ui-muted)]"
           :class="[
             d.状态 === '有效' ? '' : 'bg-[var(--ui-muted)]',
             selected.includes(d.id) ? 'bg-[var(--ui-accent)]' : '',
@@ -839,12 +847,13 @@ onUnmounted(() => {
               size="sm"
               data-dec="status"
               :title="'改状态（当前：' + d.状态 + '）'"
-              @click.stop="toggleStatusMenu(d)"
+              @click.stop="toggleStatusMenu(d, $event)"
             >{{ d.状态 }}<span class="ml-0.5 text-[9px] opacity-50">▾</span></Button>
             <div
               v-if="statusMenuFor === d.id"
               data-dec="status-menu"
-              class="absolute right-0 top-[calc(100%+4px)] z-50 w-[120px] overflow-hidden rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-card)] py-1 shadow-[var(--shadow)]"
+              class="absolute right-0 z-50 w-[120px] overflow-hidden rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-card)] py-1 shadow-[var(--shadow)]"
+              :class="statusMenuUp ? 'bottom-[calc(100%+4px)]' : 'top-[calc(100%+4px)]'"
             >
               <div
                 v-for="s in STATUSES"

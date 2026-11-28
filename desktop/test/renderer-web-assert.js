@@ -7915,13 +7915,17 @@
       // 2026-11-28：决策页改成**一整块列表容器**（小样定稿），行不再各自成卡。
       // 量容器：圆角 14px、同看板卡阴影；行本身不许有独立圆角/阴影（那是“一排卡”不是一整块）。
       const decList = $('[data-dec="list"]')
-      const decRow = $('[data-dec="card"]')
+      const decRows = $$('[data-dec="card"]')
+      const decRow = decRows[1] || decRows[0]
+      const decFirst = decRows[0]
       const decLCS = decList ? getComputedStyle(decList) : null
       const decRCS = decRow ? getComputedStyle(decRow) : null
+      const decFCS = decFirst ? getComputedStyle(decFirst) : null
       const decRadius = decLCS ? decLCS.borderTopLeftRadius : ''
       const decShadow = decLCS ? decLCS.boxShadow : ''
       const decRowRadius = decRCS ? decRCS.borderTopLeftRadius : ''
       const decRowShadow = decRCS ? decRCS.boxShadow : ''
+      const decFirstRadius = decFCS ? decFCS.borderTopLeftRadius : ''
       // 换个页签把老卡的实测值取回来（同一份 CSS，同一屏比）
       clickText('看板'); await sleep(350)
       const boardCard = $('.card')
@@ -7929,10 +7933,10 @@
       const boardRadius = boardCS ? boardCS.borderTopLeftRadius : ''
       const boardShadow = boardCS ? boardCS.boxShadow : ''
       clickText('决策'); await sleep(500)
-      check('★★ 决策列表是一整块容器（14px 圆角；行不再各自成卡）',
-        !!decRadius && decRadius === '14px' && decRowRadius === '0px'
+      check('★★ 决策列表是一整块容器（14px 圆角；中间行 0 圆角，首行贴容器圆角）',
+        !!decRadius && decRadius === '14px' && decRowRadius === '0px' && decFirstRadius === '14px'
         && (!decRowShadow || decRowShadow === 'none'),
-        `list=${decRadius} row=${decRowRadius} rowShadow=${decRowShadow || '(none)'} board=${boardRadius}`)
+        `list=${decRadius} row=${decRowRadius} first=${decFirstRadius} rowShadow=${decRowShadow || '(none)'} board=${boardRadius}`)
       // ⚠ 不能直接比字符串：Tailwind 的 box-shadow 会带两层**全透明占位**。
       // 2026-10-31：过渡收尾时颜色已是 `rgba(90,90,130,0)`（alpha=0，肉眼不可见），
       // 偏移量还留着 8e-10px 的尾巴 —— 按“alpha=0 的层一律算没有”归一，
@@ -8016,6 +8020,12 @@
       if (pj) {
         pj.click()
         await sleep(150)
+        const pmenu = $('[data-dec="proj-menu"]')
+        const pRect = pmenu ? pmenu.getBoundingClientRect() : null
+        const pHit = pRect ? document.elementFromPoint(pRect.left + 12, pRect.top + 12) : null
+        check('★ 项目下拉真的能拉开（没被容器裁掉）',
+          !!pmenu && pRect.height > 10 && !!pHit && pmenu.contains(pHit),
+          `menu=${!!pmenu} h=${pRect ? pRect.height : 0} hit=${pHit ? pHit.tagName : 'null'}`)
         const opts = $$('[data-proj-option]').map((o) => (o.textContent || '').trim())
         check('  筛选项：登记表项目 + 未登记旧名标出来 + 全局',
           opts[0] === '全部项目' && opts.some((x) => x.indexOf('司天') >= 0)
@@ -8097,8 +8107,16 @@
     // 改状态：自定义状态下拉换“已合并”→ decisionSetStatus mock → toast
     const decStatusBtn = $('[data-dec="status"]')
     if (decStatusBtn) {
+      decStatusBtn.scrollIntoView({ block: 'center' })
+      await sleep(80)
       decStatusBtn.click()
       await sleep(120)
+      const sm = $('[data-dec="status-menu"]')
+      const sRect = sm ? sm.getBoundingClientRect() : null
+      const sHit = sRect ? document.elementFromPoint(sRect.left + 12, sRect.top + sRect.height / 2) : null
+      check('★ 状态下拉真的能拉开（列表容器不裁它）',
+        !!sm && sRect.height > 10 && !!sHit && sm.contains(sHit),
+        `menu=${!!sm} h=${sRect ? sRect.height : 0} hit=${sHit ? sHit.tagName : 'null'}`)
       const opt = $$('[data-dec="status-option"]').find((o) => (o.textContent || '').indexOf('已合并') >= 0)
       if (opt) opt.click()
       check('  改状态走 IPC（decisionSetStatus 被调）',
