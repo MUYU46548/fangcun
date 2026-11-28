@@ -207,7 +207,7 @@ async function submit(): Promise<void> {
             >
               <select
                 v-model="c.kind"
-                class="h-[36px] flex-none cursor-pointer rounded-[var(--btn-r)] border border-[var(--ui-input)] bg-[var(--ui-card)] px-2 text-[12.5px] font-semibold text-[var(--ui-foreground)]"
+                class="!w-auto h-[36px] flex-none cursor-pointer rounded-[var(--btn-r)] border border-[var(--ui-input)] bg-[var(--ui-card)] px-2 text-[12.5px] font-semibold text-[var(--ui-foreground)]"
               >
                 <option value="cmd">cmd:</option>
                 <option value="file">file:</option>
