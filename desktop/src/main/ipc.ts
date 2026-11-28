@@ -28,6 +28,7 @@ import { registerQuestionnaireIpcHandlers } from './questionnaire-ipc'
 import { runBackup } from './backup'
 import * as launchpad from './launchpad'
 import * as policies from './services/policies'
+import * as rootInterrogation from './services/rootInterrogation'
 import { applySmapFromTask } from './services/smapApply'
 import { getAutoStartStatus, setAutoStart } from './services/autoStart'
 import * as tripBoard from './services/tripBoard'
@@ -833,6 +834,11 @@ export function registerIpcHandlers(): void {
       const p = policies.getPolicy(projectId)
       return p ? { ok: true, text: policies.policyToText(p) } : { ok: false, error: '方针卡不存在' }
     } catch (e: any) { return { ok: false, error: e.message } }
+  })
+
+  // 根基拷问（2026-11-28）：只读生成 5 个带证据的问题，不写盘
+  guardedHandle('interrogate:project', (_event, projectId: string) => {
+    return rootInterrogation.interrogateProject(projectId)
   })
 
   // ── 在途一屏（Q2 · 立项契约 ② 验收线之①）──────────────────────────────

@@ -388,6 +388,8 @@ contextBridge.exposeInMainWorld('tegula', {
 
   // Launchpad
   policyGet: (projectId: string) => ipcRenderer.invoke('policy:get', projectId),
+  /** 根基拷问（2026-11-28）：只读生成带证据的 5 问，返回 Markdown */
+  interrogateProject: (projectId: string) => ipcRenderer.invoke('interrogate:project', projectId),
   policySave: (p: any) => ipcRenderer.invoke('policy:save', p),
   /** 结构地图落地：只认状态=完成（用户签字）；返回写前备份/写后读回结果 */
   smapApply: (taskId: string) => ipcRenderer.invoke('smap:apply', taskId),

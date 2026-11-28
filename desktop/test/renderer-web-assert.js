@@ -5657,6 +5657,25 @@
         && input.deliverable === '决策页能开单' && (input.criteria || [])[0] && (input.criteria || [])[0].value === 'node t.cjs'
     })(), JSON.stringify((window.__fcTest.calls().find((c) => c.name === 'decisionOpenTask') || {}).args))
 
+    // 根基拷问（2026-11-28 · 问卷出口重构第三件）：真选项目、真点、真调 IPC
+    check('★ 决策页有「拷问项目」按钮', !!$('[data-dec="root-iq"]'))
+    check('★★ 选具体项目 → 拷问卷弹窗真调 interrogateProject（带项目 id）', await (async () => {
+      const sel = $('[data-dec="proj-filter"]')
+      if (!sel) return false
+      sel.value = '司天'
+      sel.dispatchEvent(new Event('change', { bubbles: true }))
+      await sleep(250)
+      const b = $('[data-dec="root-iq"]')
+      if (!b || b.disabled) return false
+      window.__fcTest.reset()
+      b.click()
+      const got = await waitFor(() => window.__fcTest.callCount('interrogateProject') === 1 && !!$('.task-modal'), 3000, 'root iq')
+      const call = (window.__fcTest.calls().find((c) => c.name === 'interrogateProject') || {}).args || []
+      return got && call[0] === '司天' && /根基拷问卷/.test(($('.task-modal') || {}).textContent || '')
+    })(), (($('.task-modal') || {}).textContent || '(没弹窗)').replace(/\s+/g, ' ').slice(0, 80))
+    ;(() => { const b = $$('.task-modal button').find((x) => (x.textContent || '').trim() === '✕'); if (b) b.click(); return true })()
+    await sleep(200)
+
 
     // ══ 日志多选 · 批量优先级（2026-10-09 用户第 4 条“日志多选更智能”）══════
     // 已有多选底座（☑ 多选 + 全选/完成/归档/彻底删除），补的是**批量改优先级**：

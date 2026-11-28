@@ -28,6 +28,7 @@ import Badge from './ui/Badge.vue'
 import Card from './ui/Card.vue'
 import Input from './ui/Input.vue'
 import WorkOrderModal from './WorkOrderModal.vue'
+import RootInterrogationModal from './RootInterrogationModal.vue'
 
 interface Decision {
   id: string
@@ -72,6 +73,9 @@ const projFilter = ref(ALL_PROJECTS)
 /** 开施工单：当前选中的决策（空 = 没开） */
 const workOpen = ref(false)
 const workDecisions = ref<Decision[]>([])
+/** 根基拷问（2026-11-28）：只对当前筛选的项目生成 */
+const rootIqOpen = ref(false)
+const rootIqProject = ref('')
 const smartText = ref('')
 const newContent = ref('')
 const newDate = ref('')
@@ -428,6 +432,13 @@ function openWork(ds: Decision[]): void {
   workDecisions.value = pick
   workOpen.value = true
 }
+/** 根基拷问只能对“一个具体项目”做；全部项目/未归属时按钮置灰 */
+const rootIqAvailable = computed(() => projFilter.value !== ALL_PROJECTS && projFilter.value !== NO_PROJECT)
+function openRootIq(): void {
+  if (!rootIqAvailable.value) return
+  rootIqProject.value = projFilter.value
+  rootIqOpen.value = true
+}
 function onWorkCreated(msg: string): void {
   workOpen.value = false
   workDecisions.value = []
@@ -498,6 +509,14 @@ onMounted(refresh)
         :title="selectMode ? '退出多选' : '多选：批量改状态 / 批量删除'"
         @click="toggleSelectMode"
       >☑ 多选</Button>
+      <Button
+        data-dec="root-iq"
+        size="tool"
+        variant="outline"
+        :disabled="!rootIqAvailable"
+        :title="rootIqAvailable ? '从方针卡 / 决策 / 未完成卡生成 5 个根基问题' : '先按项目筛选，再拷问这个项目'"
+        @click="openRootIq"
+      >🧠 拷问项目</Button>
       <Button variant="outline" size="sm" class="w-[28px] px-0" title="刷新" @click="refresh">⟳</Button>
     </div>
 
@@ -775,6 +794,14 @@ onMounted(refresh)
       :decisions="workDecisions"
       @close="workOpen = false; workDecisions = []"
       @created="onWorkCreated"
+    />
+
+    <RootInterrogationModal
+      v-if="rootIqOpen"
+      :project="rootIqProject"
+      :project-name="rootIqProject"
+      @close="rootIqOpen = false"
+      @toast="(m, k) => emit('notify', m, k || 'info')"
     />
   </div>
 </template>

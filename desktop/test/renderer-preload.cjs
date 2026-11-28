@@ -3113,6 +3113,10 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('decisionOpenTask', [input])
     return Promise.resolve({ ok: true, id: 'task-wo-1', title: String(input && input.title || '施工单'), message: '已开施工单' })
   },
+  interrogateProject: (project) => {
+    rec('interrogateProject', [project])
+    return Promise.resolve({ ok: true, markdown: '# 根基拷问卷 · ' + project + '\n\n## 1. 终态假设\n\n**问**：测试题 D-001\n' })
+  },
   // 2026-10-17：编辑 / 删除（与真 preload 同步；桩不记账 = 顺序断言恒红）
   decisionUpdate: (id, patch) => { rec('decisionUpdate', [id, patch]); return { ok: true, message: `已更新 ${id}` } },
   decisionDelete: (id) => { rec('decisionDelete', [id]); return { ok: true, message: `已删除 ${id}` } },
