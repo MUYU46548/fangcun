@@ -5630,6 +5630,33 @@
       last: (window.__fcTest.calls().filter((c) => c.name === 'decisionSetStatus').pop() || {}).args,
     }))
 
+    // 开施工单（2026-11-28 · 问卷 S1–S5 全 A / Q1 B+C）
+    // 不靠源码守卫：真点开弹窗、真填交付物/判据、真看 IPC 收到什么。
+    check('★★ 决策卡有「开施工单」入口', !!$('[data-dec="open-work"]'))
+    check('★★ 点开 → 弹窗出现；没草稿时明说“还没有 AI 草稿”（不是空白硬让用户写）', await (async () => {
+      const b = $('[data-dec="open-work"]')
+      if (!b) return false
+      b.click()
+      const ok = await waitFor(() => !!$('.task-modal'), 3000, 'workorder modal')
+      return ok && /还没有 AI 草稿/.test(($('.task-modal') || {}).textContent || '')
+    })(), (($('.task-modal') || {}).textContent || '(没弹窗)').replace(/\s+/g, ' ').slice(0, 80))
+    check('★★ 填交付物 + 判据 → 开单真调 decisionOpenTask（带决策 id / 交付物 / 判据）', await (async () => {
+      const ta = $('[data-wo="deliverable"]'); const ci = $('[data-wo="criterion"]')
+      if (!ta || !ci) return false
+      ta.value = '决策页能开单'; ta.dispatchEvent(new Event('input', { bubbles: true }))
+      ci.value = 'node t.cjs'; ci.dispatchEvent(new Event('input', { bubbles: true }))
+      await sleep(120)
+      const btn = $('[data-wo="submit"]')
+      if (!btn || btn.disabled) return false
+      window.__fcTest.reset()
+      btn.click()
+      const got = await waitFor(() => window.__fcTest.callCount('decisionOpenTask') === 1, 3000, 'openTask')
+      const args = (window.__fcTest.calls().find((c) => c.name === 'decisionOpenTask') || {}).args || []
+      const input = args[0] || {}
+      return got && Array.isArray(input.decisionIds) && input.decisionIds.indexOf('D-001') >= 0
+        && input.deliverable === '决策页能开单' && (input.criteria || [])[0] && (input.criteria || [])[0].value === 'node t.cjs'
+    })(), JSON.stringify((window.__fcTest.calls().find((c) => c.name === 'decisionOpenTask') || {}).args))
+
 
     // ══ 日志多选 · 批量优先级（2026-10-09 用户第 4 条“日志多选更智能”）══════
     // 已有多选底座（☑ 多选 + 全选/完成/归档/彻底删除），补的是**批量改优先级**：

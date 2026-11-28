@@ -20,12 +20,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { TabsRoot, TabsList, TabsTrigger } from 'reka-ui'
 import { parseDecisionLine } from '../../shared/decisionInput'
+import { WORK_STATE_LABELS, type WorkDraft, type WorkState } from '../../shared/decisionWork'
 // 撤销条是全站一个（状态在 renderer/undo.ts）：子组件直接 offer，不用往上一层 emit
 import { offerUndo } from '../undo'
 import Button from './ui/Button.vue'
 import Badge from './ui/Badge.vue'
 import Card from './ui/Card.vue'
 import Input from './ui/Input.vue'
+import WorkOrderModal from './WorkOrderModal.vue'
 
 interface Decision {
   id: string
@@ -35,6 +37,10 @@ interface Decision {
   项目?: string
   出处?: string
   备注?: string
+  /** 施工状态（主进程 `decision:list` 反推；老数据没有就是未开工） */
+  work?: { state: WorkState; cardIds: string[] }
+  /** AI 预写的施工单草稿（`task-data/workorders.json`） */
+  draft?: WorkDraft | null
 }
 
 const emit = defineEmits<{ (e: 'notify', msg: string, type: 'success' | 'error' | 'info'): void }>()
@@ -46,13 +52,26 @@ const emit = defineEmits<{ (e: 'notify', msg: string, type: 'success' | 'error' 
  * 排最前的理由是它**需要你动手**——有效/已撤销/已合并都已定案，只有这一列在等人签。
  */
 const FILTERS = ['全部', '待审批', '有效', '已撤销', '已合并']
+/** 施工状态筛（2026-11-28）：与生命周期三态分开 —— 一边是“这条还算不算数”，一边是“有没有人干”。 */
+const WORK_FILTERS: { k: '全部' | WorkState; label: string }[] = [
+  { k: '全部', label: '全部' },
+  { k: 'none', label: WORK_STATE_LABELS.none },
+  { k: 'doing', label: WORK_STATE_LABELS.doing },
+  { k: 'done', label: WORK_STATE_LABELS.done },
+  { k: 'dropped', label: WORK_STATE_LABELS.dropped },
+]
 /** “项目筛选”里代表"没填项目"的那一项；数据支持（decisions.md 的项目列），界面补上 */
 const NO_PROJECT = '（未归属）'
 const ALL_PROJECTS = '全部项目'
 
 const items = ref<Decision[]>([])
 const filter = ref('全部')
+/** 施工状态筛（未开工/施工中/已落地/明确不做） */
+const workFilter = ref<'全部' | WorkState>('全部')
 const projFilter = ref(ALL_PROJECTS)
+/** 开施工单：当前选中的决策（空 = 没开） */
+const workOpen = ref(false)
+const workDecisions = ref<Decision[]>([])
 const smartText = ref('')
 const newContent = ref('')
 const newDate = ref('')
@@ -169,8 +188,12 @@ const byProject = computed(() => {
   if (projFilter.value === NO_PROJECT) return items.value.filter((d) => !d.项目)
   return items.value.filter((d) => d.项目 === projFilter.value)
 })
+const byWork = computed(() => {
+  if (workFilter.value === '全部') return byProject.value
+  return byProject.value.filter((d) => (d.work?.state || 'none') === workFilter.value)
+})
 const filtered = computed(() =>
-  (filter.value === '全部' ? byProject.value : byProject.value.filter((d) => d.状态 === filter.value))
+  (filter.value === '全部' ? byWork.value : byWork.value.filter((d) => d.状态 === filter.value))
     .filter(matchesQuery)
 )
 
@@ -178,6 +201,9 @@ const filtered = computed(() =>
 const emptyHint = computed(() => {
   if (!items.value.length) return '还没有决策记录——定了大事，记一条，防它消失'
   if (!byProject.value.length) return `“${projFilter.value}”下还没有决策`
+  if (workFilter.value !== '全部' && !byWork.value.length) {
+    return `当前筛法下没有「${WORK_STATE_LABELS[workFilter.value]}」的决策`
+  }
   if (query.value.trim()) return `没有匹配“${query.value.trim()}”的决策（搜的是内容 / 出处 / 项目 / 备注）`
   return filter.value === '全部' ? '这里没有决策' : `“${projFilter.value}”下没有“${filter.value}”的决策`
 })
@@ -392,6 +418,29 @@ async function confirmDelete(d: Decision): Promise<void> {
   }
 }
 
+// ── 开施工单（2026-11-28）──────────────────────────────────────────────
+function openWork(ds: Decision[]): void {
+  const pick = ds.filter((d) => d.状态 === '有效')
+  if (!pick.length) {
+    emit('notify', '只有「有效」决策能开施工单', 'info')
+    return
+  }
+  workDecisions.value = pick
+  workOpen.value = true
+}
+function onWorkCreated(msg: string): void {
+  workOpen.value = false
+  workDecisions.value = []
+  emit('notify', msg, 'success')
+  void refresh()
+}
+function workBadgeOf(s: WorkState): 'ok' | 'pending' | 'neutral' | 'revoked' {
+  if (s === 'done') return 'ok'
+  if (s === 'doing') return 'pending'
+  if (s === 'dropped') return 'revoked'
+  return 'neutral'
+}
+
 // 进门即加载 —— 与 `loadViewData` 同一条纪律（状态字段懒加载 = 界面说假话）。
 // 视图是 v-if 挂载：离开再回来会重新挂载，所以这里 onMounted 就等价于"每次进门拉一次"。
 onMounted(refresh)
@@ -455,6 +504,19 @@ onMounted(refresh)
     <div v-if="reminder" data-dec="reminder"
       class="-mt-2 text-[11.5px] text-[var(--ui-muted-foreground)]">{{ reminder }}</div>
 
+    <!-- 施工状态筛（2026-11-28）：生命周期三态回答“还算不算数”，这一排回答“有没有人干” -->
+    <div class="flex flex-wrap items-center gap-1.5" data-dec="work-filter-row">
+      <span class="mr-1 text-[11.5px] text-[var(--ui-muted-foreground)]">施工状态</span>
+      <Button
+        v-for="w in WORK_FILTERS"
+        :key="'w-' + w.k"
+        data-dec="work-filter"
+        size="tool"
+        :variant="workFilter === w.k ? 'primary' : 'outline'"
+        @click="workFilter = w.k"
+      >{{ w.label }}<span v-if="w.k !== '全部'" class="ml-1 text-[10.5px] opacity-70">{{ items.filter((d) => (d.work?.state || 'none') === w.k).length }}</span></Button>
+    </div>
+
     <!-- 批量栏（生命周期第 ② 条：成批动）。删除同样两段式，不因为"批量的"就少一道确认 -->
     <div
       v-if="selectMode"
@@ -465,6 +527,8 @@ onMounted(refresh)
       <Button size="sm" variant="outline" @click="toggleAllVisible">
         {{ filtered.length && selected.length === filtered.length ? '取消全选' : '全选当前' }}
       </Button>
+      <Button size="sm" variant="primary" data-dec="open-selected" :disabled="!selected.length || batchBusy"
+        @click="openWork(items.filter((d) => selected.includes(d.id)))">开施工单（{{ selected.length }}）</Button>
       <span class="flex-1"></span>
       <span class="text-[11.5px] text-[var(--ui-muted-foreground)]">批量设为</span>
       <Button size="sm" variant="ghost" :disabled="!selected.length || batchBusy" @click="batchSetStatus('有效')">有效</Button>
@@ -609,6 +673,9 @@ onMounted(refresh)
           <Badge data-dec="badge" :variant="badgeOf(d.状态)">
             <span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ d.状态 }}
           </Badge>
+          <Badge v-if="d.状态 === '有效'" data-dec="work-badge" :variant="workBadgeOf(d.work?.state || 'none')">
+            {{ WORK_STATE_LABELS[d.work?.state || 'none'] }}<span v-if="d.work?.cardIds?.length"> · {{ d.work.cardIds.length }} 张</span>
+          </Badge>
           <div
             class="flex-1 pt-px text-[13.5px] font-semibold leading-[1.55]"
             :class="
@@ -686,6 +753,15 @@ onMounted(refresh)
             </Button>
           </template>
           <template v-else>
+            <Button
+              v-if="d.状态 === '有效' && (!d.work || d.work.state === 'none' || d.work.state === 'dropped')"
+              variant="primary" size="sm" data-dec="open-work"
+              title="从这条决策开一张施工单（交付物 + 机器判据）"
+              @click="openWork([d])"
+            >开施工单</Button>
+            <span v-else-if="d.状态 === '有效' && d.work?.cardIds?.length"
+              class="mr-auto text-[11.5px] text-[var(--ui-muted-foreground)]"
+              :title="'关联卡：' + d.work.cardIds.join('、')">已关联 {{ d.work.cardIds.length }} 张卡</span>
             <Button variant="ghost" size="sm" data-dec="edit" @click="startEdit(d)">✏️ 编辑</Button>
             <Button variant="ghost" size="sm" data-dec="delete" @click="askDelete(d)">🗑 删除</Button>
           </template>
@@ -693,5 +769,12 @@ onMounted(refresh)
         </template>
       </Card>
     </div>
+
+    <WorkOrderModal
+      v-if="workOpen"
+      :decisions="workDecisions"
+      @close="workOpen = false; workDecisions = []"
+      @created="onWorkCreated"
+    />
   </div>
 </template>

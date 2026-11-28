@@ -463,15 +463,11 @@
             <Button variant="ghost" size="tool" v-else :disabled="promptBusy" @click="openPrompt('build')">
               📋 生成施工单提示词
             </Button>
-            <select v-if="cardOptions.length && approved && !voidedAt && !cardDone" v-model="cardProject" class="qn-sel"
-              title="落卡落到哪个项目；默认按卷名自动认">
-              <option value="">自动（按卷名）</option>
-              <option v-for="p in cardOptions" :key="p.id" :value="p.id">{{ p.name }}</option>
-            </select>
-            <Button v-if="approved && !voidedAt" variant="primary" size="sm" :disabled="cardBusy" @click="makeCards"
-              title="把这些答案落成 task-data 里的任务卡 —— 没卡就没人施工">
-              {{ cardDone ? `✓ 已落 ${cardDone.created} 张` : '🗂 落成任务卡' }}
-            </Button>
+            <!-- 2026-11-28（问卷 S3=A）：旧「落成任务卡」会按题落一堆没有交付物的回执，
+                 现在改成去决策页「开施工单」——交付物 + 机器判据 + AI 草稿。 -->
+            <Button v-if="approved && !voidedAt && !askCount" variant="primary" size="sm" data-qn="open-work"
+              title="去决策页，从批准的决策开施工单（交付物 + 机器判据）"
+              @click="emit('open-work-orders')">🧾 去开施工单</Button>
             <Button variant="ghost" size="tool" v-if="voidedAt" @click="doReopen">恢复这卷</Button>
             <button v-else class="danger" @click="voidOpen = !voidOpen">⌫ 作废这卷</button>
             <!-- 历史卷（2026-11-11）：已批准、没人再引用了才能收起。收起不影响裁决 ——
@@ -489,7 +485,7 @@
         <div class="qn-hint">
           <template v-if="!summary">草稿每改一下就存 · 点「批准并落库」才真正写入决策卡</template>
           <template v-else-if="!approved">上面是草稿 —— 没批准就关掉 = 什么都没发生（也不能落成任务卡）</template>
-          <template v-else>已批准：决策卡已建、decision-log 段落已导出；要点「落成任务卡」才会进 task-data 被派活</template>
+          <template v-else>已批准：决策卡已建、decision-log 段落已导出；去决策页「开施工单」才会进 task-data 被派活（不再自动生成回执卡）</template>
         </div>
       </template>
     </div>
@@ -507,7 +503,11 @@ import { toPlain } from '../../shared/plain'
 import { buildDeckAuthoringPrompt } from '../../shared/qnPrompts'
 import { formatLocalStamp, localDay } from '../../shared/time'
 
-const emit = defineEmits<{ (e: 'close'): void; (e: 'toast', msg: string, kind?: string): void }>()
+const emit = defineEmits<{
+  (e: 'close'): void
+  (e: 'toast', msg: string, kind?: string): void
+  (e: 'open-work-orders'): void
+}>()
 /**
  * 从通知点进来时直接开那一卷（2026-11-11 暮雨：「新问卷完全无提示」）。
  * 只在初 mount 生效：之后再传值不抢用户当前正在看的题。
@@ -628,7 +628,7 @@ async function toggleBank(): Promise<void> {
     bankStat.value = r?.stats || null
     const s = bankStat.value
     bankMsg.value = s
-      ? `${s.questions} 题 · 有卷问过 ${s.withDeck} · 已落成卡 ${s.withCard} · 没卷问过 ${s.orphan} · 答了还没落卡 ${s.answeredNoCard}`
+      ? `${s.questions} 题 · 有卷问过 ${s.withDeck} · 已开单 ${s.withCard} · 没卷问过 ${s.orphan} · 答了还没开单 ${s.answeredNoCard}`
       : ''
   } catch (e: any) {
     bankRows.value = []
@@ -751,11 +751,6 @@ const voidDraft = ref('')
 const voidBusy = ref(false)
 /** 整卷作废的输入行是否展开 */
 const voidOpen = ref(false)
-/** 落卡：项目选择与本轮进度（答案 → 真任务卡 是"反馈给施工方"的最后一步） */
-const cardProject = ref('')
-const cardOptions = ref<{ id: string; name: string }[]>([])
-const cardBusy = ref(false)
-const cardDone = ref<{ created: number; skipped: number; project: string } | null>(null)
 /** 校验里的证据输入（按 qid 存，避免一个错字串到别题） */
 const auditDraft = ref<Record<string, string>>({})
 const view = ref<'one' | 'all'>('one')
@@ -1016,9 +1011,6 @@ async function openDeck(name: string): Promise<void> {
     costGaps.value = r.costGaps || []
     issues.value = Array.isArray(r.issues) ? r.issues : []
     // 项目候选先摆出来（默认空 = 按卷名自动认），不让用户点一次失败才知道要选
-    cardOptions.value = Array.isArray(r.projects) ? r.projects.map((p: any) => ({ id: String(p.id || ''), name: String(p.name || p.id || '') })) : []
-    cardProject.value = ''
-    cardDone.value = null
     summary.value = false
     // 打开落在“第一道还没答的题”上，省得从 S1 一路翻
     const first = (r.parsed.questions as QItem[]).find((q) => !isAnswered(q.id))
@@ -1211,37 +1203,6 @@ function downloadMd(): void {
   a.download = '问卷-' + (deck.value?.deck || 'answer') + '.md'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-}
-
-/**
- * 答卷 → 真任务卡（2026-11-07）。
- *
- * 这一步之前缺失，是"问卷是半成品"的实处：答案只落 decision-log 与一段提示词，
- * 而**没有卡就没人施工** —— 链断在最后一步。
- * 项目认不出来时后端会回 needProject + 候选清单，这里渲染成下拉再点一次（不瞎猜归属）。
- */
-async function makeCards(): Promise<void> {
-  if (!deck.value || cardBusy.value) return
-  cardBusy.value = true
-  try {
-    const r: any = await api().questionnaireMakeCards(deck.value.deck, cardProject.value ? { project: cardProject.value } : undefined)
-    if (r && r.needProject) {
-      cardOptions.value = (r.projects || []).map((p: any) => ({ id: String(p.id || ''), name: String(p.name || p.id || '') }))
-      toast(String(r.error || '选一个项目再落卡'), 'error')
-      return
-    }
-    if (!r || r.ok === false) { toast(String(r?.error || '落卡失败'), 'error'); return }
-    cardDone.value = { created: Number(r.created || 0), skipped: Number(r.skipped || 0), project: String(r.project || '') }
-    const om = Array.isArray(r.omitted) ? r.omitted.length : 0
-    toast(
-      `已落 ${r.created} 张卡${r.skipped ? `，${r.skipped} 张已存在（跳过）` : ''}${om ? `，${om} 题没落（跳过/否决/反问/作废）` : ''}`,
-      'success',
-    )
-  } catch (e: any) {
-    toast('落卡失败：' + (e?.message || e), 'error')
-  } finally {
-    cardBusy.value = false
-  }
 }
 
 /** 单题作废：答案曾经成立，现在失效 */

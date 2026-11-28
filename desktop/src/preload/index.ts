@@ -379,6 +379,7 @@ contextBridge.exposeInMainWorld('tegula', {
   // MCP/CLI 入口保留为“BYOK 已退役，请去 DSH”的提示版。
   // 决策卡（2026-10-12）：与 Python CLI 同文件（task-data/decisions.md）
   decisionList: () => ipcRenderer.invoke('decision:list'),
+  decisionOpenTask: (input: any) => ipcRenderer.invoke('decision:openTask', input),
   decisionAdd: (input: any) => ipcRenderer.invoke('decision:add', input),
   decisionSetStatus: (id: string, status: string, note?: string) => ipcRenderer.invoke('decision:setStatus', id, status, note),
   // 2026-10-17：编辑 / 删除（决策原来只能新增 + 改状态，"写错一句就只能撤销"）

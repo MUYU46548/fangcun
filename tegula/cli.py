@@ -440,6 +440,70 @@ def _done_precheck(d, args):
     return errors, warnings
 
 
+def cmd_workorder_draft(args):
+    """写施工单草稿（2026-11-28 · 问卷 Q1=B）。
+
+    B 的口径：AI 在出卷/定决策时就写好「交付物 + 验收判据」，开单弹窗直接带出；
+    用户只改不对的地方。草稿单独放 `task-data/workorders.json`，不混进任务卡，也不改 decisions.md。
+    """
+    raw_ids = [x.strip() for x in re.split(r"[,，\s]+", args.decisions or "") if x.strip()]
+    ids = []
+    for x in raw_ids:
+        if re.fullmatch(r"D-\d+", x):
+            ids.append(x)
+        elif re.fullmatch(r"\d+", x):
+            ids.append("D-" + x)
+        else:
+            print(f"决策 id 不合法：{x}（要 D-286 这种）", file=sys.stderr)
+            return 2
+    if not ids:
+        print("至少要一条决策 id（--decisions D-286,D-287）", file=sys.stderr)
+        return 2
+    deliverable = (args.deliverable or "").strip()
+    if not deliverable:
+        print("--deliverable 不能为空：一句话说清做完什么样", file=sys.stderr)
+        return 2
+    criteria = []
+    for raw in (args.criterion or []):
+        m = re.match(r"^(cmd|file|str|num)\s*[:：]\s*(.+)$", raw.strip())
+        if not m:
+            print(f"判据格式不对：{raw}（要 cmd: / file: / str: / num: 开头）", file=sys.stderr)
+            return 2
+        criteria.append({"kind": m.group(1), "value": m.group(2).strip()})
+    if not criteria:
+        print("至少要一条 --criterion（cmd: … / file: …）", file=sys.stderr)
+        return 2
+
+    path = os.path.join(TASK_DIR, "workorders.json")
+    data = {}
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            data = {}
+    drafts = data.get("drafts") if isinstance(data, dict) and isinstance(data.get("drafts"), dict) else {}
+    entry = {
+        "title": (args.title or "").strip(),
+        "deliverable": deliverable,
+        "criteria": criteria,
+        "owner": (args.owner or "").strip(),
+        "priority": (args.priority or "").strip(),
+        "updated": datetime.datetime.now().isoformat(timespec="seconds"),
+    }
+    for i in ids:
+        drafts[i] = dict(entry)
+    out = {"version": 1, "drafts": drafts}
+    tmp = path + ".tmp"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+    print(f"已写 {len(ids)} 条施工单草稿 → {path}")
+    return 0
+
+
 def cmd_done(args):
     """执行方（Hermes 等）完工回写：填结果记录 + 置待验收。幂等、异常不中断。
 
@@ -2432,6 +2496,15 @@ def main():
     dn.add_argument("--force", action="store_true",
                     help="跳过 done 前置体检（结果记录/状态核查）强行回写")
     dn.set_defaults(func=cmd_done)
+    wd = sub.add_parser("workorder-draft", help="写施工单草稿（AI 预写：交付物 + 机器判据；开单弹窗直接带出）")
+    wd.add_argument("--decisions", required=True, help="决策 id，逗号分隔，如 D-286,D-287")
+    wd.add_argument("--title", default="", help="施工单标题（可空，界面会用第一条决策补）")
+    wd.add_argument("--deliverable", required=True, help="一句话交付物：做完什么样")
+    wd.add_argument("--criterion", action="append", default=[],
+                    help="机器判据，可重复：cmd: … / file: … / str: … / num: …")
+    wd.add_argument("--owner", default="", help="谁做（可空，默认 DSH）")
+    wd.add_argument("--priority", default="中", choices=["高", "中", "低"])
+    wd.set_defaults(func=cmd_workorder_draft)
     ac = sub.add_parser("accept", help="验收通过：“待验收”→“完成”（与看板验收按钮同一裁决路径）")
     ac.add_argument("id", help="任务 id，如 task-20260929-001")
     ac.set_defaults(func=cmd_accept)

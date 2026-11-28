@@ -20,6 +20,8 @@ export interface UseNotificationsOptions {
   openSettings: () => void
   /** 打开问卷并定位到某一卷（2026-11-11 问卷待答通知用；可缺省 = 老调用方不受影响） */
   openQuestionnaire?: (deck?: string) => void
+  /** 已批准未开单：去决策页（2026-11-28 起不再有「落卡」） */
+  openDecisions?: () => void
   /** 打开作战计划（并定位到某项目的计划，2026-11-11 草案待提成通知用） */
   openPlanDrafts?: (projectId?: string) => void
   /** 打开「结构地图」弹窗（2026-11-11 结构地图久未核实通知用） */
@@ -58,7 +60,7 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     'log-retention': { icon: 'task', label: '日志可清理', glyph: '🗃' },
     // 2026-11-11（联动第三批）：反问 / 已批准未落卡 / 技能副本落后
     'deck-askback': { icon: 'approve', label: '问卷有反问', glyph: '❗' },
-    'deck-undelivered': { icon: 'task', label: '已批准未落卡', glyph: '🗂' },
+    'deck-undelivered': { icon: 'task', label: '已批准未开单', glyph: '🗂' },
     'skill-drift': { icon: 'storage', label: '技能副本落后', glyph: '🧩' },
     // 2026-11-20：agent 起草的记忆等你点头；不点就永远是“待审批”
     'memory-pending': { icon: 'approve', label: '记忆待审批', glyph: '🧠' },
@@ -306,7 +308,7 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     if (t === 'log-retention') return '去日志页清理超期'
     // 联动第三批：反问回卷里处理；已批准未落卡回问卷页；技能落后回设置页
     if (t === 'deck-askback') return '去处理反问'
-    if (t === 'deck-undelivered') return '去问卷页落卡'
+    if (t === 'deck-undelivered') return '去决策页开施工单'
     if (t === 'skill-drift') return '去重新安装技能'
     if (t === 'memory-pending') return '去记忆页审批'
     return null
@@ -369,10 +371,10 @@ export function useNotifications(ctx: UseNotificationsOptions) {
       else { ctx.navigateTo('projects'); ctx.toast('去问卷页处理反问', 'info') }
       return
     }
-    // 已批准未落卡：打开问卷页（落卡入口在卷里）
+    // 已批准未开单：去决策页（2026-11-28 起「落卡」已换成「开施工单」）
     if (t === 'deck-undelivered') {
-      if (ctx.openQuestionnaire) ctx.openQuestionnaire(String(n.sourceId || ''))
-      else ctx.toast('去问卷页把这一卷落成卡', 'info')
+      if (ctx.openDecisions) ctx.openDecisions()
+      else ctx.toast('去决策页，从批准的决策开施工单', 'info')
       return
     }
     // 技能副本落后：去设置页（技能区有「重新安装」）

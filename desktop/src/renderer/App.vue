@@ -749,6 +749,7 @@
 
     <QuestionnaireModal v-if="qnOpen" :initial-deck="qnFocusDeck"
       @close="qnOpen = false; qnFocusDeck = ''; refreshQnPending()"
+      @open-work-orders="qnOpen = false; qnFocusDeck = ''; refreshQnPending(); switchView('decisions')"
       @toast="(m, k) => showToast(m, k === 'error' ? 'error' : k === 'success' ? 'success' : 'info')" />
 
     <SMapModal :ctl="smapCtl" />
@@ -2267,6 +2268,8 @@ const notifications = useNotifications({
   openSettings: () => { showSettings_.value = true },
   // 问卷待答通知 → 打开问卷页并定位到那一卷（2026-11-11）
   openQuestionnaire: (deck?: string) => { qnFocusDeck.value = String(deck || ''); qnOpen.value = true },
+  // 已批准未开单 → 去决策页（2026-11-28 起不再「落卡」）
+  openDecisions: () => { switchView('decisions') },
   // 草案待提成 → 切到项目页并打开那一项目的作战计划（2026-11-11 · 0.7.0 规划根基）
   // ⚠ 目标对象 `{id, name}` 就够了：openPlans 只用来拉那一份计划卡。
   openPlanDrafts: async (projectId?: string) => {

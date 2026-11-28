@@ -619,8 +619,8 @@ function scanDeckUndelivered(): { created: number; resolved: number } {
         // 「卷批准了没落卡」的下一步动作是**派一单让 AI 去落卡**，用户自己点不动 ——
         // 归 agent，默认不打扰人，但下次派单会带进任务书（contextPack §6b）。
         owner: 'agent',
-        title: `卷已批准 ${Math.floor((Date.now() - at) / 86400000)} 天，还没有卡引用它`,
-        body: `《${deck}》的答案已进决策台账，但没有一张卡带着它的验收线 —— 决策要变成活，得落成卡`,
+        title: `卷已批准 ${Math.floor((Date.now() - at) / 86400000)} 天，还没有施工单`,
+        body: `《${deck}》的答案已进决策台账，但还没有一张施工单带着它的验收线 —— 决策要变成活，得去决策页开施工单`,
         sourceId: deck, key: `v1:${String(a.approvedAt).slice(0, 10)}`,
       })) created++
     }
