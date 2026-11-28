@@ -1813,6 +1813,13 @@ try:
           "## 开工拷问" in _prompt and all(k in _prompt for k in
                                           ("- 证据：", "- 最小改动：", "- 完成判据：", "- 反例：", "- 替代方案：")))
     check("★★ 开工拷问问的是机器判据", "cmd:" in _prompt and "file:" in _prompt)
+    _piq = teg._build_prompt(
+        _d(方案=["- [ ] 只改 tools.ts"],
+           _body="## 验收线\ncmd: node verify.py\n## 范围外\n不改数据层"),
+        "task-20990101-950", _q_repo, "done_cmd", "f.md")
+    check("★★ 开工拷问按卡带证据（方案/验收线/范围外都进题目）",
+          "卡上方案（摘要）：- [ ] 只改 tools.ts" in _piq
+          and "cmd: node verify.py" in _piq and "不改数据层" in _piq, _piq[-500:])
     _iq_good = (
         "## 开工拷问\n"
         "- 证据：desktop/src/main/data/tasks.ts:moveStatus\n"

@@ -52,6 +52,12 @@
             @click="startRejectEdit">✏️ 改理由</Button>
         </template>
       </div>
+      <!-- 开工拷问（2026-11-28）：agent 侧已硬拦；人侧也要能一眼看到“这张卡答了没”。
+           ⚠ 只显示状态，不阻止用户改卡 —— 闸只下在 agent 入口（MCP / CLI done）。 -->
+      <div class="iq-badge" :class="iqCheck.ok ? 'ok' : 'warn'" v-if="iqVisible">
+        <template v-if="iqCheck.ok">✓ 开工拷问：5 答齐全</template>
+        <template v-else>⚠ 开工拷问：{{ iqCheck.error }}</template>
+      </div>
       <div class="body" v-if="previewTask.body">
         <label>正文</label>
         <div class="body-text markdown" v-html="renderBody(previewTask.body)" @change="onBodyChange"></div>
@@ -255,6 +261,8 @@ import { computed, toRef } from 'vue'
 import { statusClass } from '../../shared/status'
 import { extractMirror, LEN_CAVEAT } from '../../shared/planMirror'
 import { extractSmapProposal } from '../../shared/smapProposal'
+// 开工拷问（2026-11-28）：详情里显示 5 答状态；闸本身在 agent 入口，不在这里。
+import { checkInterrogation } from '../../shared/interrogation'
 import { priorityLabel } from '../../shared/priority'
 import { formatDate, formatDateTime } from '../../shared/time'
 import { renderBody } from '../markdown'
@@ -273,6 +281,9 @@ const previewTask = toRef(ctl, 'previewTask')
 const previewArch = toRef(ctl, 'previewArch')
 /** 对照镜：body 已经在预览对象里，直接算 —— 不新增 IPC，也不多读一次盘。 */
 const mirror = computed(() => extractMirror(previewTask.value?.body || ''))
+/** 开工拷问状态（只给界面看；不拦用户改卡） */
+const iqVisible = computed(() => ['待办', '进行中', '待验收'].includes(String(previewTask.value?.status || '')))
+const iqCheck = computed(() => checkInterrogation(String(previewTask.value?.body || '')))
 /** 结构地图提议（2026-11-21）：body 里有「## 结构地图」且格式合格才露「签字并应用」 */
 const smapProposal = computed(() => extractSmapProposal(previewTask.value?.body || ''))
 const rejectEdit = toRef(ctl, 'rejectEdit')

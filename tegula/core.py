@@ -3845,17 +3845,36 @@ BUG_LOOP_BLOCK = [
     " 改三行即可；装了 Git Bash 的机器可用同目录 `.sh` 版）—— 本机按契约 REV-006 只用 Windows 11。",
 ]
 
-INTERROGATION_BLOCK = [
-    "## 开工拷问（先答再动手 —— 方寸硬闸）",
-    "动这张卡之前，先在卡片正文末尾加一节 `## 开工拷问`（用 fangcun_write update 改 body；先读卡再追加，别把原正文冲掉），5 行，缺一不可：",
-    "- 证据：<文件路径:符号 / 卡 id / 用户原话>（不许只写“用户要求”）",
-    "- 最小改动：<改哪几个文件；明确**不改什么**>",
-    "- 完成判据：<一条机器可判的 `cmd:` / `file:` / `str:` / `num:`>",
-    "- 反例：<什么情况下这个方案是错的？你怎么发现？>",
-    "- 替代方案：<如果推翻这个方案，最可能的另一种做法是什么？为什么不选？>",
-    "**没写、写空、或只有“按要求做”这类空话 → 卡进不了「进行中」/「待验收」。**",
-    "这不是形式：方寸按这 5 行检查；答不出来，说明还没想清。",
-]
+def _interrogation_block(d):
+    """按**这张卡**生成开工拷问 5 问（2026-11-28）。
+    与桌面 shared/interrogation.ts 的 5 个键/格式一致；这里只负责把卡上的方案/验收线/范围外
+    带进题目，让 agent 答的是“这张卡”，不是一段通用模板。"""
+    body = str(d.get("_body") or "")
+    plan = [str(x).strip() for x in (d.get("方案") or []) if str(x).strip()]
+    plan_hint = "；".join(plan[:3]) if plan else "（卡上没有 `## 方案` —— 先把要做什么写清）"
+    acc = _section_of(body, "验收线") or _section_of(body, "验收") or ""
+    acc_hint = (acc.strip().split("\n")[0][:140] if acc.strip() else
+                "（卡上没写验收线 —— 这一条必须你自己写成机器判据）")
+    scope = _section_of(body, "范围外")
+    scope_hint = (scope.strip().split("\n")[0][:100] if scope.strip() else
+                  "（没写范围外 —— 明确“不改什么”）")
+    raw_proj = d.get("项目")
+    proj = (raw_proj[0] if isinstance(raw_proj, list) and raw_proj else raw_proj) or "?"
+    return [
+        "## 开工拷问（先答再动手 —— 方寸硬闸）",
+        f"本卡：{d.get('标题', '')} · 项目：{proj}",
+        f"卡上方案（摘要）：{plan_hint}",
+        f"卡上验收线：{acc_hint}",
+        f"卡上范围外：{scope_hint}",
+        "先读卡；再把下面 5 行**追加**到卡正文末尾"
+        "（用 fangcun_write update 改 body，别只传这一节、别把原正文冲掉）：",
+        "- 证据：<卡上哪句话 / 哪个文件（路径:符号）/ 用户原话让你确认要这么做>",
+        "- 最小改动：<改哪几个文件；明确**不改什么**>",
+        "- 完成判据：<把上面的验收线变成一条 `cmd:` / `file:` / `str:` / `num:`>",
+        "- 反例：<什么情况下这个方案是错的？你怎么发现？>",
+        "- 替代方案：<如果推翻它，最可能的另一种做法是什么？为什么不选？>",
+        "**没写、写空、或只有“按要求做”这类空话 → 卡进不了「进行中」/「待验收」。**",
+    ]
 
 INTERROGATION_KEYS = ["证据", "最小改动", "完成判据", "反例", "替代方案"]
 _INTERROGATION_PLACEHOLDER = re.compile(
@@ -4038,7 +4057,7 @@ def _build_prompt(d, tid, repo, done_cmd, fn):
         + map_line)
     # 开工拷问（2026-11-28 · 暮雨拍板）：把“用户拷问 AI”的 5 问随任务书下发；
     # 答案写进卡正文，MCP 侧进「进行中」/「待验收」时硬闸检查（desktop shared/interrogation.ts）。
-    lines += INTERROGATION_BLOCK
+    lines += _interrogation_block(d)
     if ziliao:
         lines.append(f"资料：{ziliao}")
     if tools:

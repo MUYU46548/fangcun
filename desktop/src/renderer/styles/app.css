@@ -324,6 +324,10 @@ button:not([class]) {
    两栏并排、原样呈现。刻意**不复用** .body 那些类：新块套旧 class 会让既有
    按 class 数块的断言凭空变红（AGENTS.md 踩坑 2）。 */
 .mirror { margin-top: 14px; }
+/* 开工拷问：卡详情里的 5 答状态条（只显示，不拦用户改卡；闸在 agent 入口） */
+.iq-badge { margin: 10px 0 2px; padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.55; border: 1px solid var(--border); }
+.iq-badge.ok { color: var(--badge-ok-fg); background: var(--badge-ok-bg); }
+.iq-badge.warn { color: var(--badge-merged-fg); background: var(--badge-merged-bg); }
 .mirror-hint { font-weight: 400; color: var(--muted); margin-left: 6px; font-size: 11.5px; }
 .mirror-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
 .mirror-col { border: 1px solid var(--border); border-radius: var(--btn-r-lg); padding: 10px 12px;

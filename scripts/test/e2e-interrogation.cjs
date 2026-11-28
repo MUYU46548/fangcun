@@ -95,12 +95,19 @@ check('★★ 桌面任务书 brief 含四类判据前缀',
 const corePy = fs.readFileSync(path.join(REPO, 'tegula', 'core.py'), 'utf8')
 check('★★ Python 任务书有同一节', corePy.includes('## 开工拷问（先答再动手 —— 方寸硬闸）'))
 check('★★ Python 任务书 5 个键齐全', INTERROGATION_KEYS.every((k) => corePy.includes(`- ${k}：`)))
-check('★★ Python `_build_prompt` 真拼接了它', /lines \+= INTERROGATION_BLOCK/.test(corePy))
+check('★★ Python `_build_prompt` 真拼接了它（按卡生成）', /lines \+= _interrogation_block\(d\)/.test(corePy))
+check('★★ Python 题目按卡带证据', /卡上方案（摘要）|卡上验收线|卡上范围外/.test(corePy))
 
 const ctxPath = path.join(REPO, 'desktop', 'src', 'main', 'services', 'contextPack.ts')
 const ctxSrc = fs.readFileSync(ctxPath, 'utf8')
 check('★★ 桌面上下文包 import 并 push 了 brief',
   ctxSrc.includes('INTERROGATION_BRIEF') && /out\.push\(INTERROGATION_BRIEF/.test(ctxSrc))
+
+// 界面可见（2026-11-28）：卡详情里要有“5 答状态条”，人不用打开聊天才知道答没答。
+// 闸仍然只在 agent 入口 —— 界面只读，不拦用户改卡。
+const tpSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'components', 'TaskPreview.vue'), 'utf8')
+check('★★ 卡详情显示开工拷问状态（只读，不拦人）',
+  tpSrc.includes('checkInterrogation') && tpSrc.includes('开工拷问：'))
 
 // ── ④ MCP 两个入口都真调了闸 ──────────────────
 const toolsSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'mcp', 'tools.ts'), 'utf8')
