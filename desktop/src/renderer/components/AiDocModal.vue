@@ -22,8 +22,12 @@
       </div>
       <div class="acts">
         <Button variant="ghost" size="tool" :disabled="ctl.aiDocBusy" @click="ctl.closeAiDoc()">取消</Button>
-        <button class="pri" data-cost :disabled="ctl.aiDocBusy || !ctl.aiDocForm.doc.trim()" @click="ctl.runDocToDsh()">
-          {{ ctl.aiDocBusy ? '发送中…' : '📄 发给 DSH 拆卡' }}</button>
+        <!-- 2026-11-28：付费入口最后一个裸 <button class="pri"> 迁到基座。
+             原来它吃 `.overlay .acts button.pri` 的 34 高，而旁边“取消”是基座 tool 的 28 ——
+             同一行两个高度；现在统一 tool（28），颜色仍等价（--ui-primary = --accent，白字）。 -->
+        <Button variant="primary" size="tool" data-cost
+                :disabled="ctl.aiDocBusy || !ctl.aiDocForm.doc.trim()"
+                @click="ctl.runDocToDsh()">{{ ctl.aiDocBusy ? '发送中…' : '发给 DSH 拆卡' }}</Button>
       </div>
     </div>
   </div>

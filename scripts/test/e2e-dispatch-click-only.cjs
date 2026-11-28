@@ -234,7 +234,9 @@ for (const f of files.filter((x) => x.endsWith('.vue'))) {
   const rel = path.relative(ROOT, f).replace(/\\/g, '/')
   const tpl = stripComments((raw.match(/<template>([\s\S]*)<\/template>/) || [])[1] || '')
   const fns = paidFnNames(raw)
-  for (const b of scanTags(tpl, 'Button').concat(scanTags(tpl, 'button'))) {
+  const tags = scanTags(tpl, 'Button').map((b) => ({ ...b, name: 'Button' }))
+    .concat(scanTags(tpl, 'button').map((b) => ({ ...b, name: 'button' })))
+  for (const b of tags) {
     const attrs = b.attrs || ''
     const clickM = /@click(?:\.\w+)*\s*=\s*"([^"]*)"/.exec(attrs)
     if (!clickM) continue
@@ -254,6 +256,8 @@ for (const f of files.filter((x) => x.endsWith('.vue'))) {
     if (!why) continue
     paidButtons.push({
       rel,
+      name: b.name,
+      size: (attrs.match(/\bsize\s*=\s*"([^"]*)"/) || [])[1] || '',
       tag: (attrs.match(/class="([^"]*)"/) || [])[1] || '',
       hasCost: /\bdata-cost\b/.test(attrs),
       why,
@@ -268,6 +272,16 @@ check('★★ 静态守卫 · 每个「点击即开会话」的按钮**自己**�
   noCost.length === 0,
   noCost.length ? '缺标识：' + noCost.map((b) => `${b.rel} [${b.tag || '(无 class)'}]`).join(' | ') : '')
 
+// 2026-11-28（卡 5c315cb7 的尾巴）：六个付费入口族必须**同一种实现、同一个尺寸档**。
+// 原来文档拆卡那颗还是裸 `<button class="pri">`，吃 `.overlay .acts button.pri` 的 34 高，
+// 而旁边“取消”是基座 tool 的 28 —— 同一行两个高度，正是用户说的“每个地方都单独从头造”。
+const offFamily = paidButtons.filter((b) => b.name !== 'Button' || b.size !== 'tool')
+check('★★ 静态守卫 · 付费入口统一走基座 <Button size="tool">（不许裸 <button>，不许各写高度）',
+  offFamily.length === 0,
+  offFamily.length
+    ? offFamily.map((b) => `${b.rel} [${b.name} size=${b.size || '(未写)'}]`).join(' | ')
+    : `六个入口：${paidButtons.length} 个全在基座 tool 档`)
+
 // 反向判据：只写剪贴板、不花钱的「打包给 DSH」不该带 ¥ —— 防以后一律乱标。
 const askTpl = stripComments(fs.readFileSync(path.join(RENDERER, 'views', 'AskView.vue'), 'utf8'))
 const pkgTag = (askTpl.match(/<Button[^>]*askToDshPackage[^>]*>/) || [])[0] || ''
@@ -277,6 +291,12 @@ check('静态守卫 · 「打包给 DSH（不调模型）」不花钱 → 不该
 const cssSrc = fs.readFileSync(path.join(DESKTOP, 'src', 'renderer', 'styles', 'app.css'), 'utf8')
 check('静态守卫 · app.css 有 button[data-cost] 的描边 + ¥ 角标规则',
   /button\[data-cost\]/.test(cssSrc) && /button\[data-cost\]::after/.test(cssSrc))
+
+// 2026-11-28：项目页 `.oact` 曾写 height:26，而工具类在 app.css 之后加载、实际早就是 28。
+// 死规则会把下一个人引到“26/28/28 三套高度”的错误结论上（卡 5c315cb7 的现场）。
+const oactBody = (cssSrc.match(/\.oact\s*\{([^}]*)\}/) || [])[1] || ''
+check('★ 静态守卫 · .oact 不再自写 height（几何只由基座 tool 档决定）',
+  !/\bheight\s*:/.test(oactBody), oactBody.trim())
 
 // ── 死类守卫：`<Button class="xxx">` 上的 class 必须有 CSS 规则 ─────────────
 //
@@ -300,10 +320,10 @@ const TW_UTIL = /^(?:[!-]?(?:flex|grid|inline|block|hidden|items-|justify-|gap-|
     const tpl = (raw.match(/<template>([\s\S]*)<\/template>/) || [])[1] || ''
     const style = (raw.match(/<style[^>]*>([\s\S]*?)<\/style>/) || [])[1] || ''
     const css = siteCss + '\n' + style
-    const re = /<Button\b([^>]*)>/g
-    let m
-    while ((m = re.exec(tpl))) {
-      const cm = /class="([^"]*)"/.exec(m[1])
+    // 2026-11-28：改用引号感知的 scanTags，且只认**静态** class（`:class` / `v-bind:class` 不算）。
+    // 旧写法 `/<Button\b([^>]*)>/` 遇到 `:class="{ on: … }"` 会把 `{`/`on:` 当成类名（MemoryView 实测）。
+    for (const b of scanTags(tpl, 'Button')) {
+      const cm = /(?:^|\s)class\s*=\s*"([^"]*)"/.exec(b.attrs || '')
       if (!cm) continue
       for (const c of cm[1].split(/\s+/).filter(Boolean)) {
         if (TW_UTIL.test(c)) { twSkipped.push(c); continue }
