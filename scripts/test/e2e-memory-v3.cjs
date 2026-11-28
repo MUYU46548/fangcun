@@ -1,19 +1,16 @@
 /**
- * 记忆 v3 · 引擎三件（2026-11-25 · P16.3）
+ * 记忆 v3 · 引擎两件（2026-11-25 · P16.3；2026-11-28 删掉 memoryEdit 后剩两件）
  *
  * 跑的是编译产物（先 `npx tsc -p tsconfig.main.json`）：
  *   `desktop/dist/shared/memoryV3.js`   作用域模型（world / topic / file / session）
- *   `desktop/dist/shared/memoryEdit.js` 编辑防呆（find 唯一才动）
  *   `desktop/dist/shared/memoryMerge.js` 合并有根（只许并、不许新增）
  *
  * 判据（不是"函数能跑"）：
  *   ① 作用域：四类都认，非法值**回 world 而不是报错/丢条**；v2 条目缺字段 = world；
- *   ② 编辑：同一个片段出现两次 → **拒绝**（这是唯一防呆理由）；0 次 = 没动，不是错误；
- *   ③ 合并：同 scope+kind 才聚；合并句必须是原句之一（不新增）；证据逐字拼接；
+ *   ② 合并：同 scope+kind 才聚；合并句必须是原句之一（不新增）；证据逐字拼接；
  *      没根（token 覆盖率过低）→ 丢弃。
  *
  * 反例自证：
- *   · 把 `locateUnique` 的第二次命中检查删掉 → "多次必须拒"精确变红；
  *   · 让 `mergeCluster` 拼一句新文案 → "合并句必须来自原句"精确变红；
  *   · 把 `scopeOfEntry` 的坏值回退去掉 → "非法值回 world"精确变红。
  *
@@ -32,20 +29,18 @@ function check(name, cond, detail = '') {
   else { fail++; failures.push(`${name}${detail ? ' :: ' + detail : ''}`); console.log(`FAIL  ${name}  → ${detail}`) }
 }
 
-console.log('== 记忆 v3 引擎三件 ==')
+console.log('== 记忆 v3 引擎两件 ==')
 
 const v3Path = path.join(DIST, 'memoryV3.js')
-const editPath = path.join(DIST, 'memoryEdit.js')
 const mergePath = path.join(DIST, 'memoryMerge.js')
 check('★★ 编译产物在（先跑 npx tsc -p tsconfig.main.json）',
-  fs.existsSync(v3Path) && fs.existsSync(editPath) && fs.existsSync(mergePath), DIST)
-if (!fs.existsSync(v3Path) || !fs.existsSync(editPath) || !fs.existsSync(mergePath)) {
+  fs.existsSync(v3Path) && fs.existsSync(mergePath), DIST)
+if (!fs.existsSync(v3Path) || !fs.existsSync(mergePath)) {
   console.log(`\nRESULT ${pass} / ${fail}`)
   process.exit(1)
 }
 
 const V3 = require(v3Path)
-const E = require(editPath)
 const M = require(mergePath)
 
 // ── ① 作用域 ──────────────────────────────────────────────────────
@@ -83,22 +78,8 @@ check('★★ 不同作用域不出现（不串味）',
 check('★ 返回副本，不原地改调用方数组',
   (() => { const src = [...scopeEntries]; return V3.filterByScopes(src, []) !== src })())
 
-// ── ② 编辑防呆 ────────────────────────────────────────────────────
-console.log('\n-- ② 编辑防呆 --')
-const src = '第一段。目标句在这里。第三段。'
-check('★ 唯一命中', E.locateUnique(src, '目标句').status === 'ok')
-check('★ 没找到 = missing', E.locateUnique(src, '不存在的句子').status === 'missing')
-check('★★ 出现两次 = multiple（拒绝的根据）', E.locateUnique('a目标b目标c', '目标').status === 'multiple')
-check('★ 空 needle = missing（不猜）', E.locateUnique(src, '').status === 'missing')
-const ok = E.replaceUnique(src, '目标句', '改写句')
-check('★ 唯一命中才替换', ok.ok && ok.changed && ok.text === '第一段。改写句在这里。第三段。', ok.text)
-const bad = E.replaceUnique('aXbXc', 'X', 'Y')
-check('★★ 多次命中拒绝，原文一字不动', bad.ok === false && bad.text === 'aXbXc' && !!bad.error)
-const noop = E.replaceUnique(src, '不存在', 'Y')
-check('★ 0 次 = 没动（不是错误）', noop.ok === true && noop.changed === false && noop.text === src)
-
-// ── ③ 合并有根 ────────────────────────────────────────────────────
-console.log('\n-- ③ 合并有根 --')
+// ── ② 合并有根 ────────────────────────────────────────────────────
+console.log('\n-- ② 合并有根 --')
 const A = { id: 'm1', scope: 'world', kind: '纪律', claim: '不要按进程名批量杀浏览器，只按 PID 精确处理' }
 const B = { id: 'm2', scope: 'world', kind: '纪律', claim: '绝不按进程名批量杀浏览器 —— 会连带杀掉用户的窗口' }
 const C = { id: 'm3', scope: 'world', kind: '纪律', claim: '发布前必须跑全量回归' }
