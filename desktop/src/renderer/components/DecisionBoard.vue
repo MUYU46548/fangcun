@@ -303,6 +303,11 @@ async function setStatus(d: Decision, status: string) {
         const back: any = await window.tegula.decisionSetStatus(d.id, prev)
         if (!back || back.ok === false) throw new Error(back?.error || '这条决策已被改动，改不回去了')
         await refresh()
+      }, undefined, async () => {
+        // 重做 = 再改成用户刚选的那个状态（2026-11-28：撤销撤错了要能撤回来）
+        const again: any = await window.tegula.decisionSetStatus(d.id, status)
+        if (!again || again.ok === false) throw new Error(again?.error || '重做失败：状态又被改动了')
+        await refresh()
       })
     } else emit('notify', r?.error || '改状态失败', 'error')
     await refresh() // 成功刷新；失败也刷新（把下拉回滚成服务端的真值）

@@ -5399,6 +5399,8 @@
       const u = $('#bar .navgroup .undo-top'); const back = $('#bar .navgroup .nav-back')
       return (u && back) ? ('undo.x=' + Math.round(rect(u).x) + ' back.x=' + Math.round(rect(back).x)) : '(缺入口)'
     })())
+    check('★ 撤销按钮不再带数字角标（2026-11-28 暮雨：太显眼像通知，误点）',
+      !$('#bar .navgroup .undo-top .undo-top-n'))
     check('★ 撤销条上写着快捷键 Ctrl+Z（用户按了没反应时会以为"没这功能"）',
       /Ctrl\+Z/.test((($('#undo-bar .ub-key') || {}).textContent) || ''),
       (($('#undo-bar') || {}).textContent || '').slice(0, 60))
@@ -5612,6 +5614,21 @@
       const last = (calls[calls.length - 1] || {}).args || []
       return got && first[1] === '已撤销' && last[1] === '有效'
     })(), JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'decisionSetStatus').slice(-2).map((c) => c.args)))
+
+    // 重做（2026-11-28 暮雨：“误点撤销后要能撤销撤销”）：右键撤销按钮 / 左键变成“重做”。
+    check('★★ 撤销后 → 顶栏按钮变成“重做”，右键真的把决策改回“已撤销”（撤销撤销）', await (async () => {
+      const u = $('#bar .navgroup .undo-top')
+      if (!u) return false
+      const isRedo = (u.textContent || '').indexOf('重做') >= 0
+      const beforeN = window.__fcTest.callCount('decisionSetStatus')
+      u.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
+      const got = await waitFor(() => window.__fcTest.callCount('decisionSetStatus') > beforeN, 4000, 'redo')
+      const last = window.__fcTest.calls().filter((c) => c.name === 'decisionSetStatus').pop() || {}
+      return got && isRedo && (last.args || [])[1] === '已撤销'
+    })(), JSON.stringify({
+      btn: (($('#bar .navgroup .undo-top') || {}).textContent || '').trim(),
+      last: (window.__fcTest.calls().filter((c) => c.name === 'decisionSetStatus').pop() || {}).args,
+    }))
 
 
     // ══ 日志多选 · 批量优先级（2026-10-09 用户第 4 条“日志多选更智能”）══════

@@ -237,6 +237,10 @@ async function toggleTodo(id: string) {
       const back: any = await window.tegula.todosUpdate(id, { done: prevDone } as any)
       await loadTodos()
       if (!back || back.ok === false) throw new Error(back?.error || '这条待办已被改动，改不回去了')
+    }, undefined, async () => {
+      const again: any = await window.tegula.todosToggle(id)
+      await loadTodos()
+      if (!again || again.ok === false) throw new Error(again?.error || '重做失败：这条待办已被改动')
     })
   }
 }

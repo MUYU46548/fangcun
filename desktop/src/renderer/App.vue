@@ -62,12 +62,16 @@
           :title="canGoBack ? '返回上一个视图' : '返回：还没有可回退的视图'"
           @click="goBack">← 返回</button>
         <!-- 撤销（2026-11-28 暮雨：“全世界几百万软件都把撤销和主页、返回并排放”）：
-             入口固定在这一组里，不再只靠左下角的小胶囊。没有可撤动作时置灰（和“返回”同一套语义），
-             有动作时带步数角标；点一下撤上一步，Ctrl+Z 等价。 -->
-        <button class="ghost nav-back undo-top" :class="{ disabled: !undoCount }"
-          :disabled="!undoCount"
-          :title="undoCount ? ('撤销上一步（Ctrl+Z）：' + ((undoBar && undoBar.label) || '')) : '撤销：现在没有可撤的动作'"
-          @click="runUndo()">↩ 撤销<span v-if="undoCount" class="undo-top-n">{{ undoCount }}</span></button>
+             入口固定在这一组里，不再只靠左下角的小胶囊。没有可撤动作时置灰（和“返回”同一套语义）。
+             ⚠ 2026-11-28 暮雨：数字角标太显眼，像通知，误点了一次 —— 去掉角标；
+               右键 = 撤销“撤销上一步”（重做）；没有可撤时左键也会变成重做。 -->
+        <button class="ghost nav-back undo-top" :class="{ disabled: !undoCount && !redoCount }"
+          :disabled="!undoCount && !redoCount"
+          :title="undoCount
+            ? ('撤销上一步（Ctrl+Z）：' + ((undoBar && undoBar.label) || '') + (redoCount ? '；右键重做' : ''))
+            : (redoCount ? ('重做上一步撤销（Ctrl+Y / 右键）：' + ((redoBar && redoBar.label) || '')) : '撤销：现在没有可撤的动作')"
+          @contextmenu.prevent="runRedo()"
+          @click="undoCount ? runUndo() : runRedo()">{{ undoCount ? '↩ 撤销' : (redoCount ? '↪ 重做' : '↩ 撤销') }}</button>
         <span class="navgroup-sep"></span>
         <button class="ghost nav ico" title="首页：回到看板，并清掉搜索与筛选"
           @click="goHome">⌂</button>
@@ -824,6 +828,7 @@
         @click="undoHistOpen = !undoHistOpen">共 {{ undoCount }} 步</button>
       <span class="ub-key" title="键盘快捷键：Ctrl+Z（焦点在输入框里也照样撤这一步数据动作）">Ctrl+Z</span>
       <button class="ub-btn" title="撤回上一步（同 Ctrl+Z）" @click="runUndo">↩ 撤销</button>
+      <button v-if="redoCount" class="ub-btn" title="重做上一步撤销（同 Ctrl+Y / 右键撤销按钮）" @click="runRedo">↪ 重做</button>
       <button class="ub-x" title="不再提示这些可撤动作（不会替你撤回）" @click="dismissUndo">✕</button>
     </div>
     <!-- 收起后的极小入口：撤销入口已固定在顶栏（← 返回 旁边），这里不再保留左下角小胶囊；
@@ -879,7 +884,7 @@ import { decideUndoKey, isEditableTarget } from '../shared/undoKey'
 // 核心判词词表与判定（唯一真源；界面与闸都从这里取，不许各自写死）
 import { isUnjudged } from '../shared/coreVerdict'
 // 撤销条中枢（全站一个）：日志/待办/决策都在改数据，谁改谁 offer，条子只此一条
-import { undoBar, undoBarVisible, undoCount, undoHistory, offerUndo, dismissUndo, runUndo as runUndoCore, runUndoTo as runUndoToCore } from './undo'
+import { undoBar, undoBarVisible, undoCount, undoHistory, redoBar, redoCount, offerUndo, dismissUndo, runUndo as runUndoCore, runUndoTo as runUndoToCore, runRedo as runRedoCore } from './undo'
 // “整段被一对括号包住 = 模板占位”的单一来源（与契约读取、Python 侧同一规则）
 import { statusClass } from '../shared/status'
 import { renderBody } from './markdown'
@@ -2282,7 +2287,16 @@ const {
 // 全局快捷键（Ctrl+Z 撤上一笔状态动作 / Ctrl+S 点弹窗主按钮）。
 // ⚠ 它**不属于通知**：撤的是 App 的 undoBar + runUndo，搬进 useNotifications 会引用不到。
 function onShortcutKeydown(e: KeyboardEvent): void {
-  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+  // ── 重做（2026-11-28）：Ctrl+Y / Ctrl+Shift+Z；与 Ctrl+Z 同一套“编辑框内放行原生”规则 ──
+  const isRedo = (e.shiftKey && (e.key === 'z' || e.key === 'Z')) || e.key === 'y' || e.key === 'Y'
+  if (isRedo) {
+    if (isEditableTarget(document.activeElement as any)) return
+    e.preventDefault()
+    void runRedo()
+    return
+  }
+  if (e.shiftKey) return
   // ── Ctrl+Z：撤回上一笔状态动作（撤销条同源）─────────────────────────
   if (e.key === 'z' || e.key === 'Z') {
     // 2026-10-21 暮雨实测：原来"焦点在输入框就一律放行"—— 他点完完成、焦点落在某处，
@@ -3397,6 +3411,11 @@ async function executeBatchStatus(status: string) {
       await loadAll()
       if (ok !== before.size) showToast(`只撤回了 ${ok}/${before.size} 个（其余可能已被改动）`, 'error')
       else showToast(`已撤回：${ok} 个回到原状态`, 'success')
+    }, undefined, async () => {
+      const again = await window.tegula.batchEdit(ids, { status })
+      await loadAll()
+      if (again.fails.length) showToast(`重做：${again.ok} 成功，${again.fails.length} 失败`, 'error')
+      else showToast(`已重做：${again.ok} 个设为“${status}”`, 'success')
     })
   }
   selectedBatch.value = []
@@ -3981,6 +4000,10 @@ async function forceCloseTask(t: Task, status: '完成' | '驳回') {
       offerUndo(`已${word}“${t.title}”`, async () => {
         await restoreTaskSnap(t.id, snap)
         showToast('已撤回', 'success')
+      }, undefined, async () => {
+        const again = await window.tegula.moveStatus(t.id, status)
+        if (!again?.ok) throw new Error(again?.error || '重做失败：这张卡已被改动')
+        loadAll()
       })
     }
   } else {
@@ -6541,6 +6564,10 @@ const memFocusNonce = ref(0)
 /** 上次通知过的最新待审批文件；同一份不重复弹 */
 const memNotifyKey = ref('')
 let memPollTimer: any = null
+/** 问卷角标轮询（2026-11-28）：新卷可能是 agent 从 MCP 写的，界面不刷新就看不到。
+ *  15 秒一次 + 窗口聚焦时补一次；不再只依赖“启动时 / 关弹窗时”两个点。 */
+let qnPollTimer: any = null
+function onWindowFocusQn(): void { void refreshQnPending() }
 
 async function loadMemoryPending(): Promise<void> {
   try {
@@ -7738,6 +7765,17 @@ async function runUndo(): Promise<boolean> {
   if (ok && label) showToast(`撤回完成：刚才那一步是「${label}」`, 'success')
   return ok
 }
+/** 重做（撤销"撤销上一步"）：右键撤销按钮 / Ctrl+Y / Ctrl+Shift+Z / 按钮变“重做”时左键 */
+async function runRedo(): Promise<boolean> {
+  if (!redoCount.value) {
+    showToast('没有可重做的动作', 'info')
+    return false
+  }
+  const label = redoBar.value?.label || ''
+  const ok = await runRedoCore((msg) => showToast(msg, 'error'))
+  if (ok) showToast(`已重做${label ? '：' + label : ''}`, 'success')
+  return ok
+}
 /** 历史面板里点某一条：把它及之后一起撤掉（2026-10-30 多级栈） */
 const undoHistOpen = ref(false)
 async function undoTo(index: number): Promise<void> {
@@ -8524,6 +8562,10 @@ onMounted(() => {
   void refreshDispatchGate()
   // 问卷角标（2026-11-05）：启动时问一次“有没有没批准的卷”，有就在顶栏按钮上挂个数字
   void refreshQnPending()
+  // 2026-11-28：新卷可能是 agent 从 MCP 写的，启动那一次之后就不再看 = 用户永远看不到新卷角标。
+  // 15 秒轮询 + 聚焦补刷；只在有变化时静默更新数字，不打扰。
+  qnPollTimer = setInterval(() => { void refreshQnPending() }, 15000)
+  window.addEventListener('focus', onWindowFocusQn)
   // 记忆待审批（2026-11-20）：启动拉一次，之后每 10 秒看有没有新的；有新才通知
   void loadMemoryPending()
   memPollTimer = setInterval(() => { void loadMemoryPending() }, 10000)
@@ -8629,6 +8671,8 @@ let offNotifyFocus: null | (() => void) = null
 
 onUnmounted(() => {
   if (memPollTimer) { clearInterval(memPollTimer); memPollTimer = null }
+  if (qnPollTimer) { clearInterval(qnPollTimer); qnPollTimer = null }
+  window.removeEventListener('focus', onWindowFocusQn)
   if (offNotifyFocus) { try { offNotifyFocus() } catch { /* ignore */ } ; offNotifyFocus = null }
   if (dragTimer) { clearTimeout(dragTimer); dragTimer = null }
   if (cardTipTimer) { clearTimeout(cardTipTimer); cardTipTimer = null }

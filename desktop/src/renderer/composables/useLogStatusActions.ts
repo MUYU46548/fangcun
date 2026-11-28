@@ -77,6 +77,13 @@ export function useLogStatusActions(deps: Deps) {
           await loadLogs()
           showToast(next ? `已撤销“进行中”，回到“${restoredStatusLabel(back?.data)}”` : '已标为“进行中”', 'success')
         },
+        undefined,
+        async () => {
+          const again: any = await window.tegula.logsSetRunning(log.id, next)
+          if (!again?.ok) throw new Error(again?.error || '未知原因')
+          await loadLogs()
+          showToast(next ? '已重做：标为“进行中”' : '已重做：撤销“进行中”', 'success')
+        },
       )
     } else {
       showToast(`操作失败：${(r && r.error) || '未知原因'}`, 'error')

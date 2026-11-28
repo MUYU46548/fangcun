@@ -2174,13 +2174,9 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
    而且顶栏有 `#bar button`（1,0,1），不带前缀的 (0,1,0) 压不过它。 */
 #bar .navgroup .nav { font-weight: 600; }
 /* 顶栏撤销（2026-11-28）：与「返回」并排 —— 这是全世界软件的通用位置。
-   没有可撤动作时 disabled 置灰；有动作时右上角带步数。 */
+   没有可撤/可重做时 disabled 置灰；**不再带数字角标**（暮雨：太显眼，像通知，误点）。
+   有可撤时左键撤销；右键 = 重做（撤销“撤销上一步”）。 */
 #bar .navgroup .undo-top { gap: 5px; }
-#bar .navgroup .undo-top .undo-top-n {
-  display: inline-block; min-width: 15px; height: 15px; line-height: 15px; padding: 0 4px;
-  border-radius: 999px; background: var(--accent); color: #fff;
-  font-size: 9.5px; font-weight: 700; text-align: center;
-}
 #bar .navgroup .ico { padding: 0 8px; min-width: 28px; height: var(--btn-h);
   display: inline-flex; align-items: center; justify-content: center; }
 #bar .nav-back.disabled, #bar .nav-back:disabled {

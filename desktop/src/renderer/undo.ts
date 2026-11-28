@@ -25,6 +25,9 @@ export interface UndoAction {
   label: string
   /** 撤回动作本身；抛错由 runUndo 统一兜住并提示 */
   run: () => Promise<void>
+  /** 重做动作（2026-11-28 暮雨：误点撤销后要能"撤销撤销"）。
+   *  不传 = 这步只能撤、不能重做（例如删除类动作）；传了才进重做栈。 */
+  redo?: () => Promise<void>
   /** 记录时刻（历史面板显示） */
   at?: number
   /** 稳定 id（同一次动作重复登记时去重） */
@@ -32,6 +35,18 @@ export interface UndoAction {
 }
 
 const MAX_STACK = 30
+
+/** 重做栈（2026-11-28）：只收带 `redo` 的动作；新的可撤动作会清空它（与 Word 同一语义） */
+export const redoStack = ref<UndoAction[]>([])
+
+/** 可重做步数 */
+export const redoCount = computed(() => redoStack.value.length)
+
+/** 重做条（栈顶） */
+export const redoBar = computed<UndoAction | null>(() => {
+  const s = redoStack.value
+  return s.length ? s[s.length - 1] : null
+})
 
 /**
  * 撤销条驻留时长（2026-11-01 暮雨第 2 条）。
@@ -85,6 +100,7 @@ export function showUndoBar(): void {
 export function dismissUndo(): void {
   clearHideTimer()
   undoStack.value = []
+  redoStack.value = []
   undoBarVisible.value = false
 }
 
@@ -95,8 +111,8 @@ export function dismissUndo(): void {
  * 典型现场是"连点两次标为进行中"（第二次其实是撤销），叠两条会让 Ctrl+Z 看起来撤错对象。
  * 没有 key 的动作按普通条目入栈。
  */
-export function offerUndo(label: string, run: () => Promise<void>, key?: string): void {
-  const entry: UndoAction = { label, run, at: Date.now(), key }
+export function offerUndo(label: string, run: () => Promise<void>, key?: string, redo?: () => Promise<void>): void {
+  const entry: UndoAction = { label, run, redo, at: Date.now(), key }
   const s = undoStack.value.slice()
   if (key) {
     const i = s.findIndex((x) => x.key === key)
@@ -105,6 +121,8 @@ export function offerUndo(label: string, run: () => Promise<void>, key?: string)
   s.push(entry)
   // 只保留最近 MAX_STACK 笔：更早的不是"不能撤"，是"已经滚出记忆"（历史面板会显示真实步数）
   undoStack.value = s.length > MAX_STACK ? s.slice(s.length - MAX_STACK) : s
+  // 新的动作 = 分叉出一条新路，旧的"重做"不再成立（与 Word 同一语义）
+  redoStack.value = []
   // 新动作 = 重新把横幅摆出来 5 秒（哪怕刚被收起来）
   showUndoBar()
 }
@@ -126,11 +144,47 @@ export async function runUndo(onError?: (msg: string) => void): Promise<boolean>
   }
   try {
     await b.run()
+    // 撤销成功：这一步进重做栈（只有带 redo 的才进）
+    if (b.redo) {
+      const r = redoStack.value.concat([b])
+      redoStack.value = r.length > MAX_STACK ? r.slice(r.length - MAX_STACK) : r
+    } else {
+      // 这一步不可重做 → 重做栈断链：不能跳过它去重做更早的一步（会乱序）
+      redoStack.value = []
+    }
     return true
   } catch (e: any) {
     undoStack.value = [...undoStack.value, b]
     showUndoBar()
     onError?.(`撤销失败：${e?.message || e}`)
+    return false
+  }
+}
+
+/**
+ * 重做（撤销"撤销"）—— 2026-11-28 暮雨：
+ *   「方寸好像没有撤回撤回的功能……哪怕鼠标右键撤回那个按钮能撤销"撤销上一步"也就算了，
+ *    word 等都有这个功能，一定尺度内缓存没丢可以后退也能前进。」
+ *
+ * 语义：
+ *   · 只重做**最上面一步**（与 runUndo 对称）；连点可一步步往回走；
+ *   · 重做成功后把这一步放回撤销栈 —— 再撤一次还得回去（可反复横跳）；
+ *   · 重做失败把它留在重做栈，用户还能重试；
+ *   · 新的可撤动作会清空重做栈（`offerUndo` 里做，Word 的分叉语义）。
+ */
+export async function runRedo(onError?: (msg: string) => void): Promise<boolean> {
+  const s = redoStack.value.slice()
+  const b = s.pop()
+  if (!b || !b.redo) return false
+  redoStack.value = s
+  try {
+    await b.redo()
+    undoStack.value = [...undoStack.value, b]
+    showUndoBar()
+    return true
+  } catch (e: any) {
+    redoStack.value = [...redoStack.value, b]
+    onError?.(`重做失败：${e?.message || e}`)
     return false
   }
 }
