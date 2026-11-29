@@ -21,6 +21,21 @@ import { renderArchSvg } from '../../shared/archSvg'
 import type { ArchGraph } from '../../shared/archGraph'
 import type { ArchReview } from '../../shared/archValidate'
 
+/**
+ * 秒 → 人读得懂的时刻（2026-11-29 暮雨：「按钮显示 Ns 是否有问题？」）
+ * 摆到 10 分钟以后，"753s" 没人能一眼读出来；"12:33" 才是人看表的样子。
+ * 一小时以上给 h:mm:ss，别让 01:59:59 变成 7199s。
+ */
+function fmtElapsed(sec?: number): string {
+  const s = Math.max(0, Math.floor(Number(sec) || 0))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const ss = s % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return h > 0 ? `${h}:${pad(m)}:${pad(ss)}` : `${pad(m)}:${pad(ss)}`
+}
+const elapsedText = computed(() => fmtElapsed(props.elapsed))
+
 const props = defineProps<{
   graph: ArchGraph
   review?: ArchReview | null
@@ -112,18 +127,19 @@ function submitReject(): void {
       <span v-if="lastRun && !busy" class="archd-last" :class="{ bad: lastRun.source !== 'ai' && !lastRun.cancelled }">
         {{ lastRun.cancelled ? '上次：已取消' : lastRun.source === 'ai' ? '上次：DSH 生成成功' : '上次：扫描图' }}
         <template v-if="lastRun.reason">· {{ lastRun.reason }}</template>
-        <template v-if="lastRun.ms">· {{ Math.round((lastRun.ms || 0) / 1000) }}s</template>
+        <template v-if="lastRun.ms">· {{ fmtElapsed((lastRun.ms || 0) / 1000) }}</template>
       </span>
       <button v-if="busy" class="danger archd-cancel font-[inherit]" title="取消等待：不再等这次草稿，也不会把半成品图当结果；已经开出去的 DSH 会话停不了" @click="emit('cancel')">
         取消
       </button>
+      <!-- 进度那句话由上面那条 busybar 负责（2026-11-29）：按钮只报"在跑 + 多久"，不塞整句 -->
       <!-- ⚠ 2026-11-23（卡 5c315cb7）：补上 `data-cost` —— 点一下 = 开一个 DSH 会话（实测 139 秒 / 真实费用）。
            `app.css` 的 `button[data-cost]`（金色描边 + 右上角 ¥）靠这个属性生效；
            此前这里没有它，和项目页那两个同类按钮长得完全不一样。 -->
       <Button class="archd-gen font-[inherit]" variant="ghost" size="tool" data-cost :disabled="busy"
-        title="派给 DSH：DSH 会话读仓库、按扫描事实画草图；回来由方寸逐条证据审计，编的节点/连线一律拒收。预计 15–30 分钟（不算短的会一直等，可随时点取消）"
+        :title="busy ? (phase || '正在等 DSH') + '（预计 15–30 分钟，可随时点取消）' : '派给 DSH：DSH 会话读仓库、按扫描事实画草图；回来由方寸逐条证据审计，编的节点/连线一律拒收。预计 15–30 分钟（不算短的会一直等，可随时点取消）'"
         @click="emit('generate')">
-        {{ busy ? `${phase || '生成中…'} ${elapsed || 0}s` : '让 DSH 画图' }}
+        {{ busy ? `生成中 · ${elapsedText}` : '让 DSH 画图' }}
       </Button>
       <button class="ghost font-[inherit]" :disabled="busy || !approved || !review?.ok"
         :title="!review?.ok ? '校验没过，先重画或剔除问题块' : (!approved ? '先点“通过这张图”' : '导出成一份独立 HTML（保存位置由你选）')"
@@ -136,14 +152,15 @@ function submitReject(): void {
 
     <!-- 生成中横幅（2026-11-05 暮雨第 2 条：“耗时很长，没其他提示，挂着窗口干等”）——
          只报**真数字**（已等几秒），不编百分比：模型不回传进度，编一个就是假成功。
-         同时把“能不能关”写在这儿，省得他点关闭之后才发现结果没了。 -->
+         2026-11-29：派单成功后横幅改成「已在 DSH 运行」；关掉面板**不再丢单**
+         （草稿卡留在任务库，回来从收件箱收），所以旧文案"结果你看不到"已作废。 -->
     <div v-if="busy" class="archd-busybar">
       <span class="archd-busybar-dot"></span>
-      <span>正在让 DSH 画图… 已等 <b>{{ elapsed || 0 }}</b> 秒（开会话 / 读仓库 / 建草稿卡；回来还要逐条审计）</span>
-      <span class="archd-busybar-note">现在关掉面板不会中断这次生成 —— 但结果你看不到；点「取消」只停等待，DSH 会话可能还在跑</span>
+      <span>{{ phase || '正在让 DSH 画图…' }} · 已等 <b>{{ elapsed || 0 }}</b> 秒</span>
+      <span class="archd-busybar-note">关掉面板不丢单：草稿卡会留在任务库，回来自动提示你收；点「取消」只停等待，DSH 会话可能还在跑</span>
     </div>
     <div v-if="closeWarn" class="archd-closewarn">
-      <span>还在等 DSH 交草稿（已 {{ elapsed || 0 }} 秒）。<b>现在关掉 = 这次生成白做</b>，图也看不到。</span>
+      <span>还在等 DSH 交草稿（已 {{ elapsed || 0 }} 秒）。关掉也不丢单 —— 草稿卡会留下，回来能收。</span>
       <button class="ghost font-[inherit]" @click="closeWarn = false">继续等</button>
       <button class="danger font-[inherit]" @click="emit('close')">仍然关闭</button>
     </div>

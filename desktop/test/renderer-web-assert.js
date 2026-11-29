@@ -10124,19 +10124,19 @@
         check('★★ 生成中有横幅，且写的是**真计时**（“已等 N 秒”，不编百分比）',
           !!busyBar && /已等\s*\d+\s*秒/.test(busyBar.textContent || ''),
           busyBar ? (busyBar.textContent || '').replace(/\s+/g, ' ').slice(0, 90) : '没有 .archd-busybar')
-        check('★ 横幅里说清“关掉不会中断这次生成，但结果看不到”',
-          !!busyBar && /不会中断/.test(busyBar.textContent || '') && /看不到/.test(busyBar.textContent || ''),
+        check('★★ 横幅里说清“关掉不丢单，回来能收”（2026-11-29 收件箱落地后，旧文案"结果看不到"已作废）',
+          !!busyBar && /不丢单/.test(busyBar.textContent || '') && /回来/.test(busyBar.textContent || ''),
           busyBar ? (busyBar.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '')
-        check('★ 生成按钮上是“生成中… Ns”（不是只写“生成中”，用户看不出等了多久）',
-          $$('#arch-modal button').some((b) => /生成中…\s*\d+s/.test(b.textContent || '')),
+        check('★ 生成按钮上是“生成中 · mm:ss”（摆到十分钟以后，753s 没人能一眼读出来）',
+          $$('#arch-modal button').some((b) => /生成中\s*·\s*\d{2}:\d{2}/.test(b.textContent || '')),
           $$('#arch-modal button').map((b) => (b.textContent || '').trim()).join(' | '))
 
         // ── 2026-11-07（修 11-03 驳回）：进度要说清"第几次 / 在干嘛"，且能取消 ──
         window.__fcTest.emitArchProgress({ phase: 'audit', attempt: 2, maxAttempts: 2, text: '第 2 次：扫描证据…' })
         await sleep(160)
-        check('★★ 进度事件推到按钮上（不是只转个圈）',
-          $$('#arch-modal button').some((b) => /第 2 次：扫描证据/.test(b.textContent || '')),
-          $$('#arch-modal button').map((b) => (b.textContent || '').trim()).join(' | '))
+        check('★★ 进度事件推到横幅上（2026-11-29：按钮只报“生成中 · mm:ss”，整句话归 busybar）',
+          (($('.archd-busybar') || {}).textContent || '').indexOf('第 2 次：扫描证据') >= 0,
+          (($('.archd-busybar') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 120))
         const cancelBefore = window.__fcTest.callCount('archCancel')
         const cancelBtn = $$('#arch-modal button').find((b) => (b.textContent || '').trim() === '取消')
         check('★ 生成中有「取消」按钮（不用挂着窗口干等）', !!cancelBtn,
@@ -10153,8 +10153,8 @@
         const warn = $('.archd-closewarn')
         check('★★ 扫描中点“关闭”→ **不直接关**，先把代价说清楚',
           !!warn && !!$('#arch-modal'), warn ? (warn.textContent || '').replace(/\s+/g, ' ').slice(0, 90) : '没有警告条')
-        check('★ 警告里点名“白做/白花”（不是模糊的“确定要关闭吗”）',
-          !!warn && /白做|白花/.test(warn.textContent || ''), warn ? (warn.textContent || '').slice(0, 60) : '')
+        check('★★ 警告里说清“关掉也不丢单、回来能收”（2026-11-29 收件箱落地后，旧文案"白做/白花"已作废）',
+          !!warn && /不丢单/.test(warn.textContent || '') && /回来/.test(warn.textContent || ''), warn ? (warn.textContent || '').slice(0, 80) : '')
 
         const keepWaiting = $$('.archd-closewarn button').find((b) => (b.textContent || '').indexOf('继续等') >= 0)
         check('★ 警告里给“继续等”出口（不是只有关或不关两条死路）', !!keepWaiting)
