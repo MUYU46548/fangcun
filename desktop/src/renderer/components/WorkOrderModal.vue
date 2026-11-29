@@ -148,7 +148,7 @@ async function submit(): Promise<void> {
 
 <template>
   <div class="overlay" @mousedown.self="emit('close')">
-    <div class="wo-modal task-modal flex max-h-[90vh] w-[1080px] max-w-[calc(100vw-48px)] flex-col overflow-hidden rounded-[20px] border border-[var(--ui-border)] bg-[var(--ui-card)]">
+    <div data-wo-modal class="task-modal flex max-h-[90vh] w-[1080px] max-w-[calc(100vw-48px)] flex-col overflow-hidden rounded-[20px] border border-[var(--ui-border)] bg-[var(--ui-card)]">
       <div class="flex items-start gap-3 border-b border-[var(--ui-border)] px-6 py-4">
         <div class="min-w-0">
           <h2 class="m-0 text-[20px] font-bold">开施工单</h2>
@@ -310,12 +310,12 @@ async function submit(): Promise<void> {
  * 这一处按 S5 抬到 13 / 14 —— 只作用在本弹窗（`.wo-modal`），不动全局。
  * 右侧「这张卡会是什么样」是**卡片预览**，按看板卡样式（11px 小标签）不在这里抬。
  */
-.wo-modal :deep(.tf-field label) {
+[data-wo-modal] :deep(.tf-field label) {
   font-size: 13px;
 }
-.wo-modal :deep(.tf-field input),
-.wo-modal :deep(.tf-field select),
-.wo-modal :deep(.tf-field textarea) {
+[data-wo-modal] :deep(.tf-field input),
+[data-wo-modal] :deep(.tf-field select),
+[data-wo-modal] :deep(.tf-field textarea) {
   font-size: 14px;
 }
 </style>

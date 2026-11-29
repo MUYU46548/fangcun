@@ -19,8 +19,17 @@
     <main id="board" class="trash-view">
       <div class="trash-header">
         <h3>回收站</h3>
-        <span class="trash-stats">{{ trashItems.length }} 项 · {{ trashTotalKb }} KB · 新的在最前</span>
+        <span class="trash-stats">{{ trashItems.length }} 项<template v-if="filteredTrash.length !== trashItems.length">，筛出 {{ filteredTrash.length }}</template> · {{ trashTotalKb }} KB · 新的在最前</span>
         <input v-model="trashQuery" class="trash-search" placeholder="搜 id / 标题 / 文件名…" />
+        <!-- 2026-11-29：144 张卡跨项目跨状态混放，只给搜索框等于让人肉翻。只列真的存在的取值 -->
+        <select v-model="trashProject" class="trash-filter" data-trash-filter="project" title="按项目筛选（只列回收站里真有的项目）">
+          <option value="">全部项目</option>
+          <option v-for="p in trashProjects" :key="p" :value="p">{{ p }}</option>
+        </select>
+        <select v-model="trashStatus" class="trash-filter" data-trash-filter="status" title="按原状态筛选">
+          <option value="">全部状态</option>
+          <option v-for="s in trashStatuses" :key="s" :value="s">{{ s }}</option>
+        </select>
         <Button class="trash-refresh" variant="ghost" size="tool" @click="loadTrash()" title="重新读取 task-data/.trash">刷新</Button>
         <Button variant="ghost" size="tool" title="按日期批量清理：彻底删除某个日期之前进回收站的所有条目（先预览再确认）"
           @click="openTrashPurge">🗓 按日期清理</Button>
@@ -170,6 +179,7 @@ import Button from '../components/ui/Button.vue'
 import { relativeTime } from '../../shared/time'
 import { statusClass } from '../../shared/status'
 import { renderBody } from '../markdown'
+import { filterTrash, distinctValues } from '../../shared/trashFilter'
 
 const props = defineProps<{ toast: (msg: string, type?: 'success' | 'error' | 'info') => void }>()
 
@@ -200,15 +210,18 @@ const trashQuery = ref('')
 const trashTotalKb = computed(() =>
   Math.round(trashItems.value.reduce((s, x) => s + (x.bytes || 0), 0) / 1024))
 
-/** 回收站内搜索：id / 标题 / 文件名 三个字段都认 */
-const filteredTrash = computed(() => {
-  const q = trashQuery.value.trim().toLowerCase()
-  if (!q) return trashItems.value
-  return trashItems.value.filter(x =>
-    String(x.id || '').toLowerCase().includes(q) ||
-    String(x.title || '').toLowerCase().includes(q) ||
-    String(x.name || '').toLowerCase().includes(q))
-})
+/** 回收站内搜索 + 筛选（2026-11-29）：项目 / 原状态 / 关键词，口径在 shared（有独立测试） */
+const trashProject = ref('')
+const trashStatus = ref('')
+const trashProjects = computed(() => distinctValues(trashItems.value, 'project'))
+const trashStatuses = computed(() => distinctValues(trashItems.value, 'status'))
+
+const filteredTrash = computed(() =>
+  filterTrash(trashItems.value, {
+    q: trashQuery.value,
+    project: trashProject.value,
+    status: trashStatus.value,
+  }))
 
 async function loadTrash(): Promise<void> {
   trashLoading.value = true
