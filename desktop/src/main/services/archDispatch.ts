@@ -23,8 +23,18 @@ import { loadTasks } from '../data'
 import { dispatchMessageToDsh } from './contextPack'
 import type { ArchDispatchReply, ArchDispatchRequest } from './archAi'
 
-/** 等草稿的上限。DSH 要开会话、读仓库、写卡 —— 8 分钟是"人还愿意等"的量级 */
-export const ARCH_WAIT_MS = 8 * 60_000
+/**
+ * 等草稿的上限；**0 = 不限**（等到草稿卡出现，或用户点取消）。
+ *
+ * 2026-11-29 暮雨：「8 分钟超时 99% 会出事，你跟 AI 说一句你好都要五六分钟。
+ * 这种级别的任务我预计 15 到 30 分钟，消耗 token 至少 500 万。我天天用 AI，我比你懂。」
+ *
+ * 原来那个 8 分钟是凭空猜的"人还愿意等"的量级 —— 而这条链要 DSH 读仓库、出图、
+ * 建卡、还可能被审计退回重派两轮。等不到就降级成扫描图，等于**白花一次会话**：
+ * 钱花了，结果被丢掉了。所以默认改成"不自己放弃"，收场只能由人点取消
+ * （与 mem-20261125-03「不给 DSH 长程任务加自动超时」同一条纪律）。
+ */
+export const ARCH_WAIT_MS = 0
 /** 轮询间隔：任务库是本地文件，1.5 秒足够，也不至于把目录刷爆 */
 export const ARCH_POLL_MS = 1500
 /** 冷却等待的余量（派单闸按毫秒判，卡在边界上会再拒一次） */
@@ -131,9 +141,11 @@ export async function dispatchArchToDsh(
     }
   }
 
-  const waitMs = clampInt(deps.waitMs === undefined ? ARCH_WAIT_MS : deps.waitMs, 0, 60 * 60_000)
+  const waitMs = clampInt(deps.waitMs === undefined ? ARCH_WAIT_MS : deps.waitMs, 0, 24 * 60 * 60_000)
   const pollMs = clampInt(deps.pollMs === undefined ? ARCH_POLL_MS : deps.pollMs, 50, 30_000)
-  const deadline = now() + waitMs
+  const unlimited = waitMs === 0
+  const startedAt = now()
+  const deadline = unlimited ? Number.POSITIVE_INFINITY : startedAt + waitMs
   const sessionId = String((sent as DispatchLike).sessionId || '')
   let lastText = ''
 
@@ -153,8 +165,10 @@ export async function dispatchArchToDsh(
       if (text) return { ok: true, text, nonce, sessionId }
       lastText = '草稿卡正文里没有 JSON'
     }
+    // 只报真数字：有限等待报"还剩"，不限等待报"已等"——不编百分比
+    const elapsed = Math.max(0, Math.round((now() - startedAt) / 1000))
     const left = Math.max(0, Math.round((deadline - now()) / 1000))
-    onProgress({ phase: 'wait', text: `等 DSH 交草稿卡… 还剩 ${left} 秒` })
+    onProgress({ phase: 'wait', text: unlimited ? `等 DSH 交草稿卡… 已等 ${elapsed} 秒` : `等 DSH 交草稿卡… 还剩 ${left} 秒` })
     await sleep(pollMs)
   }
   return {

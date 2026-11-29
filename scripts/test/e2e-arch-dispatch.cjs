@@ -288,6 +288,28 @@ const nonceOf = (text) => {
     check('★ 扫描图的导出件里写「扫描图，不是生成图」', /扫描图，不是生成图/.test(renderArchHtml(scanRes.graph)), renderArchHtml(scanRes.graph).slice(0, 120))
   }
 
+  console.log('\n== ⑥ 等待上限：默认不限（2026-11-29 暮雨纠正 8 分钟）==')
+  {
+    check('★★ 默认等待上限 = 0（不限），不许再偷偷塞回一个"猜出来的"分钟数',
+      dispatchMod.ARCH_WAIT_MS === 0, String(dispatchMod.ARCH_WAIT_MS))
+    let t = 1000
+    let polls = 0
+    const prompts = []
+    const r = await dispatchMod.dispatchArchToDsh(
+      { facts: FACTS, projectId: 'demo', attempt: 1, maxAttempts: 2, feedback: '' },
+      {
+        now: () => t,
+        sleep: async (ms) => { t += ms },
+        waitMs: 0, // 不限
+        pollMs: 1000,
+        dispatch: (_pid, p) => { prompts.push(p); return { ok: true, at: 'now' } },
+        loadTasks: () => { polls++; return polls >= 1800 ? [{ fm: { title: '[架构图草稿] ' + nonceOf(prompts[0]) }, body: fenced(GOOD_DRAFT) }] : [] },
+      },
+    )
+    check('★★ 不限等待时，30 分钟（1800 次轮询）后才交卡也收得到（8 分钟早就放弃了）',
+      r.ok === true && polls >= 1800, JSON.stringify({ ok: r.ok, polls }))
+  }
+
   console.log(`\nRESULT ${pass} / ${pass + fail}`)
   if (fail) {
     console.log('\n失败明细：')

@@ -121,7 +121,7 @@ function submitReject(): void {
            `app.css` 的 `button[data-cost]`（金色描边 + 右上角 ¥）靠这个属性生效；
            此前这里没有它，和项目页那两个同类按钮长得完全不一样。 -->
       <Button class="archd-gen font-[inherit]" variant="ghost" size="tool" data-cost :disabled="busy"
-        title="派给 DSH：DSH 会话读仓库、按扫描事实画草图；回来由方寸逐条证据审计，编的节点/连线一律拒收"
+        title="派给 DSH：DSH 会话读仓库、按扫描事实画草图；回来由方寸逐条证据审计，编的节点/连线一律拒收。预计 15–30 分钟（不算短的会一直等，可随时点取消）"
         @click="emit('generate')">
         {{ busy ? `${phase || '生成中…'} ${elapsed || 0}s` : '让 DSH 画图' }}
       </Button>
