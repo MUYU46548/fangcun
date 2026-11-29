@@ -58,6 +58,13 @@ fs.mkdirSync(path.join(TMP, 'task-data'), { recursive: true })
 const clean = makeRepo('repo-clean')
 const dirty = makeRepo('repo-dirty')
 const detached = makeRepo('repo-detached')
+const overlapRepo = makeRepo('repo-overlap')
+fs.mkdirSync(path.join(overlapRepo, 'src'), { recursive: true })
+fs.writeFileSync(path.join(overlapRepo, 'src', 'app.ts'), 'export const x = 1\n')
+git(overlapRepo, ['add', '.'])
+git(overlapRepo, ['commit', '-qm', 'app'])
+fs.writeFileSync(path.join(overlapRepo, 'src', 'app.ts'), 'export const x = 2\n') // 未提交：模拟另一个 agent 正在改
+
 // ⚠ “不是 git”的目录必须在任何仓库之外：.test-tmp 在 fangcun 仓库内部，
 // `git rev-parse` 会找到外层仓库，判成“在别的 git root 内”，不是“不是 git”。
 const notGit = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-preflight-nongit-'))
@@ -70,6 +77,8 @@ fs.writeFileSync(path.join(TMP, 'registry.yaml'), [
   '  - id: p-dirty', '    name: 脏项目', `    repo: ${JSON.stringify(dirty)}`,
   '  - id: p-detached', '    name: detached 项目', `    repo: ${JSON.stringify(detached)}`,
   '  - id: p-nogit', '    name: 非 git 项目', `    repo: ${JSON.stringify(notGit)}`,
+  '  - id: p-overlap', '    name: 文件交集项目', `    repo: ${JSON.stringify(overlapRepo)}`,
+  '  - id: p-overlap2', '    name: 文件不交集项目', `    repo: ${JSON.stringify(overlapRepo)}`,
   '  - id: p-norepo', '    name: 纯台账项目',
   '', ].join('\n'), 'utf-8')
 
@@ -190,6 +199,24 @@ const planDirty = call('p-dirty', 'plan')
 check('★★ 规划派单（只读）不因工作区脏被拦',
   planDirty.ok === true, JSON.stringify({ ok: planDirty.ok, err: planDirty.error }))
 
+// ── ⑤b 文件交集提示（不硬拦：同一批文件本来就要一起改）─────────────────
+const overlapHit = cp.dispatchMessageToDsh(
+  'p-overlap', 'work', '请改 src/app.ts 的渲染', Date.now(), null, '', { allowDirty: true },
+)
+check('★★ 任务书要改的文件已有未提交改动 → 点名提示',
+  overlapHit.ok === true && Array.isArray(overlapHit.fileOverlap)
+  && overlapHit.fileOverlap.includes('src/app.ts'),
+  JSON.stringify({ ok: overlapHit.ok, overlap: overlapHit.fileOverlap, err: overlapHit.error }))
+const overlapText = overlapHit.ok && overlapHit.path ? fs.readFileSync(overlapHit.path, 'utf-8') : ''
+check('★★ 提示真写进任务书（agent 看得到，不是只在界面闪一下）',
+  /开工前现场/.test(overlapText) && /src\/app\.ts/.test(overlapText)
+  && /不要\*\* `git add -A`/.test(overlapText), overlapText.slice(0, 160))
+const noOverlap = cp.dispatchMessageToDsh(
+  'p-overlap2', 'work', '请改 src/other.ts', Date.now(), null, '', { allowDirty: true },
+)
+check('★ 没提到的脏文件不硬凑交集', noOverlap.ok === true && !noOverlap.fileOverlap,
+  JSON.stringify({ ok: noOverlap.ok, overlap: noOverlap.fileOverlap, err: noOverlap.error }))
+
 // ── ⑥ 与 CLI 脚本同一口径（两份实现不许分叉）─────────────────────────
 for (const [name, dir] of [['干净', clean], ['脏', dirty], ['detached', detached], ['非 git', notGit]]) {
   const a = preflightProject(dir)
@@ -218,6 +245,8 @@ check('★ 与 CLI 同结论：脏工作区 allowDirty',
     /snapshotDataRoot/.test(cpSrc) && /snapshotNonGitProject/.test(cpSrc))
   check('★★ 界面成功提示写清“已做写前快照”（不是悄悄打完就算）',
     /preflightSnapshot/.test(app) && /已做写前快照/.test(app))
+  check('★★ 界面会点名“这些文件已有未提交改动”（不是只写进任务书）',
+    /fileOverlap/.test(app) && /已有未提交改动/.test(app))
 }
 
 // ── ⑧ 只读：检查不改项目文件 ─────────────────────────────────────────

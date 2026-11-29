@@ -585,6 +585,12 @@ export interface DispatchResult {
   preflight?: PreflightResult
   /** 写前快照（非 git 项目 / 方寸数据根）：这次开工前已经把可回滚的包打好了 */
   preflightSnapshot?: SnapshotResult
+  /**
+   * 这次任务书里提到的文件，与工作区里**已有未提交改动**的交集（2026-11-29）。
+   * 不是硬闸：只在任务书开头写清“这些文件别人正在改”，避免第二个人 `git add -A` 带走。
+   * 空 = 没发现交集。
+   */
+  fileOverlap?: string[]
 }
 
 /**
@@ -719,6 +725,9 @@ export interface DispatchOptions {
 interface PreflightGate {
   block?: PreflightResult
   snapshot?: SnapshotResult
+  /** 工作区已有未提交改动（只在 allowDirty 放行 / 数据根快照时有值） */
+  dirty?: string[]
+  dirtyCount?: number
 }
 
 function samePath(a: string, b: string): boolean {
@@ -743,12 +752,12 @@ function preflightBeforeDispatch(projectId: string, kind: DispatchKind, opts?: D
     if (!snap.ok) {
       return { block: { ...pf, ok: false, code: 'error', reason: `数据根写前快照失败：${snap.error || '未知原因'}` } }
     }
-    return { snapshot: snap }
+    return { snapshot: snap, dirty: pf.dirty, dirtyCount: pf.dirtyCount }
   }
 
   // ② 普通 git 项目：脏 / detached 按原判据
   const pf = preflightProject(repo, { allowDirty: opts?.allowDirty === true })
-  if (pf.ok) return {}
+  if (pf.ok) return { dirty: pf.dirty, dirtyCount: pf.dirtyCount }
   if (pf.code !== 'not-git') return { block: pf }
 
   // ③ 非 git 项目：不空手开工 —— 先打整目录快照（排除 node_modules/.git 等重目录）
@@ -764,6 +773,45 @@ function preflightBeforeDispatch(projectId: string, kind: DispatchKind, opts?: D
     }
   }
   return { snapshot: snap }
+}
+
+/**
+ * 从 `git status --porcelain` 一行里取路径（含重命名两侧）。
+ * 只用于“这次任务书提到了没有”的提示，不参与安全闸判定。
+ */
+function dirtyPaths(line: string): string[] {
+  let p = String(line || '')
+  // porcelain 是 "XY path"；但 `git()` 会 trim 整段输出，首行开头的状态空格可能被吃掉，
+  // 所以不能死按 slice(3)（会把 `src/...` 切成 `rc/...`）。
+  p = p.replace(/^\s*[A-Z?!]{1,2}\s+/, '').trim()
+  if (p.startsWith('"') && p.endsWith('"')) p = p.slice(1, -1)
+  if (p.includes(' -> ')) {
+    return p.split(' -> ').map((x) => x.replace(/^"|"$/g, '').trim()).filter(Boolean)
+  }
+  return p ? [p] : []
+}
+
+/**
+ * 任务书与“工作区已有未提交改动”的文件交集（2026-11-29）。
+ *
+ * 为什么只提示不拦：这是 P3「两张在办的卡文件集有交集时当场提示」的最小版 ——
+ * 第二个 agent 开工时，工作区里已有的未提交改动通常就是第一个 agent 正在改的文件。
+ * 拦死会误伤（同一批文件本来就要一起改）；只提示、写进任务书，让第二个 agent 知道
+ * **不要 `git add -A` / `git stash` / `git checkout -- .`**。
+ */
+function findDirtyOverlap(text: string, dirty: string[]): string[] {
+  const out: string[] = []
+  const generic = new Set(['readme.md', 'package.json', 'package-lock.json', 'agents.md', 'license', '.gitignore'])
+  for (const line of dirty) {
+    for (const raw of dirtyPaths(line)) {
+      const norm = raw.replace(/\\/g, '/').replace(/^\.\//, '')
+      const base = norm.split('/').pop() || ''
+      if (!base || generic.has(base.toLowerCase())) continue
+      const hit = text.includes(norm) || (base.length >= 6 && text.includes(base))
+      if (hit && !out.includes(norm)) out.push(norm)
+    }
+  }
+  return out.slice(0, 20)
 }
 
 export function dispatchToDsh(
@@ -938,7 +986,24 @@ export function dispatchMessageToDsh(
     // kind 不进文件名 —— 文件名要短；用途在头部，人和插件都读得到。
     const stamp = at.replace(/[-:T]/g, '').slice(0, 14)
     const p = path.join(dir, `dispatch-${String(r.projectId)}-${stamp}.md`)
-    const bodyText = pre ? `${pre}\n\n---\n\n${String(r.text)}` : String(r.text)
+    const baseText = pre ? `${pre}\n\n---\n\n${String(r.text)}` : String(r.text)
+    // 2026-11-29：任务书里要改的文件，如果工作区里已有未提交改动（通常是另一个 agent 的活），
+    // 在任务书开头点名，别让第二个人 `git add -A` 把别人的改动一起带走。
+    const fileOverlap = gateResult.dirty && gateResult.dirty.length
+      ? findDirtyOverlap(baseText, gateResult.dirty)
+      : []
+    const overlapNote = fileOverlap.length
+      ? [
+        '## ⚠ 开工前现场：这些文件已经有未提交改动',
+        ...fileOverlap.map((f) => `- ${f}`),
+        '',
+        '如果其中正好是你这次要改的文件，先和用户确认分工；**不要** `git add -A` / `git stash` / `git checkout -- .` —— 那会带走别人的改动。',
+        '',
+        '---',
+        '',
+      ].join('\n')
+      : ''
+    const bodyText = overlapNote + baseText
     // 2026-11-20（父卡「派单防滥用」）：GUI 派单必须带签名 ——
     // 密钥只在 userData，agent 直接往数据根写文件没有签名，插件会拒收。
     // 签名覆盖 source/project/at/kind/nonce/chars/missing/body，改一个字都对不上。
@@ -1002,6 +1067,7 @@ export function dispatchMessageToDsh(
       // 倒计时长度以**共享设置**为准：设置页改成 120 秒，这里立刻是 120 秒。
       cooldownMs: settings.cooldownSec * 1000,
       ...(gateResult.snapshot ? { preflightSnapshot: gateResult.snapshot } : {}),
+      ...(fileOverlap.length ? { fileOverlap } : {}),
     }
   } catch (e: any) {
     return { ok: false, error: String(e?.message || e) }

@@ -4742,6 +4742,11 @@ async function dispatchToDsh(
     if (Array.isArray(r.missing) && r.missing.length) {
       showToast(`这包缺：${r.missing.join('、')} —— agent 会以为这项目没这些规矩`, 'error')
     }
+    // 2026-11-29：任务书要改的文件里，已经有别人的未提交改动 —— 点名，别一起提交
+    if (Array.isArray(r.fileOverlap) && r.fileOverlap.length) {
+      showToast(`⚠ 这些文件已有未提交改动：${r.fileOverlap.slice(0, 6).join('、')}`
+        + `${r.fileOverlap.length > 6 ? ` 等 ${r.fileOverlap.length} 个` : ''} —— 先确认分工，别一起提交`, 'error')
+    }
     return true
   } catch (e: any) {
     showToast('发送异常：' + (e?.message || e), 'error')
@@ -4967,6 +4972,10 @@ async function dispatchLogToDsh(log: any): Promise<void> {
     }
     if (Array.isArray(r.missing) && r.missing.length) {
       showToast(`这包缺：${r.missing.join('、')} —— agent 会以为这项目没这些规矩`, 'error')
+    }
+    if (Array.isArray(r.fileOverlap) && r.fileOverlap.length) {
+      showToast(`⚠ 这些文件已有未提交改动：${r.fileOverlap.slice(0, 6).join('、')}`
+        + `${r.fileOverlap.length > 6 ? ` 等 ${r.fileOverlap.length} 个` : ''} —— 先确认分工，别一起提交`, 'error')
     }
   } catch (e: any) {
     showToast('发送异常：' + (e?.message || e), 'error')
