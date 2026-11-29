@@ -301,7 +301,7 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   archGet: (projectId: string, opts?: { strict?: boolean; excluded?: string[] }) => ipcRenderer.invoke('arch:get', projectId, opts),
   archExport: (projectId: string, opts?: { strict?: boolean; excluded?: string[] }) => ipcRenderer.invoke('arch:export', projectId, opts),
   /** 架构图生成（2026-11-22 · D4）：点一下 = 派给 DSH 等草稿卡 → 方寸逐条证据审计；返回 source=ai|scan */
-  archGenerate: (projectId: string) => ipcRenderer.invoke('arch:generate', projectId),
+  archGenerate: (projectId: string, feedback?: string) => ipcRenderer.invoke('arch:generate', projectId, feedback),
   // 草稿收件箱（2026-11-29）：窗口关掉也不丢单
   archInbox: () => ipcRenderer.invoke('arch:inbox'),
   archAdopt: (nonce: string, projectId: string) => ipcRenderer.invoke('arch:adopt', nonce, projectId),

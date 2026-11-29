@@ -101,6 +101,8 @@ export interface ArchGenerateOptions extends ArchGenerateDeps {
   dispatch?: (req: ArchDispatchRequest) => Promise<ArchDispatchReply>
   /** 最多尝试几次（默认 2：首次 + 一次按审计意见重画） */
   maxAttempts?: number
+  /** 用户驳回时写下的理由：作为这一轮的首条 feedback 带给 DSH（不是只在本地重算） */
+  initialFeedback?: string
   /** 进度回调（每次状态变化都调；界面据此显示"第几次 / 在干嘛"） */
   onProgress?: (p: ArchProgress) => void
   /** 取消检查：返回 true 就中止，绝不把半成品图当结果交出去 */
@@ -225,7 +227,7 @@ export async function generateArchGraph(
   const maxAttempts = Math.max(1, Number(opts.maxAttempts) || DEFAULT_MAX_ATTEMPTS)
   const nowIso = String(opts.now || new Date().toISOString())
 
-  let feedback = ''
+  let feedback = String(opts.initialFeedback || '').trim()
   let lastAudit: ArchAuditResult | undefined
   let lastError = ''
   let lastKind: ArchFailKind | undefined

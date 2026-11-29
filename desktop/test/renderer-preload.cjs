@@ -3037,9 +3037,9 @@ contextBridge.exposeInMainWorld('tegula', {
     return RESULT
   },
   // 架构图（2026-11-22 · D4「全走 DSH」）：默认走「DSH 生成 + 过审」；setArchScanOnly(true) 换降级扫描图
-  archGenerate: (projectId) => {
-    cloneGuard('archGenerate', [projectId])
-    rec('archGenerate', [projectId])
+  archGenerate: (projectId, feedback) => {
+    cloneGuard('archGenerate', [projectId, feedback])
+    rec('archGenerate', [projectId, feedback])
     const build = () => {
       if (!projectId) return { ok: false, error: '没给项目 id' }
       const g = store.archGraph || { title: '演示项目 · 架构图', subtitle: '', text: '', nodes: [], edges: [], missing: [], evidence: [], scannedFiles: 0, truncated: false }

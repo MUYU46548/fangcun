@@ -160,9 +160,9 @@ function submitReject(): void {
       <span class="archd-busybar-note">关掉面板不丢单：草稿卡会留在任务库，回来自动提示你收；点「取消」只停等待，DSH 会话可能还在跑</span>
     </div>
     <div v-if="closeWarn" class="archd-closewarn">
-      <span>还在等 DSH 交草稿（已 {{ elapsed || 0 }} 秒）。关掉也不丢单 —— 草稿卡会留下，回来能收。</span>
+      <span>还在等 DSH 交草稿（已 {{ elapsed || 0 }} 秒）。<b>关掉面板不丢单</b> —— 草稿卡会留在任务库，回来能收。</span>
       <button class="ghost font-[inherit]" @click="closeWarn = false">继续等</button>
-      <button class="danger font-[inherit]" @click="emit('close')">仍然关闭</button>
+      <button class="ghost font-[inherit]" @click="emit('close')">关闭面板（不丢单）</button>
     </div>
 
     <div class="archd-body">
@@ -329,11 +329,11 @@ function submitReject(): void {
 .archd-closewarn {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin: 0 14px 8px; padding: 7px 10px; border-radius: 8px;
-  background: #fbf1f0; border: 1px solid #efd9d6; color: #8a4343;
+  background: var(--tint); border: 1px solid var(--border); color: var(--ink);
   font-size: 11.5px; line-height: 1.6;
 }
-.archd-closewarn b { color: #b03a2e; }
-.archd-closewarn .ghost, .archd-closewarn .danger { flex: none; font-size: 11.5px; height: 26px; padding: 0 10px; }
+.archd-closewarn b { color: var(--accent); }
+.archd-closewarn .ghost { flex: none; font-size: 11.5px; height: 26px; padding: 0 10px; }
 
 @media (max-width: 960px) {
   .archd-body { grid-template-columns: 1fr; }

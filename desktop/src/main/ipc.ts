@@ -2003,7 +2003,7 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
     return { ok: true }
   })
 
-  guardedHandle('arch:generate', async (event, projectId: string) => {
+  guardedHandle('arch:generate', async (event, projectId: string, feedback?: string) => {
     const pid = String(projectId || '')
     archCancelled.delete(pid)
     const started = Date.now()
@@ -2015,6 +2015,8 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
       }
       const r = await generateArchGraph(v.facts, {
         projectId: pid,
+        // 驳回理由要真的带给 DSH；否则“重画”只是本地收紧，用户看不到新图
+        initialFeedback: String(feedback || ''),
         // 生产路径：写签名派单文件 → DSH 会话按任务书建草稿卡 → 轮询收卡。
         // 方寸进程内**不**发模型请求（D-152）；这条链路就是「全走 DSH」的落地物。
         dispatch: (req) => dispatchArchToDsh(req, {

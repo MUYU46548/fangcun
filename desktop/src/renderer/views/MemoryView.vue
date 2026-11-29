@@ -45,11 +45,14 @@
         <Button size="sm" :variant="statusChip === '全部' ? 'primary' : 'ghost'" @click="setStatusChip('全部')">
           全部 {{ overview ? overview.total : 0 }}
         </Button>
-        <!-- 2026-11-29：已驳回的可以批量移入回收站 —— 不参与检索/注入，但能找回 -->
-        <Button v-if="statusChip === '已撤销' && rows.length" size="sm" variant="ghost" @click="trashAllRevoked"
-          title="把这一页的已驳回条目移进回收站：不再检索、不再注入，但随时能还原">
-          移入回收站（{{ rows.length }}）
-        </Button>
+      </div>
+
+      <!-- 2026-11-29 二次修：回收站是**动作**，不是记忆类别。
+           从状态胶囊行挪进「筛选」面板，且必须二次确认；不再一点就批量移走。 -->
+      <div v-if="trashAsk" class="mem-trash-warn">
+        <span>确认把这一页的 <b>{{ revokeRows.length }}</b> 条已驳回记忆移入回收站？回收站不参与检索 / 注入，随时能还原。</span>
+        <Button size="sm" variant="ghost" @click="trashAsk = false">取消</Button>
+        <Button size="sm" variant="danger" @click="trashAllRevoked">确认移入</Button>
       </div>
 
       <div v-show="moreOpen" class="mem-more-panel">
@@ -80,6 +83,11 @@
         </label>
         <Button size="tool" variant="ghost" :disabled="busy" @click="rebuild()" title="重新读一遍记忆文件；改了磁盘上的文件后点这里">刷新列表</Button>
         <Button size="tool" variant="ghost" :disabled="busy" @click="openImport()">导入</Button>
+        <Button v-if="statusChip === '已撤销' && revokeRows.length" size="tool" variant="ghost"
+          class="mem-trash-btn" @click="trashAsk = true"
+          title="这是动作，不是类别：把这一页已驳回的条目移进回收站（会再确认一次；可还原）">
+          移入回收站…（{{ revokeRows.length }} 条）
+        </Button>
         <Button size="tool" variant="ghost" :disabled="busy" @click="organizeAsk = true"
           title="从最近日志和已完成任务生成一份给 DSH 的整理包（不调模型、不写盘）；由 DSH 用 memory_write 起草，全部落待审批">生成整理包</Button>
       </div>
@@ -307,9 +315,14 @@
               class="mem-inp mem-num" title="0–1：你亲口说的/已核实的高，AI 推断的低" />
           </label>
           <label><span class="mem-lb">项目</span>
-            <!-- 2026-11-29：从已登记项目里选（仍可手填）；填显示名会在保存时归一成项目 id -->
-            <input v-model="form.project" class="mem-inp" list="mem-project-options"
-              placeholder="从列表选；不填 = 通用" />
+            <!-- 2026-11-29 二次修：datalist 会按当前值（「跨项目」）过滤候选，用户只看到一条。
+                 改成真下拉：固定项 + 已登记项目；旧数据里的未登记 id 也保留可选，不会一打开就丢。 -->
+            <select v-model="form.project" class="mem-inp" data-mem-project
+              title="从已登记项目里选；不填 = 通用 / 全局">
+              <option value="">通用 / 全局（不填）</option>
+              <option value="跨项目">跨项目（每个项目都算）</option>
+              <option v-for="p in projectPickOptions" :key="'fp-' + p.id" :value="p.id">{{ p.label }}</option>
+            </select>
             <span v-if="formProjectHint.text" class="mem-hint" :class="{ 'mem-hint-warn': formProjectHint.warn }">
               {{ formProjectHint.text }}
             </span>
@@ -362,7 +375,13 @@
             </select>
           </label>
           <label v-if="batchForm.projectMode === 'set'"><span class="mem-lb">目标项目</span>
-            <input v-model="batchForm.project" class="mem-inp" list="mem-project-options" placeholder="从列表选项目 id" />
+            <select v-model="batchForm.project" class="mem-inp" data-mem-project-batch>
+              <option value="">选一个已登记项目…</option>
+              <option value="跨项目">跨项目（每个项目都算）</option>
+              <option v-for="p in registryProjects" :key="'bp-' + p.id" :value="p.id">
+                {{ p.name }}（{{ p.id }}）
+              </option>
+            </select>
           </label>
           <label><span class="mem-lb">类型</span>
             <select v-model="batchForm.type" class="mem-sel">
@@ -476,7 +495,13 @@
             </select>
           </label>
           <label><span class="mem-lb">项目（可选）</span>
-            <input v-model="importProject" class="mem-inp" list="mem-project-options" placeholder="不填＝按内容里的项目" />
+            <select v-model="importProject" class="mem-inp" data-mem-project-import>
+              <option value="">不填＝按内容里的项目</option>
+              <option value="跨项目">跨项目（每个项目都算）</option>
+              <option v-for="p in registryProjects" :key="'ip-' + p.id" :value="p.id">
+                {{ p.name }}（{{ p.id }}）
+              </option>
+            </select>
           </label>
         </div>
         <label class="mem-edit-wide"><span class="mem-lb">来源（必填）<b>*</b></span>
@@ -496,11 +521,7 @@
       </div>
     </div>
 
-    <!-- 项目选择（2026-11-29）：编辑 / 批量改 / 导入共用；来自已登记项目，仍可手填显示名 -->
-    <datalist id="mem-project-options">
-      <option v-for="p in registryProjects" :key="'dl-' + p.id" :value="p.id">{{ p.name }}</option>
-      <option value="跨项目">每个项目都算</option>
-    </datalist>
+    <!-- 项目下拉（2026-11-29）：编辑 / 批量改 / 导入共用；datalist 已撤（会按当前值过滤，只剩一条） -->
   </main>
 </template>
 
@@ -527,6 +548,9 @@ const props = defineProps<{ focusPending?: number }>()
  * ② class 名一处新起（`.mem-*`），不套 `.idea-*` —— 套旧类会让既有断言凭空变红。
  */
 const rows = ref<any[]>([])
+/** 当前页里真正「已驳回」的条目 —— 回收站只能动这些，不拿筛选状态猜 */
+const revokeRows = computed(() => rows.value.filter((r: any) => r && r.status === '已撤销'))
+const trashAsk = ref(false)
 const overview = ref<any>(null)
 const moreCount = ref(0)
 /** 刚建的那条（2026-11-27）：常驻一条，列表被筛选/上限挡掉也找得到 */
@@ -611,6 +635,7 @@ const statusChip = computed(() => {
   return ''
 })
 function setStatusChip(k: string): void {
+  trashAsk.value = false
   if (k === '有效') {
     statusFilter.value = ''
     includeRevoked.value = false
@@ -771,6 +796,19 @@ const formProjectHint = computed<{ text: string; warn: boolean }>(() => {
   const byName = registryProjects.value.find((p) => p.name === v)
   if (byName) return { text: `「${v}」是显示名，保存时会记为项目 id「${byName.id}」`, warn: false }
   return { text: `「${v}」不是已登记项目 id —— 会单独成一项；建议从列表里选`, warn: true }
+})
+
+/** 编辑框的项目下拉：已登记项目 + 当前未登记值（旧数据不能一打开就丢） */
+const projectPickOptions = computed<Array<{ id: string; label: string }>>(() => {
+  const rows = registryProjects.value.map((p) => ({
+    id: p.id,
+    label: p.name && p.name !== p.id ? `${p.name}（${p.id}）` : p.id,
+  }))
+  const cur = String(form.value.project || '').trim()
+  if (cur && cur !== MEMORY_CROSS && !rows.some((p) => p.id === cur)) {
+    rows.push({ id: cur, label: `${cur}（未登记）` })
+  }
+  return rows
 })
 
 function resetForm(): void {
@@ -1060,7 +1098,9 @@ async function doManualMerge(): Promise<void> {
 /** 撤销 / 恢复：只改状态，文件不动（撤销≠删除，所以能恢复） */
 /** 2026-11-29：把当前页的已驳回条目批量移入回收站（眼不见但能找回；只有「已撤销」才允许移） */
 async function trashAllRevoked(): Promise<void> {
-  const files = rows.value.map((r: any) => r.file).filter(Boolean)
+  // 只动真正「已撤销」的行；筛选/分页怎么变都不误伤别的状态
+  const files = revokeRows.value.map((r: any) => r.file).filter(Boolean)
+  if (!files.length) { trashAsk.value = false; return }
   let ok = 0
   let firstErr = ''
   for (const f of files) {
@@ -1072,6 +1112,7 @@ async function trashAllRevoked(): Promise<void> {
       if (!firstErr) firstErr = String(e?.message || e)
     }
   }
+  trashAsk.value = false
   notice.value = `已移入回收站 ${ok}/${files.length} 条` + (firstErr ? `（${firstErr}）` : '')
   await load()
 }

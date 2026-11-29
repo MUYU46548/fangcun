@@ -4867,6 +4867,15 @@ button[data-cost]::after {
 .mem-more-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px;
   padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 10px; background: var(--tint-3); }
 .mem-more-panel .mem-sel { height: 30px; }
+/* 2026-11-29：回收站是破坏性动作 —— 挪离状态胶囊行，警告色 + 二次确认条 */
+.mem-trash-btn { color: #9a5b17 !important; border-color: #e6c9a4 !important; }
+.mem-trash-warn {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 8px; padding: 8px 11px; border-radius: 8px;
+  background: #fdf6e8; border: 1px solid #ecd4ae; color: #7a4a12;
+  font-size: 12px; line-height: 1.6;
+}
+.mem-trash-warn b { color: #a35a10; }
 .mem-preview { width: min(820px, 94vw); max-height: 86vh; overflow: auto; background: var(--card);
   border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; box-shadow: var(--el-3); }
 .mem-preview-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }

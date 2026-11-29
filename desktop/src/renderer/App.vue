@@ -753,7 +753,7 @@
         :excluded="archExcluded.map(x => x.id)" :excluded-info="archExcluded"
         @close="archOpen = false" @export="exportSelfArch" @cancel="cancelSelfArch"
         @exclude="excludeArchNode" @restore="restoreArchNode"
-        @approve="approveArch" @reject="rejectArch" @generate="generateSelfArch" />
+        @approve="approveArch" @reject="rejectArch" @generate="generateSelfArch()" />
     </div>
 
     <QuestionnaireModal v-if="qnOpen" :initial-deck="qnFocusDeck"
@@ -6799,7 +6799,7 @@ function applyArchFilter(): void {
  *  · 点一下 = 写一份签名派单文件，DSH 开会话读仓库、建草稿卡；方寸进程内零模型调用；
  *  · 回来必须自报来源：ai = DSH 生成且逐条过审；scan = 扫描图；
  *  · 降级不是错误，是"这次没画成"，要说清为什么（派单被拒 / 等不到 / 审计没过）。 */
-async function generateSelfArch(): Promise<void> {
+async function generateSelfArch(feedback = ''): Promise<void> {
   const id = archProjectId.value
   if (!id || archBusy.value) return
   archBusy.value = true
@@ -6817,7 +6817,7 @@ async function generateSelfArch(): Promise<void> {
   }
   startArchClock()
   try {
-    const r: any = await (window as any).tegula.archGenerate(id)
+    const r: any = await (window as any).tegula.archGenerate(id, feedback)
     if (!r?.ok) { showToast(String(r?.error || '生成失败'), 'error'); return }
     archBaseGraph.value = r.graph
     archGraph.value = r.graph
@@ -6925,14 +6925,15 @@ function approveArch(): void {
   showToast('已通过这张图 —— 现在可以导出', 'success')
 }
 
-/** 驳回：记下理由 → 按诊断做减法重画一版（不重新编节点） */
+/** 驳回：记下理由 → **真的重新派给 DSH** 画一版（不是本地拿旧图收紧） */
 async function rejectArch(reason: string): Promise<void> {
-  archRejects.value.push(String(reason || '').trim() || '（没写理由）')
+  const why = String(reason || '').trim() || '（没写理由）'
+  archRejects.value.push(why)
   archStrict.value = true
   archVersion.value += 1
   archApproved.value = false
-  showToast(`已驳回第 ${archVersion.value - 1} 版，按诊断重画第 ${archVersion.value} 版…`, 'info')
-  await openSelfArch({ id: archProjectId.value }, { keepExcluded: true })
+  showToast(`已驳回第 ${archVersion.value - 1} 版，带着理由让 DSH 重画第 ${archVersion.value} 版…`, 'info')
+  await generateSelfArch(why)
 }
 
 async function exportSelfArch(): Promise<void> {

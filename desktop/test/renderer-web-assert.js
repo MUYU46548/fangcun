@@ -10245,28 +10245,28 @@
       check('★ 放回后块数恢复', $$('#arch-modal [data-node]').length === beforeNodes,
         String($$('#arch-modal [data-node]').length))
 
-      // ── 驳回重画：真按 strict 再扫一版，并记版本 ──
+      // ── 驳回重画：真的重新派 DSH，并把理由带出去（不是本地拿旧图收紧）──
       window.__fcTest.reset()
       const rejectBtn = $$('#arch-modal button').find((b) => (b.textContent || '').indexOf('驳回重画') >= 0)
       check('★ 面板上有“驳回重画”', !!rejectBtn)
       if (rejectBtn) { rejectBtn.click(); await sleep(250) }
       const whyIn = $('#arch-modal .archd-reject-in')
-      check('★ 驳回要写一句哪里不行（不是静默重扫）', !!whyIn)
+      check('★ 驳回要写一句哪里不行（不是静默重画）', !!whyIn)
       if (whyIn) {
         whyIn.value = '主进程太碎，看不清边界'
         whyIn.dispatchEvent(new Event('input', { bubbles: true }))
       }
       const redoBtn = $$('#arch-modal button').find((b) => (b.textContent || '').indexOf('驳回并按诊断重画') >= 0)
       if (redoBtn) redoBtn.click()
-      check('★★ 驳回后真按 strict 重画（不是把原图再贴一遍）',
+      check('★★ 驳回后真的重新派 DSH（带理由，不是把原图再贴一遍）',
         await waitFor(() => {
-          const last = window.__fcTest.calls().filter((c) => c.name === 'archGet').pop()
-          return !!last && last.args[1] && last.args[1].strict === true
-        }, 4000, 'strict archGet'),
-        JSON.stringify((window.__fcTest.calls().filter((c) => c.name === 'archGet').pop() || {}).args))
+          const last = window.__fcTest.calls().filter((c) => c.name === 'archGenerate').pop()
+          return !!last && /主进程太碎/.test(String(last.args[1] || ''))
+        }, 4000, 'archGenerate with feedback'),
+        JSON.stringify((window.__fcTest.calls().filter((c) => c.name === 'archGenerate').pop() || {}).args))
       check('★ 重画后标出“第 N 版”', (($('.archd-ver') || {}).textContent || '').indexOf('2') >= 0,
         (($('.archd-ver') || {}).textContent || '').slice(0, 20))
-      // 重画是异步的（archGet → 校验 → 重新渲染）：等按钮真的可用再点，别测出"点了没反应"的假象
+      // 重画是异步的（派 DSH → 收图 → 校验 → 重新渲染）：等按钮真的可用再点，别测出"点了没反应"的假象
       await sleep(600)
 
       // ── 通过之后才允许导出（没签字的图不落盘）──
@@ -10818,27 +10818,25 @@
         check('★★ 四个必填项都在（类型 / 一句话 / 原文 / 来源）',
           ['类型', '一句话', '原文', '来源'].every((k) => labels.some((t) => t.indexOf(k) >= 0)),
           JSON.stringify(labels))
-        // ── 2026-11-29：项目不再是自由文本 —— 挂已登记项目列表，手打显示名当场说明会归一 ──
-        const projInEdit = $$('.memory-view .mem-edit .mem-inp')
-          .find((x) => x.getAttribute('list') === 'mem-project-options')
-        check('★★ 项目输入挂着已登记项目列表（不用凭记忆手打项目 id）', !!projInEdit,
-          $$('.memory-view .mem-edit .mem-inp').map((x) => x.getAttribute('placeholder') || '').join('|'))
-        const dl = document.getElementById('mem-project-options')
-        const dlOpts = dl ? Array.prototype.map.call(dl.options, (o) => String(o.value) + '|' + (o.textContent || '').trim()) : []
-        check('★★ 候选来自 registry：值是项目 id、显示名给人看',
-          dlOpts.some((x) => x.indexOf('fangcun-base|') === 0) && dlOpts.some((x) => x.indexOf('方寸') >= 0),
-          dlOpts.join(' ; '))
-        if (projInEdit) {
-          projInEdit.value = '方寸'
-          projInEdit.dispatchEvent(new Event('input', { bubbles: true }))
+        // ── 2026-11-29：项目必须是真下拉，不是会被当前值过滤的 datalist ──
+        const projSel = $('.memory-view .mem-edit select[data-mem-project]')
+        check('★★ 项目是真下拉（不再是会被当前值过滤的 datalist）', !!projSel,
+          $$('.memory-view .mem-edit .mem-inp').map((x) => x.getAttribute('list') || x.tagName).join('|'))
+        const projOpts = projSel ? Array.prototype.map.call(projSel.options, (o) => String(o.value) + '|' + (o.textContent || '').trim()) : []
+        check('★★ 候选来自 registry：值是项目 id、显示名给人看（不止「跨项目」）',
+          projOpts.length >= 3 && projOpts.some((x) => x.indexOf('fangcun-base|') === 0),
+          projOpts.join(' ; '))
+        if (projSel) {
+          projSel.value = 'fangcun-base'
+          projSel.dispatchEvent(new Event('change', { bubbles: true }))
           const projHint = await waitFor(() => {
             const t = ($('.memory-view .mem-edit .mem-hint') || {}).textContent || ''
             return /fangcun-base/.test(t) ? t : ''
           }, 2500, 'project hint')
           const projHintText = ($('.memory-view .mem-edit .mem-hint') || {}).textContent || ''
-          check('★★ 手打显示名「方寸」→ 当场说明会记成项目 id fangcun-base', !!projHint, projHintText.slice(0, 70))
-          projInEdit.value = ''
-          projInEdit.dispatchEvent(new Event('input', { bubbles: true }))
+          check('★★ 选中项目后当场说明记成项目 id fangcun-base', !!projHint, projHintText.slice(0, 70))
+          projSel.value = ''
+          projSel.dispatchEvent(new Event('change', { bubbles: true }))
           await sleep(120)
         }
         const tas = $$('.memory-view .mem-edit .mem-ta')
