@@ -8006,7 +8006,7 @@
         flatBtnShadow)
       const beforeAppearance = document.documentElement.dataset.appearance || 'flat'
       document.documentElement.dataset.appearance = 'shadow'
-      await sleep(120)
+      await sleep(300)
       const shadowBtn = decBtn ? getComputedStyle(decBtn).boxShadow : ''
       // ⚠ 必须重新查：换过页签后旧 `decList` 已经脱离 DOM，量它是空值（本断言第一版就栽在这）
       const decListNow = $('[data-dec="list"]')
@@ -8023,7 +8023,8 @@
         !isEmptyShadow(shadowCard2) && !isEmptyShadow(shadowBtn),
         `list=${shadowCard2 || '(none)'} btn=${shadowBtn || '(none)'}`)
       document.documentElement.dataset.appearance = beforeAppearance
-      await sleep(120)
+      // 按钮的 box-shadow 有 0.12s 过渡；120ms 正好采样在末尾，会读到 0.0166px 的余量。
+      await sleep(350)
       const flatAgain = decBtn ? getComputedStyle(decBtn).boxShadow : 'X'
       // 切回扁平：固有高光留着（这是按钮的质感，不是浮层高度），但必须**比 shadow 档轻** ——
       // 两档一模一样就等于开关没生效。
