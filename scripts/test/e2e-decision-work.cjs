@@ -47,9 +47,12 @@ check('★ 已落地标签的中文与状态一一对应', WORK_STATE_LABELS.don
 // ── 3. 判据/开单校验 ─────────────────────────────────────────────────
 check('★ 判据认 cmd:/file:/str:/num: 四种', ['cmd: node a.cjs', 'file: docs/a.md', 'str: 开施工单', 'num: 行数 >= 10'].every((s) => !!normalizeCriterion(s)))
 check('★ 判据不收“体验更好”这类空话', normalizeCriterion('体验更好') === null && normalizeCriterion('human: 看着办') === null)
-check('★★ 空交付物/空判据 → 拒，且原因说人话',
-  /交付物不能为空/.test(validateWorkOrder({ decisionIds: ['D-1'], title: '开单', deliverable: '', criteria: [] }))
-  && /至少一条验收判据/.test(validateWorkOrder({ decisionIds: ['D-1'], title: '开单', deliverable: '做完一件事', criteria: [] })))
+check('★★ 空交付物 → 拒，且原因说人话',
+  /交付物不能为空/.test(validateWorkOrder({ decisionIds: ['D-1'], title: '开单', deliverable: '', criteria: [] })))
+// 2026-11-29（暮雨批 A）：判据不再卡在开单 —— 人只负责"要做什么"，
+// 机器判据是执行 agent 开工前必须交的（开工拷问第 3 问）。空着也能开单，卡上标「待补」。
+check('★★ 空判据**不再**拦开单（闸移到开工；暮雨 2026-11-29 批 A）',
+  validateWorkOrder({ decisionIds: ['D-1'], title: '开单', deliverable: '做完一件事', criteria: [] }) === '')
 check('★★ 占位词 “待定” → 拒（不许拿它当交付物）',
   /占位词/.test(validateWorkOrder({ decisionIds: ['D-1'], title: '开单', deliverable: '待定', criteria: ['cmd: a'] })))
 check('★ 合法输入 → 通过', validateWorkOrder({ decisionIds: ['D-1'], title: '开单', deliverable: '设置页可调预算', criteria: ['cmd: node t.cjs'] }) === '')
@@ -66,6 +69,13 @@ check('★★ 正文有决策链接 / 交付物 / 机器判据',
 check('★ 正文留了「开工拷问」占位（不替执行 agent 答）',
   body.includes('## 开工拷问') && body.includes('未答前不能进「进行中」'))
 check('★ 默认标题带第一条决策 id', defaultWorkTitle([{ id: 'D-286', 内容: 'A. 决策页' }]).includes('D-286'))
+// 2026-11-29（A）：空判据开单 → 卡上必须看得见"这里缺东西"，并说清谁该补
+const bodyNoCrit = buildWorkOrderBody(
+  [{ id: 'D-300', 内容: 'A. 留空' }],
+  { deliverable: '做完一件事', criteria: [] },
+)
+check('★★ 空判据开单：卡上落「## 验收判据（待补）」+ 指名执行方开工前补',
+  bodyNoCrit.includes('## 验收判据（待补）') && /开工拷问/.test(bodyNoCrit) && !bodyNoCrit.includes('- cmd: '))
 
 // ── 5. 接线守卫（别只写纯函数、界面没接）────────────────────────────
 const ipc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'decision-ipc.ts'), 'utf8')
@@ -142,7 +152,15 @@ check('★ 卡上没有替 agent 答开工拷问（只留占位）',
 const bad = openWorkOrder({
   decisionIds: ['D-1'], title: '坏单', deliverable: '待定', criteria: [{ kind: 'cmd', value: '' }],
 })
-check('★★ 真数据层：空判据/占位交付物被拒，且不多落卡', bad.ok === false && fs.readdirSync(TD).filter((f) => f.endsWith('.md') && f !== 'decisions.md').length === 1)
+check('★★ 真数据层：占位交付物被拒，且不多落卡', bad.ok === false && fs.readdirSync(TD).filter((f) => f.endsWith('.md') && f !== 'decisions.md').length === 1)
+// 2026-11-29（A）：空判据不再拦开单 —— 落卡 + 正文标「验收判据（待补）」
+const noCrit = openWorkOrder({
+  decisionIds: ['D-2'], title: '没写判据的单', deliverable: '做完一件事', criteria: [],
+})
+const noCritCard = fs.readdirSync(TD).filter((f) => f.endsWith('.md') && f !== 'decisions.md')
+  .map((f) => fs.readFileSync(path.join(TD, f), 'utf-8')).find((t) => t.includes('没写判据的单')) || ''
+check('★★ 真数据层：空判据也能开单，卡上标「验收判据（待补）」',
+  noCrit.ok === true && noCritCard.includes('## 验收判据（待补）'), JSON.stringify({ ok: noCrit, has: noCritCard.slice(0, 80) }))
 const revoked = openWorkOrder({
   decisionIds: ['D-3'], title: '别开', deliverable: '做一件事', criteria: [{ kind: 'cmd', value: 'x' }],
 })

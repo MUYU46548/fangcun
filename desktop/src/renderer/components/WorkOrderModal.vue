@@ -39,7 +39,10 @@ const emit = defineEmits<{
 const first = props.decisions[0]
 const draft = first?.draft || null
 const title = ref(draft?.title || defaultWorkTitle(props.decisions))
-const deliverable = ref(draft?.deliverable || '')
+// 2026-11-29（A）：没有 AI 草稿时**用决策原文预填交付物**，人只改一句。
+// 之前这里是空串 → 交付物/判据全空 → 「开单」灰着 → 只能去点「AI 起草」（十几分钟），
+// 实际结果是直接放弃开单。判据允许空着（卡上标「待补」，开工前必须补）。
+const deliverable = ref(draft?.deliverable || String((first as any)?.内容 || '').trim())
 const criteria = ref<WorkCriterion[]>(
   draft?.criteria?.length ? draft.criteria.map((c) => ({ ...c })) : [{ kind: 'cmd', value: '' }],
 )
@@ -150,7 +153,7 @@ async function submit(): Promise<void> {
         <div class="min-w-0">
           <h2 class="m-0 text-[20px] font-bold">开施工单</h2>
           <div class="mt-1 text-[12.5px] text-[var(--ui-muted-foreground)]">
-            AI 先起草，你只改不对的地方；开单前仍要过「交付物 + 1 条机器判据」。
+            AI 先起草，你只改不对的地方；交付物必填，判据可以留空（执行 agent 开工前必须补）。
           </div>
         </div>
         <span class="flex-1"></span>
@@ -192,7 +195,7 @@ async function submit(): Promise<void> {
               placeholder="一句话：做完什么样。AI 有草稿就会带出来；没有就点下面的『AI 起草』。"
             ></textarea>
             <div v-if="!hasDraft" class="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[var(--ui-muted-foreground)]">
-              <span>还没有 AI 草稿。</span>
+              <span>还没有 AI 草稿也能开：交付物已按决策原文填好，改一句就行。</span>
               <Button variant="outline" size="sm" :disabled="busy" @click="askAi">AI 起草</Button>
               <Button variant="ghost" size="sm" :disabled="copying" @click="copyPrompt">复制指令</Button>
             </div>
@@ -220,6 +223,9 @@ async function submit(): Promise<void> {
             <Button variant="ghost" size="sm" @click="addCriterion">＋ 加一条判据</Button>
             <div class="mt-1 text-[11.5px] text-[var(--ui-muted-foreground)]">
               判据是给机器跑的，你看不懂没关系；你只需要看交付物是不是你要的。
+            </div>
+            <div class="mt-1 text-[11.5px] text-[var(--ui-muted-foreground)]">
+              可以留空：卡上会标「验收判据（待补）」，执行 agent 开工前必须补一条 —— 这一条在你点「开单」之后的执行方手上。
             </div>
           </div>
 
@@ -284,7 +290,7 @@ async function submit(): Promise<void> {
       <div class="flex flex-wrap items-center gap-2 border-t border-[var(--ui-border)] px-6 py-3">
         <span v-if="error" class="text-[12px] font-semibold text-[var(--ui-destructive)]">{{ error }}</span>
         <span v-else class="text-[12px]" :class="canSubmit ? 'font-semibold text-[var(--ok-text)]' : 'text-[var(--ui-muted-foreground)]'">
-          {{ canSubmit ? '✓ 已满足开单条件：交付物 + 1 条机器判据' : '还差：' + valid }}
+          {{ canSubmit ? '✓ 可开单：交付物已写（判据可空，执行方开工前补）' : '还差：' + valid }}
         </span>
         <span class="flex-1"></span>
         <Button variant="ghost" size="md" :disabled="busy" @click="emit('close')">取消</Button>

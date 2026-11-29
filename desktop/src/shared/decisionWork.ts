@@ -16,7 +16,10 @@
 export type WorkState = 'none' | 'doing' | 'done' | 'dropped'
 
 export const WORK_STATE_LABELS: Record<WorkState, string> = {
-  none: '未开工',
+  // 2026-11-29 暮雨拍板：`未开工` → `无任务卡`。
+  // 它说的是"这条决策还没有卡"，不是"欠着一件活"。叫「未开工」会让人以为决策页是队列，
+  // 而真正的队列只有看板：agent 选活只读 task-data/*.md，decisions.md 不参与。
+  none: '无任务卡',
   doing: '施工中',
   done: '已落地',
   dropped: '明确不做',
@@ -132,8 +135,11 @@ export function validateWorkOrder(input: {
   const deliverable = String(input.deliverable || '').trim()
   if (!deliverable) return '交付物不能为空：一句话说清做完什么样'
   if (/^(待定|tbd|todo|同上|略|无)$/i.test(deliverable)) return '交付物还是占位词，写清楚做完什么样'
-  const criteria = normalizeCriteria(input.criteria)
-  if (!criteria.length) return '至少一条验收判据（cmd: / file: / str: / num:）'
+  // 2026-11-29（暮雨批 A）：判据**不再卡在开单这一步**。
+  //   人只负责"要做什么"；一条机器判据是执行 agent 开工前必须交的（开工拷问第 3 问）。
+  //   空判据照样能开单：卡上落「## 验收判据（待补）」，空着这条进不了「进行中」。
+  //   原来的做法是把 S3 的闸压在开单上 → 人写不出判据就得先派 AI 起草（十几分钟），
+  //   实际结果是"直接放弃开单"（2026-11-29 暮雨截图）。
   return ''
 }
 
@@ -148,8 +154,16 @@ export function buildWorkOrderBody(
     lines.push(`- ${d.id}${c ? '：' + c : ''}`)
   }
   lines.push('', '## 交付物', '', String(input.deliverable || '').trim(), '')
-  lines.push('## 验收判据', '')
-  for (const c of normalizeCriteria(input.criteria)) lines.push(`- ${c.kind}: ${c.value}`)
+  const crit = normalizeCriteria(input.criteria)
+  if (crit.length) {
+    lines.push('## 验收判据', '')
+    for (const c of crit) lines.push(`- ${c.kind}: ${c.value}`)
+  } else {
+    // 2026-11-29（A）：开单可以不带判据，但卡上必须看得见"这里缺东西"。
+    lines.push('## 验收判据（待补）', '')
+    lines.push('开单时没写。执行 agent 进「进行中」前必须补一条 `cmd:` / `file:` / `str:` / `num:` ——')
+    lines.push('开工拷问的第 3 问（完成判据）就是它，空着进不去「进行中」。')
+  }
   lines.push('', '## 开工拷问', '', '（待执行 agent 按 5 问回答；未答前不能进「进行中」）', '')
   lines.push('## 结果记录', '')
   return lines.join('\n')
