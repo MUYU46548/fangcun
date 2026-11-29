@@ -123,6 +123,90 @@ const after = fingerprint()
     Math.abs(rows - cards) <= 2, `行=${rows} 声称=${cards}`)
 }
 
+// ── ③b. 「晾了多久」表：独立重数一遍对账（2026-11-29）──────────────────
+//
+// 为什么要有这块：暮雨问「有多少任务一直卡在待办和进行中根本不做」。
+// 这个数脚本自己说了不算 —— 它错了也会照常出表。所以这里**不调它的分桶函数**，
+// 而是从 §1 每张卡那一行的「多久没动」重新数一遍，再与 §1b 的表逐格比。
+// 判据：分桶/状态/total 任一处对不上就红（自洽不算过）。
+{
+  const sec1 = md.slice(md.indexOf('## 1. 未完成卡'), md.indexOf('## 2. 日志'))
+  const cards2 = sec1.split('\n')
+    .filter((l) => /^\| `[^`]+` /.test(l))
+    .map((l) => {
+      const cells = l.split('|').map((s) => s.trim())
+      // cells[0] 空 · cells[1] `id` 标题 · cells[2] 状态 · cells[3] 多久没动 · cells[4] 缺口
+      return { status: cells[2], age: cells[3] }
+    })
+  const parseAge = (t) => {
+    if (!t || /时间不详/.test(t)) return null
+    if (/今天动过/.test(t)) return 0
+    const m = /(\d+)\s*天没动/.exec(t)
+    return m ? Number(m[1]) : null
+  }
+  const bucket = (d) => (d === null ? '时间不详'
+    : d <= 1 ? '0-1 天' : d <= 7 ? '2-7 天' : d <= 14 ? '8-14 天'
+      : d <= 30 ? '15-30 天' : d <= 60 ? '31-60 天' : '60 天以上')
+
+  const want = {}
+  for (const c of cards2) {
+    want[c.status] = want[c.status] || { total: 0, b: {} }
+    want[c.status].total++
+    const k = bucket(parseAge(c.age))
+    want[c.status].b[k] = (want[c.status].b[k] || 0) + 1
+  }
+
+  const BUCKETS = ['0-1 天', '2-7 天', '8-14 天', '15-30 天', '31-60 天', '60 天以上', '时间不详']
+  const sec1b = md.slice(md.indexOf('### 1b.'), md.indexOf('## 2. 日志'))
+  const got = {}
+  for (const line of sec1b.split('\n')) {
+    const cells = line.split('|').map((s) => s.trim())
+    // cells[0] 空 · [1] 状态 · [2..8] 七个龄段 · [9] 合计 · [10] 空
+    // ⚠ 状态**不许写成白名单**：写死四个就会漏掉「待验收」这类新状态，而表照样自洽。
+    //   要求只是"状态非空 + 合计是数字 + 列数对得上"。
+    if (cells.length !== 11 || !cells[1] || !/^\d+$/.test(cells[9])) continue
+    const b = {}
+    BUCKETS.forEach((k, i) => { b[k] = Number(cells[2 + i]) })
+    got[cells[1]] = { total: Number(cells[9]), b }
+  }
+
+  const stages = Object.keys(want)
+  const missing = stages.filter((s) => !got[s])
+  check('★★ §1b 覆盖了 §1 里出现的每个状态（少了就等于少报一整类）',
+    missing.length === 0 && Object.keys(got).length > 0,
+    `§1 状态=${stages.join(',')} §1b 缺=${missing.join(',') || '无'}`)
+
+  const badCells = []
+  for (const s of stages) {
+    if (!got[s]) continue
+    for (const k of BUCKETS) {
+      if (got[s].b[k] !== (want[s].b[k] || 0)) {
+        badCells.push(`${s}/${k}: 表=${got[s].b[k]} 重数=${want[s].b[k] || 0}`)
+      }
+    }
+    if (got[s].total !== want[s].total) {
+      badCells.push(`${s}/合计: 表=${got[s].total} 重数=${want[s].total}`)
+    }
+    const sum = BUCKETS.reduce((a, k) => a + (got[s].b[k] || 0), 0)
+    if (sum !== got[s].total) badCells.push(`${s}/分桶之和=${sum} ≠ 合计=${got[s].total}`)
+  }
+  check('★★ §1b 的龄段分桶与 §1 逐卡重数一致（脚本自己数错要红，自洽不算过）',
+    badCells.length === 0, badCells.slice(0, 4).join(' | ') || '无')
+
+  // 「一句话」那行必须与表里同源（防"表改了、话没改"）
+  const summary = (/\*\*一句话\*\*：(\d+) 张未完成卡里，(\d+) 张超过 7 天没动（其中 (\d+) 张挂着「进行中」）· (\d+) 张超过 30 天/.exec(md) || [])
+  const stale7 = stages.reduce((a, s) => a + BUCKETS.slice(2, 6).reduce((x, k) => x + (got[s] && got[s].b[k] || 0), 0), 0)
+  const stale30 = stages.reduce((a, s) => a + BUCKETS.slice(4, 6).reduce((x, k) => x + (got[s] && got[s].b[k] || 0), 0), 0)
+  const ingStale = BUCKETS.slice(2, 6).reduce((a, k) => a + ((got['进行中'] && got['进行中'].b[k]) || 0), 0)
+  check('★★ 「一句话」里的三个数都从表算得出来（表改了话没改 → 红）',
+    summary.length === 5 && Number(summary[1]) === cards2.length &&
+    Number(summary[2]) === stale7 && Number(summary[3]) === ingStale && Number(summary[4]) === stale30,
+    summary.length === 5
+      ? `话=${summary.slice(1).join('/')} 表算=${cards2.length}/${stale7}/${ingStale}/${stale30}`
+      : '一句话那行没匹配上')
+}
+
+
 // ── ④ 不许大面积空列（本轮踩过三次的正是这个）──────────────────────────
 {
   const rows = md.split('\n').filter((l) => /^\| `[^`]+` /.test(l) && l.split('|').length >= 6)

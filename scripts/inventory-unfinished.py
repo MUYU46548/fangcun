@@ -613,6 +613,69 @@ def build():
                 (gap.replace("|", "/")[:130] or "—")))
         A("")
 
+    # ── 1b. 晾了多久：**到底有多少张是死的** ─────────────────────────────
+    # 暮雨 2026-11-29：「有空检查有多少任务一直卡在待办和进行中根本不做。」
+    # 原来的清单只给每张卡一句「44 天没动」—— 要回答"有多少"得**人肉数完 228 行**，
+    # 而数完也没有对照。这里按状态摊开：每行一个状态、每列一个龄段，答案就是一行。
+    # ⚠ 分桶口径只写在这一个函数里；`scripts/test/e2e-inventory.cjs` 会用
+    #   **独立实现**从 §1 的每张卡重新数一遍再对账 —— 数错要红，自洽不算过。
+    AGE_BUCKETS = [("0-1 天", 1), ("2-7 天", 7), ("8-14 天", 14),
+                   ("15-30 天", 30), ("31-60 天", 60), ("60 天以上", None)]
+    AGE_UNKNOWN = "时间不详"
+
+    def age_bucket(days):
+        if days is None:
+            return AGE_UNKNOWN
+        for name, hi in AGE_BUCKETS:
+            if hi is not None and days <= hi:
+                return name
+        return "60 天以上"
+
+    def stale(n):
+        return [c for c in cards if c["ageDays"] is not None and c["ageDays"] > n]
+
+    ing_stale = [c for c in cards if c["status"] == "进行中"
+                 and c["ageDays"] is not None and c["ageDays"] > 7]
+    stale_line = ("%d 张超过 7 天没动（其中 %d 张挂着「进行中」）· %d 张超过 30 天"
+                  % (len(stale(7)), len(ing_stale), len(stale(30))))
+
+    A("### 1b. 晾了多久 —— 「根本没人做」的规模")
+    A("")
+    A("| 状态 | " + " | ".join(n for n, _ in AGE_BUCKETS) + " | 时间不详 | 合计 |")
+    A("|" + "---|" * (len(AGE_BUCKETS) + 3))
+    # ⚠ 状态**不许写死四个**：2026-11-29 第一版就写死了
+    #   `("进行中","待办","待审批","草稿")`，当天有卡进了「待验收」→ §1 有它、§1b 没有，
+    #   表里凭空少一整类，而合计照样自洽。是守卫「覆盖 §1 每个状态」当场抓到的。
+    #   现在按**数据里真出现的状态**排：已知的先按流水线顺序，剩下的一律兜底追加。
+    _status_order = ["进行中", "待验收", "待办", "待审批", "草稿"]
+    _seen = [c["status"] for c in cards]
+    _statuses = [s for s in _status_order if s in _seen] + sorted(set(_seen) - set(_status_order))
+    for _st in _statuses:
+        _sub = [c for c in cards if c["status"] == _st]
+        if not _sub:
+            continue
+        _cnt = {n: 0 for n, _ in AGE_BUCKETS}
+        _cnt[AGE_UNKNOWN] = 0
+        for _c in _sub:
+            _cnt[age_bucket(_c["ageDays"])] += 1
+        A("| %s | " % _st + " | ".join(str(_cnt[n]) for n, _ in AGE_BUCKETS)
+          + " | %d | %d |" % (_cnt[AGE_UNKNOWN], len(_sub)))
+    A("")
+    A("**一句话**：%d 张未完成卡里，%s。" % (len(cards), stale_line))
+    A("")
+    if ing_stale:
+        A("挂着「进行中」却已经晾了 7 天以上的（按天数）：")
+        A("")
+        for _c in sorted(ing_stale, key=lambda c: -c["ageDays"])[:8]:
+            A("- %d 天 · `%s` %s" % (_c["ageDays"], _c["id"], _c["title"]))
+        A("")
+    A("> 「进行中」是**一种认领，不是证据**：卡停在这个状态而人没动，"
+      "比停在待办更容易被当成「有人在干」。所以这一栏单独点名。")
+    A("")
+    A("> ⚠ 「多久没动」认的是卡文件的 `更新:` 字段 —— **只改正文不改状态也会刷新它**。"
+      "所以这张表数的是「这张卡最近有没有被人碰过」，不是「这件事有没有进展」。")
+    A("")
+
     # ── 日志 ──
     A("## 2. 日志「下一步」· 提了但没人接（%d 条）" % len(log_items))
     A("")
@@ -712,16 +775,18 @@ def build():
     for line in SECTION7_TAIL:
         A(line)
 
-    return "\n".join(L) + "\n", total, len(cards), len(log_items), len(decks), len(plans)
+    return "\n".join(L) + "\n", total, len(cards), len(log_items), len(decks), len(plans), stale_line
 
 
 def main():
     out_path = ""
     if "--out" in sys.argv:
         out_path = sys.argv[sys.argv.index("--out") + 1]
-    md, total, nc, nl, nd, np_ = build()
+    md, total, nc, nl, nd, np_, stale_line = build()
     if "--check" in sys.argv:
         print("未完成合计 %d 条（卡 %d · 日志 %d · 问卷 %d · 计划 %d）" % (total, nc, nl, nd, np_))
+        # 暮雨 2026-11-29：光一个总数看不出「多少是死的」——把龄段一起打出来
+        print("晾着不动：%s" % stale_line)
         return 0 if total == 0 else 1
     if out_path:
         with open(out_path, "w", encoding="utf-8") as f:

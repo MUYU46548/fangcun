@@ -93,6 +93,16 @@ def main():
         "计划卡的格子**一格不漏**",
     ))
 
+    # ── 反例 4：「晾了多久」分桶无脑塞进第一格（2026-11-29）
+    #    这个错很像"能跑、总数还对"的那种：每行合计仍然等于状态总数，
+    #    只有**逐格对账**才抓得住 —— 所以守卫必须是独立重数，不是自己减自己。
+    results.append(with_mutation(
+        "反例④：龄段分桶全塞进「0-1 天」→ 守卫必须在「逐卡重数一致」上红",
+        '_cnt[age_bucket(_c["ageDays"])] += 1',
+        '_cnt["0-1 天"] += 1',
+        "§1b 的龄段分桶与 §1 逐卡重数一致",
+    ))
+
     print()
     print("RESULT %d / %d" % (sum(1 for r in results if r), sum(1 for r in results if not r)))
     return 0 if all(results) else 1
