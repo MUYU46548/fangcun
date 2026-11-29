@@ -143,6 +143,9 @@ command -v gh >/dev/null 2>&1 || { echo "[!] 找不到 gh CLI" >&2; exit 4; }
 # 脚本一路退出 0。现在判据在 scripts/release-precheck.py（可测），不过就发不出去。
 PRECHECK_ARGS=("$REPO_ROOT" "$VER")
 if [ "$MOVE_TAG" -eq 1 ]; then PRECHECK_ARGS+=(--move-tag); fi
+# 2026-11-29（P0-1 收口）：真点击 e2e 也进发版闸 —— 没在**当前 HEAD** 上跑出绿色记录就不发。
+# 记录由 `node scripts/test/e2e-renderer.cjs` 成功时落 `.release-e2e-renderer.json`。
+PRECHECK_ARGS+=(--require-renderer)
 PRC=0
 python "$REPO_ROOT/scripts/release-precheck.py" "${PRECHECK_ARGS[@]}" || PRC=$?
 if [ "$PRC" -ne 0 ]; then

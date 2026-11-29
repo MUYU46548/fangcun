@@ -82,6 +82,8 @@ desktop/pkg-*/
 desktop/pkg.old-*/
 desktop/.pkg-tmp/
 desktop/.pkg-tmp-*/
+# 发版前置：真点击 e2e 的绿色记录（release-precheck.py --require-renderer 读）
+.release-e2e-renderer.json
 desktop/.vite/
 
 # ── 一次性产物 ──

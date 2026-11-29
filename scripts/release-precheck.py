@@ -51,6 +51,7 @@ E_VERSION = 14
 E_ASSET = 15
 E_REMOTE = 16
 E_VERIFY = 17
+E_RENDERER = 18
 
 ASSET_NAMES = ("Fangcun-Setup.{v}.exe", "Fangcun-Setup.{v}.exe.blockmap", "latest.yml")
 
@@ -408,14 +409,51 @@ def check_promises(repo):
     return E_OK, lines
 
 
+def check_renderer_e2e(repo, required):
+    """真点击 e2e 的绿色记录（2026-11-29 · P0-1 收口）。
+
+    判据不是“人记得跑过”，而是**当前 HEAD 上刚跑过的绿**：
+    `scripts/test/e2e-renderer.cjs` 成功时落 `.release-e2e-renderer.json`（含 HEAD），
+    发版脚本带 `--require-renderer` 时缺记录/红记录/HEAD 对不上一律拦下。
+    手动跑 release-precheck 时缺记录只警告 —— 真正的闸在发版脚本那条路上。
+    """
+    path = os.path.join(repo, ".release-e2e-renderer.json")
+    if not os.path.exists(path):
+        msg = "真点击 e2e 没有记录 —— 发版前先跑 node scripts/test/e2e-renderer.cjs"
+        return (E_RENDERER, [msg]) if required else (E_OK, ["⚠ 没找到真点击 e2e 记录（发版脚本会要求这一条）"])
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as e:
+        return E_RENDERER, [f"真点击 e2e 记录读不出来：{e}"]
+    try:
+        fail = int(data.get("fail"))
+        clicks = int(data.get("clicks"))
+        passed = int(data.get("pass"))
+    except (TypeError, ValueError):
+        return E_RENDERER, ["真点击 e2e 记录字段坏了（pass/fail/clicks 不是数字）"]
+    if data.get("ok") is not True or fail != 0 or clicks <= 0:
+        return E_RENDERER, [
+            f"真点击 e2e 上次不是绿的：{passed}/{fail} · {clicks} 次点击 —— 先修再发"
+        ]
+    head = sha4010(repo, "HEAD")
+    if data.get("head") != head:
+        return E_RENDERER, [
+            f"真点击 e2e 的记录停在 {short(str(data.get('head') or ''))}，"
+            f"当前 HEAD 是 {short(head)} —— 代码变了，重跑一次再发"
+        ]
+    return E_OK, [f"真点击 e2e：{passed}/0 · {clicks} 次真点击（HEAD {short(head)}）"]
+
+
 def main(argv):
     if len(argv) < 2:
-        log("用法: python scripts/release-precheck.py <repo_root> <version> [--move-tag]")
+        log("用法: python scripts/release-precheck.py <repo_root> <version> [--move-tag] [--require-renderer]")
         return 2
     repo = os.path.abspath(argv[0])
     ver = argv[1]
     rest = argv[2:]
     move_tag = "--move-tag" in rest
+    require_renderer = "--require-renderer" in rest
     tag = "v" + ver
 
     if "--verify-release" in rest:
@@ -451,6 +489,10 @@ def main(argv):
         rc = rc or c
         # ④ 数据文件健康（2026-11-24 事故后加）：同样只警告不阻断
         c, diag = check_data_health(repo)
+        lines += diag
+        rc = rc or c
+        # ⑤ 真点击 e2e 绿色记录（2026-11-29）：发版脚本要求；手动体检缺记录只警告
+        c, diag = check_renderer_e2e(repo, require_renderer)
         lines += diag
         rc = rc or c
         head = "发版前置体检"

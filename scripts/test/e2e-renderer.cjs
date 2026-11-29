@@ -9,9 +9,25 @@
  */
 const path = require('path')
 const fs = require('fs')
-const { spawn } = require('child_process')
+const { spawn, execFileSync } = require('child_process')
 
 const ROOT = path.resolve(__dirname, '..', '..')
+const RECORD = path.join(ROOT, '.release-e2e-renderer.json')
+/**
+ * 把这次真点击的结果落一份给发版体检读（2026-11-29 · P0-1 收口）。
+ * 为什么不是“跑完打印一行就行”：`release-precheck.py --require-renderer` 要看的是
+ * **当前 HEAD 上真跑过的绿**，不是人记得跑过。失败也要落，坏的记录不能被当成绿的。
+ */
+function record(ok, extra) {
+  try {
+    const head = execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], {
+      encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+    }).trim()
+    fs.writeFileSync(RECORD, JSON.stringify({
+      ok: !!ok, head, at: new Date().toISOString(), repo: ROOT, ...extra,
+    }, null, 2), 'utf-8')
+  } catch { /* 记录失败不掩盖测试结果本身 */ }
+}
 const DESKTOP = path.join(ROOT, 'desktop')
 const ELECTRON = path.join(DESKTOP, 'node_modules', 'electron', 'dist',
   process.platform === 'win32' ? 'electron.exe' : 'electron')
@@ -22,10 +38,12 @@ const MAIN = path.join(DESKTOP, 'test', 'renderer-main.cjs')
 
 if (!fs.existsSync(ELECTRON)) {
   console.log('FAIL  找不到 electron 可执行文件:', ELECTRON)
+  record(false, { fail: -1, reason: 'electron-missing' })
   process.exit(1)
 }
 if (!fs.existsSync(INDEX)) {
   console.log('FAIL  找不到渲染层构建产物:', INDEX, '—— 请先 npm run build')
+  record(false, { fail: -1, reason: 'renderer-not-built' })
   process.exit(1)
 }
 
@@ -69,6 +87,7 @@ child.on('close', (code) => {
   if (/RESULT SKIP/.test(out)) {
     console.log('\nFAIL  渲染层 e2e 被跳过：本机开不起来 ≠ 通过（SKIP 判失败）')
     console.log('      检查：① 是否在真实桌面会话里跑；② 是否已 npm run build；③ electron 可执行文件是否存在。')
+    record(false, { fail: -1, reason: 'skip' })
     process.exit(1)
   }
   const m = out.match(/RESULT (\d+) \/ (\d+)/)
@@ -77,6 +96,7 @@ child.on('close', (code) => {
     // 这种情况**绝不能当成通过** —— 本项目吃过"假成功"的亏，宁可是噪声。
     console.log('\nFAIL  渲染层 e2e 未产出结果（Electron 中途退出，退出码 ' + code + '）')
     console.log('      tail: ' + out.trim().split('\n').slice(-4).join(' ⏎ '))
+    record(false, { fail: -1, reason: 'no-result' })
     process.exit(1)
   }
   // 真点击数：没有 `CLICKS n`，或 n == 0，都说明这次"只读了 DOM，没点"。
@@ -85,15 +105,21 @@ child.on('close', (code) => {
   const clicks = c ? Number(c[1]) : -1
   if (clicks <= 0) {
     console.log('\nFAIL  渲染层 e2e 没有真点击（CLICKS ' + (clicks < 0 ? '缺失' : clicks) + '）')
+    record(false, { fail: Number(m[2]), clicks, reason: 'no-clicks' })
     process.exit(1)
   }
-  console.log(`\n渲染层 e2e 汇总：${m[1]} / ${m[2]} · 真点击 ${clicks} 次`)
+  const pass = Number(m[1])
+  const fail = Number(m[2])
+  console.log(`\n渲染层 e2e 汇总：${pass} / ${fail} · 真点击 ${clicks} 次`)
+  // 只有真绿（0 失败 + 有真点击）才留可被发版体检采信的记录
+  record(fail === 0 && code === 0, { pass, fail, clicks })
   process.exit(code === null ? 1 : code)
 })
 
 // 兜底：卡死就超时失败，别把 CI 挂住
 setTimeout(() => {
   console.log('FAIL  渲染层 e2e 超时（120s）')
+  record(false, { fail: -1, reason: 'timeout' })
   try { child.kill() } catch { /* ignore */ }
   process.exit(1)
 }, 120000)
