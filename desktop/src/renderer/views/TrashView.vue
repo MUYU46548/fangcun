@@ -114,6 +114,27 @@
       </div>
     </div>
 
+    <!-- 2026-11-29：记忆回收站（暮雨：「眼不见但还能找回，不可检索」）。
+         记忆条目移进 memory/.trash/ 后不出现在检索/核心/简报里，但仍能从这里还原。 -->
+    <div class="mem-trash">
+      <div class="mem-trash-head">
+        <b>记忆（{{ memTrash.length }}）</b>
+        <span class="hint">已驳回的记忆移到这里：不参与检索、不注入，但能还原。</span>
+        <Button variant="ghost" size="tool" @click="loadMemTrash">刷新</Button>
+      </div>
+      <div v-if="!memTrash.length" class="empty-text">回收站里没有记忆条目</div>
+      <div v-for="m in memTrash" :key="m.name" class="trash-item mem-row">
+        <div class="ti-main">
+          <div class="ti-title">{{ m.claim || m.id }}</div>
+          <div class="ti-meta">{{ m.type || '未分类' }} · {{ m.mtime }} · {{ m.name }}</div>
+        </div>
+        <div class="ti-actions">
+          <Button variant="ghost" size="sm" @click="restoreMem(m.name)">↩ 还原</Button>
+          <Button variant="ghost" size="sm" danger @click="purgeMem(m.name)">🗑 彻底删除</Button>
+        </div>
+      </div>
+    </div>
+
     <div id="trash-preview-overlay" class="overlay" v-if="trashPreview" @mousedown.self="trashPreview = null">
       <div id="trash-preview-modal">
         <h3>
@@ -406,6 +427,32 @@ async function purgeFromPreview(): Promise<void> {
   if (!trashItems.value.some(x => x.name === st.item.name)) trashPreview.value = null
 }
 
+// ── 记忆回收站（2026-11-29）────────────────────────────────────────────
+// 记忆条目移进 memory/.trash/ 后不出现在检索/核心/简报里，但仍能从这里还原。
+const memTrash = ref<Array<{ name: string; id?: string; claim?: string; type?: string; mtime?: string }>>([])
+
+async function loadMemTrash(): Promise<void> {
+  try {
+    const r: any = await (window as any).tegula.memoryTrashList()
+    memTrash.value = (r && r.items) || []
+  } catch {
+    memTrash.value = []
+  }
+}
+
+async function restoreMem(name: string): Promise<void> {
+  const r: any = await (window as any).tegula.memoryTrashRestore(name)
+  props.toast(r && r.ok ? '已还原这条记忆' : '还原失败：' + String((r && r.error) || ''), r && r.ok ? 'success' : 'error')
+  await loadMemTrash()
+}
+
+async function purgeMem(name: string): Promise<void> {
+  if (!window.confirm('彻底删除这条记忆？不可撤销。')) return
+  const r: any = await (window as any).tegula.memoryTrashPurge(name)
+  props.toast(r && r.ok ? '已彻底删除' : '删除失败：' + String((r && r.error) || ''), r && r.ok ? 'success' : 'error')
+  await loadMemTrash()
+}
+
 // 进页面就拉（空页＝说假话）；App.vue 的 loadViewData('trash') 已显式空掉
-onMounted(() => { void loadTrash() })
+onMounted(() => { void loadTrash(); void loadMemTrash() })
 </script>

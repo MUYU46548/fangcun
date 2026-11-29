@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld('tegula', {
   memoryCreate: (input: any) => ipcRenderer.invoke('memoryCreate', input),
   memoryUpdate: (file: string, input: any) => ipcRenderer.invoke('memoryUpdate', file, input),
   memorySetStatus: (file: string, status: string, reason?: string) => ipcRenderer.invoke('memorySetStatus', file, status, reason || ''),
+  // 记忆回收站（2026-11-29）：眼不见但能找回；只有「已驳回」能移进去
+  memoryTrashList: () => ipcRenderer.invoke('memoryTrashList'),
+  memoryTrash: (file: string) => ipcRenderer.invoke('memoryTrash', file),
+  memoryTrashRestore: (name: string) => ipcRenderer.invoke('memoryTrashRestore', name),
+  memoryTrashPurge: (name: string) => ipcRenderer.invoke('memoryTrashPurge', name),
   // 导入 / 一键整理（2026-11-20）：都落待审批，重复跳过
   memoryImport: (input: any) => ipcRenderer.invoke('memoryImport', input),
   memoryOrganize: (input: any) => ipcRenderer.invoke('memoryOrganize', input),

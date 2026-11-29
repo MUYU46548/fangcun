@@ -1000,6 +1000,102 @@ function escapeRegExp(s: string): string {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/* ── 记忆回收站（2026-11-29）─────────────────────────────────────────────
+ * 暮雨：「眼不见但还能找回，不可检索。方寸本来就有一个回收站了，但是居然没活用起来。」
+ *
+ * 做法：移进 `memory/.trash/`。`walkMd()` 本来就跳过以 `.` 开头的目录 ——
+ *   所以放进去的条目**自动**从检索 / 核心 / 简报 / 计数里消失，不需要再加一串 include 判断。
+ * 文件不删、可还原；只有「已驳回」（状态=已撤销）的条目允许移入。
+ * 为什么不是删：删除是不可逆的，而用户要的是"眼不见但还能找回"。
+ */
+export function memoryTrashDirPath(): string {
+  return path.join(memoryDir(), '.trash')
+}
+
+function safeTrashName(name: string): string | null {
+  const base = path.basename(String(name || '').trim())
+  if (!base || base.startsWith('.') || !base.endsWith('.md') || base.includes('..')) return null
+  return base
+}
+
+export function listMemoryTrash(): { ok: boolean; items: any[] } {
+  const dir = memoryTrashDirPath()
+  const items: any[] = []
+  let names: string[] = []
+  try { names = fs.readdirSync(dir) } catch { return { ok: true, items } }
+  for (const name of names) {
+    if (!name.endsWith('.md') || name.startsWith('.')) continue
+    const p = path.join(dir, name)
+    try {
+      const text = fs.readFileSync(p, 'utf-8')
+      const { fm, body } = parseFrontmatter(text)
+      items.push({
+        name,
+        id: String(fm['id'] || name.replace(/\.md$/, '')),
+        claim: oneLine(section(body, '记忆') || ''),
+        type: String(fm['类型'] || ''),
+        status: String(fm['状态'] || ''),
+        bytes: fs.statSync(p).size,
+        mtime: localIso(new Date(fs.statSync(p).mtimeMs)),
+      })
+    } catch { /* 坏文件跳过：列表不因为一条读不到就整个塌掉 */ }
+  }
+  items.sort((a, b) => String(b.mtime).localeCompare(String(a.mtime)))
+  return { ok: true, items }
+}
+
+export function trashMemory(file: string): { ok: boolean; name?: string; error?: string } {
+  const rel = String(file || '').trim().replace(/\\/g, '/')
+  if (!rel.startsWith('memory/claims/')) return { ok: false, error: '只能移走 memory/claims/ 下的记忆条目' }
+  if (rel.includes('..')) return { ok: false, error: '路径不许包含 ..' }
+  const src = path.join(getDataDir(), rel)
+  let text = ''
+  try { text = fs.readFileSync(src, 'utf-8') } catch { return { ok: false, error: '读不到这条记忆（可能已经被移走）' } }
+  const { fm } = parseFrontmatter(text)
+  if (String(fm['状态'] || '') !== '已撤销') {
+    return { ok: false, error: '只有「已驳回」（状态=已撤销）的条目才能移入回收站；有效 / 待审批的不许移' }
+  }
+  const dir = memoryTrashDirPath()
+  try { fs.mkdirSync(dir, { recursive: true }) } catch (e: any) {
+    return { ok: false, error: '建回收站目录失败：' + String(e?.message || e) }
+  }
+  const base = path.basename(src)
+  let dest = path.join(dir, base)
+  let n = 1
+  while (fs.existsSync(dest)) dest = path.join(dir, base.replace(/\.md$/, `.${n++}.md`))
+  try { fs.renameSync(src, dest) } catch (e: any) {
+    return { ok: false, error: '移入回收站失败：' + String(e?.message || e) }
+  }
+  return { ok: true, name: path.basename(dest) }
+}
+
+export function restoreMemoryFromTrash(name: string): { ok: boolean; error?: string } {
+  const base = safeTrashName(name)
+  if (!base) return { ok: false, error: '文件名不合法' }
+  const src = path.join(memoryTrashDirPath(), base)
+  if (!fs.existsSync(src)) return { ok: false, error: '回收站里没有这条' }
+  const claims = path.join(memoryDir(), 'claims')
+  try { fs.mkdirSync(claims, { recursive: true }) } catch { /* 已存在即可 */ }
+  let dest = path.join(claims, base)
+  let n = 1
+  while (fs.existsSync(dest)) dest = path.join(claims, base.replace(/\.md$/, `.${n++}.md`))
+  try { fs.renameSync(src, dest) } catch (e: any) {
+    return { ok: false, error: '还原失败：' + String(e?.message || e) }
+  }
+  return { ok: true }
+}
+
+export function purgeMemoryFromTrash(name: string): { ok: boolean; error?: string } {
+  const base = safeTrashName(name)
+  if (!base) return { ok: false, error: '文件名不合法' }
+  const p = path.join(memoryTrashDirPath(), base)
+  if (!fs.existsSync(p)) return { ok: false, error: '回收站里没有这条' }
+  try { fs.unlinkSync(p) } catch (e: any) {
+    return { ok: false, error: '彻底删除失败：' + String(e?.message || e) }
+  }
+  return { ok: true }
+}
+
 /** 概览：给界面与 MCP 一句话现状（空库要说得清「还没录」而不是「0 条」） */
 export function memoryOverview() {
   const rows = scanEntries()

@@ -208,6 +208,20 @@ export function registerIpcHandlers(): void {
     }
     return r
   })
+  // 记忆回收站（2026-11-29 · 暮雨：「眼不见但还能找回，不可检索」）：
+  // 移进 `memory/.trash/` → walkMd 跳过点开头目录 → 检索/核心/简报自动看不到。
+  guardedHandle('memoryTrashList', () => memoryService.listMemoryTrash())
+  guardedHandle('memoryTrash', (_event, file: string) => {
+    const r = memoryService.trashMemory(file)
+    if (r.ok) { try { memoryService.rebuildIndex() } catch { /* 索引失败不影响已经移走 */ } }
+    return r
+  })
+  guardedHandle('memoryTrashRestore', (_event, name: string) => {
+    const r = memoryService.restoreMemoryFromTrash(name)
+    if (r.ok) { try { memoryService.rebuildIndex() } catch { /* 同上 */ } }
+    return r
+  })
+  guardedHandle('memoryTrashPurge', (_event, name: string) => memoryService.purgeMemoryFromTrash(name))
   // 导入 / 一键整理（2026-11-20 问卷 M5 A + M1 B）：两条都只落「待审批」
   guardedHandle('memoryImport', (_event, input: any) => {
     const r = memoryService.importMemories(input || {})

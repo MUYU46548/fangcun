@@ -326,6 +326,44 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     check('★★ 非法状态值 → 拒绝（不许凭空造第四种状态）',
       badSt.ok === false && /状态/.test(String(badSt.error)), badSt.error)
 
+    // 记忆回收站（2026-11-29 · 暮雨：「眼不见但还能找回，不可检索」）
+    // 用一条**本块自建**的临时条目做全周期，别动别的夹具（动别人会改后面的计数）。
+    {
+      const made2 = mem.createMemory({
+        type: '教训', title: '回收站临时条目', body: '这条只用来验证回收站，测完会彻底删掉。', source: 'e2e-memory',
+      })
+      check('★ 回收站夹具建出来了', made2.ok === true, JSON.stringify(made2))
+      if (made2.ok) {
+        const before = mem.memoryOverview().total
+        const rev = mem.setMemoryStatus(made2.file, '已撤销', '回收站测试')
+        check('★ 夹具先标成已驳回', rev.ok === true, String(rev.error))
+        const tr = mem.trashMemory(made2.file)
+        check('★★ 已驳回的条目能移入回收站（文件不删，只换位置）', tr.ok === true, JSON.stringify(tr))
+        check('★★ 移入后检索不到（连 includeRevoked 也搜不到）',
+          mem.searchMemory({ q: '回收站临时条目', includeRevoked: true }).total === 0,
+          'hit=' + mem.searchMemory({ q: '回收站临时条目', includeRevoked: true }).total)
+        check('★★ 移入后概览少一条（数字跟着走，不是只藏界面）',
+          mem.memoryOverview().total === before - 1,
+          `${before} → ${mem.memoryOverview().total}`)
+        check('★ 回收站列表里能找到它',
+          mem.listMemoryTrash().items.some((x) => x.name === tr.name))
+        const rs = mem.restoreMemoryFromTrash(tr.name)
+        check('★★ 还原后能按 includeRevoked 搜回来（撤销≠删除）',
+          rs.ok === true && mem.searchMemory({ q: '回收站临时条目', includeRevoked: true }).total === 1,
+          (rs.error || ''))
+        const eff = mem.setMemoryStatus(made2.file, '有效')
+        const badTrash = mem.trashMemory(made2.file)
+        check('★★ 有效条目不许移入回收站（只放已驳回）',
+          eff.ok === true && badTrash.ok === false && /已撤销/.test(String(badTrash.error)),
+          String(badTrash.error))
+        mem.setMemoryStatus(made2.file, '已撤销', '回收站清理')
+        const tr2 = mem.trashMemory(made2.file)
+        const pg = mem.purgeMemoryFromTrash(tr2.name)
+        check('★ 彻底删除真的删掉（回收站里不再有它）',
+          pg.ok === true && !mem.listMemoryTrash().items.some((x) => x.name === tr2.name))
+      }
+    }
+
     // ⑤ 写入侧的路径硬闸
     check('★★ 改 memory/ 之外的路径 → 拒绝',
       mem.updateMemory('task-data/decisions.md', { type: '教训', title: 't', body: 'b', source: 's' }).ok === false)

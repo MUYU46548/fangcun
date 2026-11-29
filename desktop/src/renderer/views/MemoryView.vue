@@ -44,6 +44,11 @@
         <Button size="sm" :variant="statusChip === '全部' ? 'primary' : 'ghost'" @click="setStatusChip('全部')">
           全部 {{ overview ? overview.total : 0 }}
         </Button>
+        <!-- 2026-11-29：已驳回的可以批量移入回收站 —— 不参与检索/注入，但能找回 -->
+        <Button v-if="statusChip === '已撤销' && rows.length" size="sm" variant="ghost" @click="trashAllRevoked"
+          title="把这一页的已驳回条目移进回收站：不再检索、不再注入，但随时能还原">
+          移入回收站（{{ rows.length }}）
+        </Button>
       </div>
 
       <div v-show="moreOpen" class="mem-more-panel">
@@ -898,8 +903,25 @@ async function doManualMerge(): Promise<void> {
 }
 
 /** 撤销 / 恢复：只改状态，文件不动（撤销≠删除，所以能恢复） */
-async function setStatus(r: any, status: string): Promise<void> {
-  // 驳回待审批：先让他写一句理由（不再用原生 prompt 打断），再统一走 reject 弹窗
+/** 2026-11-29：把当前页的已驳回条目批量移入回收站（眼不见但能找回；只有「已撤销」才允许移） */
+async function trashAllRevoked(): Promise<void> {
+  const files = rows.value.map((r: any) => r.file).filter(Boolean)
+  let ok = 0
+  let firstErr = ''
+  for (const f of files) {
+    try {
+      const r: any = await (window as any).tegula.memoryTrash(f)
+      if (r && r.ok) ok++
+      else if (!firstErr) firstErr = String((r && r.error) || '')
+    } catch (e: any) {
+      if (!firstErr) firstErr = String(e?.message || e)
+    }
+  }
+  notice.value = `已移入回收站 ${ok}/${files.length} 条` + (firstErr ? `（${firstErr}）` : '')
+  await load()
+}
+
+async function setStatus(r: any, status: string): Promise<void> {  // 驳回待审批：先让他写一句理由（不再用原生 prompt 打断），再统一走 reject 弹窗
   if (r.status === '待审批' && status === '已撤销') {
     askReject([r.file], '这一条')
     return
