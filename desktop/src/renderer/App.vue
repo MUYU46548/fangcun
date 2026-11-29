@@ -6751,6 +6751,10 @@ async function generateSelfArch(): Promise<void> {
   if (!archProgressOff) {
     archProgressOff = (window as any).tegula.onArchProgress((p: any) => {
       if (p && p.projectId === archProjectId.value) archPhase.value = String(p.text || '')
+      // 2026-11-29：派单成功就把人放走 —— 之前要盯着按钮等十几分钟
+      if (p && p.phase === 'dispatched') {
+        showToast('已在 DSH 里跑起来了 —— 可以去做别的事，回来收图就行', 'success')
+      }
     })
   }
   startArchClock()

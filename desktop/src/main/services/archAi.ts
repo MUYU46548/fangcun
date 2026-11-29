@@ -83,11 +83,15 @@ export type ArchFailKind =
 
 /** 进度事件 —— 长耗时不许让用户干等（11-03 驳回理由之一） */
 export interface ArchProgress {
-  phase: 'dispatch' | 'wait' | 'call' | 'parse' | 'audit' | 'retry' | 'done' | 'cancelled'
+  // dispatched：派单已成功、DSH 会话已起来 —— 界面据此放人去做别的事（2026-11-29）
+  phase: 'dispatch' | 'dispatched' | 'wait' | 'call' | 'parse' | 'audit' | 'retry' | 'done' | 'cancelled'
   attempt: number
   maxAttempts: number
   /** 给人看的一句话 */
   text: string
+  /** 派单成功后带上，界面可以显示"在哪个会话里跑" */
+  sessionId?: string
+  nonce?: string
 }
 
 export interface ArchGenerateOptions extends ArchGenerateDeps {

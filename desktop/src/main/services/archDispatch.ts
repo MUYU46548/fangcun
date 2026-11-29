@@ -64,7 +64,7 @@ export interface ArchDispatchDeps {
   waitMs?: number
   pollMs?: number
   shouldAbort?: () => boolean
-  onProgress?: (p: { phase: 'wait'; text: string }) => void
+  onProgress?: (p: { phase: 'wait' | 'dispatched'; text: string; sessionId?: string; nonce?: string }) => void
 }
 
 /** 一次派单的 nonce：时间戳 + 随机后缀（标题里认它，不认项目名） */
@@ -140,6 +140,17 @@ export async function dispatchArchToDsh(
       nonce,
     }
   }
+
+  const sessionId0 = String((sent as DispatchLike).sessionId || '')
+  // 派单成功 = 会话已经在 DSH 里跑起来了。此刻就告诉用户「可以去做别的」——
+  // 再让他盯着一个可能跑半小时的按钮是没有意义的（2026-11-29 暮雨）。
+  // 之后方寸继续在后台轮询；窗口关了也不丢（草稿卡就是收件箱，见 archInbox.ts）。
+  onProgress({
+    phase: 'dispatched',
+    text: sessionId0 ? `已在 DSH 运行（${sessionId0}）· 可以去做别的事` : '已在 DSH 运行 · 可以去做别的事',
+    sessionId: sessionId0,
+    nonce,
+  })
 
   const waitMs = clampInt(deps.waitMs === undefined ? ARCH_WAIT_MS : deps.waitMs, 0, 24 * 60 * 60_000)
   const pollMs = clampInt(deps.pollMs === undefined ? ARCH_POLL_MS : deps.pollMs, 50, 30_000)

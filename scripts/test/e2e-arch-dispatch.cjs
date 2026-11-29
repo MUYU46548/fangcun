@@ -310,6 +310,31 @@ const nonceOf = (text) => {
       r.ok === true && polls >= 1800, JSON.stringify({ ok: r.ok, polls }))
   }
 
+  console.log('\n== ⑦ 派单成功即放行（2026-11-29：别让人盯着按钮等半小时）==')
+  {
+    let t = 1000
+    const events = []
+    const prompts = []
+    const r = await dispatchMod.dispatchArchToDsh(
+      { facts: FACTS, projectId: 'demo', attempt: 1, maxAttempts: 2, feedback: '' },
+      {
+        now: () => t,
+        sleep: async (ms) => { t += ms },
+        waitMs: 0,
+        pollMs: 100,
+        dispatch: (_pid, p) => { prompts.push(p); return { ok: true, at: 'now', sessionId: 'sess-42' } },
+        onProgress: (p) => events.push(p),
+        loadTasks: () => [{ fm: { title: '[架构图草稿] ' + nonceOf(prompts[0]) }, body: fenced(GOOD_DRAFT) }],
+      },
+    )
+    const first = events[0] || {}
+    check('★★ 派单一成功就先发一条 dispatched（不是等收完才说话）',
+      first.phase === 'dispatched', JSON.stringify(events.slice(0, 2)))
+    check('★★ 这条里写明会话 id 和"可以去做别的事"',
+      /sess-42/.test(String(first.text || '')) && /可以去做别的事/.test(String(first.text || '')), String(first.text || ''))
+    check('★ 放行之后仍会继续收到结果（放行≠放弃）', r.ok === true)
+  }
+
   console.log(`\nRESULT ${pass} / ${pass + fail}`)
   if (fail) {
     console.log('\n失败明细：')
