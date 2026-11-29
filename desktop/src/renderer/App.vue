@@ -4735,6 +4735,7 @@ async function dispatchToDsh(
     // 2026-11-27：原来这条成功提示塞了三件事（结果 + 10 秒冷却 + 限流排查入口），
     // 顶在页面上像块补丁。现在只说结果与字数；冷却/限流只在真的触发时用错误提示说。
     const head = `${queuedOnly ? '已排队' : '已发给 DSH'}：${p.name || p.id} · ${what}（${r.chars || 0} 字）`
+      + (r.preflightSnapshot ? ' · 已做写前快照（改坏可找回）' : '')
     showToast(hint ? `${head} —— ${hint}` : head, queuedOnly ? 'info' : 'ok')
     void refreshDispatchGate()
     // 缺项单独一条，不混在"已派出"里（与 copyContextPack 同一口径）
@@ -4951,7 +4952,8 @@ async function dispatchLogToDsh(log: any): Promise<void> {
     const logQueued = r.delivery !== 'will-consume' && r.delivery !== 'sent'
     showToast(
       (logQueued ? `已排队：日志「${log.title || id}」的下一步` : `已发送给 DSH：日志「${log.title || id}」的下一步`)
-      + (logHint ? ` —— ${logHint}` : `（${r.chars || msg.length} 字）`),
+      + (logHint ? ` —— ${logHint}` : `（${r.chars || msg.length} 字）`)
+      + (r.preflightSnapshot ? ' · 已做写前快照（改坏可找回）' : ''),
       logQueued ? 'info' : 'ok',
     )
     // 2026-11-24（暮雨第 1 条）：派单成功 → 这条日志自动「进行中」。

@@ -83,7 +83,10 @@ fs.writeFileSync(path.join(TMP, '.dispatch-dsh', 'dispatch-settings.json'), JSON
 
 const cp = require(cpPath)
 const { preflightProject } = require(path.join(DIST, 'services', 'preflightProject.js'))
+const { snapshotNonGitProject, snapshotDataRoot } = require(path.join(DIST, 'services', 'preflightSnapshot.js'))
 const cli = require(path.join(REPO, 'scripts', 'preflight-project.cjs'))
+const tarList = (p) => execFileSync('tar', ['-tzf', p], { encoding: 'utf-8', windowsHide: true })
+  .split(/\r?\n/).filter(Boolean)
 const dispatchDir = path.join(TMP, '.dispatch-dsh')
 const dispatchFiles = () => {
   try { return fs.readdirSync(dispatchDir).filter((n) => /^dispatch-.+\.md$/.test(n)) }
@@ -120,7 +123,7 @@ const pfDirty = preflightProject(dirty, { allowDirty: true })
 check('★ 放行时仍如实报脏（不是把脏说成干净）',
   pfDirty.ok === true && pfDirty.dirtyCount === 1 && /1 个未提交/.test(pfDirty.reason), pfDirty.reason)
 
-// ── ④ detached HEAD / 非 git：allowDirty 也不放行 ─────────────────────
+// ── ④ detached HEAD 仍拦；非 git 改成“先快照再放行” ────────────────────
 const beforeHard = dispatchFiles().length
 const det = call('p-detached')
 check('★★ detached HEAD → 拦下', det.ok === false && det.preflight
@@ -129,16 +132,59 @@ const detAllow = call('p-detached', 'work', { allowDirty: true })
 check('★★ detached HEAD 即使 allowDirty 也不放行（改坏了没法回滚）',
   detAllow.ok === false && detAllow.preflight && detAllow.preflight.code === 'detached',
   JSON.stringify(detAllow.preflight))
-const nogit = call('p-nogit')
-check('★★ 不是 git 仓库 → 拦下', nogit.ok === false && nogit.preflight
-  && nogit.preflight.code === 'not-git', JSON.stringify(nogit.preflight))
-check('★ 硬拦的三次都没写文件', dispatchFiles().length === beforeHard,
+check('★ detached 两次都没写文件', dispatchFiles().length === beforeHard,
   `${beforeHard} → ${dispatchFiles().length}`)
+
+// 非 git 项目：不再空手拦死 —— 先打整目录快照，再放行
+fs.writeFileSync(path.join(notGit, 'note.md'), '这是非 git 目录里的一份原稿\n')
+const nogit = call('p-nogit')
+check('★★ 非 git 项目 → 先打写前快照再放行（不再空手拦死）',
+  nogit.ok === true && !!nogit.preflightSnapshot
+  && fs.existsSync(nogit.preflightSnapshot.path),
+  JSON.stringify({ ok: nogit.ok, snap: nogit.preflightSnapshot }))
+check('★★ 快照里真有这个目录的文件（不是空包）',
+  !!nogit.preflightSnapshot && tarList(nogit.preflightSnapshot.path).some((x) => /(^|\/)note\.md$/.test(x)),
+  nogit.preflightSnapshot ? tarList(nogit.preflightSnapshot.path).slice(0, 5).join('|') : 'no snapshot')
+check('★ 非 git 放行后派单文件也落了盘', dispatchFiles().length === beforeHard + 1,
+  `${beforeHard} → ${dispatchFiles().length}`)
+
+// 写前快照：只留最近 5 份（不无限堆盘）
+{
+  const snapDir = path.join(TMP, '.dispatch-dsh', 'snapshots')
+  for (let i = 0; i < 6; i++) {
+    const r = snapshotNonGitProject('p-retain', notGit, TMP, new Date(Date.now() + i * 1000))
+    if (!r.ok) { check('★ 快照保留策略（前 6 次都能打出来）', false, r.error); break }
+  }
+  const n = fs.readdirSync(snapDir).filter((x) => x.startsWith('snapshot-p-retain-') && x.endsWith('.tar.gz')).length
+  check('★★ 每个项目只留最近 5 份快照（第 6 份挤掉最老的）', n === 5, String(n))
+}
+
+// 数据根快照：只装 task-data / memory / registry.yaml / policies（gitignore 的用户数据）
+{
+  const root = path.join(TMP, 'data-root')
+  fs.mkdirSync(path.join(root, 'task-data'), { recursive: true })
+  fs.mkdirSync(path.join(root, 'memory', 'claims'), { recursive: true })
+  fs.mkdirSync(path.join(root, 'policies'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'task-data', 'a.md'), 'card\n')
+  fs.writeFileSync(path.join(root, 'memory', 'claims', 'm.md'), 'memory\n')
+  fs.writeFileSync(path.join(root, 'policies', 'p.md'), 'policy\n')
+  fs.writeFileSync(path.join(root, 'registry.yaml'), 'projects: []\n')
+  fs.writeFileSync(path.join(root, 'desktop-junk.bin'), 'not in snapshot\n')
+  const r = snapshotDataRoot('p-data', root)
+  check('★★ 数据根快照成功（干净 git 也挡不住 task-data 被改）',
+    r.ok === true && !!r.path && fs.existsSync(r.path), JSON.stringify({ ok: r.ok, err: r.error }))
+  const names = r.ok && r.path ? tarList(r.path) : []
+  check('★★ 数据快照包含 task-data / memory / registry / policies',
+    ['task-data/a.md', 'memory/claims/m.md', 'registry.yaml', 'policies/p.md']
+      .every((x) => names.some((n) => n === x || n.endsWith('/' + x))),
+    names.slice(0, 10).join('|'))
+  check('★ 数据快照不把无关大文件塞进去', !names.some((x) => /desktop-junk/.test(x)), names.slice(0, 10).join('|'))
+}
 
 // ── ⑤ 不误伤：没登记仓库 / 规划派单 ────────────────────────────────────
 const norepo = call('p-norepo')
 check('★★ 没登记仓库的项目照常派（没有东西可扫，不误伤）',
-  norepo.ok === true && dispatchFiles().length === beforeHard + 1,
+  norepo.ok === true && dispatchFiles().length === beforeHard + 2,
   JSON.stringify({ ok: norepo.ok, err: norepo.error }))
 const planDirty = call('p-dirty', 'plan')
 check('★★ 规划派单（只读）不因工作区脏被拦',
@@ -167,6 +213,11 @@ check('★ 与 CLI 同结论：脏工作区 allowDirty',
   const preload = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'preload', 'index.ts'), 'utf-8')
   check('★★ 预加载层把 allowDirty 传下去（界面传了、通道丢了也白搭）',
     /dispatchDsh:.*allowDirty/s.test(preload) && /dispatchMessageDsh:.*allowDirty/s.test(preload))
+  const cpSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'services', 'contextPack.ts'), 'utf-8')
+  check('★★ 数据根派单会先打数据快照（git 干净也不放过 task-data）',
+    /snapshotDataRoot/.test(cpSrc) && /snapshotNonGitProject/.test(cpSrc))
+  check('★★ 界面成功提示写清“已做写前快照”（不是悄悄打完就算）',
+    /preflightSnapshot/.test(app) && /已做写前快照/.test(app))
 }
 
 // ── ⑧ 只读：检查不改项目文件 ─────────────────────────────────────────

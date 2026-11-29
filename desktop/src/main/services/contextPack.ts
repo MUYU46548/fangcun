@@ -21,7 +21,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { parseRegistry, loadAllTasksRaw } from '../data'
+import { parseRegistry, loadAllTasksRaw, getDataDir } from '../data'
 import { loadDecisions } from '../data/decisions'
 import { buildProjectAlias, decisionMatchesProject } from '../../shared/decisionScope'
 import { getPolicy } from './policies'
@@ -35,6 +35,8 @@ import { appendDispatchAudit, lastDispatchAttemptMs, readDispatchAudit, readDisp
 import { describeDispatchDelivery } from '../../shared/dispatchDelivery'
 // 开工前安全闸（2026-11-29 · 卡 真实项目开工前安全闸）：派工流程里自动跑，不再靠人记得
 import { preflightProject, preflightDispatchBlockText, type PreflightResult } from './preflightProject'
+// 写前快照（2026-11-29 · 同一张卡判据 #3）：非 git 项目/数据根不能被 agent 空手改
+import { snapshotNonGitProject, snapshotDataRoot, type SnapshotResult } from './preflightSnapshot'
 // 开工拷问（2026-11-28）：任务书第一屏就把 5 问摆出来；不写进卡 → 状态闸会拒。
 import { INTERROGATION_BRIEF } from '../../shared/interrogation'
 import type { DispatchConsumerProbe, DispatchDelivery } from '../../shared/dispatchDelivery'
@@ -581,6 +583,8 @@ export interface DispatchResult {
    * 决定是提示清理工作区，还是问“确认要一起改吗”后带 `allowDirty` 重发。
    */
   preflight?: PreflightResult
+  /** 写前快照（非 git 项目 / 方寸数据根）：这次开工前已经把可回滚的包打好了 */
+  preflightSnapshot?: SnapshotResult
 }
 
 /**
@@ -706,14 +710,60 @@ export interface DispatchOptions {
  *
  * 只对 `work` 生效：`plan` 是只读规划，不该因为工作区脏而被拦。
  * 项目没登记仓库路径（纯记忆/台账类项目）→ 没东西可扫，跳过。
- * 返回 null = 通过；返回结果 = 拦下（调用方原样回给界面）。
+ *
+ * 通过不了怎么办（三条路，别混）：
+ *   · 脏工作区 → 拦；用户确认“一起改”后才带 allowDirty 重发；
+ *   · detached / 不是 git → 不是 git 的项目**可以开工**，但必须先打写前快照；
+ *   · 方寸自己的数据根 → 即使 git 干净，task-data / memory 也不在 git 里，先打数据快照。
  */
-function preflightBeforeDispatch(projectId: string, kind: DispatchKind, opts?: DispatchOptions): PreflightResult | null {
-  if (kind !== 'work') return null
+interface PreflightGate {
+  block?: PreflightResult
+  snapshot?: SnapshotResult
+}
+
+function samePath(a: string, b: string): boolean {
+  try {
+    return path.resolve(fs.realpathSync(a)).toLowerCase() === path.resolve(fs.realpathSync(b)).toLowerCase()
+  } catch {
+    return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+  }
+}
+
+function preflightBeforeDispatch(projectId: string, kind: DispatchKind, opts?: DispatchOptions): PreflightGate {
+  if (kind !== 'work') return {}
   const repo = repoOfProject(projectId)
-  if (!repo) return null
+  if (!repo) return {}
+
+  const dataDir = getDataDir()
+  // ① 数据根：git 不保护 task-data / memory，永远先打数据快照（干净也要打）
+  if (samePath(repo, dataDir)) {
+    const pf = preflightProject(repo, { allowDirty: opts?.allowDirty === true })
+    if (!pf.ok && pf.code !== 'not-git') return { block: pf }
+    const snap = snapshotDataRoot(projectId, dataDir)
+    if (!snap.ok) {
+      return { block: { ...pf, ok: false, code: 'error', reason: `数据根写前快照失败：${snap.error || '未知原因'}` } }
+    }
+    return { snapshot: snap }
+  }
+
+  // ② 普通 git 项目：脏 / detached 按原判据
   const pf = preflightProject(repo, { allowDirty: opts?.allowDirty === true })
-  return pf.ok ? null : pf
+  if (pf.ok) return {}
+  if (pf.code !== 'not-git') return { block: pf }
+
+  // ③ 非 git 项目：不空手开工 —— 先打整目录快照（排除 node_modules/.git 等重目录）
+  const snap = snapshotNonGitProject(projectId, repo, dataDir)
+  if (!snap.ok) {
+    return {
+      block: {
+        ...pf,
+        ok: false,
+        code: 'error',
+        reason: `${pf.reason || '不是 git 仓库'}；${snap.error || '写前快照失败，不能空手开工'}`,
+      },
+    }
+  }
+  return { snapshot: snap }
 }
 
 export function dispatchToDsh(
@@ -864,13 +914,13 @@ export function dispatchMessageToDsh(
   // ①b 开工前安全闸（2026-11-29）：真项目派单前先看工作区。
   //    判据与 `scripts/preflight-project.cjs` 同一套；**失败即停，一个文件都不写**。
   //    这一步在总闸之后、建包之前 —— 不要先拼一万字上下文再告诉用户"工作区是脏的"。
-  const pfBlock = preflightBeforeDispatch(pid, kind, opts)
-  if (pfBlock) {
+  const gateResult = preflightBeforeDispatch(pid, kind, opts)
+  if (gateResult.block) {
     return {
       ok: false,
       reason: 'preflight',
-      preflight: pfBlock,
-      error: preflightDispatchBlockText(pfBlock),
+      preflight: gateResult.block,
+      error: preflightDispatchBlockText(gateResult.block),
       projectId: pid,
       kind,
       enabled: true,
@@ -951,6 +1001,7 @@ export function dispatchMessageToDsh(
       leftToday: gate.leftToday,
       // 倒计时长度以**共享设置**为准：设置页改成 120 秒，这里立刻是 120 秒。
       cooldownMs: settings.cooldownSec * 1000,
+      ...(gateResult.snapshot ? { preflightSnapshot: gateResult.snapshot } : {}),
     }
   } catch (e: any) {
     return { ok: false, error: String(e?.message || e) }
