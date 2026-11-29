@@ -33,6 +33,8 @@ import { ensureDispatchSecret, newDispatchNonce, signDispatch } from './dispatch
 import { DISPATCH_SETTINGS_DEFAULTS, checkDispatch, dispatchGateText } from '../../shared/dispatchGate'
 import { appendDispatchAudit, lastDispatchAttemptMs, readDispatchAudit, readDispatchSettings } from './dispatchConfig'
 import { describeDispatchDelivery } from '../../shared/dispatchDelivery'
+// 开工前安全闸（2026-11-29 · 卡 真实项目开工前安全闸）：派工流程里自动跑，不再靠人记得
+import { preflightProject, preflightDispatchBlockText, type PreflightResult } from './preflightProject'
 // 开工拷问（2026-11-28）：任务书第一屏就把 5 问摆出来；不写进卡 → 状态闸会拒。
 import { INTERROGATION_BRIEF } from '../../shared/interrogation'
 import type { DispatchConsumerProbe, DispatchDelivery } from '../../shared/dispatchDelivery'
@@ -573,6 +575,12 @@ export interface DispatchResult {
   logRunning?: boolean
   /** 没标上 / 没动它的原因（有值 ≠ 派单失败；派单文件已经落盘了） */
   logRunningError?: string
+  /**
+   * 开工前安全闸的结果（2026-11-29）。
+   * `ok:false + reason:'preflight'` = 这次**一个文件都没写**，界面可据 `preflight.code`
+   * 决定是提示清理工作区，还是问“确认要一起改吗”后带 `allowDirty` 重发。
+   */
+  preflight?: PreflightResult
 }
 
 /**
@@ -684,13 +692,38 @@ export function normalizeDispatchKind(raw: unknown): DispatchKind {
  * @param now 模拟时刻（只给测试/回放用）。真实调用不传 = 现在。
  *            冷却判定与文件头 `at` 都用它，测试才不用真等 10 秒。
  */
+export interface DispatchOptions {
+  /**
+   * 工作区有未提交改动时是否仍然派单（默认 false = 拦下）。
+   * 只有用户在界面上**明确确认“要一起改”**后才传 true；
+   * detached HEAD / 不是 git 仓库这两类**不因它放行**。
+   */
+  allowDirty?: boolean
+}
+
+/**
+ * 派单前的开工安全闸（2026-11-29）。
+ *
+ * 只对 `work` 生效：`plan` 是只读规划，不该因为工作区脏而被拦。
+ * 项目没登记仓库路径（纯记忆/台账类项目）→ 没东西可扫，跳过。
+ * 返回 null = 通过；返回结果 = 拦下（调用方原样回给界面）。
+ */
+function preflightBeforeDispatch(projectId: string, kind: DispatchKind, opts?: DispatchOptions): PreflightResult | null {
+  if (kind !== 'work') return null
+  const repo = repoOfProject(projectId)
+  if (!repo) return null
+  const pf = preflightProject(repo, { allowDirty: opts?.allowDirty === true })
+  return pf.ok ? null : pf
+}
+
 export function dispatchToDsh(
   projectId: string,
   kindRaw?: unknown,
   now: number = Date.now(),
   consumer?: DispatchConsumerProbe | null,
+  opts?: DispatchOptions,
 ): DispatchResult {
-  return dispatchMessageToDsh(projectId, kindRaw, '', now, consumer)
+  return dispatchMessageToDsh(projectId, kindRaw, '', now, consumer, '', opts)
 }
 
 /**
@@ -766,6 +799,8 @@ export function dispatchMessageToDsh(
    *   ③ 失败不报给用户（杀不了派单），但要如实写进返回值，免得"标没标上"变成猜。
    */
   logId?: string,
+  /** 2026-11-29：开工安全闸的放行开关（只有用户明确确认“要一起改”才传） */
+  opts?: DispatchOptions,
 ): DispatchResult {
   const pid = String(projectId || '').trim()
   if (!pid) return { ok: false, error: '没给项目 id' }
@@ -823,6 +858,22 @@ export function dispatchMessageToDsh(
       error,
       projectId: pid,
       kind,
+    }
+  }
+
+  // ①b 开工前安全闸（2026-11-29）：真项目派单前先看工作区。
+  //    判据与 `scripts/preflight-project.cjs` 同一套；**失败即停，一个文件都不写**。
+  //    这一步在总闸之后、建包之前 —— 不要先拼一万字上下文再告诉用户"工作区是脏的"。
+  const pfBlock = preflightBeforeDispatch(pid, kind, opts)
+  if (pfBlock) {
+    return {
+      ok: false,
+      reason: 'preflight',
+      preflight: pfBlock,
+      error: preflightDispatchBlockText(pfBlock),
+      projectId: pid,
+      kind,
+      enabled: true,
     }
   }
 

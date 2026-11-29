@@ -4587,6 +4587,26 @@ function armDispatchCooldown(pid: string, ms: number): void {
 }
 
 /**
+ * 开工前安全闸拦下时（2026-11-29）：只有“工作区脏”这一类可以确认后重发。
+ * detached HEAD / 不是 git 仓库不给绕 —— 那两种情况下 agent 改坏了没法回滚。
+ * 返回 true = 用户明确确认“要一起改”（调用方带 allowDirty 重发）。
+ */
+function confirmDirtyDispatch(r: any): boolean {
+  const pf = r && r.preflight
+  if (!r || r.reason !== 'preflight' || !pf) return false
+  if (pf.code !== 'dirty') return false
+  const shown = (pf.dirty || []).slice(0, 8).join('\n')
+  const extra = Number(pf.dirtyCount) > (pf.dirty || []).length
+    ? `\n…还有 ${Number(pf.dirtyCount) - (pf.dirty || []).length} 个`
+    : ''
+  return confirm(
+    `开工前检查：工作区有 ${pf.dirtyCount} 个未提交改动。\n\n${shown}${extra}\n\n`
+    + '继续发送？agent 可能把这些改动一起提交或覆盖。\n'
+    + '（先提交或 stash 再发更安全；点“取消”就停在这里）',
+  )
+}
+
+/**
  * 把项目的上下文包**发送给 DSH**（2026-11-17 · 暮雨：「管子现在就做，它是其他一切的前提」）。
  *
  * ⚠ 文案口径：**UI 上是「发送给 DSH」，不是「派给 DSH」**。
@@ -4664,9 +4684,18 @@ async function dispatchToDsh(
     })
     if (!go) return false
     // 2026-11-26：带任务书的派单走同一条通道（prefix 在签名范围内，模式 marker 也在里面）。
-    const r: any = message.trim() && typeof tegula.dispatchMessageDsh === 'function'
-      ? await tegula.dispatchMessageDsh(pid, kind, message)
-      : await tegula.dispatchDsh(pid, kind)
+    const send = (allowDirty = false) => message.trim() && typeof tegula.dispatchMessageDsh === 'function'
+      ? tegula.dispatchMessageDsh(pid, kind, message, undefined, allowDirty ? { allowDirty: true } : undefined)
+      : tegula.dispatchDsh(pid, kind, allowDirty ? { allowDirty: true } : undefined)
+    let r: any = await send()
+    // 2026-11-29：主进程开工安全闸拦下脏工作区 → 用户确认后带 allowDirty 重发一次。
+    if (r && r.reason === 'preflight') {
+      if (!confirmDirtyDispatch(r)) {
+        showToast(String(r.error || '开工前检查没过'), 'error')
+        return false
+      }
+      r = await send(true)
+    }
     if (!r || r.ok === false) {
       // 主进程的冷却闸（渲染层状态与它不一致时以它为准，并据此起倒计时）
       if (r && r.cooling && Number(r.leftMs) > 0) {
@@ -4883,7 +4912,17 @@ async function dispatchLogToDsh(log: any): Promise<void> {
     ].filter(Boolean)
     const msg = parts.join('\n')
     // 2026-11-24（暮雨第 1 条）：带上 logId —— 派单成功后主进程会把**这一条**日志标进行中。
-    const r: any = await tegula.dispatchMessageDsh(pid, 'work', msg, id)
+    const sendLog = (allowDirty = false) =>
+      tegula.dispatchMessageDsh(pid, 'work', msg, id, allowDirty ? { allowDirty: true } : undefined)
+    let r: any = await sendLog()
+    // 2026-11-29：开工安全闸拦下脏工作区 → 确认后重发一次（detached / 非 git 不给绕）。
+    if (r && r.reason === 'preflight') {
+      if (!confirmDirtyDispatch(r)) {
+        showToast(String(r.error || '开工前检查没过'), 'error')
+        return
+      }
+      r = await sendLog(true)
+    }
     if (!r || r.ok === false) {
       if (r && r.disabled) {
         await refreshDispatchGate()

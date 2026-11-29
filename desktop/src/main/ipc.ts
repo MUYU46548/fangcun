@@ -931,12 +931,12 @@ export function registerIpcHandlers(): void {
   //
   // 2026-11-17 暮雨定案：「以后可以直接在 DSH 里派活**做规划**」→ 加 `kind` 参数。
   // 老调用方不传 = `work`，行为与 0.6.0 完全一致（零破坏）。
-  guardedHandle('context:dispatchDsh', async (_event, projectId: string, kind?: string) => {
+  guardedHandle('context:dispatchDsh', async (_event, projectId: string, kind?: string, opts?: any) => {
     try {
       // 2026-11-24（暮雨第 8 条）：先把"消费方在不在场"探出来，再写派单 ——
       // 探测不做，返回的话就只能说"已排队，不知道有没有人取"。
       const consumer = await safeProbeConsumer()
-      return contextPack.dispatchToDsh(String(projectId || ''), kind, Date.now(), consumer)
+      return contextPack.dispatchToDsh(String(projectId || ''), kind, Date.now(), consumer, opts)
     } catch (e: any) {
       return { ok: false, error: e?.message || String(e) }
     }
@@ -945,13 +945,14 @@ export function registerIpcHandlers(): void {
   // 带任务书的派单（2026-11-20 · D-150）：文档拆卡 / 出单改成 DSH 派单，
   // 不再调方寸自己的模型（llm:docToDrafts / llm:planBatch 已删）。
   // 任务书由界面固定生成，不是 agent 传的自由文本；冷却/清理与上面同一条链路。
-  guardedHandle('context:dispatchMessage', async (_event, projectId: string, kind: string, message: string, logId?: string) => {
+  guardedHandle('context:dispatchMessage', async (_event, projectId: string, kind: string, message: string, logId?: string, opts?: any) => {
     try {
       const consumer = await safeProbeConsumer()
       // logId 只用于「派单成功后把这条日志标进行中」（2026-11-24 暮雨第 1 条）。
       // 老调用方不传 = 与之前逐字一致（零破坏）。
+      // opts.allowDirty 只由界面在用户明确确认后传（开工安全闸）。
       return contextPack.dispatchMessageToDsh(
-        String(projectId || ''), kind, String(message || ''), Date.now(), consumer, String(logId || ''),
+        String(projectId || ''), kind, String(message || ''), Date.now(), consumer, String(logId || ''), opts,
       )
     } catch (e: any) {
       return { ok: false, error: e?.message || String(e) }

@@ -8,6 +8,7 @@
  * 只读：跑完仓库状态不变。
  */
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const { execFileSync } = require('child_process')
 const { mkTmp } = require('./_tmp.cjs')
@@ -42,8 +43,13 @@ check('★★ 有未提交改动 → 默认拒绝（防把别人的活一起提�
 const dirtyOk = preflight(REPO, { allowDirty: true })
 check('★ --allow-dirty 才放行，且仍如实报脏', dirtyOk.ok === true && /1 个未提交/.test(dirtyOk.reason), dirtyOk.reason)
 
-const notGit = preflight(TMP)
+// ⚠ “不是 git”的目录**不能**建在仓库的 .test-tmp 里 —— 那是 fangcun 仓库内部，
+// `git rev-parse` 会一路找到外层仓库，判成“在别人的 git root 内 / 工作区脏”，
+// 而不是“不是 git 仓库”。必须放到任何仓库之外的系统临时目录。
+const NOT_GIT = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-preflight-nongit-'))
+const notGit = preflight(NOT_GIT)
 check('★★ 不是 git 仓库 → 拒绝', notGit.ok === false && /不是 git/.test(notGit.reason), notGit.reason)
+try { fs.rmSync(NOT_GIT, { recursive: true, force: true }) } catch { /* 系统临时目录，删不掉也不留项目里 */ }
 const missing = preflight(path.join(TMP, 'nope'))
 check('★ 路径不存在 → 拒绝', missing.ok === false && /路径不存在/.test(missing.reason), missing.reason)
 

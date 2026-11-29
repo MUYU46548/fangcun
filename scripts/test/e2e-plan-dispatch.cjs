@@ -129,7 +129,13 @@ check('问卷保存不再全库扫描（refreshDeckNotice 里不许 listDecks）
 check('问卷保存改成只读这一卷（getDeck）', /getDeck\(deck\)/.test(refreshBody))
 const qnModal = read('desktop/src/renderer/components/QuestionnaireModal.vue')
 const qnModalCode = qnModal.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-check('问卷长文本不再 v-model 逐字重渲染', !/v-model="editText"/.test(qnModalCode) && /:value="editText"/.test(qnModalCode))
+// 2026-11-29 修：这条断言停在旧实现上 —— 现在文本域是**非受控**的，
+// 既不 v-model 也不 :value（2026-11-27 的注释原话：「之后不再绑定 value」）。
+// 判据改成：① 不再逐字 v-model；② 有 ref + 打开时填一次初值的机制；③ 没有把 value 绑回去。
+check('问卷长文本不再 v-model 逐字重渲染', !/v-model="editText"/.test(qnModalCode))
+check('问卷文本域改成非受控（ref + 初值填充，不绑 value）',
+  /editOneEl|editAllEl/.test(qnModalCode) && /el\.value = editText\.value/.test(qnModalCode)
+  && !/:value="editText"/.test(qnModalCode))
 check('问卷输入落到非响应式原文（防抖落盘仍保留）', /let editDraftText/.test(qnModalCode) && /editDraftText = el \? el\.value/.test(qnModalCode))
 
 console.log('')
