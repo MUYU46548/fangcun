@@ -2855,27 +2855,32 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
       else if (String(r).indexOf('click:') !== 0) break
       await sleep(420)
     }
-    // 未批准的卷：先批准才给“落成任务卡”（这也是它本来的规矩）
+    // 未批准的卷：先批准才给出口（这也是它本来的规矩）
     const hadApprove = await js(`(() => {
       const b = [...document.querySelectorAll('#qn-modal button')].find(x => (x.textContent||'').indexOf('批准并落库') >= 0)
       if (!b) return false
       b.click(); return true
     })()`)
     if (hadApprove) await sleep(900)
-    const cardBtn = await js(findByText('#qn-modal button', '落成任务卡'))
-    check('★★ 三块③ · 批准后结果页真给「落成任务卡」（不是在源码里存在而已）',
-      !!openedDeck2 && inSummary && cardBtn && cardBtn.ok,
-      JSON.stringify({ openedDeck2, inSummary, hadApprove, ftTrace, cardBtn }))
-    await shot('03-问卷-落成任务卡')
-    const cardBefore = await js(`window.__fcTest.callCount('questionnaireMakeCards')`)
+    // 2026-11-28（问卷 S3=A）：旧的「落成任务卡」已按决定撤掉 —— 它会按题落一堆
+    // 没有交付物的回执。现在批准后给的是「去开施工单」：关卷 → 决策页（带这一卷过滤）。
+    const workBtn = await js(findByText('#qn-modal button', '去开施工单'))
+    check('★★ 三块③ · 批准后结果页真给「去开施工单」（不再走旧的按题落卡）',
+      !!openedDeck2 && inSummary && workBtn && workBtn.ok,
+      JSON.stringify({ openedDeck2, inSummary, hadApprove, ftTrace, workBtn }))
+    await shot('03-问卷-去开施工单')
     await js(`(() => {
-      const b = [...document.querySelectorAll('#qn-modal button')].find(x => (x.textContent || '').includes('落成任务卡'))
+      const b = [...document.querySelectorAll('#qn-modal button')].find(x => (x.textContent || '').includes('去开施工单'))
       if (b && !b.disabled) b.click(); return true
     })()`)
-    await sleep(800)
-    const cardAfter = await js(`window.__fcTest.callCount('questionnaireMakeCards')`)
-    check('★★ 三块③ · 点「落成任务卡」走 questionnaireMakeCards（真落卡，不是提示成功）',
-      cardAfter > cardBefore, `before=${cardBefore} after=${cardAfter}`)
+    await sleep(700)
+    const afterWork = await js(`(() => ({
+      modal: !!document.querySelector('#qn-modal'),
+      decisions: !!document.querySelector('.decisions-view'),
+    }))()`)
+    check('★★ 三块③ · 点「去开施工单」→ 关卷并进决策页（不是提示成功）',
+      !!afterWork && afterWork.modal === false && afterWork.decisions === true,
+      JSON.stringify(afterWork))
     await js(`(() => { const b = [...document.querySelectorAll('#qn-modal button')].find(x => (x.textContent||'').trim() === '关闭'); if (b) b.click(); return true })()`)
     await sleep(300)
   }
