@@ -536,6 +536,16 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     check('★★ 开工简报最多 5 条（且 truncated 说出来）',
       scaleBrief.items.length === 5 && scaleBrief.truncated === true,
       JSON.stringify({ returned: scaleBrief.items.length, total: scaleBrief.total }))
+
+    // 2026-11-29 事故：旧版审批不写「审批时间」，读口不能给空串（会被误判成“没批过”）。
+    const legacyTag = 'zzlegacyapproval'
+    mem.createMemory({
+      type: '教训', title: '旧版审批时间 ' + legacyTag, body: '旧版审批时间正文',
+      source: 'e2e-memory（旧版审批）', project: 'fangcun-base',
+    })
+    const legacyRow = mem.searchMemory({ q: legacyTag }).rows[0] || {}
+    check('★★ 有效但无审批时间的旧条目 → 读口给「历史版本未记录」（不是空串）',
+      legacyRow.approvalTime === '历史版本未记录', JSON.stringify({ approvalTime: legacyRow.approvalTime }))
   } finally {
     data.setDataDir(realRoot)
     try { fs.rmSync(tmpRoot, { recursive: true, force: true }) } catch { /* 清不掉就算了，别让它盖住结论 */ }

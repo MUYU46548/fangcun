@@ -426,7 +426,13 @@ export function scanEntries(): MemoryEntry[] {
       // 2026-11-29：检索行必须能带出「为什么被驳回」。否则 agent 按需查已撤销时，
       // 只看到一句 claim，会把它当成现行规矩 —— 这正是用户担心的。
       approvalNote: String(fm['审批备注'] || ''),
-      approvalTime: String(fm['审批时间'] || ''),
+      // 2026-11-29 事故：0.8.16 及以前审批不写「审批时间」，只看空值会把“已审批”误判成“没批过”。
+      // 读口对「有效 / 已撤销但没有时间」的旧条目给一句明确的话，而不是空串；
+      // 新审批由 setMemoryStatus 写真实 ISO，不会落到这个分支。
+      approvalTime: String(fm['审批时间'] || (
+        (String(fm['状态'] || '') === '有效' || String(fm['状态'] || '') === '已撤销')
+          ? '历史版本未记录' : ''
+      )),
       tags: Array.isArray(fm['tags']) ? fm['tags'].map((x: any) => String(x)) : [],
       format,
       scopeV3: formatScope(scopeOfEntry(fm)),
