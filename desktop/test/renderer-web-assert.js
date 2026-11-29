@@ -2634,6 +2634,16 @@
       const modalIn = await waitFor(() => !!$('#policy-modal'), 3000, '方针弹窗')
       check('★★ 项目方针弹窗能打开', opened && modalIn)
       if (modalIn) {
+        // 2026-11-29（暮雨：「界面很丑字很小，搞起来很不方便」）：字号与 6 块跳转条
+        const pvTa = $('#policy-modal textarea')
+        const pvLb = $('#policy-modal label')
+        const pvTaFs = pvTa ? parseFloat(getComputedStyle(pvTa).fontSize) : 0
+        const pvLbFs = pvLb ? parseFloat(getComputedStyle(pvLb).fontSize) : 0
+        check('★★ 方针正文 ≥14px（原来 12px，改长文很费劲）', pvTaFs >= 14, 'fontSize=' + pvTaFs)
+        check('★★ 方针 label ≥12px（原来 11px）', pvLbFs >= 12, 'fontSize=' + pvLbFs)
+        check('★★ 6 大块有跳转条（长文不用从头滚到尾）',
+          $$('#policy-modal .pf-nav a').length >= 6,
+          'links=' + $$('#policy-modal .pf-nav a').map((a) => (a.textContent || '').trim()).join('|'))
         // ── 2026-11-14：判词的四档选择器**整块拆掉了** ──────────────────────
         // 暮雨：「判词未通过，而且这堆东西貌似从来意义不大，反正根本看不懂」。
         // 病根：它把"这个项目值不值得往上堆内容"包装成「立得住/能玩/垃圾/未判」

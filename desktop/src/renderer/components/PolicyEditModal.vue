@@ -2,6 +2,16 @@
 <div id="policy-overlay" class="overlay" v-if="ctl.policyEdit_" @mousedown.self="ctl.closePolicyEditor()">
   <div id="policy-modal">
     <h3>项目方针：{{ ctl.policyEdit_.name }}</h3>
+    <!-- 2026-11-29（用户：「界面很丑字很小，搞起来很不方便」）：字号抬到正文 14 / label 13，
+         6 大块加一条跳转条；长文不用从头滚到尾。 -->
+    <nav class="pf-nav" aria-label="方针分区">
+      <a href="#pf-mission" @click.prevent="jump('pf-mission')">使命</a>
+      <a href="#pf-goal" @click.prevent="jump('pf-goal')">当前目标</a>
+      <a href="#pf-scenario" @click.prevent="jump('pf-scenario')">应用场景</a>
+      <a href="#pf-boundary" @click.prevent="jump('pf-boundary')">方针边界</a>
+      <a href="#pf-structure" @click.prevent="jump('pf-structure')">结构地图</a>
+      <a href="#pf-facts" @click.prevent="jump('pf-facts')">项目事实</a>
+    </nav>
     <!-- 2026-11-14 整块拆掉「核心判词」——
          暮雨原话：「判词未通过，而且这堆东西貌似从来意义不大，反正根本看不懂」。
          他说得对，而且病根很具体：这套东西把"这个项目值不值得往上堆内容"
@@ -23,25 +33,25 @@
       <Button v-if="missionDraftBtnVisible" variant="ghost" size="sm" class="pf-mission-draft"
         :title="missionDraftHint" @click="ctl.draftMissionNow()">📄 从 README 取一句</Button>
     </div>
-    <textarea v-model="ctl.policyEdit_.mission" placeholder="例：本地优先的多 agent 任务调度台"></textarea>
+    <textarea id="pf-mission" v-model="ctl.policyEdit_.mission" placeholder="例：本地优先的多 agent 任务调度台"></textarea>
     <!-- 草稿取回来之后把**原文**摆出来：让人一眼能核"它有没有被改写过" -->
     <div v-if="ctl.policyEdit_.__missionSource" class="pf-mission-src">
       <span class="pf-mission-src-tag">摘自 {{ ctl.policyEdit_.__missionSourceFile }}</span>
       <span class="pf-mission-src-text">{{ ctl.policyEdit_.__missionSource }}</span>
     </div>
     <label>当前目标（本阶段要达成什么 + 怎么算完成）</label>
-    <textarea v-model="ctl.policyEdit_.goal" placeholder="例：稳定可用、承接真实业务数据"></textarea>
+    <textarea id="pf-goal" v-model="ctl.policyEdit_.goal" placeholder="例：稳定可用、承接真实业务数据"></textarea>
     <label>应用场景（给谁用、在哪用）</label>
-    <textarea v-model="ctl.policyEdit_.scenario" placeholder="例：个人，桌面日常使用"></textarea>
+    <textarea id="pf-scenario" v-model="ctl.policyEdit_.scenario" placeholder="例：个人，桌面日常使用"></textarea>
     <label>方针边界（怎么干、不干什么）</label>
-    <textarea v-model="ctl.policyEdit_.boundary" placeholder="例：元层铁律——永不内置模型能力；Agent 层归外部专家团"></textarea>
+    <textarea id="pf-boundary" v-model="ctl.policyEdit_.boundary" placeholder="例：元层铁律——永不内置模型能力；Agent 层归外部专家团"></textarea>
     <!-- 029：结构地图此前**只存在于文件里**，界面上完全看不到 —— 用户验收驳回原话
          “找不到在哪里”。这里把它变成一个能看能改的普通小节（不再需要手工翻文件）。 -->
     <label>
       结构地图（模块清单 + 每模块一句话职责 + 主数据流）
       <span class="pf-label-hint">第一行必须是“&gt; 最后核实：YYYY-MM-DD”——烂地图比没地图危险，因为读者不知道它烂</span>
     </label>
-    <textarea class="tall" v-model="ctl.policyEdit_.structureMap"
+    <textarea id="pf-structure" class="tall" v-model="ctl.policyEdit_.structureMap"
       placeholder="&gt; 最后核实：2026-09-28&#10;- 模块清单：…&#10;- 主数据流：数据从哪来 → 经过谁 → 落到哪 → 谁读它"></textarea>
     <div class="pf-map-tools">
       <Button variant="ghost" size="tool" type="button" @click="ctl.stampStructureMap()" title="把“最后核实”那行改成今天 —— 你刚确认过内容仍然成立">✓ 标记今天已核实</Button>
@@ -54,7 +64,7 @@
       项目事实（机器/工程层面的硬事实，一行一条）
       <span class="pf-label-hint">写进去会随任务书下发给 agent；空着就不写这一节（不留空标题，那会让人以为"填了但没保存"）</span>
     </label>
-    <textarea v-model="ctl.policyEdit_.projectFacts"
+    <textarea id="pf-facts" v-model="ctl.policyEdit_.projectFacts"
       placeholder="例：主进程所有 IPC 都经 guarded-ipc.ts 写进日志（写日志不会抛错）&#10;例：工具函数一律放进 desktop/src/shared/，不要写在界面组件里">
     </textarea>
     <div class="acts">
@@ -90,4 +100,9 @@ const missionDraftHint = computed(() => {
     ? `从 ${repo} 的 README 里取一句原文填进来（不保存，你可以再改）`
     : '这个项目没登记工作目录，读不到 README —— 得你自己写一句'
 })
+
+function jump(id: string): void {
+  const el = document.getElementById(id)
+  if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+}
 </script>

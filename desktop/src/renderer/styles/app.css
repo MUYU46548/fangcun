@@ -3178,14 +3178,18 @@ button[data-cost]::after {
 .pv-arch-group .pv-diagram { border-right: 1px solid var(--border); }
 .pv-arch-group .pv-diagram:hover, .pv-arch-group .pv-archself:hover { background: var(--tint); }
 .pv-arch-group .pv-archself { color: var(--accent); font-weight: 600; }
-#policy-modal { background: #fff; border-radius: 16px; padding: 18px 20px; width: 700px; max-width: calc(100vw - 48px); max-height: 88vh; overflow-y: auto; box-shadow: var(--shadow); border: 1px solid var(--border); }
+#policy-modal { background: #fff; border-radius: 16px; padding: 18px 20px; width: 700px; max-width: calc(100vw - 48px); max-height: 88vh; overflow-y: auto; box-shadow: var(--shadow); border: 1px solid var(--border); font-size: 14px; }
 /* 方针弹窗必须盖在设置面板之上：两者都用 .overlay（z-index:60），而设置面板在 DOM 里更靠后，
    同层级下后出现的赢 —— 于是从设置里点方针，弹窗被设置整个盖住（用户 2026-09-25 第 3 条）。
    给方针overlay 一个更高的层级，任何入口点进来都看得见。 */
 #policy-overlay { z-index: 90; }
-#policy-modal h3 { margin: 0 0 12px; font-size: 16px; }
-#policy-modal label { font-size: 11px; color: var(--muted); margin: 8px 0 4px; display: block; }
-#policy-modal textarea { width: 100%; box-sizing: border-box; min-height: 56px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; resize: vertical; }
+#policy-modal h3 { margin: 0 0 12px; font-size: 17px; }
+#policy-modal label { font-size: 13px; color: var(--muted); margin: 10px 0 5px; display: block; }
+#policy-modal textarea { width: 100%; box-sizing: border-box; min-height: 64px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; line-height: 1.65; resize: vertical; }
+/* 2026-11-29：6 大块跳转条 —— 长文不用从头滚到尾 */
+.pf-nav { position: sticky; top: -18px; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 8px; padding: 8px 0; background: #fff; border-bottom: 1px solid var(--line-2); }
+.pf-nav a { font-size: 12px; color: var(--ink); text-decoration: none; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--tint-3); }
+.pf-nav a:hover { background: var(--tint); }
 
 /* 右键菜单样式。
    ⚠ 2026-10-14（第 ④ 步第二单）：**任务卡**那份菜单已换成 `components/TaskCardMenu.vue`
@@ -4036,8 +4040,8 @@ button[data-cost]::after {
 }
 .smap-pending:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 /* 方针弹窗里的结构地图小节（029）：要够高，第一行是“最后核实”日期 */
-#policy-modal textarea.tall { min-height: 190px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.6; }
-.pf-label-hint { display: block; font-weight: 400; color: var(--muted); font-size: 10.5px; margin-top: 2px; line-height: 1.5; }
+#policy-modal textarea.tall { min-height: 190px; font-family: ui-monospace, Consolas, monospace; font-size: 13.5px; line-height: 1.6; }
+.pf-label-hint { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.55; }
 .pf-map-tools { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
 .pf-map-tip { font-size: 10.5px; color: var(--muted); }
 /* 核心判词（2026-11-12）：按钮走基座 Button，输入框默认是**单行** ——
