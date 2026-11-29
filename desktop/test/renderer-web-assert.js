@@ -7410,6 +7410,45 @@
       b.click(); return true
     }
 
+    // ── 设置搜索（2026-11-29）：暮雨「设置藏太深，找了超过五分钟」──────────
+    {
+      const sSearch = $('#settings-search')
+      check('★★ 设置里有搜索框（不知道在哪一类时先搜）', !!sSearch)
+      if (sSearch) {
+        sSearch.value = '冷却'
+        sSearch.dispatchEvent(new Event('input', { bubbles: true }))
+        await sleep(150)
+        const hits = $$('#settings-search-hits button')
+        const dshHit = hits.find((b) => /DSH 派单/.test(b.textContent || ''))
+        check('★★ 搜「冷却」能命中 DSH 派单（跨分类，不用先知道它在 Agent）', !!dshHit,
+          hits.map((b) => (b.textContent || '').trim()).join('|'))
+        if (dshHit) {
+          dshHit.click()
+          await sleep(400)
+          const onBtn = navBtns().find((b) => /(^|\s)on(\s|$)/.test(String(b.className || '')))
+          check('★★ 点搜索结果 → 真切到 Agent 分类', !!onBtn && /Agent/.test(onBtn.textContent || ''),
+            onBtn ? onBtn.textContent : 'no on')
+          check('★ 跳过去后 DSH 派单小节可见（不是只切了页签）',
+            await waitFor(() => {
+              const s = $('#set-dsh-dispatch')
+              return !!s && s.offsetParent !== null
+            }, 2000, 'set-dsh-dispatch'))
+        }
+        sSearch.value = '没有这个设置zzz'
+        sSearch.dispatchEvent(new Event('input', { bubbles: true }))
+        await sleep(120)
+        check('★ 搜不到时说清怎么试（不是干瞪眼）',
+          /没找到/.test((($('#settings-search-hits') || {}).textContent) || ''),
+          (($('#settings-search-hits') || {}).textContent || '').slice(0, 80))
+        sSearch.value = ''
+        sSearch.dispatchEvent(new Event('input', { bubbles: true }))
+        await sleep(80)
+        check('★ 清空后命中列表收起', !$('#settings-search-hits'))
+        clickNav('通用')
+        await sleep(250)
+      }
+    }
+
     // ⚠ 这是“通用”类的**小节清单 + 顺序**（产品事实，不是夹具数量）。
     //   2026-10-25 加了“念头长度上限”，旧断言写死 length===2 当场变红 —— 它挡对了：
     //   万一哪天分类隔离失效、别类小节漏出来，这条也会同样响。加小节时同步这张清单。

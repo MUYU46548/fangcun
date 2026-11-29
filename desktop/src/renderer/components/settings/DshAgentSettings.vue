@@ -87,7 +87,7 @@ onMounted(() => { void loadDispatchPrefs() })
 <template>
   <!-- 花钱动作确认（2026-11-20 · 暮雨）：默认开；关掉后按钮仍带金色 ¥ 角标，
        但不再弹窗。弹窗里勾「以后不再提示」也会把这里关掉。 -->
-  <div class="sect" v-show="active">
+  <div class="sect" id="set-cost-confirm" v-show="active">
     <h4>花钱动作前确认</h4>
     <label class="chk" title="调用 DSH 或模型前先弹窗说明可能产生的费用；关掉后不再拦，但按钮仍有 ¥ 角标">
       <input type="checkbox" :checked="costConfirm" @change="onCostConfirmChange" />
@@ -98,7 +98,7 @@ onMounted(() => { void loadDispatchPrefs() })
   <!-- DSH 派单总闸（2026-11-21 · 暮雨：「设置页里没看到任何地方能设置 DSH 调用限制」）。
        默认关：没打开之前三个入口全置灰，插件也整目录拒收 ——
        「没人点，就开不出来」是结构事实，不靠纪律、不靠上限。 -->
-  <div class="sect" v-show="active">
+  <div class="sect" id="set-dsh-dispatch" v-show="active">
     <h4>DSH 派单（花费会话）</h4>
     <div class="hint">
       默认<b>关闭</b>：没打开之前，「发送给 DSH / 让 DSH 做规划 / 日志发送」全部置灰，

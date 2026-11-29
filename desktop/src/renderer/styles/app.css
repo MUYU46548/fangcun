@@ -1954,6 +1954,11 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
   font-variant-numeric: tabular-nums; min-width: 74px; text-align: right; flex: none; }
 #smodal .retain-input { width: 92px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: #fff; color: var(--ink); outline: none; font-family: inherit; }
 #smodal .retain-input:focus { border-color: var(--accent); }
+/* 设置搜索（2026-11-29）：不另做浮层，命中列表就挂在输入框下方 */
+#smodal .settings-search { margin: 0 0 12px; }
+#smodal .settings-search .retain-input { width: 100%; max-width: 420px; }
+#smodal .settings-search-hits { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+#smodal .settings-search-hits .sn-name { font-weight: 600; }
 #smodal .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
 #smodal .hint.logpath { word-break: break-all; color: var(--ink); }
 #smodal .sect .pri { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer; margin-top: 8px; }

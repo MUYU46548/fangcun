@@ -176,7 +176,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
             </label>
           </div>
           <!-- 开机自启（2026-11-21）：默认关；只有勾选才写当前用户启动项。 -->
-          <div class="sect" v-show="active">
+          <div class="sect" id="set-startup" v-show="active">
             <h4>启动</h4>
             <label class="chk" title="会写入当前用户的 Windows 启动项；不需要管理员权限">
               <input type="checkbox" :checked="autoStart" :disabled="!autoStartSupported || autoStartBusy" @change="onAutoStartChange" />
@@ -190,7 +190,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
           <!-- 2026-11-21（卡 2bd6106a）：DSH 派单 / 花钱动作确认已搬进「Agent」分类，
                本页不再重复渲染（同一个开关两处能改 = 用户永远不知道哪份是真的）。 -->
 
-          <div class="sect" v-show="active">
+          <div class="sect" id="set-theme" v-show="active">
             <h4>外观主题</h4>
             <div class="hint">只换配色，不改布局；六套全部过可读性检查（正文 / 次要文字 / 按钮白字对比度 ≥ WCAG AA）。</div>
             <!-- 2026-11-22（用户：「主题亮暗两排，方寸也可以做」）：按明暗分组，各带文字标题。
@@ -222,7 +222,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
           <!-- 2026-10-30 卡 004：全局外观（阴影 / 扁平）——
                与上面的主题**互相独立**：换主题不改影子，换外观不改配色。
                默认扁平；选阴影后卡片 / 按钮 / 弹层按三档高度浮起来，即时生效、落 prefs.json。 -->
-          <div class="sect" v-show="active">
+          <div class="sect" id="set-appearance" v-show="active">
             <h4>外观形态</h4>
             <div class="hint">只换“有没有影子”，不改配色与布局；与上面的主题互不影响，随时可切回来。</div>
             <div class="appearance-row">
@@ -282,7 +282,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
           </div>
           <!-- 记忆开关（2026-11-20）：一个总开关 + 两个子开关。
                只影响 agent 的自动读写；记忆页照常可看可管。默认开（键不存在 = 开）。 -->
-          <div class="sect" v-show="active">
+          <div class="sect" id="set-memory" v-show="active">
             <h4>记忆</h4>
             <div class="hint">
               记忆是方寸的可选功能。这里只控制 <b>agent 会不会自动读记忆</b>；
