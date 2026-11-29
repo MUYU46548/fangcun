@@ -79,6 +79,7 @@ fs.writeFileSync(path.join(TMP, 'registry.yaml'), [
   '  - id: p-nogit', '    name: 非 git 项目', `    repo: ${JSON.stringify(notGit)}`,
   '  - id: p-overlap', '    name: 文件交集项目', `    repo: ${JSON.stringify(overlapRepo)}`,
   '  - id: p-overlap2', '    name: 文件不交集项目', `    repo: ${JSON.stringify(overlapRepo)}`,
+  '  - id: p-readonly', '    name: 只读派单项目', `    repo: ${JSON.stringify(dirty)}`,
   '  - id: p-norepo', '    name: 纯台账项目',
   '', ].join('\n'), 'utf-8')
 
@@ -216,6 +217,17 @@ const noOverlap = cp.dispatchMessageToDsh(
 )
 check('★ 没提到的脏文件不硬凑交集', noOverlap.ok === true && !noOverlap.fileOverlap,
   JSON.stringify({ ok: noOverlap.ok, overlap: noOverlap.fileOverlap, err: noOverlap.error }))
+
+// ── ⑤c 只读派单（架构图）：脏工作区不拦、也不打快照 ─────────────────────
+const readOnlyHit = cp.dispatchMessageToDsh(
+  'p-readonly', 'work', '只读扫描：画架构图，不要改项目文件', Date.now(), null, '', { readOnly: true },
+)
+check('★★ 架构图这类只读派单不被脏工作区拦（2026-11-29 实测事故）',
+  readOnlyHit.ok === true && !readOnlyHit.preflight && !readOnlyHit.preflightSnapshot,
+  JSON.stringify({ ok: readOnlyHit.ok, reason: readOnlyHit.reason, err: readOnlyHit.error }))
+const archSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'services', 'archDispatch.ts'), 'utf-8')
+check('★★ archDispatch 真的传了 readOnly:true（不是只改了闸）',
+  /readOnly:\s*true/.test(archSrc))
 
 // ── ⑥ 与 CLI 脚本同一口径（两份实现不许分叉）─────────────────────────
 for (const [name, dir] of [['干净', clean], ['脏', dirty], ['detached', detached], ['非 git', notGit]]) {

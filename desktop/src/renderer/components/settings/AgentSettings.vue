@@ -1,5 +1,5 @@
 <!--
-  设置 · Agent（2026-10-30 App.vue 拆分第八刀）：模型单价 / 挂机提醒 / Agent 预设 / MCP 写口。BYOK 配置与模型调用已按 2026-11-20 暮雨口径删除。
+  设置 · Agent（2026-10-30 App.vue 拆分第八刀）：挂机提醒 / Agent 预设 / MCP 写口。BYOK 配置、模型调用与模型单价配置已按 2026-11-20 / 2026-11-29 口径删除（只计 token）。
 -->
 <script setup lang="ts">
 import { inject, reactive, ref, watch } from 'vue'
@@ -8,7 +8,7 @@ import DshAgentSettings from './DshAgentSettings.vue'
 const props = defineProps<{ active: boolean }>()
 const ctx: any = inject('fc-settings')
 const {
-  addAgentPreset, addPriceRow, agentPresets, idleCfg, idleSave, idleSaving, loadUsageStats, newAgentName, priceMsg, priceRows, priceSaving, removeAgentPreset, savePrices, usageStats_,
+  addAgentPreset, agentPresets, idleCfg, idleSave, idleSaving, loadUsageStats, newAgentName, removeAgentPreset, usageStats_,
 } = ctx
 
 // ── MCP 写口（2026-11-11 · 卡《MCP 写口无闸》）────────────────────────────
@@ -99,38 +99,9 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
     <!-- 2026-11-21（卡 2bd6106a）：DSH 派单 / 花钱确认从「通用」搬进 Agent ——
          这两组决定 agent 会不会被开、会不会花钱，是 Agent 语义。 -->
     <DshAgentSettings :active="active" />
-    <!-- 模型单价（可选，2026-10-25 卡 005 B 档）——**空表就是"一律未折算"**。
-         为什么不内置默认价：暮雨原话“单价表从哪里来？每家都不一样，还随时可能变”。
-         内置常量过半年就是谎话，而且不会报错，只会安静地算错。 -->
-    <div class="sect" v-show="active">
-      <h4>模型单价（可选）</h4>
-      <div class="hint">
-        单位：<b>元 / 百万 tokens</b>。填了才会在月度报表里折算金额，并标“按你填的单价”；
-        <b>不填就是“未折算”</b> —— 方寸不内置任何默认价，也不再配置任何模型通道。
-      </div>
-      <div class="price-head" v-if="priceRows.length">
-        <span class="price-model">模型名</span>
-        <span class="price-num">输入价</span>
-        <span class="price-num">输出价</span>
-        <span class="price-del"></span>
-      </div>
-      <div class="price-rows">
-        <div class="price-row" v-for="(r, i) in priceRows" :key="'pr-' + i">
-          <input class="price-model font-[inherit]" v-model="r.model" placeholder="模型名（与请求里一致）" />
-          <input class="price-num font-[inherit]" type="number" min="0" step="0.01" v-model="r.in" placeholder="输入价" />
-          <input class="price-num font-[inherit]" type="number" min="0" step="0.01" v-model="r.out" placeholder="输出价" />
-          <button class="ghost price-del font-[inherit]" title="删掉这一行（保存后生效）" @click="priceRows.splice(i, 1)">✕</button>
-        </div>
-        <div class="price-empty" v-if="!priceRows.length">
-          还没有单价 —— 现在所有调用都是“未折算”。要用金额报表就加一行（模型名照抄设置里的那个）。
-        </div>
-      </div>
-      <div class="sect-btns">
-        <button class="ghost font-[inherit]" @click="addPriceRow">＋ 加一行</button>
-        <button class="pri font-[inherit]" :disabled="priceSaving" @click="savePrices">{{ priceSaving ? '保存中…' : '保存单价' }}</button>
-        <span class="price-state" v-if="priceMsg">{{ priceMsg }}</span>
-      </div>
-    </div>
+    <!-- 2026-11-29（暮雨实测）：「模型单价」是遗留功能 —— 同一个模型不同厂商的请求名都不一样，
+         填一张永远填不全的表只为了折算金额，不如只计 token（token 才是所有模型的通用货币）。
+         这里撤掉配置入口；历史记录里已经折算过的金额仍按原样显示，不重算、不删除。 -->
     <!-- AI 用量（2026-10-17 暮雨第 10 条：“说花销可见，但我看不到啊”）。
          数据源是 ai-trace.jsonl（主进程 llm:usageStats 汇总；BYOK 退场后主要是 external:dsh 上报）。
          ⚠ 只算**供应商真报了 usage** 的调用；没报的单列次数，不拿字符数折算成 token（不编数）。 -->

@@ -709,6 +709,13 @@ export interface DispatchOptions {
    * detached HEAD / 不是 git 仓库这两类**不因它放行**。
    */
   allowDirty?: boolean
+  /**
+   * 只读任务（架构图生成 / 扫描这类**不写项目文件**的派单）。
+   * 不检查工作区脏不脏，也不打写前快照 —— 它不改文件，脏工作区拦它没有意义
+   * （2026-11-29 用户实测：架构图派单被 `.workbuddy/` `design/` 两个未提交改动拦死）。
+   * 仍然只对登记了仓库路径的项目生效；没仓库的照旧跳过。
+   */
+  readOnly?: boolean
 }
 
 /**
@@ -740,6 +747,8 @@ function samePath(a: string, b: string): boolean {
 
 function preflightBeforeDispatch(projectId: string, kind: DispatchKind, opts?: DispatchOptions): PreflightGate {
   if (kind !== 'work') return {}
+  // 只读派单（架构图等）不碰项目文件：工作区脏不脏与它无关，也不该打快照。
+  if (opts?.readOnly) return {}
   const repo = repoOfProject(projectId)
   if (!repo) return {}
 

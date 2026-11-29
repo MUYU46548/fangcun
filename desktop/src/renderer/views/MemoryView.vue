@@ -243,6 +243,10 @@
           <span v-for="tg in r.tags" :key="tg" class="mem-chip">{{ tg }}</span>
           <span v-if="r.status === '已撤销'" class="mem-revoked" title="被驳回的提案（数据里叫「已撤销」）；文件不删，可恢复">已驳回</span>
           <span v-if="r.status === '待审批'" class="mem-pending">待审批</span>
+          <span v-if="r.approvalTime || r.approvalNote" class="mem-approved"
+            :title="'上次审批：' + (r.approvalTime ? fmtTime(r.approvalTime) : '时间不详') + (r.approvalNote ? ' · ' + r.approvalNote : '')">
+            上次审批 {{ r.approvalTime ? fmtTime(r.approvalTime) : '时间不详' }}<template v-if="r.approvalNote"> · {{ r.approvalNote }}</template>
+          </span>
           <span v-if="r.legacy" class="mem-legacy">旧格式</span>
         </div>
         <div class="mem-i-acts">

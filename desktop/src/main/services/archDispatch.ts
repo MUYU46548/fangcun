@@ -118,7 +118,9 @@ export async function dispatchArchToDsh(
 
   const dispatch = typeof deps.dispatch === 'function'
     ? deps.dispatch
-    : (projectId: string, text: string) => dispatchMessageToDsh(projectId, 'work', text)
+    : (projectId: string, text: string) =>
+      // 架构图是只读活（扫仓库出图，不写项目文件）：不要用脏工作区/快照闸拦它
+      dispatchMessageToDsh(projectId, 'work', text, Date.now(), null, '', { readOnly: true })
 
   let sent = dispatch(pid, prompt)
   // 冷却不是失败：等冷却过去再派一次（卡 80f271dd 要求同一项目 10 秒内只产生 1 个派单文件，

@@ -477,7 +477,9 @@
             const h = x.querySelector('h4')
             return x.offsetParent !== null && h && (h.textContent || '').indexOf('模型单价') >= 0
           })
-          check('★★ Agent 分类里有“模型单价（可选）”小节', !!sect)
+          // 2026-11-29（暮雨）：模型单价是遗留功能，已撤掉配置入口；只计 token。
+          check('★★ Agent 分类里不再有“模型单价”遗留配置（只计 token）', !sect,
+            sect ? '还在' : '')
           if (sect) {
             const st = (sect.textContent || '').replace(/\s+/g, ' ')
             check('★ 说明写明单位“元 / 百万 tokens”', st.indexOf('元 / 百万 tokens') >= 0, st.slice(0, 90))
