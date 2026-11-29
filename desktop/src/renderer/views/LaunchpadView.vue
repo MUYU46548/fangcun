@@ -3,7 +3,7 @@
       <div class="lp-header">
         <h3>启动台</h3>
         <div class="lp-ctrls">
-          <button @click="ctl.openAddApp">+ 添加应用</button>
+          <Button variant="ghost" size="tool" @click="ctl.openAddApp">+ 添加应用</Button>
           <Button variant="ghost" size="tool" @click="ctl.openConfigPath">打开配置</Button>
           <Button variant="ghost" size="tool" @click="ctl.refreshApps">⟳ 刷新</Button>
         </div>
