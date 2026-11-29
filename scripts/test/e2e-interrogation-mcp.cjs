@@ -10,6 +10,8 @@
  *  ② 没有 5 答 → 进「待验收」被拒（防止绕道）；
  *  ③ 有 5 答 → 进「进行中」放行；
  *  ④ `update_task` 直接改 status 也拦（不是只堵 move_status）。
+ *  ⑤ 收工闸：待验收没结果记录 → 拒；补上证据 → 放行（2026-11-29）
+ *  ⑥ **没有在制上限**：进行中再多也不许挡开工（2026-11-29 暮雨否掉上限）
  *
  * 运行：node scripts/test/e2e-interrogation-mcp.cjs
  */
@@ -114,10 +116,10 @@ check('★★ 被拒后状态不动', statusOf('task-close') === '待办', statu
 const f = call('move_status', { id: 'task-close', status: '待验收' })
 check('★★ 结果记录带证据 → 待验收放行', f.isError === false && f.body.ok === true, JSON.stringify(f.body))
 
-// ── 在制闸（2026-11-29）：同项目进行中到上限 → 不许再开新的 ────────────────
+// ── 没有「在制上限」（2026-11-29 暮雨否掉：「你想卡死全球用户？」）──────────
 {
-  // task-iq 已在进行中；再补 3 张到 WIP_LIMIT（4）
-  for (let i = 1; i <= 3; i++) {
+  // 同项目先堆 8 张「进行中」（远超曾经那个上限 4）
+  for (let i = 1; i <= 8; i++) {
     const id = 'task-doing' + i
     fs.writeFileSync(path.join(DATA_DIR, 'task-data', id + '.md'),
       ['---', 'id: ' + id, '标题: ' + id, '项目: [fangcun-base]', '状态: 进行中',
@@ -125,16 +127,8 @@ check('★★ 结果记录带证据 → 待验收放行', f.isError === false &&
   }
 }
 const g = call('move_status', { id: 'task-wip', status: '进行中' })
-check('★★ 同项目进行中满 4 → 再开新卡被拒（在制闸）', g.isError === true && g.body.code === 'wip-limit', JSON.stringify(g.body))
-check('★★ 在制闸拒了，卡的 5 答没问题也照样进不去', statusOf('task-wip') === '待办', statusOf('task-wip'))
-// 结掉一张 → 腾出位置 → 放行
-{
-  const p = path.join(DATA_DIR, 'task-data', 'task-doing1.md')
-  let t = fs.readFileSync(p, 'utf8').replace('状态: 进行中', '状态: 待验收')
-  fs.writeFileSync(p, t, 'utf8')
-}
-const h = call('move_status', { id: 'task-wip', status: '进行中' })
-check('★★ 结掉一张后 → 新卡放行（先结再开）', h.isError === false && h.body.ok === true, JSON.stringify(h.body))
+check('★★ 同项目已有一堆「进行中」→ 新卡照样放行（没有在制上限）', g.isError === false && g.body.ok === true, JSON.stringify(g.body))
+check('★★ 放行后状态真的变了', statusOf('task-wip') === '进行中', statusOf('task-wip'))
 
 // 绕道：直接建一张「进行中」的卡
 const k = call('create_task', { title: '绕道建卡', status: '进行中' })

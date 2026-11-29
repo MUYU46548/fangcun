@@ -117,10 +117,10 @@ const updateBlock = toolsSrc.slice(toolsSrc.indexOf("case 'update_task'"), tools
 check('★★ move_status 里调了闸（不是只写注释）', /interrogationGate\(want, cur\.body\)/.test(moveBlock))
 check('★★ update_task 里调了闸（防绕道）', /interrogationGate\(String\(nextFields\.status\), nextBody\)/.test(updateBlock))
 
-// ── ⑤ 收工闸 / 在制闸（2026-11-29）────────────────────────────────────
+// ── ⑤ 收工闸（2026-11-29）────────────────────────────────────────────
 // 由来：复核 6 张卡发现 5 张早做完了却躺在「待办」；228 张里 8 张挂着「进行中」晾了 7 天以上。
-// 判据：**空手交差不许过；手上开满了不许再开**。两道闸都只拦 agent 面。
-const { checkClosure, closureGate, wipGate, WIP_LIMIT } = require(SHARED)
+// 判据：**空手交差不许过**。只拦 agent 面。
+const { checkClosure, closureGate } = require(SHARED)
 
 check('★★ 待验收：5 答齐全但结果记录是空的 → 拒',
   closureGate('待验收', body()).ok === false)
@@ -134,22 +134,27 @@ check('★★ 只有 frontmatter 的 `结果记录` 字段也认（CLI 写的是
   checkClosure('## 方案\n', '改了什么：tools.ts；cmd: node x.cjs 通过 12/12').ok === true)
 check('★★ 只进「待办」不看收工闸（否则建卡都建不了）', closureGate('待办', '').required === false)
 check('★★ 进行中不看收工闸（看的是开工拷问）', closureGate('进行中', '## 方案\n').required === false)
-check('★★ 在制闸：满员拒绝，且错误里指路「推到待验收」',
-  wipGate(WIP_LIMIT).ok === false && /待验收/.test(wipGate(WIP_LIMIT).error))
-check('★ 在制闸：差一张放行', wipGate(WIP_LIMIT - 1).ok === true && wipGate(WIP_LIMIT - 1).error === '')
-check('★ 在制闸：上限可调，不会被写死', wipGate(2).ok === true && wipGate(2, 2).ok === false)
 
-// 接线守卫：两道闸必须真的挂在 agent 入口上（不是只写进 shared）
-check('★★ MCP 引入了 closureGate / wipGate',
-  /import \{[^}]*closureGate[^}]*\}/.test(toolsSrc) && /import \{[^}]*wipGate[^}]*\}/.test(toolsSrc))
+// 接线守卫：收工闸必须真的挂在 agent 入口上（不是只写进 shared）
+check('★★ MCP 引入了 closureGate',
+  /import \{[^}]*closureGate[^}]*\}/.test(toolsSrc))
 check('★★ move_status 与 update_task 都真调了收工闸',
   /closureGate\('待验收', cur\.body/.test(moveBlock) && /closureGate\('待验收', nextBody/.test(updateBlock))
-check('★★ move_status 与 update_task 都真调了在制闸',
-  /wipGate\(doingCountInProject\(/.test(moveBlock) && /wipGate\(doingCountInProject\(/.test(updateBlock))
-check('★★ Python 侧有同一套口径（closure_check / wip_check）',
-  /def closure_check\(/.test(corePy) && /def wip_check\(/.test(corePy))
+check('★★ Python 侧有同一套收工口径（closure_check）',
+  /def closure_check\(/.test(corePy))
 check('★★ CLI 的 done 真调了收工闸',
   /closure_check\(d\.get\("_body"\) or "", _rec\)/.test(fs.readFileSync(path.join(REPO, 'tegula', 'cli.py'), 'utf8')))
+
+// ── ⑥ 「进行中数量上限」不许偷偷加回来（2026-11-29 暮雨否掉）──────────
+// 原话：「进行中为什么要设置上限？你想卡死全球用户？」
+// 判据不是"注释里写了不设上限"，是**代码里确实没有**：导出的函数/常量、拒绝码、Python 侧实现。
+const SHARED_MOD = require(SHARED)
+check('★★ 没有「在制上限」这种东西（wipGate / WIP_LIMIT 都不导出）',
+  !('wipGate' in SHARED_MOD) && !('WIP_LIMIT' in SHARED_MOD))
+check('★★ 代码里没有 wip-limit 拒绝码（加了就是又把上限加回来）',
+  !/wip-limit/.test(toolsSrc) && !/def wip_check\(/.test(corePy))
+check('★ 工具描述里没有「先结一张，再开一张」这类上限话术',
+  !/先结一张/.test(toolsSrc))
 
 
 console.log(`\nRESULT ${pass} / ${fail}`)

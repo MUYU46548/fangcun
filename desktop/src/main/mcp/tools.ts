@@ -9,8 +9,9 @@ import type { Task } from '../data'
 import { appendTrace } from '../llm/trace'
 import { buildExternalUsageRecord, isUsageReportOk } from '../../shared/usageReport'
 // 开工拷问（2026-11-28）：进「进行中」/「待验收」前必须写全 5 答。判法只有一份，在 shared。
-// 收工闸 / 在制闸（2026-11-29）：待验收要有结果记录；同项目进行中满了不许再开。同一份判法。
-import { interrogationGate, closureGate, wipGate } from '../../shared/interrogation'
+// 收工闸（2026-11-29）：待验收要有结果记录。同一份判法。
+// ⚠ 「在制上限」那道闸 2026-11-29 暮雨否掉并撤回 —— 进行中几张是工作习惯，产品不该硬拦。
+import { interrogationGate, closureGate } from '../../shared/interrogation'
 import { recordRead, readStats } from './usage'
 // 行为审计（2026-11-14 · 卡「拷问 AI」）：纯逻辑在 shared，持久层在 services
 import { auditRound, auditReportText, observedFromReadStats } from '../../shared/behaviorAudit'
@@ -72,26 +73,6 @@ function reworkOf(fm: any): { is_rework: boolean; reason: string } {
   const at = String(fm?.reject_at ?? fm?.['驳回时间'] ?? '').trim()
   const log = String(fm?.result_log ?? fm?.['结果记录'] ?? '')
   return { is_rework: !!(reason || at || /驳回/.test(log)), reason }
-}
-
-/** 项目键：`项目` 可能是数组（多项目卡）也可能是字符串 */
-function projectKeyOf(fm: any): string {
-  const p = fm?.项目 ?? fm?.project
-  if (Array.isArray(p)) return String(p[0] || '').trim()
-  return String(p || '').trim()
-}
-
-/** 同项目「进行中」张数（不含本卡）。读盘失败当 0 —— 闸不能因为读不到盘把人挡死。 */
-function doingCountInProject(project: string, selfId: string): number {
-  if (!project) return 0
-  try {
-    return (loadTasks() as any[]).filter((t) =>
-      t && t.id !== selfId
-      && projectKeyOf(t.fm) === project
-      && String(t.fm?.status ?? t.fm?.状态 ?? '') === '进行中').length
-  } catch {
-    return 0
-  }
 }
 
 // ── Tool Definitions ────────────────────────────────────────────────────
@@ -351,8 +332,7 @@ export const MCP_TOOLS: MCPTool[] = [
     description: 'Update a task. **收工回写就走这里**：body 写「做了什么 / 判据 / 没做到的」，'
       + '状态改动用 move_status。不要改 task-data/ 下的文件，也不要往执行日志里写成果。'
       + '⚠ 把 status 改成「进行中」/「待验收」时，卡正文必须有 `## 开工拷问` 5 答（证据/最小改动/完成判据/反例/替代方案），否则被硬拒。'
-      + '⚠ 进「待验收」还要有 `## 结果记录`（改了什么 + 验证结果，带文件路径/cmd:/通过 N/M/commit 之一），否则被拒（code=closure-required）。'
-      + '⚠ 进「进行中」时，同项目「进行中」已有 4 张就拒（code=wip-limit）——先结一张，再开一张。',
+      + '⚠ 进「待验收」还要有 `## 结果记录`（改了什么 + 验证结果，带文件路径/cmd:/通过 N/M/commit 之一），否则被拒（code=closure-required）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -367,8 +347,7 @@ export const MCP_TOOLS: MCPTool[] = [
     description: 'Move a task to a different status. 最多到「待验收」——「完成」与「驳回」是用户的签字，会被硬拒，'
       + '不要试图替用户验收。'
       + '⚠ 进「进行中」/「待验收」前，卡正文必须有 `## 开工拷问` 5 答（证据/最小改动/完成判据/反例/替代方案），否则被硬拒。'
-      + '⚠ 进「待验收」还要有 `## 结果记录`（改了什么 + 验证结果，带文件路径/cmd:/通过 N/M/commit 之一），否则被拒（code=closure-required）。'
-      + '⚠ 进「进行中」时，同项目「进行中」已有 4 张就拒（code=wip-limit）——先结一张，再开一张。',
+      + '⚠ 进「待验收」还要有 `## 结果记录`（改了什么 + 验证结果，带文件路径/cmd:/通过 N/M/commit 之一），否则被拒（code=closure-required）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1155,14 +1134,14 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
     
     case 'create_task': {
       // 闸不能只在 move_status 上：直接建一张「进行中/待验收」的卡就是绕道
-      // （2026-11-29 收工闸 / 在制闸上线时一起堵的）。
+      // （2026-11-29 收工闸上线时一起堵的）。
       const wantStatus = String(args.status || '').trim()
       if (wantStatus === '进行中' || wantStatus === '待验收') {
         return { content: [{ type: 'text', text: JSON.stringify({
           ok: false,
           code: 'gate-required',
           error: `不能直接建一张「${wantStatus}」的卡：先建在「待办」，再用 move_status 过闸`
-            + '（进行中要 5 答 + 在制上限；待验收要 5 答 + 「## 结果记录」带证据）。',
+            + '（进行中要 5 答；待验收要 5 答 + 「## 结果记录」带证据）。',
         }) }], isError: true }
       }
       try {
@@ -1438,20 +1417,6 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             }) }], isError: true }
           }
         }
-        // 在制闸（2026-11-29）：从非进行中 → 进行中 时，同项目「进行中」到上限就拒
-        const curStatus = String((cur?.fm as any)?.status ?? (cur?.fm as any)?.状态 ?? '')
-        if (nextFields.status === '进行中' && curStatus !== '进行中') {
-          const wg = wipGate(doingCountInProject(projectKeyOf(cur?.fm), args.id))
-          if (!wg.ok) {
-            return { content: [{ type: 'text', text: JSON.stringify({
-              ok: false,
-              code: 'wip-limit',
-              error: wg.error,
-              doing: wg.doing,
-              limit: wg.limit,
-            }) }], isError: true }
-          }
-        }
       }
       // 进队列闸（2026-11-11）：状态要变「待办」时数据层会抛 —— 必须原样回给 agent，
       // 不能让它只看到一句 "内部错误"（那样它只会换个工具再试一次）。
@@ -1497,20 +1462,6 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
                 ok: false,
                 code: 'closure-required',
                 error: cg.error,
-              }) }], isError: true }
-            }
-          }
-          // 在制闸（2026-11-29）：同项目「进行中」到上限就拒（本卡已是进行中不算新增）
-          const curStatus = String((cur.fm as any)?.status ?? (cur.fm as any)?.状态 ?? '')
-          if (want === '进行中' && curStatus !== '进行中') {
-            const wg = wipGate(doingCountInProject(projectKeyOf(cur.fm), args.id))
-            if (!wg.ok) {
-              return { content: [{ type: 'text', text: JSON.stringify({
-                ok: false,
-                code: 'wip-limit',
-                error: wg.error,
-                doing: wg.doing,
-                limit: wg.limit,
               }) }], isError: true }
             }
           }

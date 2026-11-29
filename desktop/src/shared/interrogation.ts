@@ -147,16 +147,12 @@ export function interrogationGate(status: string, body: string): InterrogationGa
  *
  *   ① 收工闸 `closureGate`：进「待验收」必须有 `## 结果记录`（或 frontmatter 的 `结果记录`），
  *      且不是空话、且带可查证据（文件路径 / cmd: / N/M / commit / 卡 id）。
- *   ② 在制闸 `wipGate`：同项目「进行中」已有 WIP_LIMIT 张（且不含本卡）→ 不许再开新的。
- *      "先结一张，再开一张" —— 这是唯一能逼出吞吐量的形状。
  *
- * ⚠ 两道闸都只判**格式与最低证据**，不判质量（质量裁决会死循环，且那是人的签字权）。
+ * ⚠ 只判**格式与最低证据**，不判质量（质量裁决会死循环，且那是人的签字权）。
+ * ⚠ 曾经有过第二道「在制闸（进行中数量上限）」，2026-11-29 暮雨否掉并撤回 —— 见文件末尾注释。
  * ───────────────────────────────────────────────────────────────────────── */
 
 export const RESULT_HEADING = '## 结果记录'
-
-/** 默认在制上限（同项目「进行中」张数）。改这里就是改全仓口径（Python 侧同一常量）。 */
-export const WIP_LIMIT = 4
 
 /** 抽「结果记录」：正文 `## 结果记录` 段优先，其次 frontmatter 的 `结果记录` 字段（CLI 写的是字段） */
 export function parseResultRecord(body: string, field?: string): string {
@@ -234,28 +230,11 @@ export function closureGate(status: string, body: string, field?: string): Closu
   return { required: true, ok: c.ok, error: c.error }
 }
 
-export interface WipGateResult {
-  ok: boolean
-  doing: number
-  limit: number
-  error: string
-}
+/* 2026-11-29 撤回：这里曾经有「在制闸」（同项目进行中满 N 张就不许开新卡）。
+ * 暮雨当场否掉：「进行中为什么要设置上限？你想卡死全球用户？」
+ * 撤回理由成立：进行中几张是**工作习惯**，不是产品该替用户做的决定；
+ * 一个项目 19 张进行中说明的是管理问题，硬拦只会让所有人一起被卡。
+ * 要治"开着不结"，收工闸（上面 closureGate）已经够了 —— 结的时候必须有证据。
+ * 别再把它加回来。 */
 
-/**
- * 在制闸：同项目「进行中」张数（**不含本卡**）到上限就不许再开。
- * 只拦 agent 面：模型一次只该推一件事，推不完不许开下一件。
- */
-export function wipGate(doingSameProject: number, limit = WIP_LIMIT): WipGateResult {
-  const doing = Math.max(0, Number(doingSameProject) || 0)
-  const lim = Math.max(1, Number(limit) || WIP_LIMIT)
-  if (doing < lim) return { ok: true, doing, limit: lim, error: '' }
-  return {
-    ok: false,
-    doing,
-    limit: lim,
-    error: `在制闸未通过：这个项目已经有 ${doing} 张「进行中」（上限 ${lim}）。`
-      + '先把其中一张推到「待验收」（要写「## 结果记录」）或写清卡在谁，再开新卡。'
-      + '一次只推一件事，推不完不许开下一件。',
-  }
-}
 

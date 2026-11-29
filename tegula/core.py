@@ -3948,11 +3948,10 @@ def interrogation_check(body):
     }
 
 
-# ── 收工闸 / 在制闸（2026-11-29）──────────────────────────────────────────
+# ── 收工闸（2026-11-29）──────────────────────────────────────────────────
 # 暮雨：「用机制锁死，而不是等模型自觉。默认模型是傻逼。」
 # 口径必须与 desktop/src/shared/interrogation.ts 一致（两侧都有测试钉住）。
 RESULT_HEADING = "## 结果记录"
-WIP_LIMIT = 4
 _RESULT_EVIDENCE = re.compile(
     r"([A-Za-z]:)?[\\/]?[\w.\-一-龥]+(?:[\\/][\w.\-一-龥]+)*\.(?:ts|tsx|js|cjs|mjs|py|md|json|vue|ya?ml|txt|html|css)"
     r"|cmd\s*[:：]|\d+\s*/\s*\d+|通过\s*\d+|commit\s+[0-9a-f]{7,}|task-\d{8}-\d{3}|D-\d{3}", re.I)
@@ -3993,17 +3992,10 @@ def closure_check(body, field=""):
     return {"ok": True, "chars": len(text), "error": ""}
 
 
-def wip_check(doing_same_project, limit=WIP_LIMIT):
-    """在制闸：同项目「进行中」张数（不含本卡）到上限就不许再开新的。"""
-    doing = max(0, int(doing_same_project or 0))
-    lim = max(1, int(limit or WIP_LIMIT))
-    if doing < lim:
-        return {"ok": True, "doing": doing, "limit": lim, "error": ""}
-    return {"ok": False, "doing": doing, "limit": lim, "error":
-            "在制闸未通过：这个项目已经有 %d 张「进行中」（上限 %d）。"
-            "先把其中一张推到「待验收」（要写「## 结果记录」）或写清卡在谁，再开新卡。"
-            "一次只推一件事，推不完不许开下一件。" % (doing, lim)}
-
+# ⚠ 2026-11-29 撤回：这里曾经有「在制闸」（同项目进行中满 N 张不许开新卡）。
+# 暮雨当场否掉：「进行中为什么要设置上限？你想卡死全球用户？」
+# 撤回理由成立：进行中几张是工作习惯，不是产品该替用户做的决定。
+# 要治"开着不结"，收工闸（closure_check）已经够了。别再把它加回来。
 
 
 REVIEW_AXES_BLOCK = [
