@@ -600,7 +600,7 @@ def build():
     for pid, items in sorted(by_proj.items(), key=lambda kv: (-len(kv[1]), kv[0])):
         A("### %s · %d 张" % (pid, len(items)))
         A("")
-        A("| 卡 | 状态 | 多久没动 | 正文里未勾的项 |")
+        A("| 卡 | 状态 | 距今天数 | 正文里未勾的项 |")
         A("|---|---|---|---|")
         items_sorted = sorted(items, key=lambda c: (-(c["ageDays"] if c["ageDays"] is not None else -1), c["id"]))
         for c in items_sorted:
@@ -613,7 +613,7 @@ def build():
                 (gap.replace("|", "/")[:130] or "—")))
         A("")
 
-    # ── 1b. 晾了多久：**到底有多少张是死的** ─────────────────────────────
+    # ── 1b. 距今天数：**到底有多少张是死的** ─────────────────────────────
     # 暮雨 2026-11-29：「有空检查有多少任务一直卡在待办和进行中根本不做。」
     # 原来的清单只给每张卡一句「44 天没动」—— 要回答"有多少"得**人肉数完 228 行**，
     # 而数完也没有对照。这里按状态摊开：每行一个状态、每列一个龄段，答案就是一行。
@@ -639,7 +639,7 @@ def build():
     stale_line = ("%d 张超过 7 天没动（其中 %d 张挂着「进行中」）· %d 张超过 30 天"
                   % (len(stale(7)), len(ing_stale), len(stale(30))))
 
-    A("### 1b. 晾了多久 —— 「根本没人做」的规模")
+    A("### 1b. 距今天数 —— 「根本没人做」的规模")
     A("")
     A("| 状态 | " + " | ".join(n for n, _ in AGE_BUCKETS) + " | 时间不详 | 合计 |")
     A("|" + "---|" * (len(AGE_BUCKETS) + 3))
@@ -664,7 +664,7 @@ def build():
     A("**一句话**：%d 张未完成卡里，%s。" % (len(cards), stale_line))
     A("")
     if ing_stale:
-        A("挂着「进行中」却已经晾了 7 天以上的（按天数）：")
+        A("挂着「进行中」却已经超过 7 天没动的（按距今天数）：")
         A("")
         for _c in sorted(ing_stale, key=lambda c: -c["ageDays"])[:8]:
             A("- %d 天 · `%s` %s" % (_c["ageDays"], _c["id"], _c["title"]))
@@ -672,7 +672,7 @@ def build():
     A("> 「进行中」是**一种认领，不是证据**：卡停在这个状态而人没动，"
       "比停在待办更容易被当成「有人在干」。所以这一栏单独点名。")
     A("")
-    A("> ⚠ 「多久没动」认的是卡文件的 `更新:` 字段 —— **只改正文不改状态也会刷新它**。"
+    A("> ⚠ 「距今天数」认的是卡文件的 `更新:` 字段 —— **只改正文不改状态也会刷新它**。"
       "所以这张表数的是「这张卡最近有没有被人碰过」，不是「这件事有没有进展」。")
     A("")
 
@@ -786,7 +786,7 @@ def main():
     if "--check" in sys.argv:
         print("未完成合计 %d 条（卡 %d · 日志 %d · 问卷 %d · 计划 %d）" % (total, nc, nl, nd, np_))
         # 暮雨 2026-11-29：光一个总数看不出「多少是死的」——把龄段一起打出来
-        print("晾着不动：%s" % stale_line)
+        print("距今天数：%s" % stale_line)
         return 0 if total == 0 else 1
     if out_path:
         with open(out_path, "w", encoding="utf-8") as f:
