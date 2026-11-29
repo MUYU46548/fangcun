@@ -196,6 +196,10 @@ export interface MemoryEntry extends RankableMemory {
   hits30d?: number
   /** 上次被召回（ISO）；R2=A：新鲜度锚 */
   lastAccessed?: string
+  /** 上次审批/驳回的理由（frontmatter `审批备注`） */
+  approvalNote?: string
+  /** 上次审批/驳回的时间（ISO；2026-11-29 审批留痕） */
+  approvalTime?: string
 }
 
 /**
@@ -422,6 +426,7 @@ export function scanEntries(): MemoryEntry[] {
       // 2026-11-29：检索行必须能带出「为什么被驳回」。否则 agent 按需查已撤销时，
       // 只看到一句 claim，会把它当成现行规矩 —— 这正是用户担心的。
       approvalNote: String(fm['审批备注'] || ''),
+      approvalTime: String(fm['审批时间'] || ''),
       tags: Array.isArray(fm['tags']) ? fm['tags'].map((x: any) => String(x)) : [],
       format,
       scopeV3: formatScope(scopeOfEntry(fm)),
@@ -1300,6 +1305,8 @@ export interface MemoryInput {
   impact?: string
   tags?: string[]
   approvalNote?: string
+  /** 上次审批/驳回时间（ISO）；2026-11-29 审批留痕 */
+  approvalTime?: string
   supersedes?: string
   code?: string
   evidencePath?: string
@@ -1379,6 +1386,8 @@ function renderEntry(input: {
   evidencePath: string
   evidenceAnchor: string
   approvalNote: string
+  /** 上次审批/驳回时间（ISO）；2026-11-29 审批留痕 */
+  approvalTime: string
   tags: string[]
 }, id: string): string {
   const tags = input.tags.length ? `[${input.tags.map((t) => `'${t.replace(/'/g, "''")}'`).join(', ')}]` : '[]'
@@ -1404,6 +1413,7 @@ function renderEntry(input: {
   if (input.evidencePath) lines.push(`证据: ${one(input.evidencePath)}`)
   if (input.evidenceAnchor) lines.push(`证据锚点: ${one(input.evidenceAnchor)}`)
   if (input.approvalNote) lines.push(`审批备注: ${one(input.approvalNote)}`)
+  if (input.approvalTime) lines.push(`审批时间: ${one(input.approvalTime)}`)
   lines.push(`tags: ${tags}`)
   lines.push('格式: 2')
   lines.push('---')
@@ -1511,6 +1521,7 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
       evidencePath: String(raw.evidencePath || ''),
       evidenceAnchor: String(raw.evidenceAnchor || ''),
       approvalNote: String(raw.approvalNote || ''),
+      approvalTime: String(raw.approvalTime || ''),
       tags: Array.isArray(raw.tags) ? raw.tags.map((x) => String(x)).filter(Boolean) : [],
     }, id)
     try {
@@ -1629,6 +1640,7 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
     evidencePath,
     evidenceAnchor: String(raw.evidenceAnchor !== undefined ? raw.evidenceAnchor : (fm['证据锚点'] || '')),
     approvalNote: String(raw.approvalNote !== undefined ? raw.approvalNote : (fm['审批备注'] || '')),
+    approvalTime: String(raw.approvalTime !== undefined ? raw.approvalTime : (fm['审批时间'] || '')),
     tags: Array.isArray(raw.tags) ? raw.tags.map((x) => String(x)).filter(Boolean)
       : (Array.isArray(fm['tags']) ? fm['tags'].map((x: any) => String(x)) : []),
   }, id)
@@ -1673,7 +1685,12 @@ function writeStatus(file: string, status: string, note: string, extra: Record<s
   if (!full.startsWith(root + path.sep)) return { ok: false, error: '路径逃出了 memory/（拒绝）' }
   const src = String(gate.text || '')
   const updates: Record<string, string> = { 状态: status, ...extra }
-  if (note && status === '已撤销') updates['审批备注'] = note
+  // 审批留痕（2026-11-29 · 记忆重制 C4）：通过与驳回都记时间；
+  // 备注只在有内容时覆盖，避免“改个状态把上一次理由抹掉”。
+  if (status === '有效' || status === '已撤销') {
+    updates['审批时间'] = new Date().toISOString()
+    if (note) updates['审批备注'] = note
+  }
   let next = ''
   try {
     next = patchFrontmatter(src, updates)

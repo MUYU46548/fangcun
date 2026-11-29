@@ -402,6 +402,18 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     check('★★ 用户通过后变有效（默认检索可见）',
       pass.ok === true && mem.searchMemory({ q: '待审批的提案' }).total === 1,
       (pass.error || '') + ' hit=' + mem.searchMemory({ q: '待审批的提案' }).total)
+    // 审批留痕（2026-11-29 · 记忆重制 C4）：通过与驳回都记时间/备注，不能只在驳回时留。
+    const passText0 = fs.readFileSync(path.join(tmpRoot, pend.file), 'utf-8')
+    check('★★ 通过也留「审批时间」（不是只有驳回才留痕）',
+      /审批时间: \d{4}-\d{2}-\d{2}T/.test(passText0), passText0.match(/审批时间: .*/)?.[0] || '（没有）')
+    const pass2 = mem.setMemoryStatus(pend.file, '有效', '用户确认')
+    const passText = fs.readFileSync(path.join(tmpRoot, pend.file), 'utf-8')
+    check('★★ 通过时的理由也写进「审批备注」',
+      pass2.ok === true && passText.includes('审批备注: 用户确认'), passText.match(/审批备注: .*/)?.[0] || '（没有）')
+    const passRow = mem.searchMemory({ q: '待审批的提案' }).rows[0] || {}
+    check('★ 检索行直接带出审批时间（界面不用再打开文件）',
+      typeof passRow.approvalTime === 'string' && passRow.approvalTime.includes('T'),
+      JSON.stringify({ approvalTime: passRow.approvalTime }))
 
     // 驳回 → 已撤销；文件仍在，正文未动
     // ⚠ 探针用唯一 ASCII 标记：中文二字组会把「要被驳回的提案原文」切碎，
@@ -422,10 +434,11 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     const upd2 = mem.updateMemory(pend2.file, {
       type: '教训', title: '驳回后改标题', body: '驳回后改正文', source: 'e2e-memory',
     })
-    check('★★ 编辑驳回条目不会把「审批备注」重渲染掉',
-      upd2.ok === true
-        && fs.readFileSync(path.join(tmpRoot, pend2.file), 'utf-8').includes('审批备注: 证据不足'),
-      upd2.error || '')
+    const upd2Text = fs.readFileSync(path.join(tmpRoot, pend2.file), 'utf-8')
+    check('★★ 编辑驳回条目不会把审批留痕（备注 + 时间）重渲染掉',
+      upd2.ok === true && upd2Text.includes('审批备注: 证据不足')
+        && /审批时间: \d{4}-\d{2}-\d{2}T/.test(upd2Text),
+      upd2.error || upd2Text.match(/审批[^\n]*/g)?.join(' | ') || '')
     const pendQ = '要被驳回的提案'
     // ⚠ 2026-11-24：这一段已经 setDataDir 到 tmpRoot，所以 searchMemory 查的就是临时根。
     // 原来失败是因为加权和上线后探针词会被别的条目蹭到 —— 用更长的精确短语做探针。

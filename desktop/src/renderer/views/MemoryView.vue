@@ -326,6 +326,10 @@
         <label class="mem-chk mem-pin-chk">
           <input type="checkbox" v-model="form.pinned" /> 开工时常读（固定放进开工提示，只给最该反复看的几条）
         </label>
+        <div class="mem-edit-hint" v-if="formFile && (form.approvalTime || form.approvalNote)">
+          上次审批：{{ form.approvalTime ? fmtTime(form.approvalTime) : '时间不详' }}
+          <template v-if="form.approvalNote"> · {{ form.approvalNote }}</template>
+        </div>
         <div v-if="editErr" class="mem-edit-err">{{ editErr }}</div>
         <div class="mem-edit-acts">
           <Button variant="ghost" size="tool" @click="cancelEdit">取消</Button>
@@ -745,6 +749,7 @@ const formStatus = ref('')
 const form = ref({
   type: '教训', claim: '', evidence: '', source: '', project: '',
   confidence: 0.7, importance: 3, pinned: false,
+  approvalTime: '', approvalNote: '',
 })
 
 /** 项目输入框的实时解释：是 id / 是显示名（保存会归一）/ 未登记 */
@@ -768,6 +773,7 @@ function resetForm(): void {
   form.value = {
     type: types.value[0] || '教训', claim: '', evidence: '', source: '', project: '',
     confidence: 0.7, importance: 3, pinned: false,
+    approvalTime: '', approvalNote: '',
   }
 }
 
@@ -894,6 +900,8 @@ async function openEdit(r: any): Promise<void> {
       confidence: Number.isFinite(Number(r.confidence)) ? Number(r.confidence) : 0.7,
       importance: Number(r.importance) || 3,
       pinned: r.pinned === true,
+      approvalTime: String(r.approvalTime || ''),
+      approvalNote: String(r.approvalNote || ''),
     }
     editErr.value = ''
     editing.value = true
