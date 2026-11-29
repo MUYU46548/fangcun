@@ -22,8 +22,9 @@
       <div class="mem-search">
         <input class="mem-q" v-model="q" placeholder="搜一句话或一个词，比如：杀进程、授权、误删"
           @keydown.enter="load()" @input="onType()" />
-        <Button size="tool" variant="ghost" :class="{ on: moreOpen }" @click="moreOpen = !moreOpen">
-          {{ moreOpen ? '收起筛选' : '筛选' }}<template v-if="extraFilterCount"> {{ extraFilterCount }}</template>
+        <Button size="tool" variant="ghost" :class="{ on: moreOpen }" :title="filterButtonTitle"
+          @click="moreOpen = !moreOpen">
+          {{ moreOpen ? '收起筛选' : '筛选' }}<template v-if="extraFilterCount"> · {{ extraFilterCount }} 项</template>
         </Button>
         <Button v-if="overview && overview.pending" size="tool" variant="ghost" :disabled="busy"
           title="一次只过一条：Y 通过 / N 驳回 / → 跳过 / Esc 退出" @click="openWalk">逐条过堂 {{ overview.pending }}</Button>
@@ -560,10 +561,38 @@ const projectFilter = ref('')
 const statusFilter = ref('')
 /** 低频筛选/动作面板（2026-11-27）：一排只留搜索、筛选、过堂、记一条 */
 const moreOpen = ref(false)
-const extraFilterCount = computed(() =>
-  (typeFilter.value ? 1 : 0) + (projectFilter.value ? 1 : 0)
-  + (includeRevoked.value ? 1 : 0) + (includePending.value ? 1 : 0),
-)
+/**
+ * “筛选”按钮上那个数到底是什么（2026-11-29 暮雨截图问「记忆里的『筛选1』是什么？」）。
+ *
+ * 它原本是「又开了几项筛选」的计数，但界面上只写「筛选 1」，看起来像个名字。
+ * 而且状态胶囊（待审批 / 已撤销 / 全部 / 有效）本来就已经在按钮上表达了状态，
+ * 再把它算进“额外筛选”会让用户点一下胶囊就冒出个「筛选 1」，更莫名其妙。
+ *
+ * 现在口径：
+ *   · 只数**胶囊表达不了**的条件：类型 / 项目 / 单开的「显示已驳回 / 待审批」；
+ *   · 胶囊能完整表达的状态（四种）不算；
+ *   · 按钮写「筛选 · N 项」，title 逐项列出是哪几项。
+ */
+const statusChipExpresses = computed(() =>
+  !!statusFilter.value
+  || (includeRevoked.value && includePending.value) // 全部
+  || (!includeRevoked.value && !includePending.value)) // 有效
+const activeFilterLabels = computed<string[]>(() => {
+  const out: string[] = []
+  if (typeFilter.value) out.push(`类型：${typeFilter.value}`)
+  if (projectFilter.value === '__global__') out.push('项目：通用 / 全局')
+  else if (projectFilter.value) out.push(`项目：${projectFilter.value}`)
+  if (!statusChipExpresses.value) {
+    if (includeRevoked.value) out.push('显示已驳回')
+    if (includePending.value) out.push('显示待审批')
+  }
+  return out
+})
+const extraFilterCount = computed(() => activeFilterLabels.value.length)
+const filterButtonTitle = computed(() =>
+  activeFilterLabels.value.length
+    ? '已生效的筛选：' + activeFilterLabels.value.join('；')
+    : (moreOpen.value ? '收起筛选面板' : '打开筛选面板（类型 / 项目 / 是否显示已驳回、待审批）'))
 /** 当前状态胶囊：只认"能被四个胶囊之一完整描述"的组合，其余留空（自定义勾选） */
 const statusChip = computed(() => {
   if (statusFilter.value === '待审批') return '待审批'

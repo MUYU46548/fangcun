@@ -10660,6 +10660,14 @@
         }, 3000, 'cross hint')
         check('★★ 选具体项目时点明「跨项目」也算数（治“方寸只有一条记忆”的观感）', !!crossHint,
           (($('.memory-view .mem-notice') || {}).textContent || '').slice(0, 90))
+        // 2026-11-29 暮雨截图问「记忆里的『筛选1』是什么？」—— 它是筛选计数，但旧文案像个名字。
+        const memFilterBtn = $$('.memory-view .mem-search button').find((b) => /筛选/.test(b.textContent || ''))
+        check('★★ 有筛选生效时按钮写「筛选 · 1 项」（不再像名字「筛选1」）',
+          !!memFilterBtn && /筛选\s*·\s*1\s*项/.test(memFilterBtn.textContent || ''),
+          memFilterBtn ? memFilterBtn.textContent : 'no button')
+        check('★ 按钮 title 写清是哪一项（项目：fangcun-base）',
+          !!memFilterBtn && /项目/.test(memFilterBtn.getAttribute('title') || ''),
+          memFilterBtn ? memFilterBtn.getAttribute('title') : '')
         const crossBtn = $$('.memory-view .mem-notice button').find((b) => /一起显示/.test(b.textContent || ''))
         if (crossBtn) crossBtn.click()
         const crossHit = await waitFor(() => {
@@ -10684,6 +10692,10 @@
           return !!a && (a.args[0] || {}).status === '待审批'
         }, 3000, 'memorySearch(status)')
         check('★★ 点「待审批」真按状态筛（includePending 不开也看得见）', hit)
+        const memFilterBtn2 = $$('.memory-view .mem-search button').find((b) => /筛选/.test(b.textContent || ''))
+        check('★ 状态胶囊不算「额外筛选」（按钮不冒出「1 项」）',
+          !!memFilterBtn2 && !/项/.test(memFilterBtn2.textContent || ''),
+          memFilterBtn2 ? memFilterBtn2.textContent : 'no button')
         const effectiveChip = $$('.memory-view .mem-status-chips button')
           .find((b) => /有效/.test(b.textContent || ''))
         if (effectiveChip) effectiveChip.click()
