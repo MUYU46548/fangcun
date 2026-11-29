@@ -64,6 +64,11 @@
   ⚠⚠ `desktop/pkg` 是**发版取件目录**，**三处路径必须一致**，改一处就要改三处：
   `scripts/pack.cjs` 的 `OUT`｜`scripts/publish-release.sh` 的 `REL_DIR`｜
   `scripts/release-precheck.py` 里的 `desktop/pkg`（2 处）。
+- **发版凭据：不要只看 `gh auth status`**（2026-11-29 暮雨：「叫我登录已经超过100次了」）。
+  本机凭据可能只放在 **Windows 用户环境变量 `GH_TOKEN`（注册表 `HKCU\Environment`）**、`~/.bashrc`
+  或 `~/.gh_token`，而 gh 自己的配置是空的 —— `gh auth status` 说没登录 **不等于** 没有凭据。
+  `publish-release.sh` 会按「进程环境 → 注册表 → `~/.gh_token` → shell 配置 → Hermes `.env`」逐个真验证；
+  发版前跑 `python scripts/release-precheck.py <仓库根> <版本>`，过了就发，**不要再叫用户登录**。
   🧹 **保留策略（2026-11-11 暮雨拍板：“禁止永不清理。我自己也会经常删旧版安装包”）**：
   打包收尾时**只留最近 `FC_PKG_KEEP` 个安装包**（默认 **3**），更早的 exe + 它们的 `.blockmap`
   + 孤儿块图一起清掉，并逐条报出来。想多留几版：`FC_PKG_KEEP=10 node scripts/pack.cjs <ver>`；
