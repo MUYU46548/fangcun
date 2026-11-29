@@ -133,3 +133,129 @@ export function interrogationGate(status: string, body: string): InterrogationGa
     error: c.ok ? '' : `开工拷问未通过：${c.error}。先在卡正文写「## 开工拷问」5 行（证据/最小改动/完成判据/反例/替代方案），再改状态。`,
   }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 收工闸 + 在制闸（2026-11-29 · 暮雨：「用机制锁死，而不是等模型自觉。默认模型是傻逼。」）
+ *
+ * 由来：2026-11-29 复核 6 张卡，**5 张早做完了却还躺在「待办」**，只有 1 张真差一半。
+ *   同一天全量体检：228 张未完成卡里 131 张超过 7 天没动，8 张挂着「进行中」晾了 7 天以上。
+ *   结论：坏的不是「不会做」，是**没人回来结**。开工拷问只管"开之前想清楚"，
+ *   没有任何东西管"干完之后必须交出证据"和"手上同时开着十几张"。
+ *
+ * 所以加两道**只拦 agent 面**的闸（MCP / CLI；用户界面走 IPC，不经过这里 ——
+ *   不能逼用户在界面上写作业，人是免检的）：
+ *
+ *   ① 收工闸 `closureGate`：进「待验收」必须有 `## 结果记录`（或 frontmatter 的 `结果记录`），
+ *      且不是空话、且带可查证据（文件路径 / cmd: / N/M / commit / 卡 id）。
+ *   ② 在制闸 `wipGate`：同项目「进行中」已有 WIP_LIMIT 张（且不含本卡）→ 不许再开新的。
+ *      "先结一张，再开一张" —— 这是唯一能逼出吞吐量的形状。
+ *
+ * ⚠ 两道闸都只判**格式与最低证据**，不判质量（质量裁决会死循环，且那是人的签字权）。
+ * ───────────────────────────────────────────────────────────────────────── */
+
+export const RESULT_HEADING = '## 结果记录'
+
+/** 默认在制上限（同项目「进行中」张数）。改这里就是改全仓口径（Python 侧同一常量）。 */
+export const WIP_LIMIT = 4
+
+/** 抽「结果记录」：正文 `## 结果记录` 段优先，其次 frontmatter 的 `结果记录` 字段（CLI 写的是字段） */
+export function parseResultRecord(body: string, field?: string): string {
+  const text = String(body || '').replace(/\r\n?/g, '\n')
+  const head = /^##\s*结果记录(?:\s*[（(][^\n）)]*[）)])?\s*$/m.exec(text)
+  let sec = ''
+  if (head) {
+    const rest = text.slice(head.index + head[0].length)
+    const next = /^##\s+/m.exec(rest)
+    sec = next ? rest.slice(0, next.index) : rest
+  }
+  return [sec, String(field || '')].filter((s) => s.trim()).join('\n').trim()
+}
+
+/** 结果记录里至少要有一种"能去查"的东西 —— 不是"已完成""搞定了"这种话 */
+const RESULT_EVIDENCE = new RegExp([
+  '([A-Za-z]:)?[\\\\/]?[\\w.\\-一-龥]+(?:[\\\\/][\\w.\\-一-龥]+)*\\.(?:ts|tsx|js|cjs|mjs|py|md|json|vue|ya?ml|txt|html|css)',
+  'cmd\\s*[:：]',
+  '\\d+\\s*/\\s*\\d+',
+  '通过\\s*\\d+',
+  'commit\\s+[0-9a-f]{7,}',
+  'task-\\d{8}-\\d{3}',
+  'D-\\d{3}',
+].join('|'), 'i')
+
+export interface ClosureCheck {
+  ok: boolean
+  chars: number
+  error: string
+}
+
+/** 收工证据检查：有没有结果记录、是不是空话、有没有可查证据 */
+export function checkClosure(body: string, field?: string): ClosureCheck {
+  const raw = parseResultRecord(body, field)
+  const text = raw.replace(/\s+/g, ' ').trim()
+  if (!text) {
+    return {
+      ok: false,
+      chars: 0,
+      error: '收工闸未通过：进「待验收」前必须在卡里写「## 结果记录」（改了什么 + 验证结果）。'
+        + '一条都没有 = 没人知道这活干成什么样。',
+    }
+  }
+  if (PLACEHOLDER.test(text)) {
+    return { ok: false, chars: text.length, error: '收工闸未通过：「结果记录」只有一句空话（无/待补之类），不算交差。' }
+  }
+  if (text.length < 8) {
+    return {
+      ok: false,
+      chars: text.length,
+      error: `收工闸未通过：「结果记录」只有 ${text.length} 字，太短 —— 至少写清「改了什么」和「怎么验的」。`,
+    }
+  }
+  if (!RESULT_EVIDENCE.test(text)) {
+    return {
+      ok: false,
+      chars: text.length,
+      error: '收工闸未通过：「结果记录」里没有任何可查的东西。'
+        + '至少给一条：文件路径 / 跑过的命令（cmd:） / 通过 N/M / commit 号 / 卡 id。',
+    }
+  }
+  return { ok: true, chars: text.length, error: '' }
+}
+
+export interface ClosureGateResult {
+  required: boolean
+  ok: boolean
+  error: string
+}
+
+/** 状态闸：只有进「待验收」要过收工闸（「进行中」看的是开工拷问） */
+export function closureGate(status: string, body: string, field?: string): ClosureGateResult {
+  if (String(status || '').trim() !== '待验收') return { required: false, ok: true, error: '' }
+  const c = checkClosure(body, field)
+  return { required: true, ok: c.ok, error: c.error }
+}
+
+export interface WipGateResult {
+  ok: boolean
+  doing: number
+  limit: number
+  error: string
+}
+
+/**
+ * 在制闸：同项目「进行中」张数（**不含本卡**）到上限就不许再开。
+ * 只拦 agent 面：模型一次只该推一件事，推不完不许开下一件。
+ */
+export function wipGate(doingSameProject: number, limit = WIP_LIMIT): WipGateResult {
+  const doing = Math.max(0, Number(doingSameProject) || 0)
+  const lim = Math.max(1, Number(limit) || WIP_LIMIT)
+  if (doing < lim) return { ok: true, doing, limit: lim, error: '' }
+  return {
+    ok: false,
+    doing,
+    limit: lim,
+    error: `在制闸未通过：这个项目已经有 ${doing} 张「进行中」（上限 ${lim}）。`
+      + '先把其中一张推到「待验收」（要写「## 结果记录」）或写清卡在谁，再开新卡。'
+      + '一次只推一件事，推不完不许开下一件。',
+  }
+}
+

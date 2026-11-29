@@ -50,6 +50,8 @@ from tegula.core import (
     DISPATCH_PLAN_MAX, _dispatch_precheck,
     # 开工拷问（2026-11-28）：CLI 回写也要过同一套 5 答闸，不能只卡 DSH 那条路。
     interrogation_check,
+    # 收工闸（2026-11-29）：回写「待验收」必须有结果记录 + 可查证据。
+    closure_check,
     _rules_path, load_rules, save_rules, _plan_all_checked, evaluate_rules,
     esc, _status_snapshot_path, _load_status_snapshot, _read_port_file,
     _write_port_file, _clear_port_file, _diagnose_port_conflict, tegula_alive, find_edge,
@@ -541,6 +543,24 @@ def cmd_done(args):
             print("  确认无误可加 --force 放行。")
             return
         print("  --force 已指定，继续回写。")
+
+    # 收工闸（2026-11-29 · 暮雨：「用机制锁死，而不是等模型自觉」）
+    # 交差必须带结果记录：改了什么 + 怎么验的。空手交差比不交更坏 —— 账上看不出差别。
+    # ⚠ 放在 `_done_precheck` **之后**：那个体检本来就会报「没有结果记录」，
+    #   两道闸的先后顺序决定错误话术（verify.py 按原文断言），别把它挤掉。
+    #   本闸只在「有记录但没有可查证据」这一档补刀；--force 仍按原契约放行。
+    _rec = " ".join(x for x in (
+        str(d.get("结果记录") or ""),
+        str(getattr(args, "结果", "") or ""),
+        str(getattr(args, "证据", "") or ""),
+    ) if str(x).strip())
+    _cg = closure_check(d.get("_body") or "", _rec)
+    if not _cg["ok"]:
+        if not getattr(args, "force", False):
+            print("[拒绝] " + _cg["error"])
+            print("  这次可以直接带上：--结果 \"改了什么 / 怎么验的\"（含文件路径、cmd:、通过 N/M 之一）")
+            return
+        print("[提醒] 收工闸被 --force 跳过：" + _cg["error"].replace("收工闸未通过：", ""))
 
     if args.结果:
         old = (d.get("结果记录") or "").strip()

@@ -117,6 +117,41 @@ const updateBlock = toolsSrc.slice(toolsSrc.indexOf("case 'update_task'"), tools
 check('★★ move_status 里调了闸（不是只写注释）', /interrogationGate\(want, cur\.body\)/.test(moveBlock))
 check('★★ update_task 里调了闸（防绕道）', /interrogationGate\(String\(nextFields\.status\), nextBody\)/.test(updateBlock))
 
+// ── ⑤ 收工闸 / 在制闸（2026-11-29）────────────────────────────────────
+// 由来：复核 6 张卡发现 5 张早做完了却躺在「待办」；228 张里 8 张挂着「进行中」晾了 7 天以上。
+// 判据：**空手交差不许过；手上开满了不许再开**。两道闸都只拦 agent 面。
+const { checkClosure, closureGate, wipGate, WIP_LIMIT } = require(SHARED)
+
+check('★★ 待验收：5 答齐全但结果记录是空的 → 拒',
+  closureGate('待验收', body()).ok === false)
+check('★★ 待验收：结果记录带可查证据 → 过',
+  closureGate('待验收', body() + '- 改了什么：desktop/src/shared/interrogation.ts\n- 验证：node scripts/test/e2e-interrogation.cjs 28/0\n').ok === true)
+check('★★ 结果记录只有「已完成」→ 拒（空话/太短）',
+  checkClosure('## 结果记录\n已完成。').ok === false)
+check('★★ 结果记录够长但没有任何可查的东西 → 拒',
+  checkClosure('## 结果记录\n我把该做的都做完了，感觉还不错，应该没什么问题，可以收工了。').ok === false)
+check('★★ 只有 frontmatter 的 `结果记录` 字段也认（CLI 写的是字段）',
+  checkClosure('## 方案\n', '改了什么：tools.ts；cmd: node x.cjs 通过 12/12').ok === true)
+check('★★ 只进「待办」不看收工闸（否则建卡都建不了）', closureGate('待办', '').required === false)
+check('★★ 进行中不看收工闸（看的是开工拷问）', closureGate('进行中', '## 方案\n').required === false)
+check('★★ 在制闸：满员拒绝，且错误里指路「推到待验收」',
+  wipGate(WIP_LIMIT).ok === false && /待验收/.test(wipGate(WIP_LIMIT).error))
+check('★ 在制闸：差一张放行', wipGate(WIP_LIMIT - 1).ok === true && wipGate(WIP_LIMIT - 1).error === '')
+check('★ 在制闸：上限可调，不会被写死', wipGate(2).ok === true && wipGate(2, 2).ok === false)
+
+// 接线守卫：两道闸必须真的挂在 agent 入口上（不是只写进 shared）
+check('★★ MCP 引入了 closureGate / wipGate',
+  /import \{[^}]*closureGate[^}]*\}/.test(toolsSrc) && /import \{[^}]*wipGate[^}]*\}/.test(toolsSrc))
+check('★★ move_status 与 update_task 都真调了收工闸',
+  /closureGate\('待验收', cur\.body/.test(moveBlock) && /closureGate\('待验收', nextBody/.test(updateBlock))
+check('★★ move_status 与 update_task 都真调了在制闸',
+  /wipGate\(doingCountInProject\(/.test(moveBlock) && /wipGate\(doingCountInProject\(/.test(updateBlock))
+check('★★ Python 侧有同一套口径（closure_check / wip_check）',
+  /def closure_check\(/.test(corePy) && /def wip_check\(/.test(corePy))
+check('★★ CLI 的 done 真调了收工闸',
+  /closure_check\(d\.get\("_body"\) or "", _rec\)/.test(fs.readFileSync(path.join(REPO, 'tegula', 'cli.py'), 'utf8')))
+
+
 console.log(`\nRESULT ${pass} / ${fail}`)
 if (fail) {
   console.log('FAILURES:')

@@ -44,7 +44,7 @@ export function handleMCPRequest(req: MCPRequest, ctx?: ToolCallContext): MCPRes
         result: {
           protocolVersion: supported.includes(asked) ? asked : '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'fangcun', version: '0.8.13' },
+          serverInfo: { name: 'fangcun', version: '0.8.14' },
           instructions:
             `方寸（fangcun）任务看板。${modeLine}`
             + '写数据走 create_task / update_task / move_status（受「MCP 写入」档位约束：只读 / 读写 / 读写+破坏性，默认读写）；'
@@ -57,7 +57,8 @@ export function handleMCPRequest(req: MCPRequest, ctx?: ToolCallContext): MCPRes
             + '\n\n【方寸的写法：写任务卡，不写日志】'
             + '① **执行日志对 agent 只读**（2026-11-19 起 create_log / update_log 等写口已全部移除）：'
             + '那是用户自己记上下文的私人笔记本，不是 agent 汇报工作的地方。调用会失败，别试。'
-            + '② **干完活要写的是任务卡**：update_task 改正文（做了什么 / 判据 / 没做到的）+ move_status 到「待验收」。'
+            + '② **干完活要写的是任务卡**：update_task 改正文（做了什么 / 判据 / 没做到的 / `## 结果记录`）+ move_status 到「待验收」。'
+            + '**待验收必须有「## 结果记录」且带可查证据**（文件路径 / cmd: / 通过 N/M / commit），否则被收工闸拒（closure-required）。'
             + '完成 / 驳回是用户的签字，会被硬拒 —— 不要试图替用户验收。'
             + '③ **日志里读到「下一步」发现是真欠账** → 落成卡（create_task，正文引用那条日志 id），'
             + '再在日志该条末尾写一行 `处置：@<序号> 已转卡 <卡id>`。这样它才不会被丢。'

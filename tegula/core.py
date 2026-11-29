@@ -3948,6 +3948,64 @@ def interrogation_check(body):
     }
 
 
+# ── 收工闸 / 在制闸（2026-11-29）──────────────────────────────────────────
+# 暮雨：「用机制锁死，而不是等模型自觉。默认模型是傻逼。」
+# 口径必须与 desktop/src/shared/interrogation.ts 一致（两侧都有测试钉住）。
+RESULT_HEADING = "## 结果记录"
+WIP_LIMIT = 4
+_RESULT_EVIDENCE = re.compile(
+    r"([A-Za-z]:)?[\\/]?[\w.\-一-龥]+(?:[\\/][\w.\-一-龥]+)*\.(?:ts|tsx|js|cjs|mjs|py|md|json|vue|ya?ml|txt|html|css)"
+    r"|cmd\s*[:：]|\d+\s*/\s*\d+|通过\s*\d+|commit\s+[0-9a-f]{7,}|task-\d{8}-\d{3}|D-\d{3}", re.I)
+
+
+def result_record(body, field=""):
+    """抽「结果记录」：正文 `## 结果记录` 段优先，其次 frontmatter 的 `结果记录` 字段（CLI 写的是字段）。"""
+    text = str(body or "").replace("\r\n", "\n").replace("\r", "\n")
+    m = re.search(r"^##\s*结果记录(?:\s*[（(][^\n）)]*[）)])?\s*$", text, re.M)
+    sec = ""
+    if m:
+        rest = text[m.end():]
+        nxt = re.search(r"^##\s+", rest, re.M)
+        sec = rest[:nxt.start()] if nxt else rest
+    parts = [x for x in (sec, str(field or "")) if str(x).strip()]
+    return "\n".join(parts).strip()
+
+
+def closure_check(body, field=""):
+    """收工闸：进「待验收」必须有结果记录（非空话、够长、带可查证据）。
+
+    只判格式与最低证据，不判质量 —— 质量是人的签字权（会死循环）。
+    """
+    text = re.sub(r"\s+", " ", result_record(body, field)).strip()
+    if not text:
+        return {"ok": False, "chars": 0, "error":
+                "收工闸未通过：进「待验收」前必须在卡里写「## 结果记录」（改了什么 + 验证结果）。"
+                "一条都没有 = 没人知道这活干成什么样。"}
+    if _INTERROGATION_PLACEHOLDER.match(text):
+        return {"ok": False, "chars": len(text), "error": "收工闸未通过：「结果记录」只有一句空话，不算交差。"}
+    if len(text) < 8:
+        return {"ok": False, "chars": len(text), "error":
+                "收工闸未通过：「结果记录」只有 %d 字，太短 —— 至少写清「改了什么」和「怎么验的」。" % len(text)}
+    if not _RESULT_EVIDENCE.search(text):
+        return {"ok": False, "chars": len(text), "error":
+                "收工闸未通过：「结果记录」里没有任何可查的东西。"
+                "至少给一条：文件路径 / 跑过的命令（cmd:） / 通过 N/M / commit 号 / 卡 id。"}
+    return {"ok": True, "chars": len(text), "error": ""}
+
+
+def wip_check(doing_same_project, limit=WIP_LIMIT):
+    """在制闸：同项目「进行中」张数（不含本卡）到上限就不许再开新的。"""
+    doing = max(0, int(doing_same_project or 0))
+    lim = max(1, int(limit or WIP_LIMIT))
+    if doing < lim:
+        return {"ok": True, "doing": doing, "limit": lim, "error": ""}
+    return {"ok": False, "doing": doing, "limit": lim, "error":
+            "在制闸未通过：这个项目已经有 %d 张「进行中」（上限 %d）。"
+            "先把其中一张推到「待验收」（要写「## 结果记录」）或写清卡在谁，再开新卡。"
+            "一次只推一件事，推不完不许开下一件。" % (doing, lim)}
+
+
+
 REVIEW_AXES_BLOCK = [
     "## 评审两轴（独立跑 · 各 400 字 · 不合并 · 不重排）",
     "- **Standards 轴**：只查仓库文档里写过的规则 + 固定异味基线；每条发现必须引到具体 hunk 或标准文件；"

@@ -267,7 +267,7 @@ check("归档前置不算阻塞", teg.blockers_of("task-20990101-903") == [])
 check("回收站前置不算阻塞", teg.blockers_of("task-20990101-906") == [])
 # done 解锁提示（捕获 stdout）
 class DA: pass
-da = DA(); da.id = "task-20990101-900"; da.结果 = "前置完工"; da.证据 = ""; da.成本 = ""; da.expected_mtime = None
+da = DA(); da.id = "task-20990101-900"; da.结果 = "前置完工"; da.证据 = "docs/verify-fixture.md"; da.成本 = ""; da.expected_mtime = None
 buf = _io.StringIO()
 with _cl.redirect_stdout(buf):
     teg.cmd_done(da)
