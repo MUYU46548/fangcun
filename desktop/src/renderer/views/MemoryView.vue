@@ -56,11 +56,16 @@
           <option value="">全部类型</option>
           <option v-for="t in types" :key="t" :value="t">{{ t }}</option>
         </select>
-        <!-- 2026-11-20：按项目 / 全局筛；「通用 / 全局」= 没有项目归属 -->
-        <select class="mem-sel" v-model="projectFilter" @change="load()" title="按项目筛；「通用 / 全局」= 没有项目归属">
+        <!-- 2026-11-20：按项目 / 全局筛；「通用 / 全局」= 没有项目归属
+             2026-11-29：选项改从**已登记项目**取（不再用记忆里出现过的字符串）——
+             否则「方寸」这种显示名会变成一个只挂 1 条的幽灵项目。 -->
+        <select class="mem-sel" v-model="projectFilter" @change="onProjectFilterChange()" title="按项目筛；「跨项目」= 每个项目都算；「通用 / 全局」= 没有项目归属">
           <option value="">全部项目</option>
           <option value="__global__">通用 / 全局</option>
-          <option v-for="p in projectOptions" :key="'mp-' + p" :value="p">{{ p }}</option>
+          <option value="跨项目">跨项目（每个项目都算）</option>
+          <option v-for="p in filterProjectOptions" :key="'mp-' + p.value" :value="p.value">
+            {{ p.label }}{{ p.count ? ' · ' + p.count + ' 条' : '' }}
+          </option>
         </select>
         <label class="mem-chk" title="驳回过的记忆默认不显示；打开可以看到它们">
           <input type="checkbox" v-model="includeRevoked" @change="load()" /> 显示已驳回
@@ -76,6 +81,19 @@
         <Button size="tool" variant="ghost" :disabled="busy" @click="openImport()">导入</Button>
         <Button size="tool" variant="ghost" :disabled="busy" @click="organizeAsk = true"
           title="从最近日志和已完成任务生成一份给 DSH 的整理包（不调模型、不写盘）；由 DSH 用 memory_write 起草，全部落待审批">生成整理包</Button>
+      </div>
+
+      <!-- 2026-11-29：选了具体项目时，把「跨项目」的条数摆出来 —— 它们开工时也算数，
+           否则用户会以为「这个项目只有一条记忆」。默认仍是严格按项目筛，一键可带上。 -->
+      <div v-if="crossHint" class="mem-notice">
+        <template v-if="includeCrossProject">
+          已含「跨项目」的 {{ crossHint.count }} 条（开工简报会带它们）。
+          <Button size="sm" variant="ghost" @click="toggleCrossProject()">只看本项目</Button>
+        </template>
+        <template v-else>
+          另有「跨项目」的 {{ crossHint.count }} 条对{{ crossHint.name }}也算数（开工简报会带它们）。
+          <Button size="sm" variant="ghost" @click="toggleCrossProject()">一起显示</Button>
+        </template>
       </div>
 
       <div v-if="notice" class="mem-notice">{{ notice }}</div>
@@ -284,7 +302,12 @@
               class="mem-inp mem-num" title="0–1：你亲口说的/已核实的高，AI 推断的低" />
           </label>
           <label><span class="mem-lb">项目</span>
-            <input v-model="form.project" class="mem-inp" placeholder="例：fangcun-base（不填＝通用）" />
+            <!-- 2026-11-29：从已登记项目里选（仍可手填）；填显示名会在保存时归一成项目 id -->
+            <input v-model="form.project" class="mem-inp" list="mem-project-options"
+              placeholder="从列表选；不填 = 通用" />
+            <span v-if="formProjectHint.text" class="mem-hint" :class="{ 'mem-hint-warn': formProjectHint.warn }">
+              {{ formProjectHint.text }}
+            </span>
           </label>
         </div>
         <label class="mem-edit-wide"><span class="mem-lb">来源<b>*</b></span>
@@ -330,7 +353,7 @@
             </select>
           </label>
           <label v-if="batchForm.projectMode === 'set'"><span class="mem-lb">目标项目</span>
-            <input v-model="batchForm.project" class="mem-inp" placeholder="例：fangcun-base" />
+            <input v-model="batchForm.project" class="mem-inp" list="mem-project-options" placeholder="从列表选项目 id" />
           </label>
           <label><span class="mem-lb">类型</span>
             <select v-model="batchForm.type" class="mem-sel">
@@ -444,7 +467,7 @@
             </select>
           </label>
           <label><span class="mem-lb">项目（可选）</span>
-            <input v-model="importProject" class="mem-inp" placeholder="不填＝按内容里的项目" />
+            <input v-model="importProject" class="mem-inp" list="mem-project-options" placeholder="不填＝按内容里的项目" />
           </label>
         </div>
         <label class="mem-edit-wide"><span class="mem-lb">来源（必填）<b>*</b></span>
@@ -463,6 +486,12 @@
         </div>
       </div>
     </div>
+
+    <!-- 项目选择（2026-11-29）：编辑 / 批量改 / 导入共用；来自已登记项目，仍可手填显示名 -->
+    <datalist id="mem-project-options">
+      <option v-for="p in registryProjects" :key="'dl-' + p.id" :value="p.id">{{ p.name }}</option>
+      <option value="跨项目">每个项目都算</option>
+    </datalist>
   </main>
 </template>
 
@@ -579,10 +608,70 @@ const manualMerge = computed(() => {
   return { ok: true, why: '', ids: picked.map((r) => String(r.id)) }
 })
 const memoryNotify = ref(true)
-const projectOptions = computed<string[]>(() => {
+/**
+ * 已登记项目目录（2026-11-29）。
+ *
+ * 暮雨：「记忆的项目筛选有问题……不能从既有项目选填，改完发现方寸只有一条记忆。」
+ * 病根：项目字段是自由文本，写进去的是显示名「方寸」而不是 id `fangcun-base`，
+ * 于是筛选下拉里多出一个只挂 1 条的幽灵项目。
+ * 口径：**下拉与候选项来自 registry**；手填显示名也认（保存时由主进程归一成 id）。
+ */
+const projectCatalog = ref<Array<{ id: string; name: string }>>([])
+const MEMORY_GLOBAL_LABEL = '通用 / 全局'
+const MEMORY_CROSS = '跨项目'
+/** 主进程没给目录（老版本 preload）时回落到记忆里出现过的项目 —— 至少不让下拉空着 */
+const registryProjects = computed<Array<{ id: string; name: string }>>(() => {
+  if (projectCatalog.value.length) return projectCatalog.value
   const bp = (overview.value && overview.value.byProject) || {}
-  return Object.keys(bp).filter((p) => p !== '通用 / 全局').sort((a, b) => a.localeCompare(b, 'zh'))
+  return Object.keys(bp)
+    .filter((p) => p && p !== MEMORY_GLOBAL_LABEL && p !== MEMORY_CROSS)
+    .map((id) => ({ id, name: id }))
 })
+/** 记忆里出现、但 registry 没登记的项目值（老数据/外部写入）—— 不能因为选不到就看不见 */
+const unregisteredProjects = computed<string[]>(() => {
+  const known = new Set(registryProjects.value.map((p) => p.id))
+  const bp = (overview.value && overview.value.byProject) || {}
+  return Object.keys(bp)
+    .filter((p) => p && p !== MEMORY_GLOBAL_LABEL && p !== MEMORY_CROSS && !known.has(p))
+    .sort((a, b) => a.localeCompare(b, 'zh'))
+})
+/** 项目 → 条数（筛选下拉直接带出来，不用点进去才知道有没有） */
+const projectCounts = computed<Record<string, number>>(() => (overview.value && overview.value.byProject) || {})
+/** 只算「有效」的项目条数（跨项目提示说「开工简报会带」，不能用已驳回充数） */
+const projectCountsEffective = computed<Record<string, number>>(() =>
+  (overview.value && overview.value.byProjectEffective) || {})
+const filterProjectOptions = computed<Array<{ value: string; label: string; count: number }>>(() => {
+  const rows = registryProjects.value.map((p) => ({
+    value: p.id,
+    label: p.name && p.name !== p.id ? `${p.name}（${p.id}）` : p.id,
+    count: Number(projectCounts.value[p.id]) || 0,
+  }))
+  const extras = unregisteredProjects.value.map((v) => ({
+    value: v,
+    label: `${v}（未登记）`,
+    count: Number(projectCounts.value[v]) || 0,
+  }))
+  return rows.concat(extras)
+})
+/** 选了具体项目时，是否把「跨项目」条目也带上（开工简报默认就带它们） */
+const includeCrossProject = ref(false)
+const crossHint = computed(() => {
+  const f = projectFilter.value
+  if (!f || f === '__global__' || f === MEMORY_CROSS) return null
+  const count = Number(projectCountsEffective.value[MEMORY_CROSS]) || 0
+  if (!count) return null
+  const hit = registryProjects.value.find((p) => p.id === f)
+  return { count, name: hit ? `${hit.name}（${hit.id}）` : f }
+})
+function onProjectFilterChange(): void {
+  // 换项目时回到严格筛（不要带着上一个项目的「含跨项目」状态）
+  includeCrossProject.value = false
+  void load()
+}
+function toggleCrossProject(): void {
+  includeCrossProject.value = !includeCrossProject.value
+  void load()
+}
 const allVisibleSelected = computed(() =>
   rows.value.length > 0 && rows.value.every((r) => selectedFiles.value.includes(r.file))
 )
@@ -627,6 +716,23 @@ const formStatus = ref('')
 const form = ref({
   type: '教训', claim: '', evidence: '', source: '', project: '',
   confidence: 0.7, importance: 3, pinned: false,
+})
+
+/** 项目输入框的实时解释：是 id / 是显示名（保存会归一）/ 未登记 */
+const formProjectHint = computed<{ text: string; warn: boolean }>(() => {
+  const v = String(form.value.project || '').trim()
+  if (!v) return { text: '', warn: false }
+  if (v === MEMORY_CROSS) return { text: '跨项目：每个项目都算', warn: false }
+  const byId = registryProjects.value.find((p) => p.id === v)
+  if (byId) {
+    return {
+      text: byId.name && byId.name !== byId.id ? `项目 id：${byId.id}（${byId.name}）` : `项目 id：${byId.id}`,
+      warn: false,
+    }
+  }
+  const byName = registryProjects.value.find((p) => p.name === v)
+  if (byName) return { text: `「${v}」是显示名，保存时会记为项目 id「${byName.id}」`, warn: false }
+  return { text: `「${v}」不是已登记项目 id —— 会单独成一项；建议从列表里选`, warn: true }
 })
 
 function resetForm(): void {
@@ -800,6 +906,7 @@ async function saveEdit(approve = false): Promise<void> {
     const approved = !!file && formStatus.value === '有效' && !!formId.value
     let targetFile = file
     let created: any = null
+    let projectNote = ''
     if (approved) {
       const made: any = await api.memoryCreate({ ...f, supersedes: formId.value })
       if (!made?.ok) {
@@ -811,6 +918,7 @@ async function saveEdit(approve = false): Promise<void> {
       if (!approve) {
         notice.value = '已批准的记忆不能原地改：已另存为新版本（待审批），通过后旧版自动撤销。'
       }
+      projectNote = String(made.projectNote || '')
     } else if (file) {
       const r: any = await api.memoryUpdate(file, { ...f })
       if (!r?.ok) {
@@ -818,6 +926,7 @@ async function saveEdit(approve = false): Promise<void> {
           + (r?.duplicate ? `（已有：${r.duplicate.claim}）` : '')
         return
       }
+      projectNote = String(r.projectNote || '')
     } else {
       const r: any = await api.memoryCreate({ ...f })
       if (!r?.ok) {
@@ -826,6 +935,7 @@ async function saveEdit(approve = false): Promise<void> {
         return
       }
       created = r
+      projectNote = String(r.projectNote || '')
     }
     // 编辑待审批条目：存完顺手转正（一次点击完成「改 + 通过」）；
     // 已批准条目的新版本也一样 —— 通过的是新文件，旧版随之撤销。
@@ -835,6 +945,10 @@ async function saveEdit(approve = false): Promise<void> {
         editErr.value = '改动已保存，但转正失败：' + (s?.error || '未知原因')
         return
       }
+    }
+    if (projectNote) {
+      // 2026-11-29：显示名被归一成项目 id 时说一句，别让用户以为写错了
+      notice.value = projectNote + (notice.value ? ' ' + notice.value : '')
     }
     editing.value = false
     formFile.value = ''
@@ -966,6 +1080,9 @@ async function load() {
       q: q.value.trim() || undefined,
       type: typeFilter.value || undefined,
       project: projectFilter.value && projectFilter.value !== '__global__' ? projectFilter.value : undefined,
+      // 选了具体项目才谈「含跨项目」；「跨项目」「通用/全局」本身不需要
+      includeCrossProject: projectFilter.value && projectFilter.value !== '__global__'
+        && projectFilter.value !== MEMORY_CROSS ? includeCrossProject.value : undefined,
       global: projectFilter.value === '__global__' || undefined,
       status: statusFilter.value || undefined,
       includeRevoked: includeRevoked.value || !!statusFilter.value,
@@ -979,6 +1096,8 @@ async function load() {
     rows.value = r?.rows || []
     moreCount.value = Math.max(0, Number(r?.dropped) || 0)
     overview.value = r?.overview || null
+    // 2026-11-29：项目目录来自主进程（registry 的 id + 显示名）—— 筛选/编辑都以它为准
+    projectCatalog.value = Array.isArray(r?.projectCatalog) ? r.projectCatalog : []
     // 合并候选（P16.3）：只读计算；老 preload 没有这口时静默跳过，不影响列表
     mergeCandidates.value = []
     try {
@@ -992,9 +1111,11 @@ async function load() {
     // 筛掉已不在当前结果里的选中项（避免"看不见的条目被批量改"）
     const visible = new Set((r?.rows || []).map((x: any) => String(x.file)))
     selectedFiles.value = selectedFiles.value.filter((f) => visible.has(f))
-    // 当前项目筛选已不存在（项目被清空/改名）→ 回到全部
+    // 当前项目筛选已不存在（项目被清空/改名）→ 回到全部。
+    // 2026-11-29：已登记项目即使 0 条也算「存在」（下拉里明明白白列着），不能因此把筛选重置掉。
     if (projectFilter.value && projectFilter.value !== '__global__'
-      && overview.value?.projects && !overview.value.projects.includes(projectFilter.value)) {
+      && overview.value?.projects && !overview.value.projects.includes(projectFilter.value)
+      && !registryProjects.value.some((p) => p.id === projectFilter.value)) {
       projectFilter.value = ''
     }
   } catch (e: any) {
@@ -1073,6 +1194,7 @@ async function applyBatchEdit(): Promise<void> {
       return
     }
     notice.value = `已改 ${r.updated || 0} 条的字段（正文与状态没动）。`
+      + (r.projectNote ? ' ' + String(r.projectNote) : '')
     batchEditAsk.value = false
     selectedFiles.value = []
     await load()

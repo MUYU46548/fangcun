@@ -5026,6 +5026,9 @@ button[data-cost]::after {
    所以标签文字包一层 `.mem-lb`，星号跟它同一行；label 本身只管"上下堆叠"。 */
 .mem-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
 .mem-lb { display: inline-flex; align-items: baseline; gap: 2px; }
+/* 2026-11-29：项目输入的实时解释（是 id / 是显示名会被归一 / 未登记） */
+.mem-hint { font-size: 10.5px; line-height: 1.45; color: var(--muted); }
+.mem-hint-warn { color: var(--warn-ink, #9a5b00); }
 .mem-edit label b { color: var(--danger, #c0392b); }
 .mem-edit-wide { width: 100%; }
 .mem-inp { height: 28px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--border);

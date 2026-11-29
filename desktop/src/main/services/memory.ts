@@ -21,7 +21,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { getDataDir, atomicWrite, loadTasks } from '../data'
+import { getDataDir, atomicWrite, loadTasks, parseRegistry } from '../data'
 import { getPref, getPrefs } from './prefs'
 import { readMemoryUsage, recordMemoryUsage } from './memoryUsage'
 import { listLogs } from './logs'
@@ -39,6 +39,63 @@ export function memoryDir(): string {
 
 export function indexPath(): string {
   return path.join(memoryDir(), 'index.jsonl')
+}
+
+/** 通用 / 全局 = 没有项目归属；跨项目 = 每个项目都算 */
+export const MEMORY_PROJECT_CROSS = '跨项目'
+export const MEMORY_PROJECT_GLOBAL_LABEL = '通用 / 全局'
+
+export interface MemoryProjectOption { id: string; name: string }
+
+/**
+ * 已登记项目清单（id + 显示名）。
+ *
+ * 2026-11-29（暮雨：「记忆的项目筛选有问题……不能从既有项目选填，改完发现方寸只有一条记忆」）：
+ * 记忆的「项目」字段此前是自由文本，谁都能写「方寸」这种**显示名** ——
+ * 结果项目筛里多出一个幽灵项目、只挂 1 条，而真正的 id `fangcun-base` 一条没有。
+ * 口径：**存项目 id，界面给人看名字**；写入口统一走 canonicalMemoryProject()。
+ */
+export function memoryProjectCatalog(): MemoryProjectOption[] {
+  try {
+    const out: MemoryProjectOption[] = []
+    const seen = new Set<string>()
+    for (const p of (parseRegistry(true) as any[])) {
+      const id = String(p?.id ?? '').trim()
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      out.push({ id, name: String(p?.name ?? p?.id ?? '').trim() })
+    }
+    return out.sort((a, b) => a.id.localeCompare(b.id))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 把用户填的「项目」归一成项目 id（显示名 → id）。
+ * - 空 → 通用 / 全局（空串）；
+ * - 已登记 id → 原样；
+ * - 已登记显示名 → id，并给一句 note；
+ * - 认不出 → **原样保留**（不拒收：未登记项目与测试夹具还要能写），标 unknown。
+ */
+export function canonicalMemoryProject(raw: string): { value: string; note?: string; unknown?: boolean } {
+  const v = oneLine(raw)
+  if (!v) return { value: '' }
+  if (v === MEMORY_PROJECT_CROSS) return { value: v }
+  const catalog = memoryProjectCatalog()
+  if (catalog.some((p) => p.id === v)) return { value: v }
+  const byName = catalog.find((p) => p.name === v)
+  if (byName) {
+    return {
+      value: byName.id,
+      note: `「${v}」是项目显示名，已按项目 id「${byName.id}」记`,
+    }
+  }
+  return {
+    value: v,
+    unknown: true,
+    note: `「${v}」不是已登记的项目 id；按项目筛会单独成一项。要归到某个项目，请从列表里选它的 id。`,
+  }
 }
 
 /**
@@ -440,6 +497,8 @@ export interface MemoryQuery {
   type?: string
   scope?: string
   project?: string
+  /** 选了具体项目时，是否同时带上「跨项目」条目（开工简报默认就带） */
+  includeCrossProject?: boolean
   q?: string
   /** v3 活跃作用域（world / topic:x / file:y / session:z）；空 = 不过滤 */
   scopes?: string[]
@@ -485,6 +544,8 @@ export function searchMemory(q: MemoryQuery = {}): {
   legacy: number
 } {
   const all = scanEntries()
+  // 2026-11-29：项目参数先归一 —— 传显示名「方寸」与传 id「fangcun-base」必须命中同一批。
+  const projectWanted = q.project ? canonicalMemoryProject(String(q.project)).value : ''
   let hit = all.filter((r) => {
     // 2026-11-20：显式 status 优先 —— 否则「看已撤销」会被 includeRevoked=false 先筛掉
     if (q.status) {
@@ -495,7 +556,10 @@ export function searchMemory(q: MemoryQuery = {}): {
     }
     if (q.type && !String(r.type).includes(q.type)) return false
     if (q.scope && !String(r.scope).includes(q.scope) && q.scope !== r.project) return false
-    if (q.project && q.project !== r.project) return false
+    if (projectWanted) {
+      const cross = r.project === MEMORY_PROJECT_CROSS
+      if (r.project !== projectWanted && !(q.includeCrossProject === true && cross)) return false
+    }
     if (q.global === true && String(r.project || '').trim()) return false
     return true
   })
@@ -527,7 +591,7 @@ export function searchMemory(q: MemoryQuery = {}): {
   const withHits = withUsage(hit)
   const ranked = rankMemories(withHits, {
     q: q.q,
-    project: q.project,
+    project: projectWanted || q.project,
     limit: q.limit || 10,
     maxChars: MEMORY_BUDGETS.search,
     minScore: q.q ? MEMORY_BUDGETS.minScore : 0,
@@ -872,10 +936,11 @@ export function memoryBriefing(project: string, limit = 5): {
   chars: number
   items: MemoryBriefingItem[]
 } {
-  const p = String(project || '').trim()
+  // 2026-11-29：项目参数归一（传显示名「方寸」也能拿到 fangcun-base 的条目）
+  const p = canonicalMemoryProject(String(project || '')).value
   const all = withUsage(scanEntries().filter((r) => {
     if (r.status !== '有效') return false
-    const cross = r.project === '跨项目' || String(r.scope || '').includes('跨项目')
+    const cross = r.project === MEMORY_PROJECT_CROSS || String(r.scope || '').includes(MEMORY_PROJECT_CROSS)
     return cross || (!!p && r.project === p)
   }))
   const ranked = rankMemories(all, {
@@ -1101,11 +1166,14 @@ export function memoryOverview() {
   const rows = scanEntries()
   const byType: Record<string, number> = {}
   const byProject: Record<string, number> = {}
+  /** 同上，但只算「有效」—— 跨项目提示说「开工简报会带它们」，不能用已驳回/待审批充数 */
+  const byProjectEffective: Record<string, number> = {}
   const byStatus: Record<string, number> = {}
   for (const r of rows) {
     byType[r.type || '(未标类型)'] = (byType[r.type || '(未标类型)'] || 0) + 1
     const proj = String(r.project || '').trim() || '通用 / 全局'
     byProject[proj] = (byProject[proj] || 0) + 1
+    if (r.status === '有效') byProjectEffective[proj] = (byProjectEffective[proj] || 0) + 1
     const st = String(r.status || '(未标状态)')
     byStatus[st] = (byStatus[st] || 0) + 1
   }
@@ -1130,6 +1198,8 @@ export function memoryOverview() {
     byType,
     /** 项目 → 条数；空项目记在「通用 / 全局」 */
     byProject,
+    /** 同上，只算「有效」（开工简报/注入的口径） */
+    byProjectEffective,
     byStatus,
     /** 可按项目筛选的清单（不含全局） */
     projects: Object.keys(byProject).filter((p) => p !== '通用 / 全局').sort((a, b) => a.localeCompare(b, 'zh')),
@@ -1244,6 +1314,10 @@ export interface MemoryWriteResult {
   file?: string
   id?: string
   claim?: string
+  /** 项目字段被归一（显示名 → id）时的说明 */
+  projectNote?: string
+  /** 项目不是已登记 id：原样记下了，但按项目筛会单独成一项 */
+  projectUnknown?: boolean
   /** 疑似重复时返回已有条目，让调用方告诉用户（不自动合并） */
   duplicate?: { id: string; claim: string; file: string; similarity: number }
 }
@@ -1404,6 +1478,8 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
   const halfLife = raw?.halfLife !== undefined ? numOr(raw.halfLife, defaultHalfLife(type)) : defaultHalfLife(type)
   const pinned = boolOf(raw?.pinned, false)
   const weight = weightOf(raw?.weight)
+  // 2026-11-29：项目字段归一（显示名 → 项目 id）；认不出原样记，只提示不拒收
+  const project = canonicalMemoryProject(String(raw?.project || ''))
 
   const now = new Date()
   const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}`
@@ -1424,7 +1500,7 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
       confidence: clamp(Math.round(confidence * 100) / 100, 0, 1),
       importance,
       time: raw.time ? String(raw.time) : localIso(now),
-      project: String(raw.project || ''), scope: String(raw.scope || ''),
+      project: project.value, scope: String(raw.scope || ''),
       status,
       review: String(raw.review || ''),
       halfLife,
@@ -1442,7 +1518,14 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
     } catch (e: any) {
       return { ok: false, error: `写入失败：${e?.message || e}` }
     }
-    return { ok: true, file: path.relative(getDataDir(), full).replace(/\\/g, '/'), id, claim }
+    return {
+      ok: true,
+      file: path.relative(getDataDir(), full).replace(/\\/g, '/'),
+      id,
+      claim,
+      ...(project.note ? { projectNote: project.note } : {}),
+      ...(project.unknown ? { projectUnknown: true } : {}),
+    }
   }
   return {
     ok: false,
@@ -1481,6 +1564,10 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
   if (!evidence) return { ok: false, error: '证据/原文不能空 —— 改着改着变成空条目，比不改更糟' }
   const source = String(raw?.source !== undefined ? raw.source : (fm['来源'] || '')).trim()
   if (!source) return { ok: false, error: '来源不能空' }
+  // 2026-11-29：项目字段归一（显示名 → 项目 id）；只改传入的那一项，没传就沿用原值
+  const project = raw?.project !== undefined
+    ? canonicalMemoryProject(String(raw.project))
+    : { value: String(fm['项目'] || '') }
 
   // 写入即只读（2026-11-25 · P16.3）：已批准的记忆不许原地改。
   // 改动 = 另存新版本（createMemory + supersedes），通过后旧版由 setMemoryStatus 自动撤销。
@@ -1493,7 +1580,7 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
       || claim !== oldClaim
       || evidence !== oldEvidence
       || source !== String(fm['来源'] || '')
-      || (raw?.project !== undefined && String(raw.project) !== String(fm['项目'] || ''))
+      || (raw?.project !== undefined && project.value !== String(fm['项目'] || ''))
       || (raw?.scope !== undefined && String(raw.scope) !== String(fm['适用范围'] || ''))
       || (raw?.time !== undefined && String(raw.time) !== String(fm['时间'] || ''))
       || (raw?.confidence !== undefined
@@ -1529,7 +1616,7 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
     confidence: clamp(Math.round(numOr(raw.confidence !== undefined ? raw.confidence : fm['可信度'], 0.7) * 100) / 100, 0, 1),
     importance: raw.importance !== undefined ? importanceOf(raw.importance) : importanceOf(fm['重要度'] || inferImportance(fm['影响'])),
     time: String(raw.time !== undefined ? raw.time : (fm['时间'] || localIso(new Date()))),
-    project: String(raw.project !== undefined ? raw.project : (fm['项目'] || '')),
+    project: project.value,
     scope: String(raw.scope !== undefined ? raw.scope : (fm['适用范围'] || '')),
     status: String(raw.status !== undefined && (MEMORY_STATUSES as readonly string[]).includes(String(raw.status))
       ? raw.status : (fm['状态'] || '有效')),
@@ -1550,7 +1637,14 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
   } catch (e: any) {
     return { ok: false, error: `写入失败：${e?.message || e}` }
   }
-  return { ok: true, file: rel, id, claim }
+  return {
+    ok: true,
+    file: rel,
+    id,
+    claim,
+    ...(project.note ? { projectNote: project.note } : {}),
+    ...(project.unknown ? { projectUnknown: true } : {}),
+  }
 }
 
 /** 就地替换/插入 frontmatter 行；**不动正文一个字** */
@@ -1650,6 +1744,9 @@ export interface MemoryBatchResult {
   updated: number
   failed: Array<{ file: string; error: string }>
   error?: string
+  /** 项目字段被归一（显示名 → id）时的说明；同时给界面提示用 */
+  projectNote?: string
+  projectUnknown?: boolean
 }
 
 export function batchUpdateMemory(files: string[], raw: MemoryBatchPatch = {}): MemoryBatchResult {
@@ -1662,6 +1759,10 @@ export function batchUpdateMemory(files: string[], raw: MemoryBatchPatch = {}): 
   }
 
   const root = path.resolve(memoryDir())
+  // 2026-11-29：批量改项目也走同一归一（「方寸」→ fangcun-base）
+  const canonicalProject = raw.project !== undefined
+    ? canonicalMemoryProject(String(raw.project))
+    : { value: '' }
   const failed: Array<{ file: string; error: string }> = []
   let updated = 0
   for (const file of list) {
@@ -1676,7 +1777,7 @@ export function batchUpdateMemory(files: string[], raw: MemoryBatchPatch = {}): 
       if (!t) { failed.push({ file, error: `类型必须是：${MEMORY_TYPES.join(' / ')}` }); continue }
       updates['类型'] = t
     }
-    if (raw.project !== undefined) updates['项目'] = oneLine(raw.project)
+    if (raw.project !== undefined) updates['项目'] = canonicalProject.value
     if (raw.scope !== undefined) updates['适用范围'] = oneLine(raw.scope)
     if (raw.tags !== undefined) {
       const tags = (Array.isArray(raw.tags) ? raw.tags : []).map((x) => String(x).trim()).filter(Boolean)
@@ -1702,6 +1803,8 @@ export function batchUpdateMemory(files: string[], raw: MemoryBatchPatch = {}): 
     updated,
     failed,
     error: failed.length ? `${failed.length} 条没改成：${failed[0].error}` : undefined,
+    ...(raw.project !== undefined && canonicalProject.note ? { projectNote: canonicalProject.note } : {}),
+    ...(raw.project !== undefined && canonicalProject.unknown ? { projectUnknown: true } : {}),
   }
 }
 

@@ -434,16 +434,34 @@ const nextId = (p) => `${p}-${Date.now()}-${(seq++).toString(36)}`
 
 const ok = (extra) => Object.assign({ ok: true }, extra || {})
 
+/** 已登记项目目录（夹具版）：与主进程 memoryProjectCatalog() 同形状（id + 显示名） */
+const MEMORY_PROJECT_CATALOG = [
+  { id: 'dsh-fangcun', name: '方寸-DSH插件' },
+  { id: 'fangcun-base', name: '方寸' },
+  { id: 'rosa-chuangzuo', name: 'ROSA 创作' },
+  { id: 'sitian', name: '司天' },
+]
+/** 显示名 → 项目 id（与主进程 canonicalMemoryProject 同一口径的简化版） */
+function memoryProjectId(v) {
+  const s = String(v || '').trim()
+  if (!s) return ''
+  if (MEMORY_PROJECT_CATALOG.some((p) => p.id === s)) return s
+  const byName = MEMORY_PROJECT_CATALOG.find((p) => p.name === s)
+  return byName ? byName.id : s
+}
+
 /** 记忆概览（夹具版）：字段与 memory.ts#memoryOverview 对齐，byProject/projects/pendingLatest 都给真形状 */
 function memOverview() {
   const rows = store.memory || []
   const byType = {}
   const byProject = {}
+  const byProjectEffective = {}
   const byStatus = {}
   for (const r of rows) {
     byType[r.type || '(未标类型)'] = (byType[r.type || '(未标类型)'] || 0) + 1
     const p = String(r.project || '').trim() || '通用 / 全局'
     byProject[p] = (byProject[p] || 0) + 1
+    if (r.status === '有效') byProjectEffective[p] = (byProjectEffective[p] || 0) + 1
     const st = String(r.status || '(未标状态)')
     byStatus[st] = (byStatus[st] || 0) + 1
   }
@@ -457,7 +475,7 @@ function memOverview() {
     claims: rows.length, legacy: 0, evidence: 0,
     pinned: rows.filter((r) => r.pinned && r.status === '有效').length,
     coreChars: 0, coreBudget: 800,
-    byType, byProject, byStatus,
+    byType, byProject, byProjectEffective, byStatus,
     projects: Object.keys(byProject).filter((p) => p !== '通用 / 全局').sort(),
     pendingLatest: pending[0]
       ? { file: pending[0].file, claim: pending[0].claim, project: pending[0].project || '', time: pending[0].time || '' }
@@ -1153,7 +1171,12 @@ contextBridge.exposeInMainWorld('tegula', {
         if (!q.includePending && r.status === '待审批') return false
       }
       if (q.type && !String(r.type).includes(q.type)) return false
-      if (q.project && r.project !== q.project) return false
+      // 2026-11-29：项目参数按 id/显示名双认；includeCrossProject 时带上「跨项目」
+      const wanted = memoryProjectId(q.project)
+      if (wanted) {
+        const cross = r.project === '跨项目'
+        if (r.project !== wanted && !(q.includeCrossProject === true && cross)) return false
+      }
       if (q.global === true && String(r.project || '').trim()) return false
       if (q.q) {
         const hay = `${r.claim || ''} ${r.title || ''} ${r.summary || ''} ${r.id} ${(r.tags || []).join(' ')}`.toLowerCase()
@@ -1161,7 +1184,15 @@ contextBridge.exposeInMainWorld('tegula', {
       }
       return true
     })
-    return { ok: true, total: rows.length, rows, returned: rows.length, overview: memOverview() }
+    return {
+      ok: true,
+      total: rows.length,
+      rows,
+      returned: rows.length,
+      overview: memOverview(),
+      // 2026-11-29：筛选/编辑的项目下拉都从这份目录取（不在记忆里出现过的项目也要能选）
+      projectCatalog: MEMORY_PROJECT_CATALOG,
+    }
   },
   memoryRead: (file) => {
     rec('memoryRead', [file])
@@ -1199,9 +1230,11 @@ contextBridge.exposeInMainWorld('tegula', {
     if (!String(i.source || '').trim()) return { ok: false, error: '来源不能空' }
     const id = `mem-20261118-${String((store.memory || []).length + 1).padStart(2, '0')}`
     const file = `memory/claims/${id}.md`
+    const projectRaw = String(i.project || '')
+    const project = memoryProjectId(projectRaw)
     store.memory = store.memory || []
     store.memory.push({
-      id, type: i.type, scope: i.scope || '', project: i.project || '', time: '2026-11-18T00:00:00+08:00',
+      id, type: i.type, scope: i.scope || '', project, time: '2026-11-18T00:00:00+08:00',
       status: i.status || '有效', impact: i.impact || '', claim, title: claim, summary: claim,
       evidence, confidence: Number.isFinite(Number(i.confidence)) ? Number(i.confidence) : 0.7,
       importance: Number(i.importance) || 3, pinned: i.pinned === true, legacy: false,
@@ -1217,7 +1250,13 @@ contextBridge.exposeInMainWorld('tegula', {
       coreChars: 0, coreBudget: 800,
       byType: {},
     }
-    return { ok: true, file, id, claim }
+    return {
+      ok: true,
+      file,
+      id,
+      claim,
+      ...(projectRaw && project !== projectRaw ? { projectNote: `「${projectRaw}」已按项目 id「${project}」记` } : {}),
+    }
   },
   memoryUpdate: (file, input) => {
     rec('memoryUpdate', [file, input])
@@ -1235,7 +1274,7 @@ contextBridge.exposeInMainWorld('tegula', {
     hit.summary = claim
     hit.evidence = evidence
     hit.type = i.type || hit.type
-    hit.project = i.project !== undefined ? i.project : hit.project
+    hit.project = i.project !== undefined ? memoryProjectId(i.project) : hit.project
     hit.confidence = Number.isFinite(Number(i.confidence)) ? Number(i.confidence) : hit.confidence
     hit.importance = Number(i.importance) || hit.importance
     hit.pinned = i.pinned === true ? true : (i.pinned === false ? false : hit.pinned)
@@ -1274,7 +1313,7 @@ contextBridge.exposeInMainWorld('tegula', {
       const hit = (store.memory || []).find((r) => r.file === file)
       if (!hit) { failed.push({ file, error: 'not found' }); continue }
       if (patch && patch.type !== undefined) hit.type = patch.type
-      if (patch && patch.project !== undefined) hit.project = patch.project
+      if (patch && patch.project !== undefined) hit.project = memoryProjectId(patch.project)
       if (patch && patch.scope !== undefined) hit.scope = patch.scope
       if (patch && patch.tags !== undefined) hit.tags = Array.isArray(patch.tags) ? patch.tags.slice() : []
       if (patch && patch.importance !== undefined) hit.importance = patch.importance
@@ -2947,15 +2986,16 @@ contextBridge.exposeInMainWorld('tegula', {
    * 模型单价（2026-10-25 卡 005 B 档）：夹具预置一行，用来验"设置里能改、改完真的过桥"。
    * ⚠ 空表也是合法状态（= 一律未折算），这条降级在断言里单独验。
    */
-  // ── 项目结构图桩（2026-10-29 修正版）：真身是"找到该项目仓库里的 archify 产物并打开"。
-  // 桩按**找不到**的情况回话 —— 那正是界面最需要说清楚的路径（不许静默、不许自己画一张）。
+  // ── 项目结构图桩（2026-10-29 修正版；2026-11-29 改）：真身是"找到该项目仓库里的现成架构图 HTML 并打开"。
+  // 桩按**找不到**的情况回话 —— 2026-11-29 起界面会据此**回落方寸自绘**，不再叫人去装第三方技能。
   projectDiagram: (projectId) => {
     cloneGuard('projectDiagram', [projectId])
     rec('projectDiagram', [projectId])
-    if (!projectId) return { ok: false, error: '没给项目 id' }
+    if (!projectId) return { ok: false, code: 'unknown-project', error: '没给项目 id' }
     return {
       ok: false,
-      error: '演示项目 还没有 archify 结构图 —— 先用 archify 生成一份 HTML，落到该仓库 docs/ 下（文件名带“架构图”或 architecture），再点这里；方寸自绘是旁边那个按钮。',
+      code: 'no-artifact',
+      error: '演示项目 还没有现成的架构图 HTML —— 方寸会改用自绘（只读扫源码，节点/连线都来自真实目录与 import），不需要第三方技能。',
     }
   },
   // ── 方寸自绘架构图桩（2026-10-30，卡 task-20261030-002）──────────────

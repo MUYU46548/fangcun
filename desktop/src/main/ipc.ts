@@ -182,7 +182,9 @@ export function registerIpcHandlers(): void {
     //   所有工具返回 Promise → e2e-mcp-context 39 条全红（本仓踩过）。
     const r = memoryService.searchMemory(q || {})
     const ov = memoryService.memoryOverview()
-    return { ...r, overview: ov }
+    // 2026-11-29：项目筛选/编辑的项目下拉都从**已登记项目**取，不再从记忆里出现过的字符串取
+    //（否则「方寸」这种显示名会变成一个只有 1 条的幽灵项目）。
+    return { ...r, overview: ov, projectCatalog: memoryService.memoryProjectCatalog() }
   })
   guardedHandle('memoryRead', (_event, file: string) => memoryService.readMemory(file))
   guardedHandle('memoryOverview', () => memoryService.memoryOverview())

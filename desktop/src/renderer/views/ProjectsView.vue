@@ -86,11 +86,12 @@
           <!-- 架构图（2026-10-29 暮雨第 2 条；2026-10-30 第 3 条再改）：
                以前是相邻两个几乎同名的按钮（“架构图”“自绘架构图”）—— 暮雨原话
                “和架构图按钮放在一起你自己不觉得尴尬吗”。现在收成**一个分段控件**：
-               左半“架构图”= 打开仓库里已有的 archify 产物；右半“绘制架构图”= 方寸只读扫源码画一张。
-               一个控件、两种来源，不再是两个抢位置的按钮。 -->
+               左半“架构图”= 打开仓库里已有的 HTML（外部工具产物也认）；
+               右半“绘制架构图”= 方寸只读扫源码画一张。
+               2026-11-29：左半没现成产物时**不再叫用户去用 archify** —— 直接改用方寸自绘。 -->
           <div class="pv-arch-group" role="group" aria-label="架构图">
             <button class="ghost pv-diagram" @click.stop="ctl.openProjectDiagram(p)"
-              title="打开这个项目的架构图（仓库 docs/ 里 archify 生成的 HTML）；没有就先让 archify 生成一份放进去">架构图</button>
+              title="打开这个项目仓库里已有的架构图 HTML（外部工具产出的也认）；没有就直接用右边的「✎ 绘制架构图」—— 方寸自己扫源码画，不需要第三方技能">架构图</button>
             <button class="ghost pv-archself" @click.stop="ctl.openSelfArch(p)"
               title="绘制架构图：方寸只读扫源码，节点 = 真实目录、连线 = 真实 import / IPC 计数；先过校验、你点头才允许导出">✎ 绘制架构图</button>
           </div>

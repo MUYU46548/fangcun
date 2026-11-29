@@ -584,7 +584,7 @@ export const MCP_TOOLS: MCPTool[] = [
         source: { type: 'string', description: 'Where it came from: user quote / incident / file path. Required — untraceable memory is rumor.' },
         confidence: { type: 'number', description: '0–1; agent proposals are capped at 0.8. Default 0.7.' },
         importance: { type: 'integer', description: '1–5; 5 = irreversible loss / safety. Default 3.' },
-        project: { type: 'string', description: 'Project id, or 跨项目 (default: empty = cross-project-ish)' },
+        project: { type: 'string', description: 'Project **id** (e.g. fangcun-base), or 跨项目 (default: empty = cross-project-ish). Display names are normalized to ids when the project is registered.' },
         scope: { type: 'string', description: '适用范围, e.g. 跨项目' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Tags' },
         pinned: { type: 'boolean', description: 'Pin into the generated core (only a few; ≤8).' },
@@ -2067,7 +2067,10 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         id: r.id,
         claim: r.claim,
         status: '待审批',
-        hint: '已落「待审批」。用户在记忆页点「通过」后才算有效；默认 memory_search 不会返回它。',
+        ...(r.projectNote ? { projectNote: r.projectNote } : {}),
+        ...(r.projectUnknown ? { projectUnknown: true } : {}),
+        hint: '已落「待审批」。用户在记忆页点「通过」后才算有效；默认 memory_search 不会返回它。'
+          + (r.projectNote ? ` 项目字段：${r.projectNote}。` : ''),
       }, null, 2) }] }
     }
 

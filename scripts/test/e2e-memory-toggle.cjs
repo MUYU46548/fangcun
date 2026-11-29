@@ -62,9 +62,14 @@ setEnabled(undefined)
 const on = call('memory_core')
 check('★★ 键不存在 = 开（缺省开）', on.enabled === true && String(on.text || '').includes('D1'),
   JSON.stringify({ enabled: on.enabled, budget: on.budget }))
-check('★ 开的时候 budget=800，pinnedCount≥8',
-  Number(on.budget) === 800 && Number(on.pinnedCount) >= 8,
-  JSON.stringify({ budget: on.budget, pinnedCount: on.pinnedCount }))
+// ⚠ 2026-11-29：这里原来写死 `budget === 800`。预算是**用户可调**的（暮雨 2026-11-24
+// 「预算应该用户可调，不要写死代码」；本机 prefs 已是 3000），写死 800 会让产品正确时测试常红 ——
+// 与 e2e-memory / e2e-memory-ledgers 同一条口径（「默认值」不是「契约」）：
+// 只要求落在允许区间、且实际字数不超过它。
+check('★ 开的时候预算在允许区间（200–4000，来自 prefs；不写死 800），pinnedCount≥8',
+  Number(on.budget) >= 200 && Number(on.budget) <= 4000
+  && Number(on.chars) <= Number(on.budget) && Number(on.pinnedCount) >= 8,
+  JSON.stringify({ budget: on.budget, chars: on.chars, pinnedCount: on.pinnedCount }))
 
 setEnabled(true)
 check('★ 显式 true = 开', call('memory_core').enabled === true)

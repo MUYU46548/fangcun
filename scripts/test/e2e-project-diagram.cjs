@@ -86,13 +86,15 @@ console.log('\n== ③ 只在 repo/docs 里找 ==')
   check('  路径不存在 → null（不抛）', P.findProjectArchitectureArtifact(path.join(empty, 'nope')) === null)
 }
 
-console.log('\n== ④ 找不到要说清怎么生成 ==')
+console.log('\n== ④ 找不到要说清怎么生成（不再指第三方技能）==')
 {
   const r0 = P.findArtifactForProject('')
   check('空 id → 明确报错', r0.ok === false && /没给项目 id/.test(r0.error), r0.error)
+  check('空 id 有机器可判 code', r0.code === 'unknown-project', r0.code)
 
   const r1 = P.findArtifactForProject('项目-根本不存在')
   check('★ registry 里没有 → 明说没有这个项目', r1.ok === false && /registry 里没有/.test(r1.error), r1.error)
+  check('  registry 没有也有机器可判 code', r1.code === 'unknown-project', r1.code)
 }
 
 console.log('\n== ⑤ 真实仓库：方寸自己那张图找得到 ==')
@@ -104,6 +106,18 @@ console.log('\n== ⑤ 真实仓库：方寸自己那张图找得到 ==')
     r.ok === true && /架构图-方寸/.test(String(r.hit && r.hit.path)),
     JSON.stringify({ ok: r.ok, err: r.error, hit: r.hit && r.hit.rel }))
   check('  产物文件真的在盘上', r.ok === true && fs.existsSync(r.hit.path))
+
+  // 2026-11-29（暮雨：「架构图用不了，叫我用第三方技能生成」）：
+  // 没有现成 HTML 是常态（司天/绒花墨坊/DSH 插件/视频制作都没有）。
+  // 判据：① 机器可判 no-artifact；② 文案指向方寸自绘，**不再要求 archify**。
+  const miss = P.findArtifactForProject('sitian')
+  check('★★ 没有现成产物 → code=no-artifact（界面据此回落自绘）',
+    miss.ok === false && miss.code === 'no-artifact', JSON.stringify({ ok: miss.ok, code: miss.code }))
+  check('★★ 文案不再叫用户用 archify / 第三方技能',
+    !/archify/i.test(String(miss.error || '')) && !/第三方技能.*生成/.test(String(miss.error || '')),
+    miss.error)
+  check('★ 文案指向方寸自绘（不需要额外装东西）',
+    /自绘/.test(String(miss.error || '')) && /不需要第三方/.test(String(miss.error || '')), miss.error)
 }
 
 console.log('\n== ⑦ 打开副本的稳定性补丁（卡 ff9476ff）==')

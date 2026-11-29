@@ -9952,10 +9952,11 @@
       check('  收尾：切回项目墙后需求优先级矩阵不在 DOM 里', !$('.rice'))
     }
 
-    // ══ 项目架构图（2026-10-29 暮雨第 2 条；2026-10-30 再改）══════════════
+    // ══ 项目架构图（2026-10-29 暮雨第 2 条；2026-11-29 再改）════════════════
     // 第一版是错的：拿任务数据画分层图还叫"项目结构图"。暮雨当场否掉，并明确：
-    //   ① 不要世界地图 Emoji；② 它打开的是**架构图**；③ 方寸自绘是目标（还没做）。
-    // archify 的产物是一份架构图 HTML，方寸只负责**指到它**；找不到就说清怎么生成。
+    //   ① 不要世界地图 Emoji；② 它打开的是**架构图**；③ 方寸自绘是目标（11-22 已建成）。
+    // 2026-11-29 暮雨：「架构图用不了，叫我用第三方技能生成，但是现在方寸有DSH已经不需要了，
+    // 而且方寸有自研架构图生成系统。」→ 没有现成 HTML 时**不再指第三方技能**，直接改用自绘。
     {
       clickText('项目'); await sleep(400)
       const tileBtn = $$('.tile .pv-diagram').find((b) => (b.textContent || '').indexOf('架构图') >= 0)
@@ -9965,12 +9966,19 @@
       if (tileBtn) tileBtn.click()
       check('★★ 点了真走 project:diagram IPC', await waitFor(() => window.__fcTest.callCount('projectDiagram') > 0, 4000, 'projectDiagram'),
         JSON.stringify(window.__fcTest.calls().map((c) => c.name)))
-      check('★★ 找不到产物时**说清怎么生成**（点名 archify 与 docs/，不许静默）',
+      check('★★ 找不到产物时不再叫用户去装第三方技能（toast 里没有 archify）',
         await waitFor(() => {
           const t = (($('#toast') || {}).textContent || '')
-          return t.indexOf('archify') >= 0 && t.indexOf('docs/') >= 0
+          return t.indexOf('自绘') >= 0 && t.indexOf('archify') < 0
         }, 4000, 'toast 指引'),
         (($('#toast') || {}).textContent || '').slice(0, 120))
+      check('★★ 没有现成 HTML → 自动打开方寸自绘（arch:get 真被调用，不是停在 toast 死路）',
+        await waitFor(() => window.__fcTest.callCount('archGet') > 0, 4000, 'archGet'))
+      check('   自绘面板真的打开（#arch-modal 在）',
+        await waitFor(() => !!$('#arch-modal'), 4000, 'arch panel'))
+      // 关掉面板，别把状态留给下一节
+      const closeArch = $$('#arch-modal button').find((b) => (b.textContent || '').trim() === '关闭')
+      if (closeArch) { closeArch.click(); await sleep(300) }
       check('★★ 不再有本地画的“结构图”模态（旧的那套必须删干净，不许新旧并存）', !$('#proj-diagram'))
       clickText('看板'); await sleep(300)
     }
@@ -10636,6 +10644,32 @@
         projSel.value = ''
         projSel.dispatchEvent(new Event('change', { bubbles: true }))
         await sleep(250)
+
+        // ── 2026-11-29：项目筛选项来自**已登记项目**（含 0 条的），不是记忆里出现过的字符串 ──
+        const projVals = Array.prototype.map.call(projSel.options, (o) => o.value)
+        check('★★ 筛选项里有已登记但 0 条的 sitian（不是只列记忆里出现过的项目）',
+          projVals.includes('sitian'), projVals.join('|'))
+        check('★ 筛选项里没有幽灵显示名「方寸」（id 才是 fangcun-base）',
+          !projVals.includes('方寸') && projVals.includes('fangcun-base'), projVals.join('|'))
+        // 选 fangcun-base → 必须点明「另有跨项目 N 条也算数」（否则看起来像只有一条记忆）
+        projSel.value = 'fangcun-base'
+        projSel.dispatchEvent(new Event('change', { bubbles: true }))
+        const crossHint = await waitFor(() => {
+          const t = (($('.memory-view .mem-notice') || {}).textContent || '')
+          return /跨项目/.test(t) && /也算数/.test(t) ? t : ''
+        }, 3000, 'cross hint')
+        check('★★ 选具体项目时点明「跨项目」也算数（治“方寸只有一条记忆”的观感）', !!crossHint,
+          (($('.memory-view .mem-notice') || {}).textContent || '').slice(0, 90))
+        const crossBtn = $$('.memory-view .mem-notice button').find((b) => /一起显示/.test(b.textContent || ''))
+        if (crossBtn) crossBtn.click()
+        const crossHit = await waitFor(() => {
+          const a = window.__fcTest.calls().filter((c) => c.name === 'memorySearch').pop()
+          return !!a && (a.args[0] || {}).includeCrossProject === true
+        }, 3000, 'memorySearch(includeCrossProject)')
+        check('★★ 点「一起显示」真把 includeCrossProject 传给主进程', crossHit)
+        projSel.value = ''
+        projSel.dispatchEvent(new Event('change', { bubbles: true }))
+        await sleep(250)
       }
       const chips = $$('.memory-view .mem-status-chips button')
       check('★★ 状态用带计数的胶囊（待审批/有效/已驳回/全部）',
@@ -10730,6 +10764,29 @@
         check('★★ 四个必填项都在（类型 / 一句话 / 原文 / 来源）',
           ['类型', '一句话', '原文', '来源'].every((k) => labels.some((t) => t.indexOf(k) >= 0)),
           JSON.stringify(labels))
+        // ── 2026-11-29：项目不再是自由文本 —— 挂已登记项目列表，手打显示名当场说明会归一 ──
+        const projInEdit = $$('.memory-view .mem-edit .mem-inp')
+          .find((x) => x.getAttribute('list') === 'mem-project-options')
+        check('★★ 项目输入挂着已登记项目列表（不用凭记忆手打项目 id）', !!projInEdit,
+          $$('.memory-view .mem-edit .mem-inp').map((x) => x.getAttribute('placeholder') || '').join('|'))
+        const dl = document.getElementById('mem-project-options')
+        const dlOpts = dl ? Array.prototype.map.call(dl.options, (o) => String(o.value) + '|' + (o.textContent || '').trim()) : []
+        check('★★ 候选来自 registry：值是项目 id、显示名给人看',
+          dlOpts.some((x) => x.indexOf('fangcun-base|') === 0) && dlOpts.some((x) => x.indexOf('方寸') >= 0),
+          dlOpts.join(' ; '))
+        if (projInEdit) {
+          projInEdit.value = '方寸'
+          projInEdit.dispatchEvent(new Event('input', { bubbles: true }))
+          const projHint = await waitFor(() => {
+            const t = ($('.memory-view .mem-edit .mem-hint') || {}).textContent || ''
+            return /fangcun-base/.test(t) ? t : ''
+          }, 2500, 'project hint')
+          const projHintText = ($('.memory-view .mem-edit .mem-hint') || {}).textContent || ''
+          check('★★ 手打显示名「方寸」→ 当场说明会记成项目 id fangcun-base', !!projHint, projHintText.slice(0, 70))
+          projInEdit.value = ''
+          projInEdit.dispatchEvent(new Event('input', { bubbles: true }))
+          await sleep(120)
+        }
         const tas = $$('.memory-view .mem-edit .mem-ta')
         const ta = tas.find((x) => Number(x.rows) >= 6) || tas[1]
         check('★ 证据是**大文本框**（原文逐字，不是一行摘要输入框）',

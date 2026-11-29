@@ -95,27 +95,32 @@ export function findProjectArchitectureArtifact(repo: string): ArchifyArtifactHi
 export function findArtifactForProject(projectId: string): {
   ok: boolean
   error?: string
+  /** 机器可判的失败原因：unknown-project / no-repo / repo-missing / no-artifact */
+  code?: 'unknown-project' | 'no-repo' | 'repo-missing' | 'no-artifact'
   hit?: ArchifyArtifactHit
   project?: { id: string; name: string; repo: string }
 } {
   const want = String(projectId || '').trim()
-  if (!want) return { ok: false, error: '没给项目 id' }
+  if (!want) return { ok: false, code: 'unknown-project', error: '没给项目 id' }
   let projects: any[] = []
   try { projects = parseRegistry(true) as any[] } catch (e: any) {
     return { ok: false, error: 'registry 读不出来：' + (e?.message || String(e)) }
   }
   const p = projects.find((x) => [x?.id, x?.name].map((v) => String(v ?? '').trim()).includes(want))
-  if (!p) return { ok: false, error: `registry 里没有这个项目：${want}` }
+  if (!p) return { ok: false, code: 'unknown-project', error: `registry 里没有这个项目：${want}` }
   const repo = String(p.repo ?? '').trim()
   const name = String(p.name ?? p.id ?? want)
-  if (!repo) return { ok: false, error: `${name} 没有登记仓库路径，找不到它的架构图` }
-  if (!fs.existsSync(repo)) return { ok: false, error: `${name} 的仓库目录不存在：${repo}` }
+  if (!repo) return { ok: false, code: 'no-repo', error: `${name} 没有登记仓库路径 —— 方寸自绘也因此扫不了` }
+  if (!fs.existsSync(repo)) return { ok: false, code: 'repo-missing', error: `${name} 的仓库目录不存在：${repo}` }
   const hit = findProjectArchitectureArtifact(repo)
   if (!hit) {
     return {
       ok: false,
-      error: `${name} 还没有架构图 —— 先用 archify 生成一份 HTML，落到该仓库 docs/ 下`
-        + `（文件名带“架构图”或 architecture），再点这里。`,
+      code: 'no-artifact',
+      // 2026-11-29（暮雨：「架构图用不了，叫我用第三方技能生成……方寸有自研架构图生成系统」）：
+      // 以前这里让用户「先用 archify 生成一份」—— 那是死路，而且方寸早就有自绘 + DSH 生成。
+      // 没有现成 HTML 不是故障：界面会直接改用方寸自绘（点这个按钮就出图）。
+      error: `${name} 还没有现成的架构图 HTML —— 方寸会改用自绘（只读扫源码，节点/连线都来自真实目录与 import），不需要第三方技能。`,
       project: { id: String(p.id ?? want), name, repo },
     }
   }

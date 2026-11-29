@@ -19,6 +19,9 @@ const Module = require('module')
 const { execFileSync } = require('child_process')
 
 const REPO = path.resolve(__dirname, '../..')
+// 2026-11-29：Windows 下 Python 被管道截获时按 GBK 输出，而这里按 utf-8 解码 → 中文全成乱码，
+// 三条中文正则断言假红。显式钉 UTF-8，才是在验"输出里有没有这两行"，不是在验本机代码页。
+const CLI_ENV = { ...process.env, PYTHONIOENCODING: 'utf-8' }
 let pass = 0
 const fails = []
 function check(name, cond, extra) {
@@ -125,7 +128,7 @@ function cliChecks() {
   console.log('\n── ② tegula next（真跑，只读）──')
   let out = ''
   try {
-    out = execFileSync('python', ['tegula.py', 'next'], { cwd: REPO, encoding: 'utf-8', timeout: 60_000 })
+    out = execFileSync('python', ['tegula.py', 'next'], { cwd: REPO, encoding: 'utf-8', timeout: 60_000, env: CLI_ENV })
   } catch (e) {
     check('tegula next 能跑', false, (e && e.message) || String(e))
     return
@@ -136,7 +139,7 @@ function cliChecks() {
 
   let json = null
   try {
-    json = JSON.parse(execFileSync('python', ['tegula.py', 'next', '--format', 'json'], { cwd: REPO, encoding: 'utf-8', timeout: 60_000 }))
+    json = JSON.parse(execFileSync('python', ['tegula.py', 'next', '--format', 'json'], { cwd: REPO, encoding: 'utf-8', timeout: 60_000, env: CLI_ENV }))
   } catch (e) {
     check('tegula next --format json 能跑', false, (e && e.message) || String(e))
   }

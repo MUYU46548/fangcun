@@ -6568,6 +6568,14 @@ async function openProjectDiagram(p: any): Promise<void> {
   try {
     const r: any = await (window as any).tegula.projectDiagram(id)
     if (!r || r.ok === false) {
+      // 2026-11-29（暮雨：「架构图用不了，叫我用第三方技能生成」）：
+      // 仓库里没有现成 HTML 不是死路 —— 直接改用方寸自绘（与「✎ 绘制架构图」同一套扫描），
+      // 不再把人指去装第三方技能。
+      if (r && r.code === 'no-artifact') {
+        showToast(String(r.error || '没有现成架构图，改用方寸自绘'), 'info')
+        await openSelfArch(p)
+        return
+      }
       showToast(String(r?.error || '没找到这个项目的架构图'), 'error')
       return
     }
