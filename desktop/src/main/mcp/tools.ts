@@ -1950,6 +1950,8 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           confidence: x.confidence, importance: x.importance, score: x.score,
           evidencePath: x.evidencePath, legacy: x.legacy,
           file: x.file, tags: x.tags, scopeV3: x.scopeV3,
+          // 2026-11-29：已撤销/待审批必须一眼可辨（status 本来就有；补上驳回理由）
+          approvalNote: (x as any).approvalNote || '',
         })),
         next: '要原文/证据用 memory_read({file})；长证据带 anchor（如 D5）只取那一节。检索只给 claim，不塞正文。'
           + (ledgers ? ' 台账命中项用 srcPath 直接读源文件（那是一份指针，不是副本）。' : ''),

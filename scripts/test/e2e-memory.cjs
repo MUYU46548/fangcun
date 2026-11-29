@@ -309,6 +309,15 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     check('★ 勾上"含已撤销"能找回它（撤销≠消失）',
       mem.searchMemory({ q: TITLE_Q, includeRevoked: true }).total === 1,
       'hit=' + mem.searchMemory({ q: TITLE_Q, includeRevoked: true }).total)
+    // 2026-11-29：按需查已撤销时，行里必须能看出它「已撤销」，否则 AI 会当现行规矩用
+    {
+      const row = (mem.searchMemory({ q: TITLE_Q, includeRevoked: true }).rows || [])
+        .find((r) => r.file === fork.file) || {}
+      check('★★ 已撤销的检索行带 status（不是和有效条目长得一模一样）',
+        row.status === '已撤销', 'status=' + String(row.status))
+      check('★ 行里也带 approvalNote 字段（驳回理由；没有就是空串，不许缺字段）',
+        'approvalNote' in row, Object.keys(row).join(','))
+    }
     const back = mem.setMemoryStatus(fork.file, '有效')
     check('★ 能恢复成有效（所以界面上给的是"撤销/恢复"而不是"删除"）',
       back.ok === true && mem.searchMemory({ q: TITLE_Q }).total === 1,

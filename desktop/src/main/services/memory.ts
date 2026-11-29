@@ -362,6 +362,9 @@ export function scanEntries(): MemoryEntry[] {
       supersedes: String(fm['取代'] || ''),
       supersededBy: String(fm['被取代'] || ''),
       code: String(fm['编号'] || ''),
+      // 2026-11-29：检索行必须能带出「为什么被驳回」。否则 agent 按需查已撤销时，
+      // 只看到一句 claim，会把它当成现行规矩 —— 这正是用户担心的。
+      approvalNote: String(fm['审批备注'] || ''),
       tags: Array.isArray(fm['tags']) ? fm['tags'].map((x: any) => String(x)) : [],
       format,
       scopeV3: formatScope(scopeOfEntry(fm)),
