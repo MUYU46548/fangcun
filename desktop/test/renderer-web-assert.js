@@ -10637,9 +10637,9 @@
         await sleep(250)
       }
       const chips = $$('.memory-view .mem-status-chips button')
-      check('★★ 状态用带计数的胶囊（待审批/有效/已撤销/全部）',
+      check('★★ 状态用带计数的胶囊（待审批/有效/已驳回/全部）',
         chips.length === 4 && chips.some((b) => /待审批/.test(b.textContent || ''))
-          && chips.some((b) => /已撤销/.test(b.textContent || '')),
+          && chips.some((b) => /已驳回/.test(b.textContent || '')),
         chips.map((b) => (b.textContent || '').trim()).join('|'))
       const pendingChip = chips.find((b) => /待审批/.test(b.textContent || ''))
       if (pendingChip) {

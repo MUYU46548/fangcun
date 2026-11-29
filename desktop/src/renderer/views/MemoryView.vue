@@ -37,8 +37,9 @@
         <Button size="sm" :variant="statusChip === '待审批' ? 'primary' : 'ghost'" @click="setStatusChip('待审批')">
           待审批 {{ overview ? overview.pending : 0 }}
         </Button>
-        <Button size="sm" :variant="statusChip === '已撤销' ? 'primary' : 'ghost'" @click="setStatusChip('已撤销')">
-          已撤销 {{ overview ? overview.revoked : 0 }}
+        <Button size="sm" :variant="statusChip === '已撤销' ? 'primary' : 'ghost'" @click="setStatusChip('已撤销')"
+          title="被你驳回的提案都在这里（数据里叫「已撤销」，文件不删，可恢复）">
+          已驳回 {{ overview ? overview.revoked : 0 }}
         </Button>
         <Button size="sm" :variant="statusChip === '全部' ? 'primary' : 'ghost'" @click="setStatusChip('全部')">
           全部 {{ overview ? overview.total : 0 }}
@@ -56,8 +57,8 @@
           <option value="__global__">通用 / 全局</option>
           <option v-for="p in projectOptions" :key="'mp-' + p" :value="p">{{ p }}</option>
         </select>
-        <label class="mem-chk" title="已撤销的记忆默认不显示；打开可以看到它们">
-          <input type="checkbox" v-model="includeRevoked" @change="load()" /> 显示已撤销
+        <label class="mem-chk" title="驳回过的记忆默认不显示；打开可以看到它们">
+          <input type="checkbox" v-model="includeRevoked" @change="load()" /> 显示已驳回
         </label>
         <label class="mem-chk" title="AI 起草的条目要先经你通过；打开可以看到还没通过的">
           <input type="checkbox" v-model="includePending" @change="load()" /> 显示待审批
@@ -128,7 +129,7 @@
         <span class="mem-sep">·</span>
         <span>有效 <b>{{ overview.effective }}</b></span>
         <span v-if="overview.pending"> <span class="mem-sep">·</span> 待审批 <b>{{ overview.pending }}</b></span>
-        <span v-if="overview.revoked"> <span class="mem-sep">·</span> 已撤销 <b>{{ overview.revoked }}</b></span>
+        <span v-if="overview.revoked"> <span class="mem-sep">·</span> 已驳回 <b>{{ overview.revoked }}</b></span>
         <span class="mem-sep">·</span>
         <span>一句话 <b>{{ overview.claims }}</b> 条 · 原文 <b>{{ overview.evidence }}</b> 篇 · 开工常读 <b>{{ overview.pinned }}</b> 条</span>
         <span v-if="overview.legacy" class="mem-legacy">旧格式 {{ overview.legacy }} 条</span>
@@ -188,7 +189,7 @@
           </div>
         </template>
         <template v-else>
-          没有找到匹配的记忆（库里共有 {{ overview ? overview.total : '?' }} 条）。换个词，或打开「显示已撤销」再试。
+          没有找到匹配的记忆（库里共有 {{ overview ? overview.total : '?' }} 条）。换个词，或打开「显示已驳回」再试。
           <template v-if="overview && overview.pending && !includePending">
             另有 <b>{{ overview.pending }}</b> 条待审批，打开「显示待审批」查看。
           </template>
@@ -216,7 +217,7 @@
           <span class="mem-conf" title="可信度：你亲口说的/已核实的高，AI 推断的低">可信 {{ confidencePct(r.confidence) }}</span>
           <span class="mem-imp-num" title="重要度 1–5">重要 {{ r.importance }}/5</span>
           <span v-for="tg in r.tags" :key="tg" class="mem-chip">{{ tg }}</span>
-          <span v-if="r.status === '已撤销'" class="mem-revoked">已撤销</span>
+          <span v-if="r.status === '已撤销'" class="mem-revoked" title="被驳回的提案（数据里叫「已撤销」）；文件不删，可恢复">已驳回</span>
           <span v-if="r.status === '待审批'" class="mem-pending">待审批</span>
           <span v-if="r.legacy" class="mem-legacy">旧格式</span>
         </div>
@@ -372,7 +373,7 @@
     <div v-if="rejectAsk" class="mem-edit-mask" @mousedown.self="closeReject">
       <div class="mem-edit mem-reject">
         <h3>驳回 {{ rejectLabel }}</h3>
-        <div class="mem-edit-hint">驳回 = 标「已撤销」，文件不删；理由会写进「审批备注」。</div>
+        <div class="mem-edit-hint">驳回 = 标「已撤销」（界面上显示为「已驳回」），文件不删；理由会写进「审批备注」。</div>
         <label class="mem-edit-wide"><span class="mem-lb">理由（可空）</span>
           <textarea v-model="rejectReason" class="mem-ta" rows="3"
             placeholder="例：证据不足 / 这条已经被后来的决定推翻"></textarea>
