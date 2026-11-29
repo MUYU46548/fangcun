@@ -8382,8 +8382,9 @@
         return waitFor(() => !!$('#board.pv .ms-detail .ms-fields'), 4000, '编辑块')
       })())
       check('★★ 编辑块里值已填好（不是空白让人重打一遍）',
-        $$('#board.pv .ms-detail .msf-i').length === 2
-        && ($$('#board.pv .ms-detail .msf-i')[0] || {}).value === '活跃开发中（演示夹具）',
+        $$('#board.pv .ms-detail .msf-i').length === 4
+        && ($$('#board.pv .ms-detail .msf-i')[0] || {}).value === '活跃开发中（演示夹具）'
+        && ($$('#board.pv .ms-detail .msf-i')[2] || {}).value === 'E:/CODE/mock/demo',
         JSON.stringify($$('#board.pv .ms-detail .msf-i').map((i) => i.value)))
       check('  编辑块出现时只读那条不再同时挂着（同一块内容不重复渲染）',
         !$('#board.pv .ms-detail .ms-note'))

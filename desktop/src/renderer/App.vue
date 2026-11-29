@@ -1,6 +1,7 @@
 <template>
   <div id="app"
     @click="onAppClick"
+    @mouseleave="onCardLeave"
     @dragenter.prevent="dragEnter('global')"
     @dragover.prevent="dragPulse()"
     @dragleave="dragLeave('global')"
@@ -1783,6 +1784,9 @@ const pageheadHint = computed(() =>
 
 /** 切视图：只改"摆法"，数据与筛选一律不动 */
 function setViewMode(v: string): void {
+  // 2026-11-29（暮雨：「鼠标悬浮消不掉」）：换摆法必然重排卡，指针下的那张卡会被替换掉，
+  // 而 mouseleave 只在**同一个元素**离开时触发 → 浮层就留在屏幕上。换摆法时先主动清一次。
+  onCardLeave()
   if (curView.value === 'todos') {
     todoView.value = v === 'grid' ? 'grid' : 'list'
     saveUiPref(TODO_VIEW_KEY, todoView.value)
@@ -2710,10 +2714,13 @@ const pvCurrent = computed(() =>
  * 打开时把**打开那一刻**的值另存一份（`noteEditBase`）—— 保存只提交真改过的字段；
  * 撤销靠主进程回传的 `before` 再写回一次，全程不需要前端猜原值。
  */
-const noteEdit = ref<{ id: string; name: string; 状态: string; 路线图: string; 说明: string } | null>(null)
+const noteEdit = ref<{ id: string; name: string; 状态: string; 路线图: string; 说明: string; repo: string; app: string } | null>(null)
 const noteEditBase = ref<Record<string, string>>({})
 const noteSaving = ref(false)
 const NOTE_FIELDS: readonly string[] = ['状态', '路线图', '说明']
+/** 2026-11-29：路径字段与文本字段分开走（校验规则不同）。存在性只用于界面提示。 */
+const PATH_FIELDS: readonly string[] = ['repo', 'app']
+const pathExists = ref<Record<string, boolean>>({})
 
 /**
  * 移除项目登记（2026-10-05 用户：“项目页签里似乎没有添加和删除项目的入口”）。
@@ -2758,10 +2765,15 @@ async function openNoteEdit(p: any): Promise<void> {
       return
     }
     const f = r.fields || {}
+    const pr: any = await (window as any).tegula.registryReadPaths(p.id)
+    const paths = (pr && pr.paths) || {}
+    pathExists.value = (pr && pr.exists) || {}
     noteEditBase.value = {
       状态: String(f['状态'] || ''),
       路线图: String(f['路线图'] || ''),
       说明: String(f['说明'] || ''),
+      repo: String(paths.repo || ''),
+      app: String(paths.app || ''),
     }
     noteEdit.value = {
       id: p.id,
@@ -2769,6 +2781,8 @@ async function openNoteEdit(p: any): Promise<void> {
       状态: noteEditBase.value['状态'],
       路线图: noteEditBase.value['路线图'],
       说明: noteEditBase.value['说明'],
+      repo: noteEditBase.value['repo'],
+      app: noteEditBase.value['app'],
     }
   } catch (e: any) {
     showToast('读取异常：' + (e?.message || e), 'error')
@@ -2788,8 +2802,9 @@ async function saveNoteEdit(): Promise<void> {
   const f = noteEdit.value
   if (!f || noteSaving.value) return
   const changed = NOTE_FIELDS.filter(k => String((f as any)[k] || '') !== String(noteEditBase.value[k] || ''))
-  if (!changed.length) {
-    showToast('三个字段都没改，没什么可保存的')
+  const changedPaths = PATH_FIELDS.filter(k => String((f as any)[k] || '').trim() !== String(noteEditBase.value[k] || '').trim())
+  if (!changed.length && !changedPaths.length) {
+    showToast('没改任何字段，没什么可保存的')
     cancelNoteEdit()
     return
   }
@@ -2797,19 +2812,35 @@ async function saveNoteEdit(): Promise<void> {
   try {
     const patch: Record<string, string> = {}
     for (const k of changed) patch[k] = String((f as any)[k] || '')
-    const r: any = await (window as any).tegula.registryUpdateFields(f.id, toPlain(patch))
-    if (!r?.ok) {
-      showToast(`没保存成：${r?.error || '未知原因'}`, 'error')
-      return
+    const pathPatch: Record<string, string> = {}
+    for (const k of changedPaths) pathPatch[k] = String((f as any)[k] || '').trim()
+    // 文本走三字段通道、路径走路径通道：两条通道各有各的白名单与校验
+    let r: any = { ok: true, before: {} }
+    if (changed.length) {
+      r = await (window as any).tegula.registryUpdateFields(f.id, toPlain(patch))
+      if (!r?.ok) { showToast(`没保存成：${r?.error || '未知原因'}`, 'error'); return }
+    }
+    let pr: any = { ok: true, before: {} }
+    if (changedPaths.length) {
+      pr = await (window as any).tegula.registryUpdatePaths(f.id, toPlain(pathPatch))
+      if (!pr?.ok) { showToast(`路径没保存成：${pr?.error || '未知原因'}`, 'error'); return }
     }
     const before = r.before || {}
+    const beforePaths = pr.before || {}
     const nm = f.name
     const id = f.id
+    const labels = [...changed, ...changedPaths.map(k => (k === 'repo' ? '仓库路径' : '启动程序'))]
     cancelNoteEdit()
     projects.value = await (window as any).tegula.loadProjects()
-    offerUndo(`已改“${nm}”的${changed.join(' / ')}`, async () => {
-      const back: any = await (window as any).tegula.registryUpdateFields(id, toPlain(before))
-      if (!back?.ok) throw new Error(back?.error || '这三个字段已被改动，改不回去了')
+    offerUndo(`已改“${nm}”的${labels.join(' / ')}`, async () => {
+      if (changed.length) {
+        const back: any = await (window as any).tegula.registryUpdateFields(id, toPlain(before))
+        if (!back?.ok) throw new Error(back?.error || '这些字段已被改动，改不回去了')
+      }
+      if (changedPaths.length) {
+        const backP: any = await (window as any).tegula.registryUpdatePaths(id, toPlain(beforePaths))
+        if (!backP?.ok) throw new Error(backP?.error || '这些路径已被改动，改不回去了')
+      }
       projects.value = await (window as any).tegula.loadProjects()
     })
   } catch (e: any) {
@@ -8441,6 +8472,8 @@ const projectsCtl = reactive({
   get msStalled() { return msStalled.value },
   get noteEdit() { return noteEdit.value },
   get noteSaving() { return noteSaving.value },
+  // 2026-11-29：路径字段的存在性（界面上标红用；不存在不拦保存，但要看得见）
+  get pathExists() { return pathExists.value },
   get docOpen() { return docOpen.value },
   get policyMap() { return policyMap.value },
   get policyExistsMap() { return policyExistsMap.value },
@@ -8681,12 +8714,17 @@ onMounted(() => {
   // OS 文件拖拽（资源管理器拖进来）收场时这两个监听都收不到 —— 真正兜底的是 dragPulse 心跳。
   window.addEventListener('dragend', dragResetAll)
   window.addEventListener('drop', dragResetAll)
+  // 2026-11-29（暮雨：「鼠标悬浮消不掉，直到我打这个字的时候还在」）：
+  // 卡片浮层是 position:fixed 的兄弟节点，**不在卡片里**；窗口失焦/切走时没有任何人通知它收场。
+  // 这一条兜住"人已经去别的窗口打字了，浮层还挂在方寸上"。
+  window.addEventListener('blur', onCardLeave)
 })
 
 // 点系统通知回到对象（2026-10-29）：主进程 `notify:focus` → 这里切视图并开卡。
 let offNotifyFocus: null | (() => void) = null
 
 onUnmounted(() => {
+  window.removeEventListener('blur', onCardLeave)
   if (memPollTimer) { clearInterval(memPollTimer); memPollTimer = null }
   if (qnPollTimer) { clearInterval(qnPollTimer); qnPollTimer = null }
   window.removeEventListener('focus', onWindowFocusQn)

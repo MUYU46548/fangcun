@@ -217,7 +217,7 @@
                  与下面“自动 · 只读”那块并列摆着 —— 谁旧了由人看，代码不裁。
                  可就地改：改完走全站同一个撤销条，Ctrl+Z 一步退回去（1B 撤销栈的同一套语义）。 -->
             <div class="ms-fields" v-if="ctl.noteEdit && ctl.noteEdit.id === ctl.pvCurrent.id">
-              <div class="msf-h">改“{{ ctl.pvCurrent.name }}”的三个手写字段</div>
+              <div class="msf-h">改“{{ ctl.pvCurrent.name }}”的手写字段与路径</div>
               <label class="msf">
                 <span class="msf-k">状态</span>
                 <input class="msf-i" v-model="ctl.noteEdit.状态" placeholder="一句话说到哪了，带时点，比如（0.3.9，10-21）" />
@@ -231,6 +231,19 @@
                 <textarea class="msf-t" v-model="ctl.noteEdit.说明" rows="3"
                           placeholder="欠着什么——逐条列，不压不删"></textarea>
               </label>
+              <!-- 2026-11-29（暮雨：「方寸根本无法对项目路径进行编辑」）：仓库改名后这里能就地改 -->
+              <label class="msf">
+                <span class="msf-k">仓库路径</span>
+                <input class="msf-i" v-model="ctl.noteEdit.repo" placeholder="绝对路径，如 E:/CODE/CangKu/xxx" />
+                <span v-if="ctl.noteEdit.repo && ctl.pathExists.repo === false"
+                      style="color:var(--ui-destructive);font-size:12px">这个路径现在不存在 —— 保存后「打开仓库」会打不开</span>
+              </label>
+              <label class="msf">
+                <span class="msf-k">启动程序</span>
+                <input class="msf-i" v-model="ctl.noteEdit.app" placeholder="留空 = 没有启动程序" />
+                <span v-if="ctl.noteEdit.app && ctl.pathExists.app === false"
+                      style="color:var(--ui-destructive);font-size:12px">这个文件现在不存在</span>
+              </label>
               <div class="msf-acts">
                 <button class="ok" :disabled="ctl.noteSaving" @click.stop="ctl.saveNoteEdit()">{{ ctl.noteSaving ? '保存中…' : '保存' }}</button>
                 <Button variant="ghost" size="tool" :disabled="ctl.noteSaving" @click.stop="ctl.cancelNoteEdit()">取消</Button>
@@ -243,7 +256,7 @@
                 <div class="msn-row" v-if="ctl.pvCurrent.roadmap"><span class="msn-k">路线图</span><span class="msn-v">{{ ctl.pvCurrent.roadmap }}</span></div>
                 <div class="msn-row" v-if="ctl.pvCurrent.note"><span class="msn-k">说明</span><span class="msn-v">{{ ctl.pvCurrent.note }}</span></div>
               </div>
-              <Button class="ms-editbtn" variant="ghost" size="tool" @click.stop="ctl.openNoteEdit(ctl.pvCurrent)">✎ 改状态 / 路线图 / 说明</Button>
+              <Button class="ms-editbtn" variant="ghost" size="tool" @click.stop="ctl.openNoteEdit(ctl.pvCurrent)">✎ 改状态 / 路线图 / 说明 / 路径</Button>
             </template>
             <!-- 路线文档实况（2026-10-21 · W1-批次 2）：把仓库里的 README/ROADMAP **自动**读回来，
                  与上面那句**手写**说明并列摆着 —— 两边不一致本身就是信息（谁旧了），

@@ -2752,6 +2752,33 @@ contextBridge.exposeInMainWorld('tegula', {
     for (const k of keys) { before[k] = String(p[k] || ''); p[k] = String(patch[k] || '') }
     return { ok: true, before, changed: keys }
   },
+  // 项目路径（2026-11-29）：与主进程同一套口径（白名单 repo/app、绝对路径、空串=清空）
+  registryReadPaths: (id) => {
+    rec('registryReadPaths', [id])
+    const p = (store.projects || []).find((x) => x.id === id)
+    if (!p) return { ok: false, error: '没有这个项目' }
+    return {
+      ok: true,
+      paths: { repo: String(p.repo || ''), app: String(p.app || '') },
+      // 夹具里不碰真实磁盘：有值就当存在，空值当不存在
+      exists: { repo: !!String(p.repo || ''), app: !!String(p.app || '') },
+    }
+  },
+  registryUpdatePaths: (id, patch) => {
+    rec('registryUpdatePaths', [id, patch])
+    const p = (store.projects || []).find((x) => x.id === id)
+    if (!p) return { ok: false, error: '没有这个项目' }
+    const keys = Object.keys(patch || {})
+    const allowed = ['repo', 'app']
+    if (keys.some((k) => allowed.indexOf(k) < 0)) return { ok: false, error: '只允许改 repo / app' }
+    for (const k of keys) {
+      const v = String(patch[k] || '').trim()
+      if (v && !/^[A-Za-z]:[\\/]/.test(v)) return { ok: false, error: k + ' 必须是绝对路径' }
+    }
+    const before = {}
+    for (const k of keys) { before[k] = String(p[k] || ''); p[k] = String(patch[k] || '').trim() }
+    return { ok: true, before, changed: keys }
+  },
   // 备份 v2（现行家族）；裸 backup/restore/listBackups 已随族3（卡004）删除 —— 夹具同步
   // 导出指定备份（2026-09-25 第 10 条）：给两份假备份，验证“默认最新”与传参
   backupListLocal: () => { rec('backupListLocal'); return ({

@@ -465,6 +465,23 @@ export function registerIpcHandlers(): void {
     }
   })
 
+  // ── 项目路径编辑（2026-11-29）：repo / app 单独一组，白名单与校验都是路径规则
+  guardedHandle('registry:readPaths', (_event, id: string) => {
+    try {
+      return data.readProjectPaths(String(id || ''))
+    } catch (e) {
+      return { ok: false, error: (e as Error).message }
+    }
+  })
+
+  guardedHandle('registry:updatePaths', (_event, id: string, patch: Record<string, string>) => {
+    try {
+      return data.updateProjectPaths(String(id || ''), (patch || {}) as any)
+    } catch (e) {
+      return { ok: false, error: (e as Error).message }
+    }
+  })
+
   // 单行写法是刻意的：check-ipc-parity 按 `guardedHandle('name'` 同行扫描，拆行会被判成"未注册"。
   guardedHandle('registry:updateFields', (_event, id: string, patch: Record<string, string>) => {
     try {

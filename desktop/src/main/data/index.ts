@@ -858,6 +858,149 @@ export function removeProjectFromRegistry(id: string): { ok: boolean; error?: st
   return { ok: true }
 }
 
+// ── registry 项目**路径**两字段（2026-11-29 · 暮雨：「方寸根本无法对项目路径进行编辑」）──
+/**
+ * 为什么单独一组、不并进 `PROJECT_TEXT_FIELDS`：
+ *   · 那三个是**文本**（状态/路线图/说明），怎么写都不会坏；
+ *   · 这两个是**路径**（repo / app），写错了项目就连不上、按钮点了没反应 ——
+ *     校验规则完全不同（绝对路径、不许 `..`），放一起会把两边都搅浑。
+ *   · 旧契约「传 repo 必须拒绝」保持不变（`updateProjectFields` 一个字节没动），
+ *     路径改走这个新函数 + 新 IPC，各自有各自的白名单和测试。
+ */
+export const PROJECT_PATH_FIELDS = ['repo', 'app'] as const
+export type ProjectPathField = typeof PROJECT_PATH_FIELDS[number]
+
+/** Windows 绝对路径（盘符或 UNC）。空串 = 清空，允许。 */
+function isAbsolutePathLike(v: string): boolean {
+  if (/^[A-Za-z]:[\\/]/.test(v)) return true
+  if (/^\\\\[^\\]+\\/.test(v)) return true
+  return false
+}
+
+function loadRegistryDoc(): { ok: boolean; error?: string; doc?: any; content?: string } {
+  if (!fs.existsSync(REGISTRY_PATH)) return { ok: false, error: '找不到 registry.yaml' }
+  const content = fs.readFileSync(REGISTRY_PATH, 'utf-8')
+  try {
+    return { ok: true, doc: yaml.load(content), content }
+  } catch (e) {
+    return { ok: false, error: `registry.yaml 解析失败：${(e as Error).message}` }
+  }
+}
+
+/** 读一个项目的两个路径 + 它们**现在存不存在**（界面要能当场看出"这路径已经死了"） */
+export function readProjectPaths(id: string): {
+  ok: boolean
+  error?: string
+  paths?: Record<ProjectPathField, string>
+  exists?: Record<ProjectPathField, boolean>
+} {
+  const pid = String(id || '').trim()
+  if (!pid) return { ok: false, error: '项目 ID 不能为空' }
+  const r = loadRegistryDoc()
+  if (!r.ok || !r.doc) return { ok: false, error: r.error }
+  const all = [...(Array.isArray(r.doc.projects) ? r.doc.projects : []), ...(Array.isArray(r.doc.released) ? r.doc.released : [])]
+  const proj = all.find((x: any) => String(x?.id) === pid)
+  if (!proj) return { ok: false, error: `registry.yaml 里没有项目“${pid}”` }
+  const paths = { repo: String(proj.repo ?? ''), app: String(proj.app ?? '') }
+  const exists = { repo: false, app: false }
+  for (const k of PROJECT_PATH_FIELDS) {
+    const v = paths[k].trim()
+    try { exists[k] = !!v && fs.existsSync(v) } catch { exists[k] = false }
+  }
+  return { ok: true, paths, exists }
+}
+
+/**
+ * 改 repo / app。与 `updateProjectFields` 同一套安全纪律：
+ *   文本块级就地替换 → 写前用 yaml.load 自校验（能解析 + 项目总数不变 + 读回值 === 期望）→ 才落盘。
+ * 另外两条：绝对路径才收（空串=清空）；不许含 `..`。
+ */
+export function updateProjectPaths(
+  id: string,
+  patch: Partial<Record<ProjectPathField, string>>,
+): {
+  ok: boolean
+  error?: string
+  before?: Record<ProjectPathField, string>
+  changed?: ProjectPathField[]
+} {
+  const pid = String(id || '').trim()
+  if (!pid) return { ok: false, error: '项目 ID 不能为空' }
+  if (!/^[A-Za-z0-9._-]+$/.test(pid)) return { ok: false, error: '项目 ID 含非法字符' }
+  if (!patch || typeof patch !== 'object') return { ok: false, error: '没有要改的路径' }
+
+  const keys = Object.keys(patch) as ProjectPathField[]
+  if (!keys.length) return { ok: false, error: '没有要改的路径' }
+  const bad = keys.filter((k) => !(PROJECT_PATH_FIELDS as readonly string[]).includes(k))
+  if (bad.length) {
+    return { ok: false, error: `只允许改 repo / app，收到不认识的字段：${bad.join('、')}` }
+  }
+
+  const cleaned: Partial<Record<ProjectPathField, string>> = {}
+  for (const k of keys) {
+    const v = String(patch[k] ?? '').replace(/\r?\n/g, '').replace(/\u0000/g, '').trim()
+    if (v && !isAbsolutePathLike(v)) return { ok: false, error: `${k} 必须是绝对路径（如 E:/CODE/xxx），或留空表示不填` }
+    if (v.includes('..')) return { ok: false, error: `${k} 不许包含 ..` }
+    cleaned[k] = v
+  }
+
+  const r = loadRegistryDoc()
+  if (!r.ok || !r.doc || r.content === undefined) return { ok: false, error: r.error }
+  const beforeP = Array.isArray(r.doc.projects) ? r.doc.projects : []
+  const beforeR = Array.isArray(r.doc.released) ? r.doc.released : []
+  const total = beforeP.length + beforeR.length
+  const proj = [...beforeP, ...beforeR].find((x: any) => String(x?.id) === pid)
+  if (!proj) return { ok: false, error: `registry.yaml 里没有项目“${pid}”` }
+
+  const before = {} as Record<ProjectPathField, string>
+  for (const k of keys) before[k] = String(proj[k] ?? '')
+
+  const lines = r.content.split(/\r?\n/)
+  const loc = locateProjectBlock(lines, pid)
+  if (!loc) return { ok: false, error: `定位不到项目“${pid}”的文本块（未做任何修改）` }
+
+  const fieldIndent = ' '.repeat(loc.indent + 2)
+  const out = lines.slice()
+  const changed: ProjectPathField[] = []
+  for (const k of keys) {
+    const val = String(cleaned[k] ?? '')
+    if (val === before[k]) continue
+    changed.push(k)
+    const re = new RegExp(`^\\s{${loc.indent + 2}}${k}\\s*:`)
+    let idx = -1
+    for (let i = loc.start; i < loc.end; i++) {
+      if (re.test(out[i])) { idx = i; break }
+    }
+    const line = `${fieldIndent}${k}: ${val}`
+    if (idx < 0) return { ok: false, error: `项目块里找不到 ${k}: 这一行（未做任何修改）` }
+    out[idx] = line
+  }
+  if (!changed.length) return { ok: true, before, changed: [] }
+
+  const next = out.join('\n')
+  try {
+    const check = yaml.load(next) as any
+    const afterP = Array.isArray(check?.projects) ? check.projects : []
+    const afterR = Array.isArray(check?.released) ? check.released : []
+    if (afterP.length + afterR.length !== total) {
+      return { ok: false, error: '写入校验失败：项目数变了，已放弃写入' }
+    }
+    const p2 = [...afterP, ...afterR].find((x: any) => String(x?.id) === pid)
+    if (!p2) return { ok: false, error: '写入校验失败：项目不见了，已放弃写入' }
+    for (const k of changed) {
+      if (String(p2[k] ?? '') !== String(cleaned[k] ?? '')) {
+        return { ok: false, error: `写入校验失败：${k} 读回值对不上，已放弃写入` }
+      }
+    }
+  } catch (e) {
+    return { ok: false, error: `写入内容无法解析，已放弃：${(e as Error).message}` }
+  }
+
+  atomicWrite(REGISTRY_PATH, next)
+  logActivity('-', 'registry_update_paths', `${pid}: ${changed.join(',')}`)
+  return { ok: true, before, changed }
+}
+
 // ── registry 项目说明三字段（2026-10-22 · 施工单包 06“13 行写回”）───────────
 /**
  * registry.yaml 里每个项目**可以手改的那三个中文标量**。

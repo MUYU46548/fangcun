@@ -97,6 +97,9 @@ contextBridge.exposeInMainWorld('tegula', {
   /** 项目说明三字段（状态 / 路线图 / 说明）—— 2026-10-22 施工单包 06 */
   registryReadFields: (id: string) => ipcRenderer.invoke('registry:readFields', id),
   registryUpdateFields: (id: string, patch: any) => ipcRenderer.invoke('registry:updateFields', id, patch),
+// 项目路径（2026-11-29）：repo / app，路径规则单独校验
+registryReadPaths: (id: string) => ipcRenderer.invoke('registry:readPaths', id),
+registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:updatePaths', id, patch),
 
   // ── 随问（2026-10-22 · 03 任务一）：结构化查询，零 LLM ──────────────
   askPresets: () => ipcRenderer.invoke('ask:presets'),
