@@ -1,7 +1,7 @@
 /**
- * P16 验收 · 7 条机器判据一把跑（2026-11-25 · P16.6）
+ * P16 验收 · 8 条机器判据一把跑（2026-11-25 · P16.6；2026-11-29 加第 8 条）
  *
- * 判据不是"我跑过几条命令"，而是**这 7 条全绿**才算 P16 收口：
+ * 判据不是"我跑过几条命令"，而是**这 8 条全绿**才算 P16 收口：
  *  ① `scripts/test/check-memory-tools.cjs` 退出码 0（插件与 MCP 的记忆口契约）
  *  ② `scripts/test/e2e-memory-lifecycle.cjs` 退出码 0（搜→读→写→批→注入）
  *  ③ `python scripts/memory.py --check` 退出码 0
@@ -9,6 +9,7 @@
  *  ⑤ `memory/README.md` 含 `scope`
  *  ⑥ `desktop/src/shared/memoryRank.ts` 含 `lastAccessed`
  *  ⑦ `memory/usage.jsonl` 存在
+ *  ⑧ `scripts/test/check-memory-quality.cjs` 退出码 0（三条质量判据，基线只许变短）
  *
  * 运行：node scripts/test/check-memory-v3-criteria.cjs
  */
@@ -29,7 +30,7 @@ function runNode(rel) {
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') }
 }
 
-console.log('== P16 七条机器判据 ==')
+console.log('== P16 八条机器判据 ==')
 
 const c1 = runNode('scripts/test/check-memory-tools.cjs')
 check('① 契约 check-memory-tools.cjs 退出码 0', c1.code === 0, `exit=${c1.code}`)
@@ -51,6 +52,9 @@ const rank = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'shared', 'memory
 check('⑥ memoryRank.ts 含 lastAccessed', rank.includes('lastAccessed'))
 
 check('⑦ memory/usage.jsonl 存在', fs.existsSync(path.join(REPO, 'memory', 'usage.jsonl')))
+
+const c8 = runNode('scripts/test/check-memory-quality.cjs')
+check('⑧ 记忆质量三条判据 check-memory-quality.cjs 退出码 0', c8.code === 0, `exit=${c8.code}`)
 
 console.log(`\nRESULT ${pass} / ${fail}`)
 if (fail) {
