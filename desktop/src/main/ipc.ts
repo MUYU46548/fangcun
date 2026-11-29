@@ -73,6 +73,8 @@ import { archForProject, scanProject } from './services/projectArch'
 // 架构图生成（2026-11-22 · D4「全走 DSH」）：派给 DSH → 等草稿卡 → 证据审计 → 不过重派 → 仍不过降级扫描图
 import { generateArchGraph } from './services/archAi'
 import { dispatchArchToDsh } from './services/archDispatch'
+import { listArchDrafts, findDraftBodyByNonce, markArchAdopted } from './services/archInbox'
+import { extractDraftText } from '../shared/archPrompt'
 import { buildArchGraph } from '../shared/archGraph'
 import { renderArchHtml } from '../shared/archSvg'
 import * as rice from './data/rice'
@@ -2053,6 +2055,40 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
       return { ok: false, error: e?.message || String(e) }
     } finally {
       archCancelled.delete(pid)
+    }
+  })
+
+  // 草稿收件箱（2026-11-29）：窗口关掉也不丢单 —— 草稿卡在任务库里，回来一键收
+  guardedHandle('arch:inbox', () => listArchDrafts())
+
+  guardedHandle('arch:adopt', async (event, nonce: string, projectId: string) => {
+    const n = String(nonce || '')
+    const pid = String(projectId || '')
+    const body = findDraftBodyByNonce(n)
+    if (!body) return { ok: false, error: '找不到这张草稿卡（可能已被删除）' }
+    const text = extractDraftText(body)
+    if (!text) return { ok: false, error: '草稿卡正文里没有 JSON 代码块' }
+    const v = archForProject(pid)
+    if (!v.ok || !v.facts) return { ok: false, error: v.error || '扫不出可用的扫描事实' }
+    const push = (p: any) => {
+      try { event.sender.send('arch:progress', { projectId: pid, ...p }) } catch { /* 窗口关了就算了 */ }
+    }
+    const r = await generateArchGraph(v.facts, {
+      projectId: pid,
+      dispatch: async () => ({ ok: true, text }),
+      onProgress: push,
+    })
+    markArchAdopted(n)
+    return {
+      ok: true,
+      source: r.source,
+      graph: r.graph,
+      reason: r.reason,
+      attempts: r.attempts,
+      issues: r.audit ? r.audit.issues : [],
+      notes: r.audit ? r.audit.notes : [],
+      failKind: r.failKind || '',
+      nonce: n,
     }
   })
 

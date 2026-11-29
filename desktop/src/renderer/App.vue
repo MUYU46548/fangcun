@@ -741,6 +741,12 @@
     <!-- 方寸自绘架构图（2026-10-30，卡 task-20261030-002）：只读扫源码出的图。
          与“架构图”按钮（打开 archify 产物）并存：一个是看别人画的，一个是自己扫的。 -->
     <div id="arch-overlay" class="overlay" v-if="archOpen && archGraph" @mousedown.self="archOpen = false">
+      <!-- 2026-11-29：DSH 交回的草稿卡（窗口关掉也不丢 —— 卡在任务库里，回来一键收） -->
+      <div v-if="archInbox.length" data-arch-inbox
+        style="position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:999px;background:var(--ui-card);border:1px solid var(--ui-border);font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.18)">
+        <span>有 {{ archInbox.length }} 张 DSH 草稿还没收（关窗口也不丢）</span>
+        <Button size="sm" @click.stop="adoptArchDraft(archInbox[0])">收这张草稿</Button>
+      </div>
       <ArchDiagram :graph="archGraph" :review="archReview" :repairs="archRepairs" :rejects="archRejects"
         :busy="archBusy" :elapsed="archElapsed" :version="archVersion" :approved="archApproved"
         :phase="archPhase" :last-run="archLast"
@@ -6577,6 +6583,43 @@ async function openProjectDiagram(p: any): Promise<void> {
 // 图模型来自主进程只读扫描（services/projectArch.ts）；这里负责开面板、校验展示、
 // 逐块剔除、驳回重画与导出。**没点“通过”不许导出**（导出通道也会再核一遍校验）。
 const archOpen = ref(false)
+/** 草稿收件箱（2026-11-29）：DSH 交回的架构图草稿卡，窗口关掉也不会丢 */
+const archInbox = ref<any[]>([])
+async function loadArchInbox(): Promise<void> {
+  try {
+    const r: any = await (window as any).tegula.archInbox()
+    archInbox.value = (r && r.items) || []
+  } catch {
+    archInbox.value = []
+  }
+}
+/** 收一张草稿：把卡里的 JSON 当成本次派单的回复，走同一条证据审计 */
+async function adoptArchDraft(item: any): Promise<void> {
+  const pid = String(item?.project || archProjectId.value || '')
+  if (!pid) { showToast('这张草稿卡没写项目，收不了（手动改一下卡的「项目」再收）', 'error'); return }
+  archBusy.value = true
+  archPhase.value = '收草稿'
+  startArchClock()
+  try {
+    const r: any = await (window as any).tegula.archAdopt(item.nonce, pid)
+    if (!r?.ok) { showToast(String(r?.error || '收草稿失败'), 'error'); return }
+    archProjectId.value = pid
+    archSource.value = r.source === 'ai' ? 'ai' : 'scan'
+    archGraph.value = r.graph
+    archBaseGraph.value = r.graph
+    archReview.value = r.review || evaluateArchGraph(r.graph)
+    archRepairs.value = Array.isArray(r.repairs) ? r.repairs : []
+    archOpen.value = true
+    applyArchFilter()
+    showToast(r.source === 'ai' ? '草稿收下了，逐条过审通过' : '草稿没过审，已按扫描图处理', r.source === 'ai' ? 'success' : 'info')
+    await loadArchInbox()
+  } catch (e: any) {
+    showToast('收草稿异常：' + (e?.message || e), 'error')
+  } finally {
+    stopArchClock()
+    archBusy.value = false
+  }
+}
 /** 问卷弹窗（2026-11-05）：组件自包含，App 只管开关与“有没有待答”的角标 */
 const qnOpen = ref(false)
 /** 点「问卷待答」通知时定位到哪一卷（空 = 打开列表；2026-11-11） */
@@ -6780,6 +6823,7 @@ async function openSelfArch(p: any, opts: { keepExcluded?: boolean } = {}): Prom
   archProjectId.value = id
   archBusy.value = true
   void loadArchLast(id)
+  void loadArchInbox()
   try {
     const r: any = await (window as any).tegula.archGet(id, { strict: archStrict.value })
     if (r?.graph) {
