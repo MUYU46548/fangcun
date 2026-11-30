@@ -749,9 +749,9 @@
       </div>
       <ArchDiagram :graph="archGraph" :review="archReview" :repairs="archRepairs" :rejects="archRejects"
         :busy="archBusy" :elapsed="archElapsed" :version="archVersion" :approved="archApproved"
-        :phase="archPhase" :last-run="archLast"
+        :phase="archPhase" :last-run="archLast" :generated-at="archGeneratedAt"
         :excluded="archExcluded.map(x => x.id)" :excluded-info="archExcluded"
-        @close="archOpen = false" @export="exportSelfArch" @cancel="cancelSelfArch"
+        @close="archOpen = false" @export="exportSelfArch" @cancel="cancelSelfArch" @refresh="refreshSelfArch"
         @exclude="excludeArchNode" @restore="restoreArchNode"
         @approve="approveArch" @reject="rejectArch" @generate="generateSelfArch()" />
     </div>
@@ -6781,6 +6781,8 @@ let archProgressOff: null | (() => void) = null
 const archSource = ref<'' | 'ai' | 'scan'>('')
 const archVersion = ref(1)
 const archApproved = ref(false)
+/** 回放的图是哪次落盘的（2026-11-30）：非空就必须在面板上显示时间，旧图不许冒充现状 */
+const archGeneratedAt = ref('')
 const archStrict = ref(false)
 const archExcluded = ref<Array<{ id: string; label: string }>>([])
 const archRejects = ref<string[]>([])
@@ -6822,12 +6824,18 @@ async function generateSelfArch(feedback = ''): Promise<void> {
     archBaseGraph.value = r.graph
     archGraph.value = r.graph
     archSource.value = r.source === 'ai' ? 'ai' : 'scan'
+    archGeneratedAt.value = ''
     archReview.value = evaluateArchGraph(r.graph)
     applyArchFilter()
     // 面板在生成期间被关掉时，结果不能就这么消失 —— 至少留一句话说清"图已经有了、去哪儿看"
     const gone = !archOpen.value ? '（面板已关：重新点“结构地图”就能看到这张图）' : ''
     if (r.cancelled) {
       showToast('已取消等待 —— 没有生成图；如果派单已经发出去，DSH 会话可能还在跑（方寸停不了它）' + gone, 'info')
+    } else if (r.source === 'ai' && r.usable === false) {
+      // 2026-11-30：证据审计过了 ≠ 图能用。0 连线的草稿在旧代码里会被说成"生成成功"，
+      // 用户看到的就是「莫名其妙告诉我通过」。这里把质量结论原样报出来。
+      const n = Number(r.review && r.review.errors) || 0
+      showToast(`DSH 交回了草稿，但质量硬门没过（${n} 项）—— 这张图不能导出；可驳回重画或点开看缺项` + gone, 'error')
     } else if (r.source === 'ai') {
       showToast(`DSH 生成图：${r.attempts || 1} 次过审${r.repaired ? '（输出被截断，按完整节点收尾）' : ''}` + gone, 'success')
     } else if (String(r.reason || '').indexOf('全走 DSH') >= 0) {
@@ -6865,6 +6873,30 @@ async function cancelSelfArch(): Promise<void> {
   try { await (window as any).tegula.archCancel(id) } catch { /* 取消失败 → 让它自己跑完 */ }
 }
 
+/** 2026-11-30：回放的图可能比代码旧 —— 给一条**明说会替换**的重扫出口（不花 token、不落盘） */
+async function refreshSelfArch(): Promise<void> {
+  const id = archProjectId.value
+  if (!id || archBusy.value) return
+  archBusy.value = true
+  try {
+    const r: any = await (window as any).tegula.archGet(id, { fresh: true })
+    if (!r?.graph) { showToast(String(r?.error || '重扫失败'), 'error'); return }
+    archBaseGraph.value = r.graph
+    archGraph.value = r.graph
+    archReview.value = r.review || evaluateArchGraph(r.graph)
+    archRepairs.value = []
+    archExcluded.value = []
+    archApproved.value = false
+    archGeneratedAt.value = ''
+    archSource.value = 'scan'
+    showToast('已按当前代码重扫（这是临时图；要留存的图请点「让 DSH 画图」）', 'success')
+  } catch (e: any) {
+    showToast('重扫失败：' + (e?.message || e), 'error')
+  } finally {
+    archBusy.value = false
+  }
+}
+
 /** 上次生成结果（关窗/切页后回来能查到"上次怎么了"） */
 async function loadArchLast(id: string): Promise<void> {
   try {
@@ -6893,6 +6925,9 @@ async function openSelfArch(p: any, opts: { keepExcluded?: boolean } = {}): Prom
       archRepairs.value = Array.isArray(r.repairs) ? r.repairs : []
       archReview.value = r.review || evaluateArchGraph(r.graph)
       archGraph.value = r.graph
+      // 2026-11-30：回放上次落盘的图；必须把"哪次落盘"带出去，旧图不许冒充现状
+      archGeneratedAt.value = r.cached ? String(r.generatedAt || '') : ''
+      archSource.value = r.source === 'ai' ? 'ai' : 'scan'
       applyArchFilter()
       archOpen.value = true
       if (r.ok === false) showToast(String(r.error || '图没生成完整，缺什么已在面板里列出'), 'error')

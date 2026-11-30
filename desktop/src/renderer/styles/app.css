@@ -343,6 +343,14 @@ button:not([class]) {
 .overlay .acts button.danger, .overlay .acts button.warning {
   height: var(--btn-h-lg); border-radius: var(--btn-r-lg); padding: 0 16px; font-size: 12.5px;
 }
+/* 2026-11-30（暮雨 11-29 第 5/12 条 + 3 张截图）：同一行里手搓按钮被上面那条抬到 34，
+   而基座 Button 没有 .ghost 类、仍是 28 —— 「取消」比「保存方针卡」矮一截，
+   日志弹窗「取消/ID/复制为提示词/保存修改」比「确认完成」矮一截。
+   这里按**直接子元素**收口：两种按钮都落到 34 档，不再类名各异。
+   ⚠ 必须写在上面那条之后；`.acts button`（0,1,1）改的内距/字号也一并盖掉。 */
+.overlay .acts > button {
+  height: var(--btn-h-lg); border-radius: var(--btn-r-lg); padding: 0 16px; font-size: 12.5px;
+}
 
 /* ── 控件交互反馈（2026-09-29 用户第 5 条：“控件交互可以强化，提高反馈体验”）────
    悬停反馈全站早就有了（.todo-item:hover / .log-card:hover / button:hover …），
@@ -2087,8 +2095,11 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 /* 2026-10-16：一句话说清“启动台是干嘛的”（快捷入口 ≠ 服务管理） */
 .lp-note { font-size: 12px; line-height: 1.7; color: var(--muted); margin: -6px 0 12px; }
 .lp-ctrls { display: flex; gap: 6px; }
-.lp-ctrls button { padding: 5px 12px; border: 0; border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--accent); color: #fff; cursor: pointer; }
-.lp-ctrls button.ghost { background: #fff; color: var(--ink); border: 1px solid var(--border); }
+/* 2026-11-30（暮雨 11-29 第 5 条 + 截图）：原来这里按元素后代写死
+   `padding/border/background: var(--accent); color:#fff`，选择器权重 (0,1,1)
+   压过基座 Button 的 ghost 工具类 (0,1,0) —— 三个按钮全被刷成紫底白字，
+   hover 后前景背景同色，看起来「直接变白看不清」。
+   颜色交回基座（ghost = 白底 + 主墨字 + 描边），这里只留布局。 */
 .lp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
 .lp-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; transition: box-shadow 0.15s, transform 0.15s; box-shadow: var(--shadow-card); }
 .lp-card:hover { box-shadow: var(--el-2); transform: translateY(-1px); }
@@ -4887,6 +4898,13 @@ button[data-cost]::after {
 .mem-preview-body { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.75;
   color: var(--ink); background: var(--tint-3); border: 1px solid var(--line-2); border-radius: 8px;
   padding: 12px 14px; max-height: 60vh; overflow: auto; font-family: ui-monospace, Consolas, monospace; }
+/* 2026-11-30（11-29 第 4 条）：详情不再只有一个 <pre> —— 一句话 / 元数据 / 原文 / 动作 */
+.mem-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; font-size: 11.5px; color: var(--muted); }
+.mem-detail-claim { font-size: 14px; font-weight: 600; line-height: 1.7; color: var(--ink); margin: 0 0 10px; }
+.mem-detail-sub { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+.mem-detail-src { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-preview .mem-edit-acts { margin-top: 12px; }
+.mem-trash-one { color: #9a5b17 !important; border-color: #e6c9a4 !important; }
 
 .mem-stat {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;

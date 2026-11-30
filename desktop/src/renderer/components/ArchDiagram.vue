@@ -51,6 +51,8 @@ const props = defineProps<{
   elapsed?: number
   version?: number
   approved?: boolean
+  /** 这张图从哪来（2026-11-30）：cached = 回放上次落盘的图；空 = 刚扫的 */
+  generatedAt?: string
   /** 已剔除的节点 id（父组件持有，切图后仍在） */
   excluded?: string[]
   /** 已剔除节点的名字（节点已不在图里，侧栏要能列出来并“放回”） */
@@ -60,6 +62,7 @@ const emit = defineEmits<{
   (e: 'cancel'): void
   (e: 'close'): void
   (e: 'export'): void
+  (e: 'refresh'): void
   (e: 'exclude', id: string): void
   (e: 'restore', id: string): void
   (e: 'approve'): void
@@ -95,6 +98,21 @@ const evidence = computed(() => props.graph.evidence || [])
 const gates = computed(() => props.review?.gates || [])
 const errorGates = computed(() => gates.value.filter((g) => g.severity === 'error' && !g.pass))
 const canApprove = computed(() => !!props.review?.ok && !props.busy)
+/** 2026-11-30：顶部只留一行短状态，不再把 graph.text 整句当条幅贴出来。
+ *  「每个节点/连线都过了证据审计」这种话会把 0 连线的草稿说成合格 —— 用户看到的就是
+ *  「莫名其妙告诉我通过」。质量以校验门为准，来源只报来源。 */
+const sourceLabel = computed(() => (/DSH/.test(String(props.graph?.subtitle || '')) ? 'DSH 草稿' : '扫描图'))
+const statusText = computed(() => {
+  const r = props.review
+  if (!r) return ''
+  return r.ok ? `${r.passCount}/${r.total} 项合格` : `${r.passCount}/${r.total} 项合格 · ${r.errors} 项硬伤`
+})
+const generatedText = computed(() => {
+  const t = String(props.generatedAt || '')
+  if (!t) return ''
+  const d = new Date(t)
+  return Number.isNaN(d.getTime()) ? '' : ` · 落盘于 ${d.toLocaleString()}`
+})
 
 /** 事件委托：点 SVG 里任意 [data-node] 都算选中（不必给每个节点绑事件） */
 function onCanvasClick(e: MouseEvent): void {
@@ -116,16 +134,19 @@ function submitReject(): void {
     <div class="archd-head">
       <div class="archd-head-main">
         <div class="archd-ttl">{{ graph.title }}</div>
-        <div class="archd-sub">{{ graph.subtitle }}</div>
+        <div class="archd-sub">{{ graph.subtitle }}{{ generatedText }}</div>
       </div>
-      <span class="archd-text">{{ graph.text }}</span>
+      <span class="archd-text" :title="graph.text">{{ sourceLabel }} · {{ graph.nodes.length }} 个组件 · {{ graph.edges.length }} 条连线 · {{ statusText }}</span>
       <span v-if="version && version > 1" class="archd-ver" :title="'被驳回后重画到第 ' + version + ' 版'">第 {{ version }} 版</span>
       <span v-if="approved" class="archd-ok">✅ 已通过</span>
       <span class="archd-grow"></span>
       <!-- 上次生成结果（关窗/切页回来也查得到"上次怎么了"）——
            11-03 驳回原话："点关闭是否有影响？" 现在答案是：结果落盘，重开就看得到。 -->
-      <span v-if="lastRun && !busy" class="archd-last" :class="{ bad: lastRun.source !== 'ai' && !lastRun.cancelled }">
-        {{ lastRun.cancelled ? '上次：已取消' : lastRun.source === 'ai' ? '上次：DSH 生成成功' : '上次：扫描图' }}
+      <span v-if="lastRun && !busy" class="archd-last" :class="{ bad: lastRun.quality === false || (lastRun.source !== 'ai' && !lastRun.cancelled) }">
+        {{ lastRun.cancelled ? '上次：已取消'
+          : lastRun.source === 'ai'
+            ? (lastRun.quality === false ? '上次：DSH 交回了草稿，但没过质量硬门' : '上次：DSH 生成并通过校验')
+            : '上次：扫描图' }}
         <template v-if="lastRun.reason">· {{ lastRun.reason }}</template>
         <template v-if="lastRun.ms">· {{ fmtElapsed((lastRun.ms || 0) / 1000) }}</template>
       </span>
@@ -146,6 +167,10 @@ function submitReject(): void {
         @click="emit('export')">
         {{ busy ? '导出中…' : '导出 HTML…' }}
       </button>
+      <!-- 2026-11-30：回放的图可能已经比代码旧 —— 给一条不花 token 的重扫出口，
+           但**不许静默覆盖**回放图（按钮名与 title 都说清它会替换）。 -->
+      <Button class="archd-refresh font-[inherit]" variant="ghost" size="tool" :disabled="busy"
+        title="按当前代码重新扫描（不花 token；会替换面板上回放的图）" @click="emit('refresh')">⟳ 重扫</Button>
       <button class="ghost font-[inherit]" :title="busy ? '还在生成 —— 点了会先问你一句' : '关闭这张图'"
         @click="requestClose()">{{ busy ? '关闭' : '关闭' }}</button>
     </div>
@@ -192,7 +217,7 @@ function submitReject(): void {
         <!-- 校验门（2026-10-30 第 3 条）：先过门，再谈好不好看 -->
         <div class="archd-side-block" v-if="review">
           <div class="archd-side-h">
-            校验 <span class="archd-side-n">{{ review.passCount }}/{{ review.total }} 道通过 · {{ review.score }} 分</span>
+            校验 <span class="archd-side-n">{{ review.passCount }}/{{ review.total }} 项合格<template v-if="review.errors"> · {{ review.errors }} 项硬伤</template> · {{ review.score }} 分</span>
           </div>
           <div class="archd-gate" v-for="g in gates" :key="g.id" :class="{ bad: !g.pass && g.severity === 'error', warn: !g.pass && g.severity === 'warn' }">
             <span class="ag-i">{{ g.pass ? '✓' : (g.severity === 'error' ? '✕' : '!') }}</span>
@@ -202,7 +227,7 @@ function submitReject(): void {
               <span v-if="!g.pass && g.fix" class="ag-f">修法：{{ g.fix }}</span>
             </span>
           </div>
-          <div v-if="!review.ok" class="archd-gate-sum bad">{{ errorGates.length }} 道硬门没过 —— 这张图不能导出，先重画或剔除问题块。</div>
+          <div v-if="!review.ok" class="archd-gate-sum bad">{{ errorGates.length }} 项硬门没过 —— 这张图不能导出，先重画或剔除问题块。</div>
         </div>
 
         <div class="archd-side-block" v-if="(repairs || []).length || (rejects || []).length">
@@ -243,7 +268,7 @@ function submitReject(): void {
           <Button variant="ghost" size="tool" :disabled="busy" title="这张图不认：写下哪里不行，方寸按诊断重画一版（不会改你的仓库）"
             @click="rejecting = true">↩ 驳回重画</Button>
           <button class="ok" :disabled="!canApprove || approved" :title="review?.ok ? '确认这张图，允许导出' : '校验没过，先把硬门修过'"
-            @click="emit('approve')">{{ approved ? '✅ 已通过' : '✅ 通过这张图' }}</button>
+            @click="emit('approve')">{{ approved ? '✅ 已通过' : (review?.ok ? '✅ 通过这张图' : '硬门未过，不能通过') }}</button>
         </template>
         <template v-else>
           <input v-model="rejectText" class="archd-reject-in" placeholder="哪里不行（例如：主进程太碎 / 有一条线连错了）"

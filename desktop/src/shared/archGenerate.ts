@@ -357,7 +357,7 @@ export function draftToGraph(
   const parts = [`${nodes.length} 个组件`, `${edges.length} 条连线`, `扫描 ${Number(facts?.scannedFiles) || 0} 个文件`]
   if (base.missing.length) parts.push(`缺 ${base.missing.length} 项依据`)
   const head = meta.source === 'ai'
-    ? '这是 DSH 生成图（每个节点/连线都过了证据审计）'
+    ? '这是 DSH 生成图（证据逐条审过；能不能导出看校验门，别把“交回”当“通过”）'
     : '这是扫描图，不是生成图'
   const text = nodes.length
     ? `${head} · ${parts.join(' · ')}${meta.note ? ' · ' + meta.note : ''}`

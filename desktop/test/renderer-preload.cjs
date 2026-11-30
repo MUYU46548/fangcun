@@ -134,6 +134,8 @@ const store = {
   ],
   // AI 生成图（2026-11-02）：默认走"过审"分支；setArchScanOnly(true) 换降级分支
   archScanOnly: false,
+  // 2026-11-30：让 archGet 回一张 0 连线的图 —— 验「硬门未过时通过按钮不可点」
+  archBad: false,
   archGraph: null,
   // 账户口径（2026-10-25 卡 005）：默认"有官方余额接口"，可用 __fcTest.setBalanceUnsupported(true)
   // 切到"这个端点没有余额接口"的真实常见态 —— 那条降级路径必须被验过。
@@ -1280,6 +1282,37 @@ contextBridge.exposeInMainWorld('tegula', {
     hit.pinned = i.pinned === true ? true : (i.pinned === false ? false : hit.pinned)
     hit.source = i.source || hit.source
     return { ok: true, file, id: hit.id, claim }
+  },
+  // 2026-11-30：回收站通道补桩（此前界面只有一个批量入口，测试从没走过单条）。
+  // 桩必须真动 store —— 只 return ok 的桩会让“点完还在不在”永远测不出来。
+  memoryTrash: (file) => {
+    rec('memoryTrash', [file])
+    cloneGuard('memoryTrash', [file])
+    const list = store.memory || []
+    const i = list.findIndex((r) => r.file === file)
+    if (i < 0) return { ok: false, error: 'not found' }
+    const [hit] = list.splice(i, 1)
+    store.memoryTrash = store.memoryTrash || []
+    store.memoryTrash.push(hit)
+    return { ok: true, name: String(file).split('/').pop() }
+  },
+  memoryTrashList: () => {
+    rec('memoryTrashList')
+    return { ok: true, items: (store.memoryTrash || []).slice() }
+  },
+  memoryTrashRestore: (name) => {
+    rec('memoryTrashRestore', [name])
+    const list = store.memoryTrash || []
+    const i = list.findIndex((r) => String(r.file).split('/').pop() === String(name))
+    if (i < 0) return { ok: false, error: 'not found' }
+    const [hit] = list.splice(i, 1)
+    ;(store.memory = store.memory || []).push(hit)
+    return { ok: true }
+  },
+  memoryTrashPurge: (name) => {
+    rec('memoryTrashPurge', [name])
+    store.memoryTrash = (store.memoryTrash || []).filter((r) => String(r.file).split('/').pop() !== String(name))
+    return { ok: true }
   },
   memorySetStatus: (file, status, reason) => {    rec('memorySetStatus', [file, status, reason || ''])
     cloneGuard('memorySetStatus', [file, status, reason || ''])
@@ -3010,6 +3043,11 @@ contextBridge.exposeInMainWorld('tegula', {
       ok: true,
       repo: 'C:/mock/demo',
       project: { id: projectId, name: '演示项目', repo: 'C:/mock/demo' },
+      // 2026-11-30：默认按“回放上次落盘的图”返回 —— 面板必须显示「落盘于 …」；
+      // 传 {fresh:true} 时才是刚扫的（重扫按钮走这条）。
+      ...((opts && opts.fresh === true)
+        ? {}
+        : { cached: true, generatedAt: '2026-11-29T14:48:00.000Z', source: 'ai' }),
       graph: {
         title: '演示项目 · 架构图',
         subtitle: '证据来自 package.json 与源码里的真实 import / IPC 计数 · C:/mock/demo',
@@ -3034,6 +3072,17 @@ contextBridge.exposeInMainWorld('tegula', {
       },
     }
     store.archGraph = RESULT.graph
+    // 2026-11-30：0 连线图 —— 证据都齐，但 has-content 硬门不过（用户 11-29 截图的形状）
+    if (store.archBad) {
+      const bad = {
+        ...RESULT.graph,
+        text: '4 个组件 · 0 条连线 · 扫描 51 个文件',
+        nodes: RESULT.graph.nodes.slice(0, 4),
+        edges: [],
+      }
+      store.archGraph = bad
+      return { ...RESULT, graph: bad }
+    }
     return RESULT
   },
   // 架构图（2026-11-22 · D4「全走 DSH」）：默认走「DSH 生成 + 过审」；setArchScanOnly(true) 换降级扫描图
@@ -3058,7 +3107,7 @@ contextBridge.exposeInMainWorld('tegula', {
           subtitle: scanOnly ? '静态扫描（零模型）' : 'DSH 生成 · 逐条证据审计',
           text: (scanOnly
             ? '这是 **扫描图**，不是生成图 · '
-            : '这是 **DSH 生成图**（每个节点/连线都过了证据审计） · ') + g.text,
+            : '这是 **DSH 生成图**（证据逐条审过；能不能导出看校验门，别把“交回”当“通过”） · ') + g.text,
         },
       }
     }
@@ -3322,6 +3371,7 @@ contextBridge.exposeInMainWorld('__fcTest', {
   setBalanceUnsupported: (v) => { store.balanceUnsupported = !!v },
   /** AI 架构图降级夹具（2026-11-02）：true = 没配模型 → 后端返回 source=scan */
   setArchScanOnly: (v) => { store.archScanOnly = !!v },
+  setArchBad: (v) => { store.archBad = !!v },
   /** 还挂着几个阶段订阅 —— 收尾不干净时会越挂越多（每次同步 +1） */
   syncSubs: () => store.syncSubs.length,
   /** 项目列表（2026-10-25 优先级视图断言要用它算期望行数，不写死条数） */

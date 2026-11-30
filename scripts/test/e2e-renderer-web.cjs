@@ -427,7 +427,12 @@ function main() {
       ['待办', '清单', 'todo-list'],
       // 2026-11-17：记忆页（暮雨「界面和 MCP 工具必做」）。新界面必须在 CASES_ALL 里补用例 ——
       // 否则 --shots 拍不到它，等于"改了界面但没人看过"（施工纪律 R1）。
+      // 2026-11-30（11-29 第 5 条）：启动台三个右上角按钮 —— 看过截图才知道旧样式被
+      // `.lp-ctrls button` 刷成 accent 底白字、hover 看不清。这张图以后每次目检都拍。
+      ['看板', '列视图', 'launchpad', 'lp'],
       ['记忆', '', 'memory-view'],
+      // 2026-11-30（11-29 第 4 条）：详情浮层 —— 要看见 一句话 / 元数据 / 原文 / 编辑 / 移入回收站。
+      ['记忆', '', 'memory-detail', 'memdetail'],
       // 2026-11-18：记忆页的写入框（暮雨“记忆页必须开放写”）。要看的是：
       // 四个必填项都在、正文是大文本框、底部保存/取消在视线内。
       ['记忆', '', 'memory-edit', 'memedit'],
@@ -583,7 +588,14 @@ function main() {
 ;(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const all = (s) => Array.prototype.slice.call(document.querySelectorAll(s))
-  const clickText = (t) => { const b = all('button, .vbtn').find((e) => (e.textContent || '').trim() === t); if (b) b.click(); return !!b }
+  const clickText = (t) => {
+    let b = all('button, .vbtn').find((e) => (e.textContent || '').trim() === t)
+    // 2026-11-30：页签带角标时 textContent 是「记忆 1」—— 精确匹配会点不到，
+    // 于是 memory-view 那张截图拍的其实是看板（本轮实测）。补一次前缀匹配。
+    if (!b) b = all('button, .vbtn').find((e) => (e.textContent || '').trim().indexOf(t) === 0)
+    if (b) b.click()
+    return !!b
+  }
   ${THEME_SHOT ? `document.documentElement.dataset.theme = ${JSON.stringify(THEME_SHOT)}; await sleep(250)` : ''}
   clickText(${JSON.stringify(page === '设置' ? '⚙' : page)}); await sleep(${page === '设置' ? 1000 : 600})
   ${page === '待办' ? `
@@ -1226,6 +1238,24 @@ function main() {
   const wsOpt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('工作区') >= 0)
   if (wsOpt) wsOpt.click()
   await sleep(900)
+` : ''}
+  ${extra === 'lp' ? `
+  // 2026-11-30：启动台收在「更多」里 —— 先开更多再点页签
+  {
+    const mb = document.querySelector('#views .more-btn')
+    if (mb) { mb.click(); await sleep(400) }
+    const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('启动台') >= 0)
+    if (opt) { opt.click(); await sleep(800) }
+  }
+` : ''}
+  ${extra === 'memdetail' ? `
+  // 2026-11-30（11-29 第 4 条）：已驳回行 → 详情 → 移入回收站（确认条不点，拍“能操作”的样子）
+  {
+    const ch = all('.memory-view .mem-status-chips button').find((b) => /已驳回/.test(b.textContent || ''))
+    if (ch) { ch.click(); await sleep(600) }
+    const rb = all('.memory-view .mem-item button').find((b) => (b.textContent || '').indexOf('详情') >= 0)
+    if (rb) { rb.click(); await sleep(700) }
+  }
 ` : ''}
   ${extra === 'memedit' ? `
   // 2026-11-18：记忆页的“记一条”编辑框

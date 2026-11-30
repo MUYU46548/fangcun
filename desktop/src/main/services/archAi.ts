@@ -22,6 +22,7 @@
  */
 import { appendTrace } from '../llm/trace'
 import { buildArchGraph, type ArchGraph, type ArchScanFacts } from '../../shared/archGraph'
+import { evaluateArchGraph, type ArchReview } from '../../shared/archValidate'
 import { inspectJson, jsonRetryNudge, type JsonFailKind } from '../../shared/jsonRepair'
 import {
   ARCH_EVIDENCE_LIMIT,
@@ -129,6 +130,12 @@ export interface ArchGenerateResult {
   /** 这次 DSH 会话 / 派单（有就带出来，界面和 lastRun 可追） */
   sessionId?: string
   nonce?: string
+  /** 质量校验（2026-11-30）：证据审计只审"指不指得回事实"，不审"这图有没有用"。
+   *  0 连线的图能过证据审计，却过不了 `has-content` 硬门 —— 必须把 review 带回来，
+   *  界面**不许**再把这种图文案写成"生成成功 / 每个节点都过了审计"。 */
+  review?: ArchReview
+  /** 可导出 = review.ok（还没过硬门的图只能看，不能签收） */
+  usable?: boolean
 }
 
 /**
@@ -339,16 +346,29 @@ export async function generateArchGraph(
     }
 
     if (audit.ok) {
-      emit({ phase: 'done', attempt: i, maxAttempts, text: `第 ${i} 次：审计通过` })
+      const graph = draftToGraph(audit.clean, facts, {
+        source: 'ai',
+        // 断过尾的这一版要在图上留一句：读者有权知道它是"话没说完"收的尾
+        ...(parsed.repaired ? { subtitle: '（本次输出被截断，按完整节点收尾）' } : {}),
+      })
+      // ⚠ 2026-11-30（暮雨 11-29 第 8 条）：**证据审计过了 ≠ 这张图能用**。
+      //   0 连线的图里每个节点都"有证据"、没有连线可审，于是 audit.ok=true，
+      //   旧代码就报 source=ai / 界面写"DSH 生成成功"，而 has-content 硬门明明是红的。
+      //   现在两道都算完再报：能导出 = review.ok，不能用就明说不能导出。
+      const review = evaluateArchGraph(graph)
+      emit({
+        phase: 'done', attempt: i, maxAttempts,
+        text: review.ok
+          ? `第 ${i} 次：审计通过 · ${review.passCount}/${review.total} 项合格`
+          : `第 ${i} 次：证据审计通过，但质量硬门没过（${review.errors} 项）—— 这张图不能导出`,
+      })
       return {
         ok: true,
         source: 'ai',
-        graph: draftToGraph(audit.clean, facts, {
-          source: 'ai',
-          // 断过尾的这一版要在图上留一句：读者有权知道它是"话没说完"收的尾
-          ...(parsed.repaired ? { subtitle: '（本次输出被截断，按完整节点收尾）' } : {}),
-        }),
+        graph,
         audit,
+        review,
+        usable: review.ok,
         attempts: i,
         model,
         usage,

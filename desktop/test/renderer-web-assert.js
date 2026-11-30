@@ -2633,6 +2633,12 @@
       const opened = openPolicy()
       const modalIn = await waitFor(() => !!$('#policy-modal'), 3000, '方针弹窗')
       check('★★ 项目方针弹窗能打开', opened && modalIn)
+      // 2026-11-30（11-29 第 5/12 条）：动作行三种按钮（基座 ghost / 手搓 pri）同高 34。
+      {
+        const hs = $$('#policy-modal .acts > button').map((b) => Math.round(b.getBoundingClientRect().height))
+        check('★★ 方针弹窗动作行按钮同高 34（取消 vs 保存方针卡）',
+          hs.length >= 2 && hs.every((x) => Math.abs(x - 34) <= 1), 'h=' + hs.join(','))
+      }
       if (modalIn) {
         // 2026-11-29（暮雨：「界面很丑字很小，搞起来很不方便」）：字号与 6 块跳转条
         const pvTa = $('#policy-modal textarea')
@@ -4841,6 +4847,13 @@
     const lgNewBtn = $$('button').find(b => (b.textContent || '').indexOf('新建日志') >= 0)
     if (lgNewBtn) lgNewBtn.click()
     check('★ 新建日志弹窗打开', await waitFor(() => !!$('#log-edit-modal'), 3000, 'log edit modal'))
+    // 2026-11-30（11-29 第 12 条）：同一行动作按钮统一 34 档 —— 取消/ID/复制/保存修改
+    // 与「创建/确认完成」不再一高一矮。
+    {
+      const hs = $$('#log-edit-modal .acts > button').map((b) => Math.round(b.getBoundingClientRect().height))
+      check('★★ 日志弹窗动作行按钮同高 34（取消/主按钮不再一高一矮）',
+        hs.length >= 2 && hs.every((x) => Math.abs(x - 34) <= 1), 'h=' + hs.join(','))
+    }
     const lgPickBtn = $('#log-edit-modal .attach-add')
     if (lgPickBtn) lgPickBtn.click()
     check('★★ 新建态也能选附件，且进“待挂”清单（不必先创建再回来挂）',
@@ -9396,6 +9409,19 @@
     {
       await openViewTab('启动台')
       const lpCards = $$('.lp-card')
+      // 2026-11-30（11-29 第 5 条）：三个工具钮同高同色，且不许被 `.lp-ctrls button` 这类
+      // 页面级规则刷成「accent 底 + 白字」（hover 后前后景同色 → 看起来直接变白）。
+      {
+        const ctrls = $$('.lp-ctrls button')
+        const bg = ctrls.map((b) => getComputedStyle(b).backgroundColor)
+        const fg = ctrls.map((b) => getComputedStyle(b).color)
+        const hs = ctrls.map((b) => Math.round(b.getBoundingClientRect().height))
+        const cardBg = lpCards.length ? getComputedStyle($('.lp-card')).backgroundColor : ''
+        check('★★ 启动台三钮同高同色、不是白底白字（11-29 第 5 条）',
+          ctrls.length === 3 && hs.every((x) => x === hs[0]) && bg.every((x) => x === bg[0])
+            && bg[0] === cardBg && fg.every((x) => x !== bg[0]),
+          'h=' + hs.join(',') + ' bg=' + bg.join(' | ') + ' fg=' + fg.join(' | '))
+      }
       check('★ 启动台渲染出登记的卡片（夹具 2 张）', lpCards.length === 2, 'cards=' + lpCards.length)
 
       if (lpCards.length) {
@@ -10138,8 +10164,12 @@
       }
       check('★★ 分层校验门逐条摆出来（不是一句"生成成功"）',
         $$('#arch-modal .archd-gate').length >= 9, String($$('#arch-modal .archd-gate').length))
-      check('★ 校验结论带通过数与分数', /道通过|分/.test(($('.archd-side') || {}).textContent || ''),
+      check('★ 校验结论带合格数与分数', /项合格/.test(($('.archd-side') || {}).textContent || '') && /\d+ 分/.test(($('.archd-side') || {}).textContent || ''),
         (($('.archd-side') || {}).textContent || '').slice(0, 120))
+      // 2026-11-30（11-29 第 8 条）：关窗再进来要能回放上次落盘的图，且必须显示落盘时间。
+      check('★★ 回放上次落盘的图时面板写明「落盘于 …」（旧图不许冒充现状）',
+        (($('.archd-sub') || {}).textContent || '').indexOf('落盘于') >= 0,
+        (($('.archd-sub') || {}).textContent || '').slice(0, 120))
       check('★★ 缺项摆出来（端口清单 + 为什么没列）',
         (($('.archd-side') || {}).textContent || '').indexOf('端口清单') >= 0)
       check('★ 证据清单摆出来（package.json + 只读扫描）', (() => {
@@ -10166,8 +10196,12 @@
       if (genBtn) { genBtn.click() }
       check('★★ 点了真走 arch:generate IPC', await waitFor(() => window.__fcTest.callCount('archGenerate') > 0, 5000, 'archGenerate'),
         JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'archGenerate').map((c) => c.args)))
-      check('★★ 结果自报“DSH 生成图”（逐条证据审计，不冒充扫描图）',
-        await waitFor(() => /DSH 生成图/.test((($('.archd-text') || {}).textContent || '')), 5000, 'archd-text'),
+      // 2026-11-30（暮雨 11-29 第 8 条）：来源要自报，但**不许**把"交回草稿"说成"已通过"。
+      check('★★ 结果自报“DSH 草稿”（不冒充扫描图，也不自称已通过）',
+        await waitFor(() => /DSH 草稿/.test((($('.archd-text') || {}).textContent || '')), 5000, 'archd-text'),
+        (($('.archd-text') || {}).textContent || '').slice(0, 90))
+      check('★ 顶部条幅不再写「每个节点/连线都过了证据审计」（质量以校验门为准）',
+        (($('.archd-text') || {}).textContent || '').indexOf('过了证据审计') < 0,
         (($('.archd-text') || {}).textContent || '').slice(0, 90))
 
       // ── 生成中：耗时要可见 + 关掉要付什么代价（2026-11-05 暮雨第 2 条）────────────
@@ -10300,6 +10334,27 @@
       if (closeBtn) closeBtn.click()
       await sleep(300)
       check('  关闭后从 DOM 消失', !$('#arch-modal'))
+
+      // ── 2026-11-30（暮雨 11-29 第 8 条）：0 连线的图，通过按钮必须不可点 ──
+      // 用户截图里的现场：校验 7/10「道通过」+ 图里有东西是红门，绿色通过按钮却像能点。
+      window.__fcTest.setArchBad(true)
+      {
+        const selfBtn2 = $$('.tile .pv-archself').find((b) => (b.textContent || '').indexOf('绘制架构图') >= 0)
+        if (selfBtn2) selfBtn2.click()
+        check('  0 连线图的面板能打开（硬门复验前置）',
+          await waitFor(() => !!$('#arch-modal'), 4000, 'bad arch panel'))
+        const okBtn = $$('#arch-modal button').find((b) => /通过这张图|硬门未过/.test(b.textContent || ''))
+        check('★★ 硬门未过时「通过」按钮 disabled、文案直说「硬门未过，不能通过」',
+          !!okBtn && okBtn.disabled === true && /硬门未过，不能通过/.test(okBtn.textContent || ''),
+          okBtn ? `disabled=${okBtn.disabled} text=${(okBtn.textContent || '').trim()}` : 'no approve button')
+        check('★ 硬门未过时侧栏写「项硬伤」，不再用「道通过」冒充合格',
+          /项硬伤/.test(($('.archd-side') || {}).textContent || '')
+            && !/道通过/.test(($('.archd-side') || {}).textContent || ''),
+          (($('.archd-side') || {}).textContent || '').slice(0, 90))
+        const closeBad = $$('#arch-modal button').find((b) => (b.textContent || '').trim() === '关闭')
+        if (closeBad) { closeBad.click(); await sleep(300) }
+      }
+      window.__fcTest.setArchBad(false)
       clickText('看板'); await sleep(300)
     }
 
@@ -10754,16 +10809,21 @@
         await sleep(300)
       }
 
-      // 看原文（2026-11-27）：改为浮层预览，不再把列表撑开
-      const openBtn = $$('.memory-view .mem-item button').find((b) => /看原文/.test(b.textContent || ''))
-      check('★ 每条有「看原文」出口', !!openBtn)
+      // 详情（2026-11-30 · 11-29 第 4 条）：不再只有一个只读的「原文」窗口
+      const openBtn = $$('.memory-view .mem-item button').find((b) => /详情/.test(b.textContent || ''))
+      check('★ 每条有「详情」出口', !!openBtn)
       if (openBtn) {
         openBtn.click()
-        check('★★ 看原文是浮层预览（不把列表撑开）',
+        check('★★ 详情是浮层（不把列表撑开）',
           await waitFor(() => !!$('.mem-preview'), 3000, 'preview'))
+        const pv = $('.mem-preview')
+        check('★★ 详情里有「一句话 + 原文 + 编辑」（不再只有一个只读窗口）',
+          !!pv && /记忆详情/.test(pv.textContent || '') && /原文/.test(pv.textContent || '')
+            && $$('.mem-preview button').some((b) => /编辑/.test(b.textContent || '')),
+          pv ? (pv.textContent || '').slice(0, 80) : 'no preview')
         const closePrev = $$('.mem-preview button').find((b) => (b.textContent || '').trim() === '关闭')
         if (closePrev) closePrev.click()
-        check('★ 关闭预览 → 浮层消失',
+        check('★ 关闭详情 → 浮层消失',
           await waitFor(() => !$('.mem-preview'), 2000, 'preview close'))
       }
 
@@ -11098,6 +11158,34 @@
             (c) => c.name === 'memorySetStatus' && (c.args || [])[1] === '已撤销'
           ), 4000, 'memorySetStatus'),
           JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'memorySetStatus').map((c) => c.args)))
+      }
+
+      // 已驳回行：行内「移入回收站」→ 二次确认 → 取消零写入 → 确认调一次
+      // （2026-11-30 · 11-29 第 4 条：入口不许再只藏在「筛选」面板里）
+      window.__fcTest.reset()
+      const revokedChip = $$('.memory-view .mem-status-chips button').find((b) => /已驳回/.test(b.textContent || ''))
+      if (revokedChip) revokedChip.click()
+      const hasRevokedRow = await waitFor(() => $$('.memory-view .mem-item').length > 0, 3000, 'revoked rows')
+      const trashBtn = $$('.memory-view .mem-item button').find((b) => (b.textContent || '').indexOf('移入回收站') >= 0)
+      check('★★ 已驳回行内有「移入回收站」按钮（不再藏在筛选面板里）', hasRevokedRow && !!trashBtn,
+        $$('.memory-view .mem-item button').map((b) => (b.textContent || '').trim()).slice(0, 8).join('|'))
+      if (trashBtn) {
+        trashBtn.click()
+        const bar = await waitFor(() => $$('.mem-trash-warn').find((x) => /这一条/.test(x.textContent || '')), 3000, 'trash one confirm')
+        check('★★ 点「移入回收站」先出二次确认条', !!bar)
+        const cancelTrash = bar ? $$('.mem-trash-warn button').find((b) => (b.textContent || '').trim() === '取消') : null
+        if (cancelTrash) cancelTrash.click()
+        await sleep(200)
+        check('★★ 取消移入 → memoryTrash 一次都没调（什么都不动）',
+          window.__fcTest.callCount('memoryTrash') === 0, 'calls=' + window.__fcTest.callCount('memoryTrash'))
+        const again = $$('.memory-view .mem-item button').find((b) => (b.textContent || '').indexOf('移入回收站') >= 0)
+        if (again) again.click()
+        const bar2 = await waitFor(() => $$('.mem-trash-warn').find((x) => /这一条/.test(x.textContent || '')), 3000, 'trash one confirm 2')
+        const okTrash = bar2 ? $$('.mem-trash-warn button').find((b) => (b.textContent || '').trim() === '确认移入') : null
+        if (okTrash) okTrash.click()
+        check('★★ 确认移入 → 恰好调 1 次 memoryTrash（走既有回收站通道）',
+          await waitFor(() => window.__fcTest.callCount('memoryTrash') === 1, 3000, 'memoryTrash'),
+          'calls=' + window.__fcTest.callCount('memoryTrash'))
       }
     }
 

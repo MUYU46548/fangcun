@@ -76,6 +76,7 @@ import { dispatchArchToDsh } from './services/archDispatch'
 import { listArchDrafts, findDraftBodyByNonce, markArchAdopted } from './services/archInbox'
 import { extractDraftText } from '../shared/archPrompt'
 import { buildArchGraph } from '../shared/archGraph'
+import { evaluateArchGraph } from '../shared/archValidate'
 import { renderArchHtml } from '../shared/archSvg'
 import * as rice from './data/rice'
 
@@ -1934,8 +1935,27 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
   // 与上面那条的分工：archify 产物 = 打开别人画的；这两条 = 方寸**自己只读扫源码**出图。
   // 扫描纪律写在 services/projectArch.ts 顶部（只读 / 不联网 / 不写项目仓库）。
   guardedHandle('arch:get', (_event, projectId: string, opts?: any) => {
+    const pid = String(projectId || '')
+    // 2026-11-30（11-29 第 8 条「关掉窗口再进来就是找不到」）：生成结果连图一起落
+    // `arch-last.json`，默认回放；只有明确要 `fresh:true` 才重新扫盘。
+    // 回放必须带 generatedAt —— 旧图不能冒充"当前代码"。
+    const rec = readArchLast()[pid]
+    if (opts?.fresh !== true && rec && rec.graph && Array.isArray(rec.graph.nodes)) {
+      const review = rec.review || evaluateArchGraph(rec.graph)
+      return {
+        ok: true,
+        graph: rec.graph,
+        review,
+        repo: rec.repo || '',
+        project: rec.project || null,
+        cached: true,
+        generatedAt: rec.at || '',
+        source: rec.source || 'scan',
+        quality: rec.quality !== false,
+      }
+    }
     // opts：strict = 驳回后重画；excluded = 人工剔掉的节点（2026-10-30 第 3 条）
-    return archForProject(String(projectId || ''), {
+    return archForProject(pid, {
       strict: opts?.strict === true,
       excluded: Array.isArray(opts?.excluded) ? opts.excluded.map((x: any) => String(x || '')) : [],
     })
@@ -1943,10 +1963,23 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
   // 导出：用户点“导出 HTML”→ 选保存位置 → 才写盘（默认落在该仓库 docs/ 下，
   // 但**写这个动作是用户做的**，方寸不自动往项目仓库写）。
   guardedHandle('arch:export', async (_event, projectId: string, opts?: any) => {
-    const r = archForProject(String(projectId || ''), {
-      strict: opts?.strict === true,
-      excluded: Array.isArray(opts?.excluded) ? opts.excluded.map((x: any) => String(x || '')) : [],
-    })
+    const pid = String(projectId || '')
+    // 与 arch:get 同一口径：面板上看到哪张图，导出的就是哪张 ——
+    // 否则"看的是 DSH 图、导出的是重新扫描的图"（用户在 11-29 已遇到重开丢失）。
+    const rec = readArchLast()[pid]
+    const cached = opts?.fresh !== true && rec && rec.graph && Array.isArray(rec.graph.nodes)
+    const r: any = cached
+      ? {
+          ok: true,
+          graph: rec.graph,
+          review: rec.review || evaluateArchGraph(rec.graph),
+          repo: rec.repo || '',
+          project: rec.project || null,
+        }
+      : archForProject(pid, {
+          strict: opts?.strict === true,
+          excluded: Array.isArray(opts?.excluded) ? opts.excluded.map((x: any) => String(x || '')) : [],
+        })
     if (!r.ok || !r.graph) return { ok: false, error: r.error || '这张图生成失败' }
     // 校验没过不许导出（2026-10-30 第 3 条）：图是给人看的，不是把诊断一起塞进 HTML 就算完。
     if (r.review && !r.review.ok) {
@@ -2026,6 +2059,7 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
         onProgress: push,
         shouldAbort: () => archCancelled.has(pid),
       })
+      const review = r.review || evaluateArchGraph(r.graph)
       const rec = {
         at: new Date().toISOString(),
         source: r.source,
@@ -2037,12 +2071,22 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
         sessionId: r.sessionId || '',
         nonce: r.nonce || '',
         ms: Date.now() - started,
+        // 2026-11-30：连图一起落盘（重开面板回放），并把质量结论一起记住 ——
+        // 「证据审计通过」不等于「图能用」，0 连接的图必须带 quality:false。
+        graph: r.graph,
+        review,
+        quality: review.ok,
+        usable: review.ok && r.usable !== false,
+        project: v.project || null,
+        repo: v.repo || '',
       }
       writeArchLast(pid, rec)
       return {
         ok: true,
         source: r.source,
         graph: r.graph,
+        review,
+        usable: rec.usable,
         reason: r.reason,
         attempts: r.attempts,
         issues: r.audit ? r.audit.issues : [],
@@ -2083,11 +2127,21 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
       dispatch: async () => ({ ok: true, text }),
       onProgress: push,
     })
+    const review = r.review || evaluateArchGraph(r.graph)
+    // 收草稿同样落盘：下一次打开面板看到的就是这一张，不是重新扫出来的旧结构。
+    writeArchLast(pid, {
+      at: new Date().toISOString(), source: r.source, graph: r.graph, review,
+      quality: review.ok, usable: review.ok && r.usable !== false,
+      attempts: r.attempts, nonce: n, sessionId: r.sessionId || '',
+      project: v.project || null, repo: v.repo || '', ms: 0,
+    })
     markArchAdopted(n)
     return {
       ok: true,
       source: r.source,
       graph: r.graph,
+      review,
+      usable: review.ok && r.usable !== false,
       reason: r.reason,
       attempts: r.attempts,
       issues: r.audit ? r.audit.issues : [],

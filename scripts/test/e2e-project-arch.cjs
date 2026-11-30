@@ -315,6 +315,33 @@ check('空图的导出不假装有图（写明缺项）', S.renderArchHtml(empty
 const missingHtml = S.renderArchHtml({ ...graph, missing: [{ what: 'X', why: '没有 X 就没法 Y' }] })
 check('★ 有缺项时 HTML 里逐条列出（what + why 都在）', missingHtml.indexOf('X') >= 0 && missingHtml.indexOf('没有 X 就没法 Y') >= 0)
 
+console.log('\n== ⑤ 质量门：DSH 交回 ≠ 通过（2026-11-30，暮雨 11-29 第 8 条）==')
+// 用户截图里：4 个目录节点 / 0 条连线，界面却写「DSH 生成成功」「每个节点/连线都过了证据审计」。
+// 证据审计只审"指不指得回事实"，0 连线的图天然没得可审 —— 质量必须另过 evaluateArchGraph。
+const noEdgeFacts = {
+  project: { id: 'x', name: 'X', repo: '' },
+  packageJson: null,
+  dirs: [{ path: 'js', files: 3, samples: ['js/a.js', 'js/b.js'], exts: ['.js'] }],
+  entries: [], imports: [],
+  ipc: { handles: 0, invokes: 0, bridgeUses: 0, handleSamples: [], invokeSamples: [], bridgeSamples: [] },
+  ports: [], scannedFiles: 3, truncated: false,
+}
+const noEdgeGraph = G.buildArchGraph(noEdgeFacts)
+const noEdgeReview = V.evaluateArchGraph(noEdgeGraph)
+check('★★ 0 连线的图 review.ok=false（硬门 has-content 不许被"证据都齐"绕过）',
+  noEdgeReview.ok === false, 'ok=' + noEdgeReview.ok + ' / errors=' + noEdgeReview.errors)
+check('★ 0 连线时 graph.text 不再说「每个节点/连线都过了证据审计」',
+  String(noEdgeGraph.text).indexOf('每个节点/连线都过了证据审计') < 0, noEdgeGraph.text)
+check('★ 0 连线时 missing 明说"目录级扫描画不出连线"（不是假装图很完整）',
+  (noEdgeGraph.missing || []).some((m) => /目录级扫描画不出连线/.test(String(m.why))),
+  JSON.stringify((noEdgeGraph.missing || []).map((m) => m.what)))
+check('★ 生成结果带质量结论（usable = review.ok），不再只看证据审计通过',
+  /usable:\s*review\.ok/.test(read('desktop/src/main/services/archAi.ts')))
+check('★ 生成结果连图一起落盘 + 回放要带 cached/generatedAt（关窗再进来不丢）',
+  /graph:\s*r\.graph/.test(read('desktop/src/main/ipc.ts'))
+    && /cached:\s*true/.test(read('desktop/src/main/ipc.ts'))
+    && /generatedAt:\s*rec\.at/.test(read('desktop/src/main/ipc.ts')))
+
 console.log('\n== ⑥ 源码守卫（改了实现就红）==')
 /** 源码守卫先剥注释：注释里写“没有 fetch / http / LLM”是解释，不是调用。
  *  （方寸的老规矩：判据先剥注释行，否则守的是文档不是代码。） */

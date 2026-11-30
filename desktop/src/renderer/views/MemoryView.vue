@@ -54,6 +54,13 @@
         <Button size="sm" variant="ghost" @click="trashAsk = false">取消</Button>
         <Button size="sm" variant="danger" @click="trashAllRevoked">确认移入</Button>
       </div>
+      <!-- 2026-11-30（11-29 第 4 条）：单条移入回收站也要二次确认 —— 记忆不是待办，
+           删了必须能找回；「取消」一个字节都不动。 -->
+      <div v-if="trashOneAsk" class="mem-trash-warn">
+        <span>确认把这一条移入回收站？<b>{{ trashOneAsk.claim || trashOneAsk.file }}</b> —— 回收站不参与检索 / 注入，随时能还原。</span>
+        <Button size="sm" variant="ghost" @click="trashOneAsk = null">取消</Button>
+        <Button size="sm" variant="danger" @click="trashOne">确认移入</Button>
+      </div>
 
       <div v-show="moreOpen" class="mem-more-panel">
         <select class="mem-sel" v-model="typeFilter" @change="load()">
@@ -109,7 +116,7 @@
       <div v-if="createdBar" class="mem-created">
         <b>刚记下</b>
         <span class="mem-created-claim">{{ createdBar.claim }}</span>
-        <Button size="sm" variant="ghost" @click="open(createdBar.file)">看原文</Button>
+        <Button size="sm" variant="ghost" @click="open(createdBar.file)">详情</Button>
         <Button size="sm" variant="ghost" @click="createdBar = null">关闭</Button>
       </div>
       <div v-if="moreCount" class="mem-more">还有 {{ moreCount }} 条没列出来（按当前排序/预算截断，不是没有）</div>
@@ -252,13 +259,13 @@
           <span v-if="r.status === '已撤销'" class="mem-revoked" title="被驳回的提案（数据里叫「已撤销」）；文件不删，可恢复">已驳回</span>
           <span v-if="r.status === '待审批'" class="mem-pending">待审批</span>
           <span v-if="r.approvalTime || r.approvalNote" class="mem-approved"
-            :title="'上次审批：' + (r.approvalTime ? fmtTime(r.approvalTime) : '时间不详') + (r.approvalNote ? ' · ' + r.approvalNote : '')">
-            上次审批 {{ r.approvalTime ? fmtTime(r.approvalTime) : '时间不详' }}<template v-if="r.approvalNote"> · {{ r.approvalNote }}</template>
+            :title="'上次审批：' + (r.approvalTime ? fmtTime(r.approvalTime) : '时间不详') + (r.approvalNote ? ' · ' + r.approvalNote : '') + (r.supersededBy ? ' · 被 ' + r.supersededBy + ' 取代' : '')">
+            上次审批 {{ r.approvalTime ? fmtTime(r.approvalTime) : '时间不详' }}<template v-if="r.approvalNote"> · {{ r.approvalNote }}</template><template v-if="r.supersededBy"> → {{ r.supersededBy }}</template>
           </span>
           <span v-if="r.legacy" class="mem-legacy">旧格式</span>
         </div>
         <div class="mem-i-acts">
-          <Button size="sm" variant="ghost" @click="open(r.file)" title="看这句话和原文">看原文</Button>
+          <Button size="sm" variant="ghost" @click="open(r.file, r)" title="看这一条的一句话、原文，以及编辑 / 撤销 / 移入回收站">详情</Button>
           <Button size="sm" variant="ghost" @click="openEdit(r)" title="改这句话 / 原文 / 参数">✏ 编辑</Button>
           <template v-if="r.status === '待审批'">
             <Button size="sm" variant="primary" @click="setStatus(r, '有效')"
@@ -268,21 +275,49 @@
           </template>
           <Button v-else-if="r.status !== '已撤销'" size="sm" variant="ghost" @click="setStatus(r, '已撤销')"
             title="标记为已撤销：文件不删，只是不再算数（撤销后可恢复）">∅ 撤销这条</Button>
-          <Button v-else size="sm" variant="ghost" @click="setStatus(r, '有效')"
-            title="恢复成有效（撤销≠删除，所以能恢复）">↺ 恢复有效</Button>
+          <template v-else>
+            <Button size="sm" variant="ghost" @click="setStatus(r, '有效')"
+              title="恢复成有效（撤销≠删除，所以能恢复）">↺ 恢复有效</Button>
+            <Button size="sm" variant="ghost" class="mem-trash-one" @click="askTrashOne(r)"
+              title="把这一条移入回收站（不参与检索 / 注入，随时能还原）">🗑 移入回收站</Button>
+          </template>
         </div>
       </div>
     </div>
 
-    <!-- 原文预览（2026-11-27）：浮层看，不再把列表撑开 -->
+    <!-- 详情（2026-11-30 · 暮雨 11-29 第 4 条）：
+         原来这个浮层只有一个只读 <pre>，把「这一条到底是什么」挡在后面 —— 用户原话
+         「点进去是一个没用的原文窗口（不能编辑不能改，一点意义都没有）」。
+         现在按 一句话 → 元数据 → 原文 → 动作 排；编辑 / 撤销或恢复 / 移入回收站都在这里。 -->
     <div v-if="opened" class="mem-edit-mask" @mousedown.self="closePreview">
       <div class="mem-preview">
         <div class="mem-preview-h">
-          <b>原文</b>
+          <b>记忆详情</b>
           <span class="mem-preview-claim">{{ openedClaim }}</span>
           <Button size="sm" variant="ghost" @click="closePreview">关闭</Button>
         </div>
+        <div v-if="openedRow" class="mem-detail-meta">
+          <span class="mem-badge" :class="'is-' + badgeKey(openedRow.type)">{{ openedRow.type || '—' }}</span>
+          <span v-if="openedRow.project">{{ openedRow.project }}</span>
+          <span>可信 {{ confidencePct(openedRow.confidence) }}</span>
+          <span>重要 {{ openedRow.importance }}/5</span>
+          <span>{{ openedRow.status }}</span>
+          <span v-if="openedRow.approvalTime">上次审批 {{ fmtTime(openedRow.approvalTime) }}<template v-if="openedRow.approvalNote"> · {{ openedRow.approvalNote }}</template></span>
+          <span v-if="openedRow.supersededBy">已被 {{ openedRow.supersededBy }} 取代</span>
+          <span v-if="openedRow.source" class="mem-detail-src">来源 {{ openedRow.source }}</span>
+        </div>
+        <div v-if="openedClaim" class="mem-detail-claim">{{ openedClaim }}</div>
+        <div class="mem-detail-sub">原文 / 证据</div>
         <pre class="mem-preview-body">{{ openedEvidence || openedText || '（原文为空）' }}</pre>
+        <div v-if="openedRow" class="mem-edit-acts">
+          <Button size="tool" variant="primary" @click="openEdit(openedRow); closePreview()">✏ 编辑</Button>
+          <Button v-if="openedRow.status === '已撤销'" size="tool" variant="ghost"
+            @click="askTrashOne(openedRow); closePreview()">🗑 移入回收站</Button>
+          <Button v-if="openedRow.status === '已撤销'" size="tool" variant="ghost"
+            @click="setStatus(openedRow, '有效'); closePreview()">↺ 恢复有效</Button>
+          <Button v-else size="tool" variant="ghost"
+            @click="setStatus(openedRow, '已撤销'); closePreview()">∅ 撤销这条</Button>
+        </div>
       </div>
     </div>
 
@@ -551,6 +586,8 @@ const rows = ref<any[]>([])
 /** 当前页里真正「已驳回」的条目 —— 回收站只能动这些，不拿筛选状态猜 */
 const revokeRows = computed(() => rows.value.filter((r: any) => r && r.status === '已撤销'))
 const trashAsk = ref(false)
+/** 单条回收站确认（2026-11-30）：带上整行，确认条里能说清是哪一个 */
+const trashOneAsk = ref<any>(null)
 const overview = ref<any>(null)
 const moreCount = ref(0)
 /** 刚建的那条（2026-11-27）：常驻一条，列表被筛选/上限挡掉也找得到 */
@@ -569,6 +606,8 @@ const openedText = ref('')
 /** v2：详情里先给人看的一句话，再给原文；不直接把整份 frontmatter 甩出来 */
 const openedClaim = ref('')
 const openedEvidence = ref('')
+/** 详情对应的整行（2026-11-30）：用于元数据与 编辑 / 撤销 / 回收站 动作；从「刚记下」条进来时为 null */
+const openedRow = ref<any>(null)
 const types = ref<string[]>(['事故', '教训', '纪律', '决定', '偏好', '事实'])
 /** 2026-11-20：开关关闭时页面顶部横幅；只影响 agent 自动读写，数据照常可管 */
 const memoryEnabled = ref(true)
@@ -1113,6 +1152,7 @@ async function trashAllRevoked(): Promise<void> {
     }
   }
   trashAsk.value = false
+  trashOneAsk.value = null
   notice.value = `已移入回收站 ${ok}/${files.length} 条` + (firstErr ? `（${firstErr}）` : '')
   await load()
 }
@@ -1427,7 +1467,7 @@ async function saveNotify(): Promise<void> {
   }
 }
 
-async function open(file: string) {
+async function open(file: string, row?: any) {
   if (opened.value === file) { opened.value = ''; return }
   try {
     const r: any = await (window as any).tegula.memoryRead(file)
@@ -1436,8 +1476,31 @@ async function open(file: string) {
     openedText.value = String(r.text || '')
     openedClaim.value = String(r.claim || '')
     openedEvidence.value = String(r.evidence || '')
+    openedRow.value = row || null
   } catch (e: any) {
     alert('读取失败：' + (e?.message || e))
+  }
+}
+
+/** 点「移入回收站」：先出确认条，不直接动数据（2026-11-30） */
+function askTrashOne(r: any): void {
+  if (!r || !r.file) return
+  trashOneAsk.value = r
+}
+
+/** 确认后才走既有 memoryTrash（与批量入口同一条通道） */
+async function trashOne(): Promise<void> {
+  const r = trashOneAsk.value
+  if (!r || !r.file) { trashOneAsk.value = null; return }
+  trashOneAsk.value = null
+  try {
+    const res: any = await (window as any).tegula.memoryTrash(r.file)
+    if (!res?.ok) { notice.value = '没移成：' + (res?.error || '未知原因'); return }
+    notice.value = '已移入回收站：' + (r.claim || r.file) + '（在「回收站」页可还原）'
+    closePreview()
+    await load()
+  } catch (e: any) {
+    notice.value = '移入回收站失败：' + (e?.message || e)
   }
 }
 
@@ -1447,6 +1510,7 @@ function closePreview(): void {
   openedText.value = ''
   openedClaim.value = ''
   openedEvidence.value = ''
+  openedRow.value = null
 }
 
 async function rebuild() {

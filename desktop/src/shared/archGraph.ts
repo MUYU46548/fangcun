@@ -190,7 +190,7 @@ export function buildArchGraph(facts: ArchScanFacts, opts: { strict?: boolean; m
   if (dirs.length && !imports.length && !(f.ipc && (f.ipc.handles > 0 || f.ipc.invokes > 0))) {
     missing.push({
       what: '可解析的连线',
-      why: '没有扫到目录之间的 import，也没有 IPC 计数 —— 宁可只画方块，也不编箭头',
+      why: '没有扫到目录之间的 import，也没有 IPC 计数 —— 代码可能集中在少数目录里（或是 <script src> 这种非模块写法），目录级扫描画不出连线；宁可只画方块，也不编箭头。要更细的视图需要文件级图（另卡）',
     })
   }
   if (f.truncated) {

@@ -78,7 +78,7 @@
           <span v-if="!logBatchMode">☑ 多选</span>
           <span v-else>☑ <i style="color:#fff">{{ selectedLogBatch.length || 0 }}</i></span>
         </Button>
-        <button @click="openNewLog">+ 新建日志</button>
+        <Button variant="primary" size="tool" @click="openNewLog">+ 新建日志</Button>
         <!-- 分区｜按链 分段开关（2026-09-29 第 3 条方案二）：
              默认仍是“分区”—— 加视图不改旧的；“按链”把接力链串成一条竖轨。 -->
         <div class="log-view-seg" title="分区：按状态分块（默认）；按链：把接力链（续自）串成一条竖轨">
