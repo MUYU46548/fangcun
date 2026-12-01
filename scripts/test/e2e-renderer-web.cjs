@@ -436,6 +436,8 @@ function main() {
       ['记忆', '', 'memory-batch-trash', 'membatch'],
       // 2026-11-30（11-29 第 4 条）：详情浮层 —— 要看见 一句话 / 元数据 / 原文 / 编辑 / 移入回收站。
       ['记忆', '', 'memory-detail', 'memdetail'],
+      // 2026-12-01：记忆整理包（已有记忆 / 待审批 / 重复组一并带上）
+      ['记忆', '', 'memory-organize', 'memorganize'],
       // 2026-12-01：逐条审阅（可就地编辑）+ 架构图 100% 放大（用户：太小、不能放大）
       ['记忆', '', 'memory-walk', 'memwalk'],
       ['项目', '', 'arch-zoom', 'archzoom'],
@@ -1306,8 +1308,16 @@ function main() {
     if (btn) { btn.click(); await sleep(500) }
   }
 ` : ''}
-  ${extra === 'memdetail' ? `
-  // 2026-11-30（11-29 第 4 条）：已驳回行 → 详情 → 移入回收站（确认条不点，拍“能操作”的样子）
+  ${extra === 'memorganize' ? `
+  // 2026-12-01：记忆整理包 —— 确认 → 生成 → 拍 stats 与包内容
+  {
+    const ob = all('.memory-view button').find((b) => (b.textContent || '').trim() === '生成整理包')
+    if (ob) { ob.click(); await sleep(300) }
+    const go = all('.memory-view .mem-organize button').find((b) => (b.textContent || '').indexOf('生成整理包') >= 0)
+    if (go) { go.click(); await sleep(900) }
+  }
+` : ''}
+  ${extra === 'memdetail' ? `  // 2026-11-30（11-29 第 4 条）：已驳回行 → 详情 → 移入回收站（确认条不点，拍“能操作”的样子）
   {
     const ch = all('.memory-view .mem-status-chips button').find((b) => /已驳回/.test(b.textContent || ''))
     if (ch) { ch.click(); await sleep(600) }

@@ -132,6 +132,14 @@ check('★★ 整理包列出候选 source，并要求逐字匹配',
 check('★★ 整理包要求走 memory_write 且只能落「待审批」',
   /memory_write/.test(org.prompt) && /待审批/.test(org.prompt),
   String(org.prompt).slice(0, 300))
+// 2026-12-01：整理包要带上已有记忆/待审批/体检，不然 DSH 只会把旧条目再写一遍
+check('★★ 整理包带上「已有记忆」与「待审批」两节（不是只给日志/卡）',
+  /## 已有记忆/.test(org.prompt) && /## 待审批/.test(org.prompt) && /## 体检发现/.test(org.prompt)
+  && (org.existing + org.pending) >= 1,
+  JSON.stringify({ existing: org.existing, pending: org.pending, merges: org.merges }))
+check('★★ 明确要求「先对比；确需更新用 supersedes」，不许静默重复',
+  /supersedes/.test(org.prompt) && /写之前先对比/.test(org.prompt) && /不要写/.test(org.prompt),
+  String(org.prompt).slice(0, 500))
 check('★★ 整理包不改任何文件（零写入）', listClaimFiles().length === beforeOrg,
   `${beforeOrg} -> ${listClaimFiles().length}`)
 

@@ -621,10 +621,11 @@ export const MCP_TOOLS: MCPTool[] = [
   {
     name: 'memory_organize',
     description: 'READ-ONLY. Build the 方寸 memory 「整理包」: recent execution logs + finished/rejected cards as '
-      + 'candidate sources, plus the hard rules for turning them into memories. It does NOT call a model and writes '
-      + 'NOTHING — you read the package, then call memory_write per candidate (always 待审批). Use at the end of a '
-      + 'piece of work, or when the user asks to 整理记忆: write at most 8 candidates, skip anything without a '
-      + '[source] id, and never duplicate a memory that fangcun_memory_search already returns.',
+      + 'candidate sources, PLUS the existing effective memories, pending proposals, health issues and duplicate clusters '
+      + 'so you do not write the same memory again. It does NOT call a model and writes NOTHING — read the package, '
+      + 'compare against 已有记忆, then call memory_write per candidate (always 待审批); if an existing memory is merely '
+      + 'outdated, use supersedes: <id> instead of writing a near-duplicate. Write at most 8 candidates, skip anything '
+      + 'without a [source] id.',
     inputSchema: {
       type: 'object',
       properties: {

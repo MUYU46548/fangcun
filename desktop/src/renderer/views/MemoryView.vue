@@ -167,11 +167,14 @@
         <div class="mem-pack-head">
           <b>整理包</b>
           <span>复制给 DSH。包里的来源 id 是唯一凭据；DSH 只能写待审批。</span>
+          <span v-if="organizeStats" class="mem-pack-stats">
+            已带 {{ organizeStats.existing }} 条已有记忆 · {{ organizeStats.pending }} 条待审批 · {{ organizeStats.merges }} 组疑似重复
+          </span>
         </div>
         <textarea class="mem-ta" rows="12" readonly :value="organizePrompt"></textarea>
         <div class="mem-edit-acts">
           <Button size="tool" variant="primary" @click="copyOrganize">复制整理包</Button>
-          <Button size="tool" variant="ghost" @click="organizePrompt = ''">关闭</Button>
+          <Button size="tool" variant="ghost" @click="organizePrompt = ''; organizeStats = null">关闭</Button>
         </div>
       </div>
 
@@ -661,6 +664,8 @@ const importBusy = ref(false)
 const importErr = ref('')
 const organizeAsk = ref(false)
 const organizeBusy = ref(false)
+/** 整理包这次带上了多少已有记忆 / 待审批 / 重复组（让用户一眼知道它读了什么） */
+const organizeStats = ref<{ existing: number; pending: number; merges: number } | null>(null)
 /** 给 DSH 的整理包：只读文本，不调模型 */
 const organizePrompt = ref('')
 const pendingVisible = computed(() => rows.value.filter((r) => r.status === '待审批'))
@@ -977,7 +982,16 @@ async function runOrganize(): Promise<void> {
     if (!r?.ok) { notice.value = r?.error || '生成整理包失败'; return }
     organizePrompt.value = String(r.prompt || '')
     organizeAsk.value = false
-    notice.value = `已生成 ${r.count || 0} 条候选的整理包；复制给 DSH，不调模型。`
+    organizeStats.value = {
+      existing: Number(r.existing || 0),
+      pending: Number(r.pending || 0),
+      merges: Number(r.merges || 0),
+    }
+    const extra: string[] = []
+    if (r.existing) extra.push(`已带 ${r.existing} 条已有记忆`)
+    if (r.pending) extra.push(`${r.pending} 条待审批`)
+    if (r.merges) extra.push(`${r.merges} 组疑似重复`)
+    notice.value = `已生成 ${r.count || 0} 条候选的整理包${extra.length ? '（' + extra.join(' / ') + '）' : ''}；复制给 DSH，不调模型。`
   } catch (e: any) {
     notice.value = '生成整理包失败：' + (e?.message || e)
   } finally {

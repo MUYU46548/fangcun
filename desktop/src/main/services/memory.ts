@@ -2048,6 +2048,14 @@ export interface MemoryOrganizeResult {
   prompt: string
   sources: MemorySource[]
   count: number
+  /** 包里带上的已有有效记忆条数（防止 DSH 重写一遍） */
+  existing: number
+  /** 待审批条数（别人已经提过，别再提） */
+  pending: number
+  /** 体检发现（重复 / 取代链 / 空证据等），只读 */
+  issues: string[]
+  /** 疑似重复组数（只提示，合并仍需用户在界面上点） */
+  merges: number
 }
 
 /**
@@ -2056,6 +2064,10 @@ export interface MemoryOrganizeResult {
  * **不调模型、不写盘**：只把候选来源拼成一份给 DSH 的整理包，由 DSH agent
  * 用 `memory_write` 逐条起草（只能落「待审批」），用户再审批。
  * 这样方寸不需要任何 API Key，也不会出现“模型抽错还自信”的静默写入。
+ *
+ * 2026-12-01 补：整理包以前**只带日志/卡**，DSH 看不到已有记忆，于是整理出来的
+ * 新条目经常和旧条目撞车。现在一并带上「已有有效记忆 / 待审批 / 体检发现 / 重复组」，
+ * 并要求 DSH 写之前先对比；确需更新只能用 `supersedes` 写替代，不许静默重复。
  */
 export function organizeMemories(
   input: MemoryOrganizeInput = {},
@@ -2063,8 +2075,26 @@ export function organizeMemories(
 ): MemoryOrganizeResult {
   const sources = (deps.sources || collectMemorySources(input.project || '', input.limit || 24)).slice(0, 24)
   if (!sources.length) {
-    return { ok: false, mode: 'handoff', prompt: '', sources: [], count: 0, error: '最近没有可整理的日志或已完成任务' }
+    return {
+      ok: false, mode: 'handoff', prompt: '', sources: [], count: 0,
+      existing: 0, pending: 0, issues: [], merges: 0,
+      error: '最近没有可整理的日志或已完成任务',
+    }
   }
+  // 已有记忆是“对照物”，不是候选来源：只给 id + 一句话 + 类型/作用域，不带证据。
+  const all = scanEntries()
+  const live = all.filter((r) => r.status === '有效' && !r.legacy)
+  const pending = all.filter((r) => r.status === '待审批')
+  const shownLive = live.slice(0, 60)
+  const shownPending = pending.slice(0, 20)
+  let issues: string[] = []
+  let merges = 0
+  try {
+    const chk = memoryCheck()
+    issues = (chk.issues || []).slice(0, 12)
+    merges = mergeCandidates().clusters.length
+  } catch { /* 体检失败不该让整理包生成不了 */ }
+  const one = (r: any): string => `- [${r.id}] ${r.type || '—'} · ${String(r.scopeV3 || r.scope || '—').trim() || '—'}：${r.claim}`
   const prompt = [
     '你是 DSH 里的方寸记忆整理助手。任务：从下面候选来源里提炼记忆，并逐条调用方寸 MCP 的 memory_write 写入。',
     '',
@@ -2073,14 +2103,28 @@ export function organizeMemories(
     '2. source 必须逐字等于下面某个 [source] 的 id；找不到来源的不要写。',
     '3. claim 是 1–2 句、能单独读懂的索引句（≤120 字）；evidence 从候选原文逐字摘录，不许编。',
     '4. 最多 8 条；重复的、证据不足的、不确定的不要写；不要修改已有记忆、不要写盘。',
-    '5. 写完后报告：写了哪些（claim + source）、跳过了哪些、为什么。',
+    '5. 写之前先对比「已有记忆」：同一件事已经有 → **不要写**；确需更新 → 用 `supersedes: <旧 id>` 写一条替代（仍落待审批），并说明旧条哪里不准。',
+    '6. 「已有记忆 / 待审批 / 体检发现」不是候选来源，不要拿它们再写一遍。',
+    '7. 写完后报告：写了哪些（claim + source）、跳过了哪些、为什么。',
     '',
-    'memory_write 的字段：claim / evidence / source / type（事故|教训|纪律|决定|偏好|事实）/ confidence（0.6–0.8）/ importance（1–5）/ project / tags。',
+    'memory_write 的字段：claim / evidence / source / type（事故|教训|纪律|决定|偏好|事实）/ confidence（0.6–0.8）/ importance（1–5）/ project / tags / supersedes（可选，旧条目 id）。',
     '',
-    '候选来源：',
+    `## 已有记忆（${live.length} 条有效${live.length > shownLive.length ? `，这里列前 ${shownLive.length} 条` : ''}；先对比，别再写一遍）`,
+    ...(shownLive.length ? shownLive.map(one) : ['（还没有有效记忆）']),
+    '',
+    `## 待审批（${pending.length} 条${pending.length > shownPending.length ? `，这里列前 ${shownPending.length} 条` : ''}；已经有人提过，不要重复提）`,
+    ...(shownPending.length ? shownPending.map(one) : ['（没有待审批）']),
+    '',
+    `## 体检发现（只读，不替你改；重复 ${merges} 组）`,
+    ...(issues.length ? issues.map((x) => `- ${x}`) : ['（体检没有发现异常）']),
+    '',
+    '## 候选来源（从这里提炼新记忆）',
     ...sources.map((s) => `\n[source: ${s.id}] 项目: ${s.project || '跨项目'} 标题: ${s.title}\n${s.text}`),
   ].join('\n')
-  return { ok: true, mode: 'handoff', prompt, sources, count: sources.length }
+  return {
+    ok: true, mode: 'handoff', prompt, sources, count: sources.length,
+    existing: live.length, pending: pending.length, issues, merges,
+  }
 }
 
 // ── 合并有根（2026-11-25 · P16.3）────────────────────────────────────────

@@ -1394,11 +1394,12 @@ contextBridge.exposeInMainWorld('tegula', {
     cloneGuard('memoryOrganize', [input])
     return {
       ok: true, mode: 'handoff', count: 2,
+      existing: 3, pending: 1, merges: 1, issues: ['mem-1 与 mem-2 疑似重复（100%）'],
       sources: [
         { id: 'log:demo', project: 'demo', title: '测试日志', text: '用户说：先读文件再改。' },
         { id: 'task:demo', project: '', title: '测试任务', text: '结论：先报路径。' },
       ],
-      prompt: '[source: log:demo] 测试日志\n用户说：先读文件再改。\n\n请用 memory_write 逐条写入；只能落待审批。',
+      prompt: '[source: log:demo] 测试日志\n用户说：先读文件再改。\n\n## 已有记忆（3 条）\n- [mem-1] 教训：先读文件\n\n## 待审批（1 条）\n- [mem-2] 纪律：先报路径\n\n请用 memory_write 逐条写入；只能落待审批；确需更新用 supersedes。',
     }
   },
 

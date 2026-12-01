@@ -11280,6 +11280,11 @@
           check('★★ 整理包里写着 memory_write + 待审批',
             !!packTa && /memory_write/.test(packTa.value || '') && /待审批/.test(packTa.value || ''),
             packTa ? String(packTa.value).slice(0, 160) : 'no textarea')
+          check('★★ 整理包明说带上了已有记忆 / 待审批 / 重复组（不是只给日志）', (() => {
+            const t = pack ? (pack.textContent || '') : ''
+            return !!packTa && /已有记忆/.test(packTa.value || '')
+              && /3 条已有记忆/.test(t) && /1 条待审批/.test(t) && /1 组疑似重复/.test(t)
+          })(), pack ? (pack.textContent || '').replace(/\s+/g, ' ').slice(0, 180) : 'no pack')
           const copy = pack
             ? Array.prototype.slice.call(pack.querySelectorAll('button'))
               .find((b) => (b.textContent || '').indexOf('复制整理包') >= 0)
