@@ -60,7 +60,7 @@
       <span class="navgroup">
         <button class="ghost nav-back" :class="{ disabled: !canGoBack }"
           :disabled="!canGoBack"
-          :title="canGoBack ? '返回上一个视图' : '返回：还没有可回退的视图'"
+          :title="backTitle"
           @click="goBack">← 返回</button>
         <!-- 撤销（2026-11-28 暮雨：“全世界几百万软件都把撤销和主页、返回并排放”）：
              入口固定在这一组里，不再只靠左下角的小胶囊。没有可撤动作时置灰（和“返回”同一套语义）。
@@ -3074,7 +3074,14 @@ async function openDataDir() {
  *  此前所有视图切换都是裸赋值 `curView.value = v`，从项目页点进某个项目后
  *  没有任何后退入口 —— 只能再点一次左侧页签绕回去。 */
 const viewHistory = ref<string[]>([])
-const canGoBack = computed(() => viewHistory.value.length > 0)
+const canGoBack = computed(() => viewHistory.value.length > 0
+  // 项目页的二级摆法也算“有上一级”（先回项目墙，再回页签历史）
+  || (curView.value === 'projects' && pvView.value !== 'tiles'))
+/** 返回按钮的 title 要说清这一下回哪：项目二级摆法回项目墙，其余回上一页签 */
+const backTitle = computed(() => {
+  if (curView.value === 'projects' && pvView.value !== 'tiles') return '返回项目墙'
+  return canGoBack.value ? '返回上一个视图' : '返回：还没有可回退的视图'
+})
 
 /** 视图数据加载（切换与返回共用，避免两处逻辑漂移） */
 function loadViewData(v: string) {
@@ -3179,6 +3186,12 @@ function switchView(v: string) {
 
 /** 返回上一个视图（出栈，不再入栈） */
 function goBack() {
+  // 2026-12-01（用户第 2 条）：项目页的二级摆法（主从 / 概览 / 作战计划…）先回项目墙，
+  // 不要一步跳出项目页 —— 历史栈只记**页签**，不记二级视图，旧实现会直接弹到更早的看板。
+  if (curView.value === 'projects' && pvView.value !== 'tiles') {
+    setViewMode('tiles')
+    return
+  }
   const prev = viewHistory.value.pop()
   if (!prev) return
   curView.value = prev

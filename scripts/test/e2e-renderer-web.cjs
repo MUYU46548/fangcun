@@ -436,6 +436,9 @@ function main() {
       ['记忆', '', 'memory-batch-trash', 'membatch'],
       // 2026-11-30（11-29 第 4 条）：详情浮层 —— 要看见 一句话 / 元数据 / 原文 / 编辑 / 移入回收站。
       ['记忆', '', 'memory-detail', 'memdetail'],
+      // 2026-12-01：逐条审阅（可就地编辑）+ 架构图 100% 放大（用户：太小、不能放大）
+      ['记忆', '', 'memory-walk', 'memwalk'],
+      ['项目', '', 'arch-zoom', 'archzoom'],
       // 2026-11-18：记忆页的写入框（暮雨“记忆页必须开放写”）。要看的是：
       // 四个必填项都在、正文是大文本框、底部保存/取消在视线内。
       ['记忆', '', 'memory-edit', 'memedit'],
@@ -913,6 +916,21 @@ function main() {
   const ab = all('.tile .pv-archself')[0]
   if (ab) ab.click()
   await sleep(1200)
+` : ''}
+  ${extra === 'archzoom' ? `
+  // 2026-12-01：架构图 100% 放大后（字看得清，可横向滚）
+  const abz = all('.tile .pv-archself')[0]
+  if (abz) abz.click()
+  await sleep(1200)
+  const one = document.querySelector('#arch-modal [data-arch-zoom-one]')
+  if (one) one.click()
+  await sleep(600)
+` : ''}
+  ${extra === 'memwalk' ? `
+  // 2026-12-01：逐条审阅面板（可就地改一句 / 改原文）
+  const wb = all('.memory-view .mem-search button').find((b) => /逐条审阅/.test(b.textContent || ''))
+  if (wb) wb.click()
+  await sleep(600)
 ` : ''}
   ${extra === 'apui' ? `
   // 外观形态（2026-10-30 卡 004）：设置 → 通用 → 滚到“外观形态”

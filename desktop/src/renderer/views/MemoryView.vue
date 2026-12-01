@@ -28,7 +28,7 @@
           {{ moreOpen ? '收起筛选' : '筛选' }}<template v-if="extraFilterCount"> · {{ extraFilterCount }} 项</template>
         </Button>
         <Button v-if="overview && overview.pending" size="tool" variant="ghost" :disabled="busy"
-          title="一次只过一条：Y 通过 / N 驳回 / → 跳过 / Esc 退出" @click="openWalk">逐条过堂 {{ overview.pending }}</Button>
+          title="一次看一条：可改、可通过、可驳回、可跳过；键盘 Y 通过 / N 驳回 / → 跳过 / Esc 退出" @click="openWalk">逐条审阅 {{ overview.pending }}</Button>
         <Button size="tool" variant="primary" @click="openNew()">＋ 记一条</Button>
       </div>
 
@@ -500,11 +500,12 @@
       </div>
     </div>
 
-    <!-- 逐条过堂（2026-11-27 用户拍板 C）：一次只看一条，键盘走完一批 -->
+    <!-- 逐条审阅（2026-11-27 用户拍板 C；2026-12-01 改名并补“就地编辑”）：
+         一次只看一条，键盘走完一批；看的时候能改一句/改原文，不用退出去找。 -->
     <div v-if="walkOpen" class="mem-edit-mask" @mousedown.self="closeWalk">
       <div class="mem-walk">
         <div class="mem-walk-h">
-          <b>逐条过堂</b>
+          <b>逐条审阅</b>
           <span>{{ walkIdx + 1 }} / {{ walkItems.length }}</span>
           <span class="mem-walk-keys">Y 通过 · N 驳回 · → 跳过 · Esc 退出</span>
           <Button size="sm" variant="ghost" @click="closeWalk">退出</Button>
@@ -518,6 +519,17 @@
             <span>可信 {{ Math.round(Number(walkCurrent.confidence || 0) * 100) }}%</span>
           </div>
           <pre class="mem-walk-ev">{{ walkCurrent.evidence || '（没有证据正文）' }}</pre>
+          <!-- 2026-12-01（用户：「逐条过堂有什么用？又不能编辑」）：审阅时就地改，改完继续看。 -->
+          <div v-if="walkEditing" class="mem-walk-edit">
+            <label>一句话（claim）</label>
+            <textarea v-model="walkClaimDraft" rows="2" placeholder="一句话说清是什么"></textarea>
+            <label>原文 / 证据</label>
+            <textarea v-model="walkEvidenceDraft" rows="5" placeholder="当时的原话、报错或经过"></textarea>
+            <div class="mem-walk-acts">
+              <Button size="tool" variant="ghost" :disabled="walkBusy" @click="cancelWalkEdit">取消</Button>
+              <Button size="tool" variant="primary" :disabled="walkBusy || !walkClaimDraft.trim()" @click="saveWalkEdit">保存修改</Button>
+            </div>
+          </div>
           <div v-if="walkRejecting" class="mem-walk-rej">
             <textarea v-model="walkReason" rows="3" placeholder="驳回理由（可空）——会写进「审批备注」"></textarea>
             <div class="mem-walk-acts">
@@ -525,8 +537,9 @@
               <Button size="tool" variant="primary" :disabled="walkBusy" @click="confirmWalkReject">确认驳回</Button>
             </div>
           </div>
-          <div v-else class="mem-walk-acts">
+          <div v-else-if="!walkEditing" class="mem-walk-acts">
             <Button size="tool" variant="ghost" :disabled="walkBusy" @click="walkSkip">跳过</Button>
+            <Button size="tool" variant="ghost" :disabled="walkBusy" @click="startWalkEdit">编辑</Button>
             <Button size="tool" variant="ghost" :disabled="walkBusy" @click="startWalkReject">驳回</Button>
             <Button size="tool" variant="primary" :disabled="walkBusy" @click="walkApprove">通过</Button>
           </div>
@@ -842,13 +855,17 @@ const rejectLabel = ref('')
 const rejectReason = ref('')
 const rejectBusy = ref(false)
 
-// ── 逐条过堂（2026-11-27 用户拍板 C）────────────────────────────────────
+// ── 逐条审阅（2026-11-27 用户拍板 C；2026-12-01 改名 + 就地编辑）──────────
 const walkOpen = ref(false)
 const walkItems = ref<any[]>([])
 const walkIdx = ref(0)
 const walkBusy = ref(false)
 const walkRejecting = ref(false)
 const walkReason = ref('')
+/** 就地编辑（2026-12-01）：审阅时改一句 / 改原文，不用退出去列表里找 */
+const walkEditing = ref(false)
+const walkClaimDraft = ref('')
+const walkEvidenceDraft = ref('')
 const walkCurrent = computed(() => walkItems.value[walkIdx.value] || null)
 
 // ── 写入态 ──────────────────────────────────────────────────────────
@@ -1448,6 +1465,7 @@ async function openWalk(): Promise<void> {
     walkIdx.value = 0
     walkReason.value = ''
     walkRejecting.value = false
+    walkEditing.value = false
     walkOpen.value = true
   } catch (e: any) {
     alert('读取待审批失败：' + (e?.message || e))
@@ -1457,19 +1475,22 @@ function closeWalk(): void {
   if (walkBusy.value) return
   walkOpen.value = false
   walkRejecting.value = false
+  walkEditing.value = false
   walkReason.value = ''
   void load()
 }
 async function walkFinish(): Promise<void> {
   walkOpen.value = false
   walkRejecting.value = false
+  walkEditing.value = false
   walkReason.value = ''
-  notice.value = '逐条过堂结束：这批处理完了。'
+  notice.value = '逐条审阅结束：这批处理完了。'
   await load()
 }
 function advanceWalk(): void {
   walkIdx.value++
   walkRejecting.value = false
+  walkEditing.value = false
   walkReason.value = ''
   if (walkIdx.value >= walkItems.value.length) void walkFinish()
 }
@@ -1478,11 +1499,43 @@ async function walkApprove(): Promise<void> {
   if (!cur || walkBusy.value) return
   walkBusy.value = true
   try {
-    const r: any = await (window as any).tegula.memorySetStatus(cur.file, '有效', '逐条过堂：通过')
+    const r: any = await (window as any).tegula.memorySetStatus(cur.file, '有效', '逐条审阅：通过')
     if (!r?.ok) { alert('没通过：' + (r?.error || '未知原因')); return }
     advanceWalk()
   } catch (e: any) {
     alert('通过失败：' + (e?.message || e))
+  } finally {
+    walkBusy.value = false
+  }
+}
+/** 2026-12-01：审阅时就地改一句 / 改原文（用户：「又不能编辑」） */
+function startWalkEdit(): void {
+  const cur = walkCurrent.value
+  if (!cur || walkBusy.value) return
+  walkRejecting.value = false
+  walkClaimDraft.value = String(cur.claim || '')
+  walkEvidenceDraft.value = String(cur.evidence || '')
+  walkEditing.value = true
+}
+function cancelWalkEdit(): void {
+  if (walkBusy.value) return
+  walkEditing.value = false
+}
+async function saveWalkEdit(): Promise<void> {
+  const cur = walkCurrent.value
+  if (!cur || walkBusy.value) return
+  const claim = walkClaimDraft.value.trim()
+  if (!claim) { alert('一句话不能空'); return }
+  walkBusy.value = true
+  try {
+    const r: any = await (window as any).tegula.memoryUpdate(cur.file, { claim, evidence: walkEvidenceDraft.value })
+    if (!r?.ok) { alert('没改成：' + (r?.error || '未知原因')); return }
+    cur.claim = claim
+    cur.evidence = walkEvidenceDraft.value
+    walkEditing.value = false
+    notice.value = '已改：' + claim.slice(0, 40) + '（还是待审批，接着审）'
+  } catch (e: any) {
+    alert('保存失败：' + (e?.message || e))
   } finally {
     walkBusy.value = false
   }
@@ -1503,7 +1556,7 @@ async function confirmWalkReject(): Promise<void> {
   walkBusy.value = true
   try {
     const r: any = await (window as any).tegula.memorySetStatus(
-      cur.file, '已撤销', walkReason.value.trim() || '逐条过堂：驳回')
+      cur.file, '已撤销', walkReason.value.trim() || '逐条审阅：驳回')
     if (!r?.ok) { alert('没驳回：' + (r?.error || '未知原因')); return }
     advanceWalk()
   } catch (e: any) {
@@ -1520,10 +1573,15 @@ function onWalkKey(e: KeyboardEvent): void {
   if (!walkOpen.value) return
   const tag = String((e.target as any)?.tagName || '').toLowerCase()
   if (tag === 'input' || tag === 'textarea') {
-    if (e.key === 'Escape') { e.preventDefault(); if (walkRejecting.value) cancelWalkReject(); else closeWalk() }
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      if (walkEditing.value) cancelWalkEdit()
+      else if (walkRejecting.value) cancelWalkReject()
+      else closeWalk()
+    }
     return
   }
-  if (walkRejecting.value) return
+  if (walkRejecting.value || walkEditing.value) return
   const k = e.key.toLowerCase()
   if (k === 'y' || e.key === 'Enter') { e.preventDefault(); void walkApprove() }
   else if (k === 'n') { e.preventDefault(); startWalkReject() }

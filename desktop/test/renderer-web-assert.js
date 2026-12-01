@@ -2790,6 +2790,20 @@
       window.__fcTest.prefs().fc_pv_view === 'master',
       JSON.stringify(window.__fcTest.prefs().fc_pv_view))
 
+    // 2026-12-01（用户第 2 条）：「主从里点返回没有回到项目墙，直接跑到更早的看板了」。
+    // 二级摆法的“上一级”是项目墙，不是页签历史。
+    {
+      const backFromMs = $('.nav-back')
+      if (backFromMs) backFromMs.click()
+      check('★★ 主从里点“← 返回”→ 回项目墙（不是一步跳去看板）',
+        await waitFor(() => $$('#board.pv .pvgrid .tile').length >= 2 && $$('#board.pv .pv-ms').length === 0, 4000, 'back to tiles'),
+        'tiles=' + $$('#board.pv .pvgrid .tile').length + ' ms=' + $$('#board.pv .pv-ms').length + ' pv=' + !!$('#board.pv'))
+      // 还原回主从，后面的监控台断言还要用
+      const msTab = $$('.pagehead button.vsb').find((x) => (x.textContent || '').indexOf('主从') >= 0)
+      if (msTab) msTab.click()
+      await waitFor(() => $$('#board.pv .pv-ms .ms-li').length >= 2, 4000, '主从 restore')
+    }
+
     // ══ 项目监控台（卡 task-20261009-001 · 879b2f8 落地，2026-10-09 补断言）════
     // 要点：完成率环形图 / KPI 大数字 / 健康左缘色条“异常才显示”/ 阻塞源入口 /
     //       git 缺数据给拉取按钮、dirty=null 显“—”不编 0 / 0 卡不画假环。
@@ -10219,6 +10233,29 @@
         (($('.archd-side') || {}).textContent || '').indexOf('src/main/index.ts') >= 0,
         (($('.archd-side') || {}).textContent || '').slice(0, 100))
 
+      // 2026-12-01（用户第 1 条）：「架构图太小看不清，不能放大」——
+      // 默认“适应宽度”只有 50% 左右，必须能一键回到原图像素。
+      {
+        const svgEl0 = $('#arch-modal .archd-canvas svg')
+        const w0 = svgEl0 ? svgEl0.getBoundingClientRect().width : 0
+        check('★ 架构图有缩放控件（有 % + 放大 / 100%）',
+          !!$('#arch-modal [data-arch-zoom-in]') && !!$('#arch-modal .archd-zoom-pct'),
+          $$('#arch-modal .archd-zoom button').map((b) => (b.textContent || '').trim()).join(' | '))
+        const one = $('#arch-modal [data-arch-zoom-one]')
+        if (one) { one.click(); await sleep(300) }
+        const svgEl1 = $('#arch-modal .archd-canvas svg')
+        const w1 = svgEl1 ? svgEl1.getBoundingClientRect().width : 0
+        const natural = svgEl1 ? Number(svgEl1.viewBox.baseVal.width) || 0 : 0
+        check('★★ 点「100%」→ 图按原像素显示（宽度=原图，且比适应宽度大）',
+          w0 > 0 && w1 > w0 * 1.2 && natural > 0 && Math.abs(w1 - natural) <= 2,
+          `适应=${Math.round(w0)} 100%=${Math.round(w1)} 原图=${Math.round(natural)}`)
+        check('★ 百分比标签同步显示 100%（不是按钮点了没反应）',
+          (($('.archd-zoom-pct') || {}).textContent || '').trim() === '100%',
+          (($('.archd-zoom-pct') || {}).textContent || '').trim())
+        const fit = $('#arch-modal [data-arch-zoom-fit]')
+        if (fit) { fit.click(); await sleep(250) }
+      }
+
       // ── 架构图（2026-11-22 · D4）：点一下 = 派给 DSH（写派单 → 等草稿卡 → 审计），结果自报来源 ──
       // 判据：① 按钮在；② 点了真走 arch:generate；③ 结果必须说清是 DSH 生成图（不许冒充扫描图）。
       const genBtn = $$('#arch-modal button').find((b) => (b.textContent || '').indexOf('让 DSH 画图') >= 0)
@@ -10273,23 +10310,14 @@
           window.__fcTest.callCount('archCancel') > cancelBefore,
           JSON.stringify(window.__fcTest.calls().map((c) => c.name)))
 
-        // 2026-12-01（用户第 3 条）：关闭按钮在右上角，图标 ✕（不再挤在标题行末尾）
+        // 2026-12-01（用户第 4 条）：关闭不再拦人 —— 生成中点 ✕ 直接关，
+        // 不再弹「还在等 DSH 交草稿」那一条（用户原话：「点了关不掉，跳出来一行，很烦」）。
+        // 这里只验按钮在；真正“关了必须立刻消失”的断言放在这一段末尾（那时不再依赖面板状态）。
         const closeBtn = $('#arch-modal [data-arch-close]')
         check('★★ 关闭按钮在右上角（✕ 图标，不再是标题行末尾的「关闭」）', !!closeBtn,
           $$('#arch-modal button').map((b) => (b.textContent || '').trim()).slice(0, 8).join(' | '))
-        if (closeBtn) closeBtn.click()
-        await sleep(250)
-        const warn = $('.archd-closewarn')
-        check('★★ 扫描中点“关闭”→ **不直接关**，先把代价说清楚',
-          !!warn && !!$('#arch-modal'), warn ? (warn.textContent || '').replace(/\s+/g, ' ').slice(0, 90) : '没有警告条')
-        check('★★ 警告里说清“关掉也不丢单、回来能收”（2026-11-29 收件箱落地后，旧文案"白做/白花"已作废）',
-          !!warn && /不丢单/.test(warn.textContent || '') && /回来/.test(warn.textContent || ''), warn ? (warn.textContent || '').slice(0, 80) : '')
-
-        const keepWaiting = $$('.archd-closewarn button').find((b) => (b.textContent || '').indexOf('继续等') >= 0)
-        check('★ 警告里给“继续等”出口（不是只有关或不关两条死路）', !!keepWaiting)
-        if (keepWaiting) keepWaiting.click()
-        await sleep(200)
-        check('   点“继续等”→ 警告收起、面板还在', !$('.archd-closewarn') && !!$('#arch-modal'))
+        check('★ 面板里不再有“继续等 / 关闭面板（不丢单）”那种拦截条',
+          !$('.archd-closewarn'), 'still has .archd-closewarn')
 
         // 生成结束（假桩挂 1.4s）→ 横幅自己消失
         const goneBusy = await (async () => {
@@ -10390,6 +10418,25 @@
         if (closeBad) { closeBad.click(); await sleep(300) }
       }
       window.__fcTest.setArchBad(false)
+      // 2026-12-01（用户第 4 条）：生成中点 ✕ → 立刻关，不许再弹任何条。
+      window.__fcTest.holdArch(true)
+      {
+        const selfBtn3 = $$('.tile .pv-archself')[0]
+        if (selfBtn3) selfBtn3.click()
+        if (await waitFor(() => !!$('#arch-modal'), 4000, 'arch reopen for close')) {
+          const gen3 = $$('#arch-modal button').find((b) => (b.textContent || '').indexOf('让 DSH 画图') >= 0)
+          if (gen3) gen3.click()
+          await sleep(300)
+          const busyNow = !!$('.archd-busybar')
+          const x3 = $('#arch-modal [data-arch-close]')
+          if (x3) x3.click()
+          await sleep(350)
+          check('★★ 生成中点右上角 ✕ → 立刻关（不再弹“还在生成”的条）',
+            busyNow && !$('#arch-modal') && !$('.archd-closewarn'),
+            `busy=${busyNow} open=${!!$('#arch-modal')} warn=${!!$('.archd-closewarn')}`)
+        }
+      }
+      window.__fcTest.holdArch(false)
       clickText('看板'); await sleep(300)
     }
 
@@ -10862,13 +10909,13 @@
           await waitFor(() => !$('.mem-preview'), 2000, 'preview close'))
       }
 
-      // 逐条过堂（2026-11-27 C）：入口在、只取待审批、打开一条一条过、退出不写盘
-      const walkBtn = $$('.memory-view .mem-search button').find((b) => /逐条过堂/.test(b.textContent || ''))
-      check('★ 有待审批时有「逐条过堂」入口', !!walkBtn,
+      // 逐条审阅（2026-11-27 C；2026-12-01 改名 + 就地编辑）：入口在、只取待审批、能改、退出不写盘
+      const walkBtn = $$('.memory-view .mem-search button').find((b) => /逐条审阅/.test(b.textContent || ''))
+      check('★ 有待审批时有「逐条审阅」入口', !!walkBtn,
         $$('.memory-view .mem-search button').map(b => (b.textContent || '').trim()).slice(0, 10).join('|'))
       if (walkBtn) {
         walkBtn.click()
-        check('★★ 点「逐条过堂」→ 只取待审批并打开过堂面板',
+        check('★★ 点「逐条审阅」→ 只取待审批并打开审阅面板',
           await waitFor(() => {
             if (!$('.mem-walk')) return false
             const last = window.__fcTest.calls().filter((c) => c.name === 'memorySearch').pop()
@@ -10876,10 +10923,31 @@
           }, 3000, 'walk open'),
           '.mem-walk=' + !!$('.mem-walk'))
         const cur = (($('.mem-walk-claim') || {}).textContent || '').trim()
-        check('  过堂面板上只显示当前一条 claim（不是整页列表）', !!cur, cur)
+        check('  审阅面板上只显示当前一条 claim（不是整页列表）', !!cur, cur)
+        // 2026-12-01（用户：「又不能编辑」）：审阅时就地改一句
+        const editBtn = $$('.mem-walk button').find((b) => (b.textContent || '').trim() === '编辑')
+        check('★★ 审阅面板里有「编辑」（不是只能看和过）', !!editBtn)
+        if (editBtn) {
+          editBtn.click()
+          await sleep(200)
+          const ta = $('.mem-walk-edit textarea')
+          check('★ 点编辑 → 出现输入框且带当前内容', !!ta && (ta.value || '').length > 0,
+            ta ? (ta.value || '').slice(0, 30) : 'no textarea')
+          if (ta) {
+            ta.value = cur + '（已改）'
+            ta.dispatchEvent(new Event('input', { bubbles: true }))
+            const n0 = window.__fcTest.callCount('memoryUpdate')
+            const save = $$('.mem-walk-edit button').find((b) => /保存修改/.test(b.textContent || ''))
+            if (save) save.click()
+            check('★★ 保存真走 memoryUpdate，且面板上的 claim 跟着变',
+              await waitFor(() => window.__fcTest.callCount('memoryUpdate') > n0, 3000, 'memoryUpdate')
+                && (($('.mem-walk-claim') || {}).textContent || '').indexOf('（已改）') >= 0,
+              (($('.mem-walk-claim') || {}).textContent || '').slice(0, 60))
+          }
+        }
         const quit = $$('.mem-walk button').find((b) => (b.textContent || '').trim() === '退出')
         if (quit) quit.click()
-        check('  退出过堂 → 面板消失（退出不写任何记忆）',
+        check('  退出审阅 → 面板消失（退出不写任何记忆）',
           await waitFor(() => !$('.mem-walk'), 3000, 'walk close'))
       }
       const notifyChkLbl = $$('.memory-view .mem-chk').find((l) => /待审批提醒/.test(l.textContent || ''))

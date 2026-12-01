@@ -16,7 +16,7 @@
 -->
 <script setup lang="ts">
 import Button from './ui/Button.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { renderArchSvg } from '../../shared/archSvg'
 import type { ArchGraph } from '../../shared/archGraph'
 import type { ArchReview } from '../../shared/archValidate'
@@ -75,16 +75,33 @@ const active = ref('')
 const rejecting = ref(false)
 const rejectText = ref('')
 /**
- * 生成中要关面板时的二次确认（2026-11-05 暮雨第 2 条：“用户等不及会点关闭，是否有影响？”）
+ * 缩放（2026-12-01 · 用户：「架构图太小看不清，不能放大」）。
  *
- * 答案是有影响：生成在主进程里继续跑、token 照花，但面板已经关了，**结果没人看得见**。
- * 所以这里不直接关，先把代价说清楚；`busy` 结束会自动收起这条提示（人已经走了就不用再问）。
+ * 图是按目录/文件算出来的宽图（比如 1568×550），塞进面板只剩 50% 宽 ——
+ * SVG 里的 10px 字实际只有 5px。这里给「− / % / ＋ / 适应 / 100%」：
+ *   · zoom 是相对**原图自然宽度**的倍数（0.54 = 缩到 54%，1 = 原始像素）；
+ *   · 默认“适应宽度”，但百分比会明说现在是多少 —— 看不清就点 100% 再横向滚。
  */
-const closeWarn = ref(false)
-watch(() => props.busy, (v) => { if (!v) closeWarn.value = false })
-
+const canvasEl = ref<HTMLElement | null>(null)
+const zoom = ref(1)
+const naturalW = ref(0)
+const zoomPct = computed(() => Math.round(zoom.value * 100))
+function zoomBy(d: number): void {
+  zoom.value = Math.max(0.2, Math.min(3, Math.round((zoom.value + d) * 100) / 100))
+}
+function fitZoom(): void {
+  const el = canvasEl.value
+  const svgEl = el ? el.querySelector('svg') : null
+  const w = svgEl ? Number(svgEl.viewBox.baseVal.width) || 0 : 0
+  const avail = el ? Math.max(0, el.clientWidth - 10) : 0
+  if (w > 0 && avail > 0) zoom.value = Math.max(0.2, Math.min(2, avail / w))
+}
+/**
+ * 2026-12-01（用户第 4 条）：「点了关不掉，跳出来一行，很烦……早就说过删掉这个玩意了」。
+ * 关闭就是关闭：生成在主进程继续、草稿卡留在任务库（收件箱回来能收），
+ * **不再弹二次确认** —— 那条警告只是在拦人，不是在帮忙。
+ */
 function requestClose(): void {
-  if (props.busy && !closeWarn.value) { closeWarn.value = true; return }
   emit('close')
 }
 watch(() => props.graph, () => { active.value = '' })
@@ -92,6 +109,14 @@ watch(() => props.graph, () => { active.value = '' })
 /** 被剔除的块已经不在图里，但侧栏还要能把它们列出来（父组件传名字进来） */
 const excludedNodes = computed(() => props.excludedInfo || [])
 const svg = computed(() => renderArchSvg(props.graph, { active: active.value }))
+// 图换了 → 重新量自然宽度并“适应宽度”（2026-12-01 缩放）
+watch(svg, async () => {
+  await nextTick()
+  const el = canvasEl.value
+  const svgEl = el ? el.querySelector('svg') : null
+  naturalW.value = svgEl ? Number(svgEl.viewBox.baseVal.width) || 0 : 0
+  fitZoom()
+}, { immediate: true })
 const node = computed(() => (props.graph.nodes || []).find((n) => n.id === active.value) || null)
 const missing = computed(() => props.graph.missing || [])
 const evidence = computed(() => props.graph.evidence || [])
@@ -138,7 +163,7 @@ function submitReject(): void {
          用户原话“你自己不觉得硌人吗”。全世界窗口应用都长这样，照做。 -->
     <button type="button" data-arch-close
       class="absolute right-2 top-2 z-10 h-7 w-7 rounded-md border-0 bg-transparent text-[18px] leading-none text-[var(--muted)] hover:bg-[var(--tint)] hover:text-[var(--ink)]"
-      aria-label="关闭架构图" :title="busy ? '还在生成 —— 点了会先问你一句' : '关闭这张图'"
+      aria-label="关闭架构图" title="关闭这张图（生成不会停，草稿卡留在任务库）"
       @click="requestClose()">✕</button>
     <div class="archd-head">
       <div class="archd-head-main">
@@ -189,16 +214,22 @@ function submitReject(): void {
     <div v-if="busy" class="archd-busybar">
       <span class="archd-busybar-dot"></span>
       <span>{{ phase || '正在让 DSH 画图…' }} · 已等 <b>{{ elapsed || 0 }}</b> 秒</span>
-      <span class="archd-busybar-note">关掉面板不丢单：草稿卡会留在任务库，回来自动提示你收；点「取消」只停等待，DSH 会话可能还在跑</span>
-    </div>
-    <div v-if="closeWarn" class="archd-closewarn">
-      <span>还在等 DSH 交草稿（已 {{ elapsed || 0 }} 秒）。<b>关掉面板不丢单</b> —— 草稿卡会留在任务库，回来能收。</span>
-      <button class="ghost font-[inherit]" @click="closeWarn = false">继续等</button>
-      <button class="ghost font-[inherit]" @click="emit('close')">关闭面板（不丢单）</button>
+      <span class="archd-busybar-note">关掉不丢单，回来能收；「取消」只停等待，DSH 会话可能还在跑</span>
     </div>
 
     <div class="archd-body">
-      <div class="archd-canvas" @click="onCanvasClick" v-html="svg"></div>
+      <div class="archd-canvas-wrap">
+        <div class="archd-zoom" role="group" aria-label="缩放">
+          <Button size="sm" variant="ghost" data-arch-zoom-out :disabled="zoom <= 0.2" title="缩小" @click="zoomBy(-0.2)">−</Button>
+          <span class="archd-zoom-pct" title="当前显示比例（100% = 原图像素）">{{ zoomPct }}%</span>
+          <Button size="sm" variant="ghost" data-arch-zoom-in :disabled="zoom >= 3" title="放大" @click="zoomBy(0.2)">＋</Button>
+          <Button size="sm" variant="ghost" data-arch-zoom-fit title="缩到刚好放得下整个宽度" @click="fitZoom">适应</Button>
+          <Button size="sm" variant="ghost" data-arch-zoom-one title="按原图像素显示，字最大；看不全就横向滚" @click="zoom = 1">100%</Button>
+        </div>
+        <div class="archd-canvas" ref="canvasEl"
+          :style="{ '--arch-w': naturalW ? (naturalW * zoom) + 'px' : '100%' }"
+          @click="onCanvasClick" v-html="svg"></div>
+      </div>
       <aside class="archd-side">
         <!-- 选中的块：这一笔认不认可 -->
         <div class="archd-side-block" v-if="node">
@@ -308,13 +339,19 @@ function submitReject(): void {
 .archd-ok { font-size: 11px; font-weight: 700; color: #3f6b3a; background: #e9f3e4; border: 1px solid #bcd4b4; border-radius: 999px; padding: 2px 8px; }
 .archd-grow { flex: 1; }
 .archd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 12px; padding: 10px 0 6px; }
+/* 缩放容器（2026-12-01）：图太宽时给一条自己的工具栏，100% = 原图像素 */
+.archd-canvas-wrap { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.archd-zoom { position: absolute; top: 8px; right: 12px; z-index: 2; display: flex; align-items: center; gap: 3px;
+  padding: 3px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: var(--shadow-card); }
+.archd-zoom-pct { min-width: 38px; text-align: center; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.archd-zoom :deep(button) { height: 24px; padding: 0 7px; font-size: 11.5px; }
 /* ⚠ 2026-11-23：`scrollbar-gutter: stable` 这条**测试早就要求了、代码里一直没有**。
    `renderer-web-assert.js:9705` 原文：「反例自证过：去掉 scrollbar-gutter 后 ① 会红（2026-11-21）」
    —— 但那次修复从没提交进 0.7.8（0.7.8 的 dist CSS 里也没有），于是 0.7.8 每次跑都红这一条。
    症状：滚动条一出现，画布内宽少 15px → 等比 SVG 跟着缩 → 高度变 → 触发/解除滚动条 → 抖动。
    加在 `.archd-canvas` 上（不是 `#board.pv`，那是另一处）。 */
-.archd-canvas { min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--tint-3); padding: 4px; scrollbar-gutter: stable; }
-.archd-canvas :deep(svg) { width: 100%; height: auto; display: block; }
+.archd-canvas { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--tint-3); padding: 4px; scrollbar-gutter: stable; }
+.archd-canvas :deep(svg) { width: var(--arch-w, 100%); max-width: none; height: auto; display: block; }
 .archd-side { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
 .archd-side-block { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; background: var(--card); }
 .archd-side-h { font-size: 12px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -363,14 +400,6 @@ function submitReject(): void {
 }
 /* ⚠ 动画挂在**小圆点**上，不挂按钮本体（check-button-styles ④ 守着这条） */
 @keyframes archd-pulse { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
-.archd-closewarn {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  margin: 0 14px 8px; padding: 7px 10px; border-radius: 8px;
-  background: var(--tint); border: 1px solid var(--border); color: var(--ink);
-  font-size: 11.5px; line-height: 1.6;
-}
-.archd-closewarn b { color: var(--accent); }
-.archd-closewarn .ghost { flex: none; font-size: 11.5px; height: 26px; padding: 0 10px; }
 
 @media (max-width: 960px) {
   .archd-body { grid-template-columns: 1fr; }
