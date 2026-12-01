@@ -32,6 +32,14 @@ export function useAsk(deps: AskDeps) {
   // 问 AI（2026-11-27）：方寸不调自己的模型；用户选一个项目，问题 + 台账上下文直接派进 DSH。
   const askDshProject = ref('')
   const askDshBusy = ref(false)
+  /**
+   * 问 AI 的回答方式（2026-12-01）：
+   *   · answer = 直接回答（判断题 / 设计题）；
+   *   · deck   = 让 AI 用 qn_propose 出一份问卷（需求取舍 / 立项前）。
+   * 为什么要这个开关：需求类问题如果只要一段散文回答，答案就死在 DSH 窗口里，
+   * 回不到「答卷 → 决策 → 锁定」这条链；出问卷才能把用户的选择逐题收回来。
+   */
+  const askDshMode = ref<'answer' | 'deck'>('answer')
   const askDshProjects = computed(() => {
     const arr = Array.isArray((projects as any)?.value) ? (projects as any).value : []
     return arr.filter((p: any) => p && p.id).map((p: any) => ({ id: String(p.id), name: String(p.name || p.id) }))
@@ -196,6 +204,11 @@ export function useAsk(deps: AskDeps) {
       '这是用户在方寸里直接问你的判断题 / 设计题，不是派活。请用你在 DSH 里配置的模型回答。',
       '方寸不调用自己的模型（llm:ask 已退役）。',
     ]
+    if (askDshMode.value === 'deck') {
+      parts.push('', '【回答方式：出问卷，不要长篇回答】',
+        '请用 qn_propose 出一份 ≤6 题的问卷：每题 2–4 个互斥选项，每个选项必须写清“是什么 + 代价”，每题必须写【验收线】。',
+        '题干、选项、验收线都用中文；不要替用户拍板，也不要先写方案。出完卷就停手，等用户在方寸问卷页答。')
+    }
     if (a) {
       parts.push('', '方寸按台账算出的结构化事实（**不是结论**，别把它当答案）：')
       if (a.title) parts.push(`- 结论：${a.title}`)
@@ -340,7 +353,7 @@ export function useAsk(deps: AskDeps) {
   return {
     askQ, askBusy, askAns, askGroups,
     runAsk, askQuick, askToDshPackage,
-    askDshProject, askDshBusy, askDshProjects, askToDsh,
+    askDshProject, askDshBusy, askDshProjects, askToDsh, askDshMode,
     correctOpen, correctText, correctBusy, correctErr, openCorrect, closeCorrect, runCorrect,
     batchBusy, runBatch,
     usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,

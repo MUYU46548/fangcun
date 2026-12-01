@@ -1279,12 +1279,15 @@ export function memoryCheck(): {
       else seenIds.set(r.id, at)
     }
   }
-  // 重复 claim：两两比，30 条量级足够
-  for (let i = 0; i < rows.length; i++) {
-    for (let j = i + 1; j < rows.length; j++) {
-      const s = similarity(rows[i].claim, rows[j].claim)
+  // 重复 claim：两两比，30 条量级足够。
+  // 2026-12-01：只比**仍然生效**的条目 —— 取代链里旧版是「已撤销」、新版是「有效」，
+  // 它们说同一件事是设计（另存新版本），不是重复；否则每迭代一次体检就红一次。
+  const live = rows.filter((r) => String(r.status || '').trim() !== '已撤销')
+  for (let i = 0; i < live.length; i++) {
+    for (let j = i + 1; j < live.length; j++) {
+      const s = similarity(live[i].claim, live[j].claim)
       if (s >= MEMORY_BUDGETS.dedupe) {
-        issues.push(`${rows[i].file} 与 ${rows[j].file} 疑似重复（${Math.round(s * 100)}%）`)
+        issues.push(`${live[i].file} 与 ${live[j].file} 疑似重复（${Math.round(s * 100)}%）`)
       }
     }
   }

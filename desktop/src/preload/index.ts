@@ -529,6 +529,9 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 答卷 → 真任务卡（幂等；没批准 / 有反问 / 已作废一律拒） */
   questionnaireMakeCards: (deck: string, opts?: { project?: string; priority?: string }) =>
     ipcRenderer.invoke('questionnaire:makeCards', deck, opts),
+  /** 需求锁定书（2026-12-01）：已批准的一卷 → 一页下游依据 */
+  questionnaireLock: (deck: string) => ipcRenderer.invoke('questionnaire:lock', deck),
+  questionnaireReadLock: (deck: string) => ipcRenderer.invoke('questionnaire:readLock', deck),
   /** 派工单出厂上下文（2026-11-09 · S3=B）：闸结果 + 已落档验收线 */
   questionnaireDispatchContext: (deck: string, project: string) =>
     ipcRenderer.invoke('questionnaire:dispatchContext', deck, project),

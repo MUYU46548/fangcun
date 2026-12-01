@@ -7062,6 +7062,27 @@
           && /已落库/.test((($('#qn-modal .qn-ok') || {}).textContent || '')), 5000, 'approve'),
         'approve=' + window.__fcTest.callCount('questionnaireApprove') + ' ok=' + (($('#qn-modal .qn-ok') || {}).textContent || ''))
 
+      // ── 需求锁定书（2026-12-01）：已批准 → 一页下游依据（已锁定 / 未决分开）──
+      {
+        window.__fcTest.reset()
+        const lockBtn = $$('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('需求锁定书') >= 0)
+        check('★★ 已批准后出现「需求锁定书」', !!lockBtn,
+          $$('#qn-modal .qn-ft button').map((b) => (b.textContent || '').trim()).join(' | '))
+        if (lockBtn) lockBtn.click()
+        check('★★ 点它 → 真调 questionnaireLock，并显示锁定书正文', await waitFor(
+          () => window.__fcTest.callCount('questionnaireLock') > 0
+            && /需求锁定书/.test((($('#qn-modal .xe-pre') || {}).textContent || '')), 4000, 'lock panel'),
+          'calls=' + JSON.stringify(window.__fcTest.calls().map((c) => c.name).filter((n) => /questionnaire/.test(n)))
+            + ' pre=' + (($('#qn-modal .xe-pre') || {}).textContent || '').slice(0, 40))
+        check('★ 锁定书里「已锁定 / 未决」都摊开（未决不许藏）', (() => {
+          const t = (($('#qn-modal .xe-pre') || {}).textContent || '')
+          return /已锁定/.test(t) && /未决/.test(t)
+        })(), (($('#qn-modal .xe-pre') || {}).textContent || '').slice(0, 80).replace(/\n/g, ' / '))
+        const backL = $$('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('返回题目') >= 0)
+        if (backL) backL.click()
+        await sleep(250)
+      }
+
       // ── 出口：反问 → 重出题（2026-11-05：原来反问只记一句话，没人拿它重写题）──
       {
         window.__fcTest.reset()
@@ -8642,6 +8663,28 @@
             && pkgText.indexOf('来源') >= 0,
             pkgText.slice(0, 160))
         }
+        // ── 2026-12-01：问 AI 可选出「出问卷」—— 需求类问题不留在聊天里 ──
+        check('★★ 问 AI 选「出问卷」→ 派单消息明确要求 qn_propose（需求收敛回方寸）', await (async () => {
+          const ins = $$('#board.ask-view .ask-in')
+          const mode = $('#board.ask-view .ask-mode')
+          if (ins.length < 2 || !mode) return false
+          ins[0].value = '第一本小说先写哪一种'
+          ins[0].dispatchEvent(new Event('input', { bubbles: true }))
+          ins[1].value = 'demo'
+          ins[1].dispatchEvent(new Event('change', { bubbles: true }))
+          mode.value = 'deck'
+          mode.dispatchEvent(new Event('change', { bubbles: true }))
+          await sleep(120)
+          const btn = $$('#board.ask-view button').find((b) => /发给 DSH/.test(b.textContent || ''))
+          if (!btn) return false
+          const n0 = window.__fcTest.callCount('dispatchMessageDsh')
+          btn.click()
+          const hit = await waitFor(() => window.__fcTest.callCount('dispatchMessageDsh') > n0, 4000, 'ask deck')
+          const args = (window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').pop() || {}).args || []
+          const msg = String(args[2] || '')
+          return hit && /qn_propose/.test(msg) && /第一本小说先写哪一种/.test(msg) && /代价/.test(msg)
+        })(), JSON.stringify((window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').pop() || {}).args || []).slice(0, 160))
+
         // ── 随纠（2026-10-22 · 03 任务二）：从答案直接改这个项目的方向 ──────
         // 判据：有项目才有入口；一句话 → 真调 correctApply（参数齐全且不填表单）；
         //      改完挂撤销条；撤销把**旧值**原样传回去；含糊句（无项目）→ 不给纠偏入口。

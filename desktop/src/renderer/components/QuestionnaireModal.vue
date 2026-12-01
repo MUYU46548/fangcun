@@ -272,6 +272,18 @@
               <pre class="xe-pre">{{ promptText }}</pre>
             </div>
 
+            <div v-else-if="extra === 'lock'" class="qn-extra">
+              <div class="xe-hd">
+                <b>需求锁定书</b>
+                <span class="xe-sub">下游按「已锁定」执行；未决项不许自行拍板</span>
+                <span class="qn-grow"></span>
+                <Button variant="ghost" size="tool" @click="copyLock">⧉ 复制</Button>
+                <Button variant="ghost" size="tool" @click="openLockDir">打开目录</Button>
+                <Button variant="ghost" size="tool" @click="extra = ''">收起</Button>
+              </div>
+              <pre class="xe-pre">{{ lockText }}</pre>
+            </div>
+
             <div v-else-if="extra === 'audit'" class="qn-extra">
               <div class="xe-hd">
                 <b>事后校验 · {{ auditable.length }} 条</b>
@@ -455,6 +467,10 @@
             <Button variant="ghost" size="tool" @click="summary = false">← 回去改</Button>
             <Button variant="ghost" size="tool" @click="copyMd">⧉ 复制 md</Button>
             <Button variant="ghost" size="tool" v-if="approved" @click="downloadMd">⬇ 导出</Button>
+            <!-- 2026-12-01：已批准的一卷 → 一页「需求锁定书」（已锁定 / 未决 / 否决分开列） -->
+            <Button variant="ghost" size="tool" v-if="approved && !voidedAt" data-qn="lock" :disabled="lockBusy"
+              title="把已答的选择 + 验收线收成一页锁定书；反问 / 跳过会单列成「未决」，不许下游自行拍板"
+              @click="doLock">🔒 需求锁定书</Button>
             <!-- 出口（2026-11-05）：有反问只能「重出题」；反问清零了才给「出施工单」。
                  为什么不给两个都显示：问题还没定时出的单必然是错的（问卷不是施工单）。 -->
             <button v-if="askCount" class="ask" :disabled="promptBusy" @click="openPrompt('rewrite')">
@@ -837,10 +853,45 @@ const busy = ref(false)
  * main 区的“额外页”：预埋表 / 入口总表 / 提示词。
  * 空串 = 正常答题。它必须排在最前面判断 —— 否则会掉进题流里（本项目有过先例）。
  */
-const extra = ref<'' | 'parked' | 'look' | 'prompt' | 'audit'>('')
+const extra = ref<'' | 'parked' | 'look' | 'prompt' | 'audit' | 'lock'>('')
 const promptKind = ref<'rewrite' | 'build'>('rewrite')
 const promptText = ref('')
 const promptBusy = ref(false)
+/** 需求锁定书（2026-12-01）：已批准卷 → 一页下游依据 */
+const lockBusy = ref(false)
+const lockText = ref('')
+const lockPathValue = ref('')
+
+/** 生成锁定书：主进程只写 questionnaires/locks/<卷>.md，不建决策、不碰任务卡 */
+async function doLock(): Promise<void> {
+  const name = deck.value?.deck || ''
+  if (!name || lockBusy.value) return
+  lockBusy.value = true
+  try {
+    const r: any = await api().questionnaireLock(name)
+    if (!r || r.ok === false) { toast(String(r?.error || '没生成锁定书'), 'error'); return }
+    const rd: any = await api().questionnaireReadLock(name)
+    lockText.value = String(rd?.text || '')
+    lockPathValue.value = String(rd?.path || r.path || '')
+    extra.value = 'lock'
+    const n = Number(r.locked || 0)
+    const openN = Array.isArray(r.unresolved) ? r.unresolved.length : 0
+    toast(`已生成锁定书：${n} 条已锁定${openN ? `，${openN} 条未决（下游不许自行拍板）` : ''}`, openN ? 'info' : 'success')
+  } catch (e: any) {
+    toast('生成锁定书失败：' + (e?.message || e), 'error')
+  } finally {
+    lockBusy.value = false
+  }
+}
+function copyLock(): void {
+  if (!lockText.value) return
+  void copyToClipboard(lockText.value)
+  toast('已复制锁定书（可直接贴给下游 / 绒花墨坊）', 'success')
+}
+function openLockDir(): void {
+  void api().questionnaireOpenDir()
+}
+
 
 const toast = (m: string, k = 'info') => emit('toast', m, k)
 const total = computed(() => deck.value ? deck.value.parsed.questions.length : 0)

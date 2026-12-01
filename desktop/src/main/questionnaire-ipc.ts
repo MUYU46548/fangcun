@@ -19,6 +19,7 @@ import {
   voidDeck, reopenDeck, voidAnswer, auditAnswer, auditQueue, deckToCards,
   effectiveAcceptances, searchDecks, archivableDecks, archiveDeck, unarchiveDeck,
   projectForDeck, convergenceStatus, listDeckNames, batchDeckAction,
+  lockDeck, readLock,
   type QAnswer,
 } from './data/questionnaires'
 import { gateForDeck, gateForQuestion } from './data/qnGate'
@@ -201,6 +202,15 @@ export function registerQuestionnaireIpcHandlers(): void {
   // 在此之前"出单"只产出一段提示词，谁去把它变成卡没人管 —— 链断在最后一步。
   guardedHandle('questionnaire:makeCards', (_e, deck: string, opts?: { project?: string; priority?: string }) => {
     return deckToCards(String(deck || ''), opts && typeof opts === 'object' ? opts : undefined)
+  })
+
+  // 需求锁定书（2026-12-01）：把已批准的一卷收成一页「下游依据」。
+  // 只写 questionnaires/locks/<卷>.md 一个文件；不建决策、不建卡、不碰项目仓库。
+  guardedHandle('questionnaire:lock', (_e, deck: string) => {
+    return lockDeck(String(deck || ''))
+  })
+  guardedHandle('questionnaire:readLock', (_e, deck: string) => {
+    return readLock(String(deck || ''))
   })
 
   // 派工单出厂上下文（2026-11-09 · S3=B）：一次把“闸的结果 + 已落档验收线”给渲染层，

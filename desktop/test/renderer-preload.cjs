@@ -2042,6 +2042,27 @@ contextBridge.exposeInMainWorld('tegula', {
     store.qnApproved[deck] = new Date().toISOString()
     return { ok: true, cards: 1, existed: 0, exportPath: 'C:/mock/task-data/questionnaires/' + deck + '.decision-log.md', text: '# 答卷\n' }
   },
+  // 2026-12-01：需求锁定书（只写 locks/ 一个文件；桩返回一份可读文本）
+  questionnaireLock: (deck) => {
+    rec('questionnaireLock', [deck])
+    return {
+      ok: true,
+      path: 'C:/mock/task-data/questionnaires/locks/' + deck + '.md',
+      existed: false,
+      locked: 2,
+      askbacks: 1,
+      open: 0,
+      unresolved: [{ id: 'S3', nav: '边界', kind: '反问' }],
+    }
+  },
+  questionnaireReadLock: (deck) => {
+    rec('questionnaireReadLock', [deck])
+    return {
+      exists: true,
+      path: 'C:/mock/task-data/questionnaires/locks/' + deck + '.md',
+      text: '# 需求锁定书 · 夹具\n\n## 已锁定（2 条）\n\n### S1 · 形态\n- 选择：**A. 甲** —— 便宜但慢\n\n## 未决（1 条，下游不许自行拍板）\n\n- **S3 · 边界**：反问「先问第二个使用者」\n',
+    }
+  },
   questionnairePrompt: (deck, kind) => {
     rec('questionnairePrompt', [deck, kind])
     // 复刻后端语义：有反问就不许出施工单（桩必须和后端同规，否则测的是假规矩）

@@ -33,9 +33,14 @@
             <option value="">选一个项目…</option>
             <option v-for="p in ctl.askDshProjects" :key="p.id" :value="p.id">{{ p.name }}</option>
           </select>
+          <select class="ask-in ask-mode" v-model="ctl.askDshMode" :disabled="ctl.askDshBusy"
+            title="判断题/设计题选「直接答」；需求取舍、立项前选「出问卷」—— 答案会落回方寸问卷页">
+            <option value="answer">直接答</option>
+            <option value="deck">出问卷</option>
+          </select>
           <button class="ghost ask-chip" :disabled="ctl.askDshBusy || !ctl.askQ.trim() || !ctl.askDshProject"
             @click="ctl.askToDsh">{{ ctl.askDshBusy ? '发送中…' : '发给 DSH' }}</button>
-          <span class="ask-dsh-hint">判断题 / 设计题走这里：方寸不调模型，直接把问题 + 项目上下文发进 DSH 会话，回答在那边。</span>
+          <span class="ask-dsh-hint">判断题 / 设计题走这里：方寸不调模型，把问题 + 项目上下文发进 DSH。需求取舍选「出问卷」，AI 会用 qn_propose 出卷，答案和锁定书都回方寸。</span>
         </div>
         <div class="ask-groups">
           <div class="ask-group" v-for="g in ctl.askGroups" :key="g.name">

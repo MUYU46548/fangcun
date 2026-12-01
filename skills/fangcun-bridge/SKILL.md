@@ -1,7 +1,7 @@
 ---
 name: fangcun-bridge
 description: 方寸（tegula）↔ 任意 agent 接线卡（agent 中立）。要查询/修改方寸任务、读项目状态或阻塞链、**出问卷让用户答题、提阶段卡、写决策、记记忆** 时加载：两个 stdio 入口选型、named pipe 自检、工具边界、**照抄即用的调用配方（别去读源码猜参数）**、写操作规则。
-version: 1.17.0
+version: 1.18.0
 metadata:
   hermes:
     tags: [fangcun, 方寸, mcp, bridge, 接线卡]
@@ -140,6 +140,7 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `stage_plan_get` | READ-ONLY. |
 | `stage_plan_propose` | Propose a NEW stage card into task-data/plans/<file>.md. |
 | `qn_list` | List questionnaires (问卷) with how many questions, how many already answered, and whether each was approved |
+| `qn_get` | READ-ONLY. One deck WITH the user's answers: picks, 改一句原话, 反问, 跳过, 否决, 已批准/锁定书状态. |
 | `qn_bank_import` | Bulk-load questions into the project 题库 as 待答 (the queue). |
 | `qn_propose` | Write a NEW questionnaire deck (task-data/questionnaires/<deck>.md) for the user to answer. |
 | `smap_propose` | Propose a NEW version of the project 结构地图 as a 「待审批」 task card. |
@@ -301,6 +302,29 @@ qn_propose {
 - **同名卷不覆盖**：要改版就换个 deck 名（`…-v2`），别把用户已经答过的卷抹掉。
 - 它只**问**，不写决策、不建任务卡；用户答完并批准后，才在方寸里落决策卡。
 - 出完只说一句“问卷已放到问卷页，共 N 题等你答”，**不要**在聊天里把题目再问一遍。
+
+**①.9.0 用户答完以后：先 `qn_get` 读答案，再决定重写哪几题（2026-12-01）**
+
+```
+qn_get { deck: "<那一卷的 deck 名>" }
+```
+
+它只读，返回每题的答案：`pick`（带选中项）、`amend`（用户改的原话）、
+`askback`（反问原话，**这才是真正该问的**）、`skip` / 没答、`reject`（否决）、
+`self`（用户自己定，永不再问），以及 `status` / `locked` / `lockPath`。
+
+三条硬规矩：
+
+1. **有反问就只重写那几题**：新建一卷（`deck: "…-v2"`，卷面写 `**取代**：<旧卷>`），
+   `src` 里带上旧题号；**已答的题不要重问** —— 重问等于告诉用户“你上次白答了”。
+2. **没批准就别执行**：`status=草稿` 时只说明“等你答完并批准”，不要拿答案去出计划 / 派活。
+3. **锁定书是下游依据**：`status=已批准` 且 `locked=true` 时，按 `lockPath` 那页的
+   「已锁定」执行；「未决」里列的选择**不许你自己拍板**，要么等重写、要么回去问。
+
+用户答完并批准后，方寸问卷页的「🔒 需求锁定书」会把已锁定 / 未决 / 否决 / 作废
+收成一页 —— 这就是 0.8.x 给下游（含绒花墨坊）抄的“需求收敛成品”。
+完整可抄样板（题目四件套 / 分层节奏 / 小说立项示例 / 六步落地）：
+`skills/fangcun-bridge/QUESTIONNAIRE.md`。
 
 **①.9.1 该出多少题（2026-11-24 补 —— 此前这里一个字都没有，agent 只能凭感觉）**
 

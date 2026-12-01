@@ -18,6 +18,7 @@ import { addDecision, loadDecisions, setDecisionStatus } from './decisions'
 import { createTask } from './tasks'
 import { parseQuestionnaire, costGaps, deckIssues, type QDeck, type QDeckIssue } from '../../shared/questionnaire'
 import { askbacksOf, buildRewritePrompt, buildWorkOrderPrompt, costGapsOf } from '../../shared/qnPrompts'
+import { buildLockMarkdown, summarizeLock } from '../../shared/qnLock'
 import { collisionsFor, upsertEntries, bankStats, type BankStatus } from './questionBank'
 // 本地日历日：见 shared/time.ts#localDay —— `toISOString().slice(0,10)` 是 UTC 日，
 // 东八区凌晨落库会写成“昨天”。
@@ -711,6 +712,92 @@ export function recomputeConvergence(project: string): {
 export function convergenceStatus(project: string): { snapshot: ConvergenceSnapshot | null; summary: string; need: number } {
   const s = readConvergence(project)
   return { snapshot: s, summary: describeConvergence(s), need: CONVERGENCE_STREAK }
+}
+
+/**
+ * 需求锁定书落点（2026-12-01）。
+ *
+ * 放在 `questionnaires/locks/` 子目录：`listDeckNames()` 只扫顶层的 `.md`，
+ * 锁书不会被当成一份新问卷（否则“已批准 1 卷”会变成“还有 1 卷待答”）。
+ */
+export function lockPathOf(deck: string): string {
+  return path.join(questionnaireDir(), 'locks', safeName(deck) + '.md')
+}
+
+/** 读已生成的锁定书（不生成、不修改） */
+export function readLock(deck: string): { exists: boolean; path: string; text: string } {
+  const p = lockPathOf(deck)
+  try {
+    if (!fs.existsSync(p)) return { exists: false, path: p, text: '' }
+    return { exists: true, path: p, text: fs.readFileSync(p, 'utf-8') }
+  } catch {
+    return { exists: false, path: p, text: '' }
+  }
+}
+
+/**
+ * 把**已批准**的一卷收成一页「需求锁定书」。
+ *
+ * 三条硬规矩（都有用例打红）：
+ *   ① 没批准不生成 —— 锁定书是用户签字后的依据，不是草稿的别名；
+ *   ② 已作废不生成 —— 旧依据重新盖个章只会让下游误用；
+ *   ③ 只写 `questionnaires/locks/` 一个文件 —— 不碰决策、不碰任务卡、不碰项目仓库。
+ *
+ * 有反问/跳过时**照常生成**，但在「未决」里逐条列出 ——
+ * 锁定书的价值一半在“定了什么”，一半在“明确还没定什么”。
+ */
+export function lockDeck(deck: string): {
+  ok: boolean
+  error?: string
+  path?: string
+  existed?: boolean
+  locked?: number
+  askbacks?: number
+  open?: number
+  self?: number
+  rejected?: number
+  voided?: number
+  unresolved?: { id: string; nav: string; kind: string }[]
+} {
+  const name = safeName(deck)
+  if (!name) return { ok: false, error: '卷名为空' }
+  const g = getDeck(name)
+  if (!g.ok || !g.parsed) return { ok: false, error: g.error || '读不到这一卷' }
+  if (!g.approvedAt) return { ok: false, error: '还没批准 —— 锁定书只从已批准的卷生成' }
+  if (g.voidedAt) return { ok: false, error: `这卷已作废（${g.voidReason || '未写原因'}）—— 作废的依据不能重新盖章` }
+  const questions = g.parsed.questions || []
+  if (!questions.length) return { ok: false, error: '这一卷没有题目' }
+  const answers = g.answers || {}
+  const s = summarizeLock({ deck: name, title: g.parsed.title, questions, answers })
+  const p = lockPathOf(name)
+  const existed = fs.existsSync(p)
+  try {
+    fs.mkdirSync(path.dirname(p), { recursive: true })
+    atomicWrite(p, buildLockMarkdown({
+      deck: name,
+      title: g.parsed.title,
+      project: g.parsed.project,
+      approvedAt: g.approvedAt,
+      boundary: g.parsed.boundary,
+      questions,
+      answers,
+    }))
+  } catch (e: any) {
+    return { ok: false, error: e?.message || String(e) }
+  }
+  return {
+    ok: true, path: p, existed,
+    locked: s.locked,
+    askbacks: s.askbacks.length,
+    open: s.open.length,
+    self: s.self.length,
+    rejected: s.rejected.length,
+    voided: s.voided.length,
+    unresolved: [
+      ...s.askbacks.map((x) => ({ id: x.id, nav: x.nav, kind: '反问' })),
+      ...s.open.map((x) => ({ id: x.id, nav: x.nav, kind: '未答' })),
+    ],
+  }
 }
 
 /** 读一卷：题 + 已有答案 */

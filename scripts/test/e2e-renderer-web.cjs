@@ -540,6 +540,8 @@ function main() {
       // 2026-11-15：问卷弹窗**从来没有过任何截图** —— 而这一轮刚给它加了「我的意见」三态。
       // 没被拍过的界面 = 从没被看过的界面（作战计划页就是这么攒出"一坨"的）。
       ['看板', '列视图', 'questionnaire-opinion', 'qnopinion'],
+      // 2026-12-01：需求锁定书（已批准卷 → 已锁定 / 未决分开的下游依据）
+      ['看板', '列视图', 'questionnaire-lock', 'qnlock'],
       // 2026-11-08：日志「关联任务」候选按项目分组（暮雨：“实战中就是不可用”那一条的成品）。
       ['日志', '', 'log-task-groups', 'logtask'],
       // 2026-11-13（卡 2b1e3d59）：**搜索态**的平铺列表 —— 与上面那张分组态是一对。
@@ -1230,6 +1232,22 @@ function main() {
   // 重新进一次看板：不重载的话画面上还是旧夹具（没有任何驳回卡，证明不了“横幅没了”）
   clickText('待办'); await sleep(500)
   clickText('看板'); await sleep(900)
+` : ''}
+  ${extra === 'qnlock' ? `
+  // 2026-12-01：已批准卷 → 需求锁定书（已锁定 / 未决分开）
+  const qlb = all('#bar button, #views button').find((b) => (b.textContent || '').indexOf('问卷') >= 0)
+  if (qlb) qlb.click()
+  await sleep(600)
+  const doneBtn = all('#qn-modal .qn-hint button').find((b) => (b.textContent || '').indexOf('已处理') >= 0)
+  if (doneBtn) { doneBtn.click(); await sleep(400) }
+  const mdeck = all('#qn-modal .qn-deck').find((d) => (d.textContent || '').indexOf('墨坊') >= 0)
+  if (mdeck) { mdeck.click(); await sleep(500) }
+  const opt = all('#qn-modal .qn-opt')[1] || all('#qn-modal .qn-opt')[0]
+  if (opt) { opt.click(); await sleep(250) }
+  const qdone = all('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('看结果') >= 0)
+  if (qdone) { qdone.click(); await sleep(400) }
+  const lk = all('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('需求锁定书') >= 0)
+  if (lk) { lk.click(); await sleep(500) }
 ` : ''}
   ${extra === 'qnopinion' ? `
   // 2026-11-15：开问卷 → 点第一卷 → 题目页（要拍到「我的意见」块与选项上的角标）

@@ -53,7 +53,7 @@ import { listPlanFiles, readPlan, proposeStage, parkedPlanSummary } from '../dat
 // 结构地图“结构大改就过期”（2026-11-08）：判断在 shared，取数在 services
 import { structureDrift } from '../services/structureDrift'
 // 问卷：agent 侧此前只有「界面里点」，MCP 一个字都读不到也写不进（2026-11-08 补）
-import { listDecks, createDeck, convergenceStatus } from '../data/questionnaires'
+import { listDecks, createDeck, convergenceStatus, getDeck, readLock } from '../data/questionnaires'
 import { bankStats, nextOpen, importQuestions } from '../data/questionBank'
 // 结构地图“提议 → 签字 → 落地”（2026-11-08 暮雨拍板：AI 写进去落一张待审批卡）
 import {
@@ -692,6 +692,20 @@ export const MCP_TOOLS: MCPTool[] = [
         project: { type: 'string', description: 'Project id — limits the 题库 progress + next batch to it (optional)' },
         batch: { type: 'number', description: 'How many open questions to return in `next` (default 6, max 20)' },
       },
+    },
+  },
+  {
+    name: 'qn_get',
+    description: 'Read ONE questionnaire deck with the user\'s answers (read-only). '
+      + 'Use after qn_list: see what was picked, what the user amended (their own words), '
+      + 'which questions were 反问 / 跳过 / 否决 / 你自判, whether it is approved, and whether a 需求锁定书 exists. '
+      + 'Then rewrite ONLY the 反问 questions with qn_propose (new deck name + **取代**：<old>), and do NOT re-ask settled ones.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deck: { type: 'string', description: 'Deck name from qn_list' },
+      },
+      required: ['deck'],
     },
   },
   {
@@ -2241,6 +2255,74 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           : (bank.open
             ? `题库还有 ${bank.open} 道待答 —— 用 next（≤6 题）出一卷，src 写「题库 <id>」；别一口气问几十题。`
             : '题库没有待答了。真需要他拍板、而聊天里问不清的取舍 → 用 qn_propose 出一份卷。'),
+      }, null, 2) }] }
+    }
+
+    case 'qn_get': {
+      const name = String(args.deck || '').trim()
+      if (!name) {
+        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'deck 必填（先用 qn_list 查卷名）' }, null, 2) }] }
+      }
+      const g = getDeck(name)
+      if (!g.ok || !g.parsed) {
+        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: g.error || '读不到这一卷' }, null, 2) }] }
+      }
+      const answers = g.answers || {}
+      const rows = (g.parsed.questions || []).map((q: any) => {
+        const a = answers[String(q.id || '')]
+        const opt = a && a.kind === 'pick'
+          ? (q.options || []).find((o: any) => String(o.k || '').toUpperCase() === String(a.k || '').toUpperCase())
+          : null
+        return {
+          id: String(q.id || ''),
+          nav: String(q.nav || ''),
+          ask: String(q.ask || ''),
+          line: String(q.line || ''),
+          answer: a
+            ? { kind: a.kind, k: String(a.k || ''), text: String(a.text || ''), option: opt ? `${opt.k}. ${opt.t}` : '' }
+            : null,
+        }
+      })
+      const ofKind = (kind: string) => rows.filter((r: any) => r.answer && r.answer.kind === kind)
+      const askbacks = ofKind('askback').map((r: any) => ({ id: r.id, nav: r.nav, text: r.answer.text }))
+      const amended = ofKind('amend').map((r: any) => ({ id: r.id, nav: r.nav, text: r.answer.text }))
+      const open = rows.filter((r: any) => !r.answer || r.answer.kind === 'skip').map((r: any) => ({ id: r.id, nav: r.nav }))
+      const rejected = ofKind('reject').map((r: any) => ({ id: r.id, nav: r.nav }))
+      const self = ofKind('self').map((r: any) => ({ id: r.id, nav: r.nav, text: r.answer.text }))
+      const voided = ofKind('void').map((r: any) => ({ id: r.id, nav: r.nav, text: r.answer.text }))
+      const lock = readLock(name)
+      const status = g.voidedAt ? '已作废' : g.archivedAt ? '已归档' : g.approvedAt ? '已批准' : '草稿'
+      const hintParts: string[] = []
+      hintParts.push(g.approvedAt ? '已批准。' : '还没批准：等用户答完并在方寸问卷页点「批准并落库」，再按答案出计划 / 卡。')
+      if (askbacks.length) {
+        hintParts.push(`有 ${askbacks.length} 题反问：只重写这几题（用 qn_propose 出新卷，卷面写 **取代**：${name}），已答的不要重问。`)
+      }
+      if (g.approvedAt) {
+        hintParts.push(lock.exists
+          ? `需求锁定书在 ${lock.path} —— 按「已锁定」执行，未决项不许自行拍板。`
+          : '需要把答案固化成下游依据时，让用户在方寸问卷页点「需求锁定书」。')
+      } else if (open.length) {
+        hintParts.push(`还有 ${open.length} 题没答 / 跳过。`)
+      }
+      const hint = hintParts.join('')
+      return { content: [{ type: 'text', text: JSON.stringify({
+        ok: true,
+        deck: name,
+        title: g.parsed.title,
+        project: g.parsed.project || '',
+        status,
+        approvedAt: g.approvedAt || '',
+        voidedAt: g.voidedAt || '',
+        locked: lock.exists,
+        lockPath: lock.path,
+        questions: rows,
+        askbacks,
+        amended,
+        open,
+        rejected,
+        self,
+        voided,
+        hint,
       }, null, 2) }] }
     }
 

@@ -2367,7 +2367,7 @@ const ask = useAsk({ projects, loadAll, showToast, offerUndo, aiUsageTail, costA
 const {
   askQ, askBusy, askAns, askGroups,
   runAsk, askQuick, askToDshPackage,
-  askDshProject, askDshBusy, askDshProjects, askToDsh,
+  askDshProject, askDshBusy, askDshProjects, askToDsh, askDshMode,
   correctOpen, correctText, correctBusy, correctErr, openCorrect, closeCorrect, runCorrect,
   batchBusy, runBatch,
   usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,
@@ -8681,7 +8681,7 @@ const launchpadCtl = reactive({
 const askCtl = reactive({
   askQ, askBusy, askAns, askGroups,
   runAsk, askQuick, askToDshPackage,
-  askDshProject, askDshBusy, askDshProjects, askToDsh,
+  askDshProject, askDshBusy, askDshProjects, askToDsh, askDshMode,
   correctOpen, correctText, correctBusy, correctErr, openCorrect, closeCorrect, runCorrect,
   batchBusy, runBatch,
   usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,
