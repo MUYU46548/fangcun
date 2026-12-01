@@ -555,6 +555,17 @@
             <span>可信 {{ Math.round(Number(walkCurrent.confidence || 0) * 100) }}%</span>
           </div>
           <pre class="mem-walk-ev">{{ walkCurrent.evidence || '（没有证据正文）' }}</pre>
+          <!-- 2026-12-01：逐条审阅时也对新「事故」提示同类旧条 —— 监督放在过审那一刻 -->
+          <div v-if="walkWatch.length" class="mem-watch">
+            <b>同类旧条（{{ walkWatch.length }}）</b>
+            <div class="mem-watch-sub">这条「事故」和旧教训相像 —— 如果那条没被遵守，这就是复发。</div>
+            <div v-for="w in walkWatch" :key="'ww' + w.id" class="mem-watch-row">
+              <span class="mem-badge" :class="'is-' + badgeKey(w.kind)">{{ w.kind }}</span>
+              <span class="mem-watch-claim">{{ w.claim }}</span>
+              <code>{{ w.id }}</code>
+              <span class="mem-watch-pct">重合 {{ Math.round((w.overlap || 0) * 100) }}%</span>
+            </div>
+          </div>
           <!-- 2026-12-01（用户：「逐条过堂有什么用？又不能编辑」）：审阅时就地改，改完继续看。 -->
           <div v-if="walkEditing" class="mem-walk-edit">
             <label>一句话（claim）</label>
@@ -909,6 +920,18 @@ const walkEditing = ref(false)
 const walkClaimDraft = ref('')
 const walkEvidenceDraft = ref('')
 const walkCurrent = computed(() => walkItems.value[walkIdx.value] || null)
+/** 逐条审阅当前这条的「同类旧条」（2026-12-01）：只对新事故提示复发，不阻断 */
+const walkWatch = ref<any[]>([])
+
+async function loadWalkWatch(): Promise<void> {
+  walkWatch.value = []
+  const cur = walkCurrent.value
+  if (!cur || !cur.file) return
+  try {
+    const r: any = await (window as any).tegula.memoryWatch?.(String(cur.file))
+    if (r?.ok && Array.isArray(r.recurrence)) walkWatch.value = r.recurrence
+  } catch { /* ignore */ }
+}
 
 // ── 写入态 ──────────────────────────────────────────────────────────
 const editing = ref(false)
@@ -1524,6 +1547,7 @@ async function openWalk(): Promise<void> {
     walkRejecting.value = false
     walkEditing.value = false
     walkOpen.value = true
+    void loadWalkWatch()
   } catch (e: any) {
     alert('读取待审批失败：' + (e?.message || e))
   }
@@ -1534,6 +1558,7 @@ function closeWalk(): void {
   walkRejecting.value = false
   walkEditing.value = false
   walkReason.value = ''
+  walkWatch.value = []
   void load()
 }
 async function walkFinish(): Promise<void> {
@@ -1541,6 +1566,7 @@ async function walkFinish(): Promise<void> {
   walkRejecting.value = false
   walkEditing.value = false
   walkReason.value = ''
+  walkWatch.value = []
   notice.value = '逐条审阅结束：这批处理完了。'
   await load()
 }
@@ -1550,6 +1576,7 @@ function advanceWalk(): void {
   walkEditing.value = false
   walkReason.value = ''
   if (walkIdx.value >= walkItems.value.length) void walkFinish()
+  else void loadWalkWatch()
 }
 async function walkApprove(): Promise<void> {
   const cur = walkCurrent.value

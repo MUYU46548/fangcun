@@ -10987,6 +10987,10 @@
           '.mem-walk=' + !!$('.mem-walk'))
         const cur = (($('.mem-walk-claim') || {}).textContent || '').trim()
         check('  审阅面板上只显示当前一条 claim（不是整页列表）', !!cur, cur)
+        check('★★ 逐条审阅里也提示「同类旧条」——监督放在过审那一刻', await waitFor(
+          () => !!$('.mem-walk .mem-watch') && /没被遵守/.test((($('.mem-walk .mem-watch') || {}).textContent || '')),
+          3000, 'walk watch'),
+          (($('.mem-walk .mem-watch') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 120))
         // 2026-12-01（用户：「又不能编辑」）：审阅时就地改一句
         const editBtn = $$('.mem-walk button').find((b) => (b.textContent || '').trim() === '编辑')
         check('★★ 审阅面板里有「编辑」（不是只能看和过）', !!editBtn)
