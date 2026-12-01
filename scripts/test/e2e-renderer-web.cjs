@@ -438,6 +438,9 @@ function main() {
       ['记忆', '', 'memory-detail', 'memdetail'],
       // 2026-12-01：记忆整理包（已有记忆 / 待审批 / 重复组一并带上）
       ['记忆', '', 'memory-organize', 'memorganize'],
+      // 2026-12-01：弱相关段 + 详情里的“疑似复发”提示
+      ['记忆', '', 'memory-watch', 'memwatch'],
+      ['记忆', '', 'memory-recurrence', 'memrec'],
       // 2026-12-01：逐条审阅（可就地编辑）+ 架构图 100% 放大（用户：太小、不能放大）
       ['记忆', '', 'memory-walk', 'memwalk'],
       ['项目', '', 'arch-zoom', 'archzoom'],
@@ -1306,6 +1309,17 @@ function main() {
     }
     const btn = all('.memory-view .mem-batch button').find((b) => (b.textContent || '').indexOf('移入回收站') >= 0)
     if (btn) { btn.click(); await sleep(500) }
+  }
+` : ''}
+  ${extra === 'memwatch' ? `
+  // 2026-12-01：弱相关段（列表页）
+  await sleep(700)
+` : ''}
+  ${extra === 'memrec' ? `
+  // 2026-12-01：详情里的“同类旧条 / 疑似复发”
+  {
+    const db = all('.memory-view .mem-item button').find((b) => /详情/.test(b.textContent || ''))
+    if (db) { db.click(); await sleep(700) }
   }
 ` : ''}
   ${extra === 'memorganize' ? `

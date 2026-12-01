@@ -1163,6 +1163,23 @@ contextBridge.exposeInMainWorld('tegula', {
 
   // 记忆层（2026-11-17）· 假 preload 必须与真实现同步登记 ——
   // 否则界面断言测的是"假契约"，新通道过 cloneGuard 时也没人看守（AGENTS.md 踩坑第 1 条）。
+  // 2026-12-01：记忆巡检（弱相关 + 疑似复发）；只读，纯展示
+  memoryWatch: (file) => {
+    rec('memoryWatch', [file || ''])
+    return {
+      ok: true,
+      weak: [{
+        a: { id: 'mem-weak-a', file: 'memory/claims/mem-weak-a.md', claim: '改代码前先读文件' },
+        b: { id: 'mem-weak-b', file: 'memory/claims/mem-weak-b.md', claim: '改文件前先读路径' },
+        scope: 'world', kind: '教训', overlap: 0.43, shared: ['文件', '前先', '先读'],
+      }],
+      recurrence: file ? [{
+        id: 'lesson-20261117-01', file: 'memory/claims/lesson-20261117-01.md',
+        kind: '纪律', claim: '杀宿主进程前先盘点并报 PID', overlap: 0.36, importance: 5,
+        shared: ['宿主', '进程'],
+      }] : [],
+    }
+  },
   memorySearch: (q) => {
     rec('memorySearch', [q])
     const rows = (store.memory || []).filter((r) => {

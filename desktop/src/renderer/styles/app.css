@@ -4943,6 +4943,31 @@ button[data-cost]::after {
 .mem-merge-confirm { color: var(--danger-text); font-size: 12px; }
 .mem-merge-why { color: var(--danger-text); font-size: 12px; }
 
+/* 弱相关 / 疑似复发（2026-12-01 · 记忆巡检） */
+.mem-weak {
+  margin-top: 12px; padding: 8px 12px;
+  border: 1px dashed var(--line-2); border-radius: 8px;
+  font-size: 12.5px; color: var(--muted);
+}
+.mem-weak summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.mem-weak summary b { color: var(--ink); }
+.mem-weak summary span { font-size: 11.5px; }
+.mem-weak-row { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-2); }
+.mem-weak-claims { display: flex; flex-wrap: wrap; gap: 8px; color: var(--ink); }
+.mem-weak-vs { color: var(--accent); }
+.mem-weak-meta { margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+.mem-watch {
+  display: flex; flex-direction: column; gap: 4px;
+  margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--warning); border-radius: 8px;
+  background: var(--tint-3); font-size: 11.5px; line-height: 1.65; color: var(--ink);
+}
+.mem-watch b { color: var(--warning); }
+.mem-watch-sub { color: var(--muted); }
+.mem-watch-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; padding-top: 4px; border-top: 1px dashed var(--line-2); }
+.mem-watch-claim { flex: 1 1 220px; }
+.mem-watch-row code { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: var(--muted); }
+.mem-watch-pct { color: var(--muted); }
+
 /* 逐条过堂（2026-11-27 C）：一次一条，键盘走完一批 */
 .mem-walk { width: min(720px, 94vw); max-height: 86vh; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 14px; box-shadow: var(--el-3); }
 .mem-walk-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }

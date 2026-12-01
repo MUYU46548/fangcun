@@ -247,6 +247,8 @@ export function registerIpcHandlers(): void {
 
   // 合并有根（P16.3）：候选只读；合并是用户点的，会撤销被并条目 —— 不删文件。
   guardedHandle('memoryMergeCandidates', () => memoryService.mergeCandidates())
+  // 记忆巡检（2026-12-01）：弱相关 + 疑似复发。只读，不合并、不改状态。
+  guardedHandle('memoryWatch', (_event, file?: string) => memoryService.memoryWatch(String(file || '')))
   guardedHandle('memoryMerge', (_event, input: any) => {
     // 兼容两种调用：旧 preload 直接传 ids[]；新调用传 { ids, manual?, note? }
     const ids = Array.isArray(input) ? input : (Array.isArray(input?.ids) ? input.ids : [])

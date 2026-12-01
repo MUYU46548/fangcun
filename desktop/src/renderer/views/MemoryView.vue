@@ -237,6 +237,26 @@
         </div>
       </div>
 
+      <!-- 弱相关（2026-12-01）：同类型同作用域、重合 18%–45%。
+           45% 以上是删重候选（上面那两块）；这一段只提示，不自动合并。 -->
+      <details v-if="weakPairs.length" class="mem-weak">
+        <summary>
+          <b>弱相关 {{ weakPairs.length }} 组</b>
+          <span>只是像，不一定是重复；要合并请勾选两条用下面的「合并选中」。</span>
+        </summary>
+        <div v-for="(p, i) in weakPairs" :key="'wp' + i" class="mem-weak-row">
+          <div class="mem-weak-claims">
+            <span>{{ p.a.claim }}</span>
+            <span class="mem-weak-vs">↔</span>
+            <span>{{ p.b.claim }}</span>
+          </div>
+          <div class="mem-weak-meta">
+            {{ p.kind }} · 重合 {{ Math.round((p.overlap || 0) * 100) }}%
+            <template v-if="p.shared && p.shared.length"> · 共同词 {{ p.shared.join(' / ') }}</template>
+          </div>
+        </div>
+      </details>
+
       <!-- 空态：必须分清"还没录"与"筛出来没有" -->
       <div class="mem-empty" v-if="!rows.length && !busy">
         <template v-if="overview && overview.total === 0">
@@ -330,6 +350,19 @@
           <span v-if="openedSuperseded && openedSuperseded.claim">{{ openedSuperseded.claim }}</span>
           <span v-else class="mem-superseded-loading">正在读新条目…</span>
           <code>{{ openedRow.supersededBy }}</code>
+        </div>
+        <!-- 2026-12-01（11-29 第 7 条后半）：新「事故」和旧教训撞车时提示复发。
+             只提示，不阻断、不自动改状态；旧条能点开看。 -->
+        <div v-if="openedWatch.length" class="mem-watch">
+          <b>同类旧条（{{ openedWatch.length }}）</b>
+          <div class="mem-watch-sub">这条「事故」和旧教训相像 —— 如果那条没被遵守，这就是复发。</div>
+          <div v-for="w in openedWatch" :key="'mw' + w.id" class="mem-watch-row">
+            <span class="mem-badge" :class="'is-' + badgeKey(w.kind)">{{ w.kind }}</span>
+            <span class="mem-watch-claim">{{ w.claim }}</span>
+            <code>{{ w.id }}</code>
+            <span class="mem-watch-pct">重合 {{ Math.round((w.overlap || 0) * 100) }}%</span>
+            <Button size="sm" variant="ghost" @click="openWatched(w)">看旧条</Button>
+          </div>
         </div>
         <div v-if="openedClaim" class="mem-detail-claim">{{ openedClaim }}</div>
         <div class="mem-detail-sub">原文 / 证据</div>
@@ -639,6 +672,8 @@ const includePending = ref(false)
 const busy = ref(false)
 // 合并有根（P16.3）：候选只读；用户点「合并」才撤销被并条目（文件不删）
 const mergeCandidates = ref<any[]>([])
+/** 弱相关（2026-12-01）：同类型同作用域、重合 18%–45%；只提示，不自动合并 */
+const weakPairs = ref<any[]>([])
 const mergeAsk = ref('')
 const mergeBusy = ref(false)
 const opened = ref('')
@@ -650,6 +685,8 @@ const openedEvidence = ref('')
 const openedRow = ref<any>(null)
 /** 被取代的旧条目 → 新条目的那一句话（2026-12-01）；读不到就留空，不编 */
 const openedSuperseded = ref<{ id: string; claim: string } | null>(null)
+/** 这条「事故」的同类旧条（疑似复发；2026-12-01 记忆巡检） */
+const openedWatch = ref<any[]>([])
 const types = ref<string[]>(['事故', '教训', '纪律', '决定', '偏好', '事实'])
 /** 2026-11-20：开关关闭时页面顶部横幅；只影响 agent 自动读写，数据照常可管 */
 const memoryEnabled = ref(true)
@@ -1331,6 +1368,12 @@ async function load() {
       const mc: any = await (window as any).tegula.memoryMergeCandidates()
       if (mc?.ok) mergeCandidates.value = mc.clusters || []
     } catch { /* ignore */ }
+    // 弱相关（2026-12-01）：只读；老 preload 没这口时静默跳过
+    weakPairs.value = []
+    try {
+      const w: any = await (window as any).tegula.memoryWatch?.()
+      if (w?.ok) weakPairs.value = Array.isArray(w.weak) ? w.weak : []
+    } catch { /* ignore */ }
     if (overview.value?.byType) {
       const keys = Object.keys(overview.value.byType)
       if (keys.length) types.value = keys
@@ -1624,6 +1667,8 @@ async function open(file: string, row?: any) {
     openedEvidence.value = String(r.evidence || '')
     openedRow.value = row || null
     openedSuperseded.value = null
+    openedWatch.value = []
+    void loadWatch(file)
     if (row && row.supersededBy) void loadSuperseded(row.supersededBy)
   } catch (e: any) {
     alert('读取失败：' + (e?.message || e))
@@ -1647,6 +1692,27 @@ async function loadSuperseded(id: string): Promise<void> {
       openedSuperseded.value = { id: at, claim: String(hit.claim || hit.title || '') }
     }
   } catch { /* 读不到就只显示 id */ }
+}
+
+/**
+ * 详情里的「疑似复发」：只对「事故」算，旧条只认纪律 / 教训 / 事故。
+ * 只读；不阻断、不自动改状态 —— 提示的是“这条旧教训可能没被遵守”。
+ */
+async function loadWatch(file: string): Promise<void> {
+  const key = String(file || '').trim()
+  if (!key) return
+  try {
+    const r: any = await (window as any).tegula.memoryWatch?.(key)
+    if (r?.ok && Array.isArray(r.recurrence)) openedWatch.value = r.recurrence
+  } catch { /* ignore */ }
+}
+
+/** 从复发提示跳到旧条详情（只读；旧条可能已被撤销，仍可看） */
+function openWatched(w: any): void {
+  if (!w || !w.file) return
+  const f = String(w.file)
+  closePreview()
+  void open(f)
 }
 
 /** 点「移入回收站」：先出确认条，不直接动数据（2026-11-30） */
@@ -1679,6 +1745,7 @@ function closePreview(): void {
   openedEvidence.value = ''
   openedRow.value = null
   openedSuperseded.value = null
+  openedWatch.value = []
 }
 
 async function rebuild() {

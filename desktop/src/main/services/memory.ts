@@ -31,6 +31,10 @@ import {
 } from '../../shared/memoryRank'
 import { activeScopes, filterByScopes, formatScope, scopeOfEntry } from '../../shared/memoryV3'
 import { clusterEntries, mergeCluster, planMerges, type MergeEntry } from '../../shared/memoryMerge'
+import {
+  weakPairs, recurrenceOf,
+  type WatchEntry, type WeakPair, type RecurrenceHit,
+} from '../../shared/memoryWatch'
 
 /** 记忆根目录（数据根下的 `memory/`，与 task-data/ 平级但**永不混用**） */
 export function memoryDir(): string {
@@ -2124,6 +2128,45 @@ export function organizeMemories(
   return {
     ok: true, mode: 'handoff', prompt, sources, count: sources.length,
     existing: live.length, pending: pending.length, issues, merges,
+  }
+}
+
+// ── 记忆巡检（2026-12-01 · 11-29 第 7 条后半）──────────────────────────────
+//
+// 两件事都是只读：弱相关只提示“这两条像”，不合并；疑似复发只对**新事故**提示
+// “旧教训可能没被遵守”，不阻断、不自动改状态。合并/撤销仍然只能由用户点。
+
+function watchEntryOf(r: any): WatchEntry {
+  return {
+    id: String(r.id || ''),
+    file: String(r.file || ''),
+    kind: String(r.type || ''),
+    claim: String(r.claim || ''),
+    scope: String(r.scopeV3 || r.scope || 'world'),
+    project: String(r.project || ''),
+    tags: Array.isArray(r.tags) ? r.tags.map((t: any) => String(t || '')) : [],
+    importance: Number(r.importance || 0),
+    status: String(r.status || ''),
+  }
+}
+
+/**
+ * 读一遍巡检结果。
+ * `file` 非空时额外算这一条的「疑似复发」；空时只算全库弱相关。
+ */
+export function memoryWatch(file = ''): { ok: boolean; weak: WeakPair[]; recurrence: RecurrenceHit[] } {
+  try {
+    const rows = scanEntries().map(watchEntryOf)
+    const live = rows.filter((r) => r.status === '有效')
+    const key = String(file || '').trim()
+    const target = key ? rows.find((r) => r.file === key || r.id === key) || null : null
+    return {
+      ok: true,
+      weak: weakPairs(live),
+      recurrence: recurrenceOf(target, live),
+    }
+  } catch {
+    return { ok: false, weak: [], recurrence: [] }
   }
 }
 

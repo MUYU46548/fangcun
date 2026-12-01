@@ -10952,6 +10952,26 @@
           await waitFor(() => !$('.mem-preview'), 2000, 'preview close'))
       }
 
+      // 2026-12-01（11-29 第 7 条后半）：弱相关 + 疑似复发（只提示，不自动合并/改状态）
+      check('★★ 记忆页列出「弱相关」段（同类型同作用域，18%–45%；只是提示）',
+        !!$('.memory-view .mem-weak')
+        && /弱相关 1 组/.test((($('.memory-view .mem-weak') || {}).textContent || ''))
+        && /改代码前先读文件/.test((($('.memory-view .mem-weak') || {}).textContent || '')),
+        (($('.memory-view .mem-weak') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 140))
+      if (openBtn) {
+        openBtn.click()
+        await waitFor(() => !!$('.mem-preview'), 3000, 'preview again')
+        check('★★ 详情里提示「同类旧条 / 可能是旧教训没被遵守」（不是只记不监督）', await waitFor(
+          () => !!$('.mem-watch') && /没被遵守/.test((($('.mem-watch') || {}).textContent || '')),
+          3000, 'recurrence'),
+          (($('.mem-watch') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 160))
+        check('★ 复发提示里带旧条 id，能点「看旧条」', /lesson-20261117-01/.test((($('.mem-watch') || {}).textContent || ''))
+          && $$('.mem-watch button').some((b) => /看旧条/.test(b.textContent || '')))
+        const closeW = $$('.mem-preview button').find((b) => (b.textContent || '').trim() === '关闭')
+        if (closeW) closeW.click()
+        await waitFor(() => !$('.mem-preview'), 2000, 'close watch')
+      }
+
       // 逐条审阅（2026-11-27 C；2026-12-01 改名 + 就地编辑）：入口在、只取待审批、能改、退出不写盘
       const walkBtn = $$('.memory-view .mem-search button').find((b) => /逐条审阅/.test(b.textContent || ''))
       check('★ 有待审批时有「逐条审阅」入口', !!walkBtn,
