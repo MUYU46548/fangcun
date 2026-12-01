@@ -67,6 +67,16 @@ export interface DailyBandResult {
   lines: string[]
   /** 空态/完成态的一句话（ready 时为空串） */
   message: string
+  /**
+   * 界面上要不要渲染这条带（2026-12-01 · 11-29 第 13 条）。
+   *
+   * 用户原话：「日志顶上天天挂着一个我根本看不懂也不会用的东西，很烦。」
+   * 只有**有事要做**才显示：有可推的格 / 有待裁决 / 有返工。
+   * 没计划、全做完、全过且无积压 → `visible=false`，整条不渲染（不是画三行空话）。
+   */
+  visible: boolean
+  /** 悬停详情：计划文件、状态裁决、判据原文（给人查，不占首屏） */
+  detail: string
 }
 
 const FROZEN = '已冻结'
@@ -208,6 +218,7 @@ export function buildDailyBand(plans: DailyPlanInput[], results?: DailyCheckResu
         kind: 'none', file: '', planTitle: '', stage: null, stageIndex: -1,
         criteriaCount: 0, criteriaKinds: { cmd: 0, str: 0, num: 0, file: 0, other: 0 },
         pendingCount, reworkCount, doneCount, totalCount, lines, message: lines[0],
+        visible: true, detail: lines.join('\n'),
       }
     }
     // 全部完成 ≠ 没有计划：这两件事必须分开说，否则做完计划会看到“本仓还没有冻结的作战计划”。
@@ -221,6 +232,7 @@ export function buildDailyBand(plans: DailyPlanInput[], results?: DailyCheckResu
         kind: 'all-passed', file: '', planTitle: '', stage: null, stageIndex: -1,
         criteriaCount: 0, criteriaKinds: { cmd: 0, str: 0, num: 0, file: 0, other: 0 },
         pendingCount, reworkCount, doneCount, totalCount, lines, message: lines[0],
+        visible: pendingCount > 0, detail: lines.join('\n'),
       }
     }
     if (!frozenTotal) {
@@ -239,6 +251,8 @@ export function buildDailyBand(plans: DailyPlanInput[], results?: DailyCheckResu
         kind: 'none', file: '', planTitle: '', stage: null, stageIndex: -1,
         criteriaCount: 0, criteriaKinds: { cmd: 0, str: 0, num: 0, file: 0, other: 0 },
         pendingCount, reworkCount, doneCount, totalCount, lines, message: lines[0],
+        // 没计划且没有待裁决 → 不占日志页顶部；有待裁决才提醒
+        visible: pendingCount > 0, detail: lines.join('\n'),
       }
     }
     const lines = [
@@ -252,27 +266,41 @@ export function buildDailyBand(plans: DailyPlanInput[], results?: DailyCheckResu
       kind: 'all-passed', file: '', planTitle: '', stage: null, stageIndex: -1,
       criteriaCount: 0, criteriaKinds: { cmd: 0, str: 0, num: 0, file: 0, other: 0 },
       pendingCount, reworkCount, doneCount, totalCount, lines, message: lines[0],
+      visible: pendingCount > 0, detail: lines.join('\n'),
     }
   }
 
-  const { plan, stage, index } = picked
+  const { plan, stage } = picked
   const name = planLabel(plan)
   const criteria = Array.isArray(stage.criteria) ? stage.criteria.map((c) => String(c ?? '').trim()).filter(Boolean) : []
   const kinds = countKinds(criteria)
   const status = String(stage.status ?? '').trim() || '未填状态'
   const verdict = String(stage.verdict ?? '').trim()
   const rec = results && results[plan.file] ? results[plan.file][stage.id] : undefined
-  const execText = rec === false
-    ? '判据已跑过：未过'
-    // 2026-11-03：P3/P4 早就落地了，旧文案还写着"P3 之后会自动判定"——那是假的，
-    // 判据不会自己跑（跑测试要起进程）。这里直接给它该去的地方与两个按钮。
-    : '判据尚未执行 —— 到“项目页 → 作战计划”点“⚙ 跑判据”；全过后点“▶ 推进这一格”'
+  // 2026-12-01（11-29 第 13 条）：首屏只写人话；判据原文 / 状态 / 裁决全部进 detail（悬停看）。
+  const execText = rec === false ? '已跑过，未过' : rec === true ? '已跑过，全过' : '还没跑过'
+  const criteriaText = criteria.length
+    ? `判据 ${criteria.length} 条 · ${execText}`
+    : '还没有判据 —— 没判据不能验收'
+  const action = !criteria.length
+    ? '去「项目页 → 作战计划」补判据'
+    : rec === false
+      ? '改完后去「项目页 → 作战计划」跑判据'
+      : rec === true
+        ? '去「项目页 → 作战计划」推进这一格'
+        : '去「项目页 → 作战计划」点「⚙ 跑判据」'
+  const stageTitle = String(stage.title ?? '').trim() || '(无标题)'
   const lines = [
-    `今天推：${name} · ${stage.id} · ${String(stage.title ?? '').trim() || '(无标题)'}`,
-    criteriaLine(stage),
-    `状态：${status}${verdict ? ` · 裁决 ${verdict}` : ''} · ${execText}`
-      + (pendingCount ? ` · 另有 ${pendingCount} 张待裁决（项目页 → 作战计划）` : ''),
+    `今天推 ${stage.id} · ${stageTitle}`,
+    criteriaText,
+    action + (pendingCount ? ` · 另有 ${pendingCount} 张待裁决` : ''),
   ]
+  const detail = [
+    `计划：${name}（${String(plan.file ?? '')}）`,
+    `阶段：${stage.id} · ${stageTitle} · 状态 ${status}${verdict ? ` · 裁决 ${verdict}` : ''}`,
+    criteriaLine(stage),
+    lines[2],
+  ].join('\n')
   return {
     kind: 'ready',
     file: String(plan.file ?? ''),
@@ -285,5 +313,7 @@ export function buildDailyBand(plans: DailyPlanInput[], results?: DailyCheckResu
     reworkCount, doneCount, totalCount,
     lines,
     message: '',
+    visible: true,
+    detail,
   }
 }

@@ -104,8 +104,8 @@
          三行恒定：推哪格 / 判据 / 状态（空态也是三行，见 shared/dailyBand.ts）。
          选格与文案全在纯函数里，这里只渲染 —— 判据没跑过按"未过"算（fail-closed），
          绝不在查不到结果时把这一格当成做完了。 -->
-    <div v-if="dailyBand" class="daily-band" :class="'db-' + dailyBand.kind"
-      role="status" aria-live="polite" :title="dailyBand.lines.join('\n')">
+    <div v-if="dailyBand && dailyBand.visible" class="daily-band" :class="'db-' + dailyBand.kind"
+      role="status" aria-live="polite" :title="dailyBand.detail || dailyBand.lines.join('\n')">
       <span class="db-ic" aria-hidden="true">{{ dailyBand.kind === 'ready' ? '◈' : '◇' }}</span>
       <div class="db-lines">
         <div v-for="(ln, i) in dailyBand.lines" :key="'db-' + i" class="db-line" :class="'db-line-' + (i + 1)">{{ ln }}</div>

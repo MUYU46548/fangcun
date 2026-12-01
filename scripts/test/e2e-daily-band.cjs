@@ -123,6 +123,8 @@ check('★★ 只有待裁决的卡 → 首行直接说“有 1 张阶段卡等�
   && pendingOnly.lines[0] === '有 1 张阶段卡等你裁决', pendingOnly.lines[0])
 check('★ 待裁决空态的 message 与首行一致（界面/日志同一个口径）',
   pendingOnly.message === pendingOnly.lines[0])
+// 2026-12-01（11-29 第 13 条）：没有事要做时整条不渲染
+check('★★ 有待裁决 → visible=true（这条要出现）', pendingOnly.visible === true, String(pendingOnly.visible))
 
 const empty = buildDailyBand([plan('x.md', [])])
 check('★★ 一张卡都没有 → 仍是“本仓还没有冻结的作战计划”（不报 0 张待裁决）',
@@ -130,18 +132,23 @@ check('★★ 一张卡都没有 → 仍是“本仓还没有冻结的作战计�
   && empty.lines[0] === '本仓还没有冻结的作战计划', empty.lines[0])
 check('★ 空态 message 与首行一致（界面/日志同一个口径）', empty.message === empty.lines[0])
 check('★ 空态 stage 为 null（不是造一张空格子出来）', empty.stage === null)
+check('★★ 没有计划且没有待裁决 → visible=false（日志顶部不再常驻一条废话）',
+  empty.visible === false, String(empty.visible))
 
 // 2026-11-03：推进失败会写“未完成”；它必须被单独数出来，不能被“没有冻结的计划”糊过去。
 const reworkOnly = buildDailyBand([plan('x.md', [stage('P0', '未完成'), stage('P1', '完成')])])
 check('★★ 有“未完成”的卡 → 首行报“有 N 张等你返工”，且 kind 不是 ready',
   reworkOnly.kind === 'none' && reworkOnly.reworkCount === 1 && reworkOnly.pendingCount === 0
   && /等你返工/.test(reworkOnly.lines[0]), reworkOnly.lines[0])
+check('★★ 有返工 → visible=true（要能看见）', reworkOnly.visible === true, String(reworkOnly.visible))
 
 // “全做完” ≠ “没有计划”：否则做完计划会看到“本仓还没有冻结的作战计划”。
 const allDone = buildDailyBand([plan('x.md', [stage('P0', '完成'), stage('P1', '完成')])])
 check('★★ 全部阶段完成 → 说“所有阶段都已完成”，不退回“没有计划”话术',
   allDone.kind === 'all-passed' && allDone.doneCount === 2 && allDone.totalCount === 2
   && /所有阶段都已完成/.test(allDone.lines[0]), allDone.lines[0])
+check('★★ 全部完成且没有待裁决 → visible=false（不占日志顶部）',
+  allDone.visible === false, String(allDone.visible))
 
 // 三种“等裁决”写法都算积压（打回/改一句之后都会落到这几个值）
 check('★★ 待裁决 / 待裁决（未冻结）/ 未冻结 都计入 pendingCount',
@@ -155,13 +162,15 @@ check('★★ 待裁决 / 待裁决（未冻结）/ 未冻结 都计入 pendingC
 const allPassed = buildDailyBand([plan('y.md', [stage('P0', '已冻结')])], { 'y.md': { P0: true } })
 check('★ 冻结的格子全通过 → 明确说“都过了判据”，不退回空态话术',
   allPassed.kind === 'all-passed' && /都过了判据/.test(allPassed.lines[0]), allPassed.lines[0])
+check('★★ 全过且无积压 → visible=false（没有要人做的事）', allPassed.visible === false, String(allPassed.visible))
 const allPassedWithPending = buildDailyBand(
   [plan('y.md', [stage('P0', '已冻结'), stage('P1', '待裁决')])], { 'y.md': { P0: true } })
 check('★★ 全过但还有待裁决 → 第二行报出待裁决张数（不让人以为没事了）',
   allPassedWithPending.kind === 'all-passed'
   && /还有 1 张卡待裁决/.test(allPassedWithPending.lines[1]), allPassedWithPending.lines[1])
+check('★★ 全过但有待裁决 → visible=true（还要人裁决）', allPassedWithPending.visible === true, String(allPassedWithPending.visible))
 
-// ── ⑥ 有格子：第一行点名阶段，第二行**带判据原文**（不只是条数） ──────────
+// ── ⑥ 有格子：第一行只点名，第二行只说人话，判据原文进 detail（悬停看） ────
 const rich = plan('demo.md', [stage('P2', '已冻结', {
   title: '每日推进面',
   verdict: '通过 · 2026-10-29',
@@ -172,19 +181,21 @@ const rich = plan('demo.md', [stage('P2', '已冻结', {
   ],
 })])
 const b1 = buildDailyBand([rich])
-check('★ 第一行 = 今天推：计划 · 阶段 · 标题',
-  b1.lines[0] === '今天推：demo · P2 · 每日推进面', b1.lines[0])
-check('★★ 第二行含每条判据的原文（"及其判据"不是只报条数）',
-  b1.stage.criteria.every((c) => b1.lines[1].includes(c)), b1.lines[1])
+check('★ 第一行 = 今天推 P2 · 每日推进面（人话；计划名/文件进 detail）',
+  b1.lines[0] === '今天推 P2 · 每日推进面', b1.lines[0])
+check('★★ 第二行只说人话：判据 3 条 · 还没跑过（不再把 cmd:/str: 铺在首屏）',
+  b1.lines[1] === '判据 3 条 · 还没跑过' && !/cmd:/.test(b1.lines[1]), b1.lines[1])
+check('★★ 判据原文没丢：detail（悬停）里逐条都在',
+  b1.stage.criteria.every((c) => b1.detail.includes(c)), b1.detail)
+check('★ detail 里带计划文件与状态/裁决',
+  b1.detail.includes('demo.md') && /状态 已冻结/.test(b1.detail) && /裁决 通过/.test(b1.detail), b1.detail)
 check('★ criteriaCount / criteriaKinds 与数据一致',
   b1.criteriaCount === 3 && b1.criteriaKinds.cmd === 1 && b1.criteriaKinds.num === 1 && b1.criteriaKinds.str === 1)
-check('★ 第三行带状态 + 裁决，并说明"判据尚未执行"',
-  /状态：已冻结/.test(b1.lines[2]) && /裁决 通过/.test(b1.lines[2]) && /尚未执行/.test(b1.lines[2]), b1.lines[2])
-check('★ 未执行与"已跑过未过"分开说（不把 unknown 说成 fail）',
-  /尚未执行/.test(b1.lines[2]) && !/已跑过/.test(b1.lines[2]))
+check('★★ 第三行是可执行动作（去作战计划跑判据），不是“状态：已冻结”这种机器话',
+  /跑判据/.test(b1.lines[2]) && !/^状态：/.test(b1.lines[2]), b1.lines[2])
 const b2 = buildDailyBand([rich], { 'demo.md': { P2: false } })
-check('★ 有 false 结果 → 第三行说“判据已跑过：未过”',
-  /判据已跑过：未过/.test(b2.lines[2]), b2.lines[2])
+check('★ 有 false 结果 → 第二行说“判据 3 条 · 已跑过，未过”',
+  b2.lines[1] === '判据 3 条 · 已跑过，未过', b2.lines[1])
 
 // 2026-11-02：推的格子之外还有等裁决的卡 → 第三行必须报出来
 const withPending = buildDailyBand([plan('demo.md', [
@@ -199,8 +210,10 @@ check('★ 没有积压时不写“另有 0 张”（不制造噪音）',
 
 const noCriteria = plan('nc.md', [stage('P5', '已冻结', { criteria: [], missing: ['判据'] })])
 const b3 = buildDailyBand([noCriteria])
-check('★ 冻结卡缺判据 → 第二行点名“缺判据，不能算过”，不装看不见',
-  /缺“判据”/.test(b3.lines[1]) && /不能算过/.test(b3.lines[1]), b3.lines[1])
+check('★ 冻结卡缺判据 → 第二行点名“缺判据，不能算过”的等价人话，不装看不见',
+  /还没有判据/.test(b3.lines[1]) && /不能验收/.test(b3.lines[1]), b3.lines[1])
+check('★ 缺判据时第三行让你去补判据（不是让你跑一个不存在的判据）',
+  /补判据/.test(b3.lines[2]), b3.lines[2])
 
 // ── ⑦ 多计划：阶段序号优先，同名序号按文件名（结果稳定） ──────────────────
 const multi = [
@@ -241,9 +254,9 @@ if (!fs.existsSync(PLAN_MD)) {
     if (firstFrozen) {
       check('★ 真卡：选中第一张“已冻结”的阶段卡', real.stage.id === firstFrozen.id,
         JSON.stringify({ picked: real.stage && real.stage.id, firstFrozen: firstFrozen.id, kind: real.kind }))
-      check('★ 真卡：三行且第二行带判据原文',
-        real.lines.length === 3 && firstFrozen.criteria.every((c) => real.lines[1].includes(c)),
-        real.lines[1])
+      check('★ 真卡：三行且判据原文在 detail（悬停看，不铺首屏）',
+        real.lines.length === 3 && firstFrozen.criteria.every((c) => real.detail.includes(c)),
+        real.detail)
     } else {
       // 2026-11-03：真卡已被推到“完成/未完成”，没有已冻结的格子 —— 这不是 bug，
       // 条带必须如实说“没有可推的”，并且不许编一张卡出来。
@@ -279,13 +292,20 @@ const COMPOSER = read('desktop/src/renderer/composables/useDailyBand.ts')
 const APP = read('desktop/src/renderer/App.vue')
 const CSS = read('desktop/src/renderer/styles/app.css')
 check('★ 日志页模板里真有这条带（class="daily-band"）', /class="daily-band"/.test(LOGS))
+// 2026-12-01（11-29 第 13 条）：没有事要做时整条不渲染（visible 由 shared 判定）
+check('★★ 日志页按 visible 渲染（没计划/全做完/全过且无积压时不占顶部）',
+  /v-if="dailyBand && dailyBand\.visible"/.test(LOGS), '模板里没接 visible')
+check('★★ 判据原文进 title（悬停能查），不是首屏三行里铺开',
+  /:title="dailyBand\.detail/.test(LOGS), '模板里没接 detail')
 check('★ 日志页进入时重读（onMounted → loadDailyBand）', /onMounted\(\(\) => \{ void loadDailyBand\(\) \}\)/.test(LOGS))
 check('★ 选格走 shared/dailyBand（界面不自己写规则）',
   /from '\.\.\/\.\.\/shared\/dailyBand'/.test(COMPOSER) && /buildDailyBand\(/.test(COMPOSER))
 // 2026-11-11：草案入口明加了两条（plans:drafts / plans:proposeFromDraft），
 // 于是“恒为 2 个口”变成误伤。判据改成正向白名单（与 e2e-stage-gate / e2e-plan-tab 同口径）：
 // **这条带自己没有新开写口** —— 它仍然只借 plansGet 读，白名单里的四条都不是它加的。
-const DAILY_IPC_ALLOWED = ['plans:get', 'plans:verdict', 'plans:drafts', 'plans:proposeFromDraft']
+// 2026-12-01：白名单补 `plans:memos` / `plans:memoStatus`（作战计划的「规划备忘」是既有功能，
+// 不是这条带加的；此前白名单没跟上，测试自身假红）。这条断言要守的是**这条带不新增写口**。
+const DAILY_IPC_ALLOWED = ['plans:get', 'plans:verdict', 'plans:drafts', 'plans:proposeFromDraft', 'plans:memos', 'plans:memoStatus']
 const dailyIpcNames = (read('desktop/src/main/plan-ipc.ts').match(/guardedHandle\('([^']+)'/g) || [])
   .map((s) => s.replace(/^guardedHandle\('/, '').replace(/'$/, ''))
 check('★ 取数复用 P1 已有的 plansGet，没有新增 IPC 口',

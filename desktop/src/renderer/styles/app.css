@@ -2372,26 +2372,26 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .plan-view { width: 100%; max-width: 1080px; margin: 0 auto; padding: 14px 4px 40px; }
 .plan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .plan-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
-.plan-sub { font-size: 11.5px; color: var(--muted); }
+.plan-sub { font-size: 12.5px; color: var(--muted); }
 .plan-how { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
-  background: var(--tint); color: var(--ink); font-size: 11.5px; line-height: 1.75; }
+  background: var(--tint); color: var(--ink); font-size: 12.5px; line-height: 1.75; }
 .plan-how b { color: var(--accent); }
 /* 折叠态（2026-11-12）：说明只在需要时展开 —— 首屏留给"还有哪几格等我"。 */
 .plan-how.folded { padding: 0; border-style: dashed; background: transparent; }
 .plan-how-toggle {
-  width: 100%; text-align: left; cursor: pointer; font: inherit; font-size: 11.5px;
+  width: 100%; text-align: left; cursor: pointer; font: inherit; font-size: 12.5px;
   color: var(--muted); background: transparent; border: 0; padding: 7px 10px;
   display: flex; align-items: center; gap: 8px;
 }
 .plan-how-toggle:hover { color: var(--ink); }
-.plan-how-more { margin-left: auto; font-size: 10.5px; color: var(--accent); }
+.plan-how-more { margin-left: auto; font-size: 11px; color: var(--accent); }
 .plan-how-body { padding: 0 10px 8px; }
 /* 草案行（2026-11-25 改）：**一份草案一行、全部平铺**。
    原来按项目分组（.pd-group 那一套），暮雨 2026-11-19 反馈「fangcun-base 那一组
    太难找了，三分钟才打开」—— 分组让他要先猜项目再展开。现在行内直接给
    文件名 / 格数 / 项目 / 可不可提，`.pd-group*` 那一组规则已无引用（保留只为不误删历史）。 */
 .pd-proj {
-  font-size: 10.5px; color: var(--muted);
+  font-size: 11px; color: var(--muted);
   padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--tint); white-space: nowrap;
 }
@@ -2401,45 +2401,45 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
   background: var(--tint); border: 1px solid var(--border); }
 .plan-recent .pr-text { flex: 1 1 260px; }
 .plan-recent .pr-text b { color: var(--accent); }
-.plan-recent .pr-done { color: var(--success); font-size: 11.5px; }
+.plan-recent .pr-done { color: var(--success); font-size: 12.5px; }
 .plan-stage.just-verdict { outline: 2px solid var(--accent-soft); outline-offset: 2px; transition: outline-color .2s; }
 .plan-status.ps-frozen { color: var(--accent); border-color: var(--accent-soft); }
 .plan-status.ps-done { color: var(--success); }
 .plan-status.ps-pending { color: var(--warning); }
 .plan-status.ps-rework { color: var(--danger); }
 .plan-run-advance.needs-freeze { opacity: .55; }
-.plan-reload { margin-left: auto; height: 26px; padding: 0 10px; font-size: 11.5px; }
+.plan-reload { margin-left: auto; height: 26px; padding: 0 10px; font-size: 12.5px; }
 .plan-empty { padding: 24px 0; font-size: 12.5px; color: var(--muted); }
 /* 按项目筛（2026-11-05 暮雨第 1 条）——
    8 个项目的阶段卡平铺成一条长页时，翻到自己那一张全靠滚；而"项目是天然的隔离单元"，
    不同项目的 P0 本来就不该并排看。默认仍是"全部"，加筛选不改旧默认。 */
 .plan-projbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-.plan-projbar-label { font-size: 11.5px; color: var(--muted); margin-right: 2px; }
+.plan-projbar-label { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
 .plan-proj-chip { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
   padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px;
-  background: var(--card); color: var(--ink); font-size: 11.5px; font-family: inherit; cursor: pointer; }
+  background: var(--card); color: var(--ink); font-size: 12.5px; font-family: inherit; cursor: pointer; }
 .plan-proj-chip:hover { border-color: var(--accent); }
 .plan-proj-chip.on { border-color: var(--accent); color: var(--accent); background: var(--tint); font-weight: 600; }
-.plan-proj-chip .plan-proj-n { font-size: 10.5px; color: var(--muted); font-weight: 400; }
+.plan-proj-chip .plan-proj-n { font-size: 11px; color: var(--muted); font-weight: 400; }
 /* 规划备忘（2026-11-26）：定向规划的产物 —— 不是任务、不建阶段卡，但必须有家。
    列表只占一行；正文要点开才看（长文进去等于又造一坨）。 */
 .plan-memos { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
   padding: 10px 14px; margin-bottom: 14px; box-shadow: var(--shadow-card); }
 .pm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-top: 1px dashed var(--border); }
 .pm-row:first-of-type { border-top: 0; }
-.pm-status { flex: none; font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+.pm-status { flex: none; font-size: 11px; padding: 1px 7px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--tint); color: var(--muted); }
 .pm-status.pms-new { color: var(--warning); border-color: #f0e0c8; background: #fdf6ec; }
 .pm-status.pms-ok { color: var(--success); }
 .pm-status.pms-old { color: var(--muted); opacity: .8; }
 .pm-title { flex: 1 1 260px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
-.pm-meta { flex: none; font-size: 10.5px; color: var(--muted); }
+.pm-meta { flex: none; font-size: 11px; color: var(--muted); }
 .pm-body { margin: 4px 0 8px; padding: 8px 10px; border: 1px solid var(--border);
   border-radius: 8px; background: var(--tint-2); }
-.pm-focus { font-size: 11.5px; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
-.pm-text { font-size: 11.5px; color: var(--ink); line-height: 1.75; white-space: pre-wrap;
+.pm-focus { font-size: 12.5px; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
+.pm-text { font-size: 12.5px; color: var(--ink); line-height: 1.75; white-space: pre-wrap;
   max-height: 320px; overflow: auto; }
-.plan-code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; background: var(--tint-3); padding: 1px 5px; border-radius: 4px; }
+.plan-code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: var(--tint-3); padding: 1px 5px; border-radius: 4px; }
 /* 投入产出账（0.6.0 P5）：三格各自带“它证明不了什么”；取不到就整格不渲染 */
 .waste-block { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
   padding: 10px 14px; margin-bottom: 14px; box-shadow: var(--shadow-card); }
@@ -2447,7 +2447,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
    做成浅底无阴影 —— 收起的块不该还带着"我是个重要卡片"的重量。 */
 .waste-block.folded { padding: 8px 14px; background: var(--tint-2); box-shadow: none; }
 .waste-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.waste-head b { font-size: 13px; }
+.waste-head b { font-size: 12.5px; }
 .waste-span { font-size: 11px; color: var(--muted); }
 .waste-brief-i { display: inline-flex; align-items: baseline; gap: 4px; margin-right: 14px;
   font-size: 12.5px; color: var(--ink); white-space: nowrap; }
@@ -2460,16 +2460,16 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .waste-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .waste-cell { background: var(--tint); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; min-width: 0; }
 .waste-label { font-size: 11px; color: var(--muted); }
-.waste-value { font-size: 15px; font-weight: 700; color: var(--ink); margin: 2px 0 3px; }
+.waste-value { font-size: 16px; font-weight: 700; color: var(--ink); margin: 2px 0 3px; }
 .waste-detail { font-size: 11px; color: var(--ink); opacity: .82; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; }
-.waste-caveat { font-size: 10.5px; color: var(--muted); line-height: 1.55; margin-top: 4px; }
-.waste-empty { font-size: 12px; color: var(--muted); padding: 8px 0; }
-.waste-error { color: var(--danger-text); font-size: 12px; }
+.waste-caveat { font-size: 11px; color: var(--muted); line-height: 1.55; margin-top: 4px; }
+.waste-empty { font-size: 12.5px; color: var(--muted); padding: 8px 0; }
+.waste-error { color: var(--danger-text); font-size: 12.5px; }
 .plan-doc { margin-bottom: 18px; }
 .plan-doc-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.plan-doc-head b { font-size: 14px; }
+.plan-doc-head b { font-size: 12.5px; }
 .plan-file { font-size: 11px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
-.plan-stat { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+.plan-stat { margin-left: auto; font-size: 12.5px; color: var(--muted); }
 .plan-stage { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--shadow-card); }
 .plan-stage.bad { border-color: #e6b9b3; background: #fffbfa; }
 /* 已完成折叠（2026-11-08 第 8 条）：做完的卡只留一行，压暗 + 去掉阴影 —— 它是背景，不是待办 */
@@ -2495,23 +2495,23 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 /* 展开态那个「收起」：与折叠提示同一行为，但**视觉上要能区分**
    （2026-11-14 P2-2）——展开之后按钮还在原位置，不做区分会让人以为"点了没用"。 */
 .plan-fold-hint.on { align-self: flex-start; margin: 6px 0 2px; padding: 1px 8px; border-radius: 999px;
-  background: var(--tint-2); color: var(--accent); font-size: 10.5px; display: inline-block; }
-.plan-count { font-size: 11.5px; color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
+  background: var(--tint-2); color: var(--accent); font-size: 11px; display: inline-block; }
+.plan-count { font-size: 12.5px; color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
 
 .plan-stage-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .plan-id { font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 999px; padding: 1px 8px; }
-.plan-title { font-size: 13px; font-weight: 700; }
+.plan-title { font-size: 12.5px; font-weight: 700; }
 .plan-status { font-size: 11px; color: var(--muted); background: var(--tint-3); border-radius: 999px; padding: 1px 8px; }
 /* 完成证据（P4）：判据全过后写进卡里的一行引用；截断时 title 有全文 */
 .plan-evidence { font-size: 11px; color: var(--success); border: 1px solid var(--border); border-radius: 999px;
   padding: 1px 8px; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-miss { font-size: 11px; color: var(--danger-text); font-weight: 600; }
 .plan-ok { font-size: 11px; color: var(--ok-text); }
-.plan-what { font-size: 12px; color: var(--muted); line-height: 1.7; margin-bottom: 6px; }
+.plan-what { font-size: 12.5px; color: var(--muted); line-height: 1.7; margin-bottom: 6px; }
 .plan-block { margin-top: 6px; }
-.plan-block-h { font-size: 11.5px; font-weight: 700; color: var(--ink); margin-bottom: 3px; }
+.plan-block-h { font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 3px; }
 .plan-block-miss { margin-left: 6px; color: var(--danger-text); font-weight: 400; }
-.plan-ul { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.75; color: var(--ink); }
+.plan-ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.75; color: var(--ink); }
 /* ── 判据的“人说”（2026-11-15 暮雨第 1 条：看不懂的判据 + 界面一坨）───────────
    三条设计取舍，别顺手改回去：
    ① 人话在上、原文在下：原文不删（验收凭据），但降到 11px/弱色 ——
@@ -2525,18 +2525,18 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
    一行里只放"这是什么 + 这次验什么"，原文另起一行小字 —— 一眼扫下来是两个层次，不是三个。 */
 .plan-crit-line { display: flex; align-items: baseline; gap: 6px; }
 .plan-crit-kind { flex: none; padding: 0 5px; border-radius: 4px;
-  background: var(--tint); color: var(--accent); font-size: 10.5px; line-height: 15px; }
-.plan-crit-plain { font-size: 12px; color: var(--ink); }
+  background: var(--tint); color: var(--accent); font-size: 11px; line-height: 15px; }
+.plan-crit-plain { font-size: 12.5px; color: var(--ink); }
 .plan-crit-raw { display: block; margin-top: 1px; padding-left: 2px; font-family: ui-monospace, Consolas, monospace;
-  font-size: 10.5px; color: var(--muted); word-break: break-all; }
+  font-size: 11px; color: var(--muted); word-break: break-all; }
 .plan-crit-more { margin-top: 3px; font-size: 11px; color: var(--accent); cursor: pointer; }
 .plan-crit-more:hover { text-decoration: underline; }
 .plan-run-plain { color: var(--ink); }
-.plan-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.plan-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .plan-table th, .plan-table td { border: 1px solid var(--border); padding: 4px 7px; text-align: left; vertical-align: top; }
 .plan-table th { background: var(--tint-3); font-weight: 700; }
 .plan-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
-.plan-acts button { height: 28px; padding: 0 12px; font-size: 12px; }
+.plan-acts button { height: 28px; padding: 0 12px; font-size: 12.5px; }
 /* 守卫要求"模板里出现的每个 class 都要有自己的规则"（不许借邻居） */
 /* 2026-11-12：几何交给基座 success 变体（tool 档 = 28，与老 `.ok` 同一组令牌），这里只剩字重 */
 .plan-act-pass { font-weight: 600; }
@@ -2560,9 +2560,9 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 /* ── 待裁决清单（2026-11-02）：此前这些卡在界面上等于不存在 ── */
 .plan-pending { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--accent-soft); border-radius: 12px; background: var(--tint); }
 .plan-pending-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink); }
-.plan-pending-hint { font-size: 11.5px; color: var(--muted); }
+.plan-pending-hint { font-size: 12.5px; color: var(--muted); }
 .plan-pending-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.plan-pending-item { height: 26px; padding: 0 10px; font-size: 11.5px; border: 1px solid var(--border); border-radius: 999px; background: #fff; }
+.plan-pending-item { height: 26px; padding: 0 10px; font-size: 12.5px; border: 1px solid var(--border); border-radius: 999px; background: #fff; }
 .plan-pending-id { font-weight: 700; margin-right: 6px; color: var(--accent); }
 .plan-pending-title { color: var(--ink); }
 .plan-pending-miss { margin-left: 6px; color: var(--danger-text); }
@@ -2570,7 +2570,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
    按钮与结果块各自独立类名（不复用 .plan-act-*）：旧断言按 class 数过，复用会凭空变红。 */
 .plan-run-checks { font-weight: 500; }
 .plan-run-advance { font-weight: 600; }
-.plan-run { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--tint-3); font-size: 11.5px; }
+.plan-run { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--tint-3); font-size: 12.5px; }
 .plan-run.bad { border-color: #e6b9b3; background: #fffbfa; }
 .plan-run-head { font-weight: 700; color: var(--ink); line-height: 1.6; }
 .plan-run-list { margin: 6px 0 0; padding-left: 0; list-style: none; }
@@ -2650,8 +2650,8 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 
 
 
-.plan-title { font-size: 13px; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plan-status { font-size: 10px; padding: 1px 6px; border-radius: 6px; font-weight: 600; white-space: nowrap; }
+.plan-title { font-size: 12.5px; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-status { font-size: 11px; padding: 1px 6px; border-radius: 6px; font-weight: 600; white-space: nowrap; }
 
 /* Edit modal */
 .deadline { color: var(--muted); font-size: 11px; }
@@ -3093,7 +3093,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 #plans-modal textarea { resize: vertical; min-height: 54px; }
 /* 规划列表行 + 状态徽标（草稿琥珀/进行中绿/已放弃红，与看板状态色一致） */
 .plan-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-top: 8px; }
-.plan-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
+.plan-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink); }
 .plan-row-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-badge { flex: none; font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted); }
 .plan-badge[data-plan-status="draft"] { background: #fdf3e0; border-color: #e8d5ae; color: #8a6d2f; }
@@ -3102,9 +3102,9 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .plan-badge[data-plan-status="abandoned"] { background: #f6e2e2; border-color: #e2c4c4; color: #8a4343; }
 /* 决策点块：问题加粗一行 + 选项按钮组（已选项高亮 pri） */
 .plan-dp { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
-.plan-dp-q { font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+.plan-dp-q { font-size: 12.5px; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
 .plan-dp-opts { display: flex; flex-wrap: wrap; gap: 6px; }
-.plan-dp-opts button { padding: 4px 10px; font-size: 12px; }
+.plan-dp-opts button { padding: 4px 10px; font-size: 12.5px; }
 #plan-new-modal textarea { resize: vertical; min-height: 66px; }
 /* 规划管理弹窗主体（2026-10-16 第 1 项）：与 AI 规划弹窗同族尺寸 */
 #plans-modal {
@@ -4818,8 +4818,8 @@ button[data-cost]::after {
    一行一格的排版与「待裁决清单」同节奏（先看还欠什么，再看能不能提）。 */
 .plan-drafts { margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--tint-2); }
 .pd-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-.pd-label { font-size: 11.5px; color: var(--muted); }
-.pd-sel { font-family: inherit; font-size: 11.5px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--ink); }
+.pd-label { font-size: 12.5px; color: var(--muted); }
+.pd-sel { font-family: inherit; font-size: 12.5px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--ink); }
 .pd-hint { font-size: 11px; color: var(--muted); }
 .pd-card { border-top: 1px dashed var(--border); padding-top: 8px; margin-top: 8px; }
 .pd-card:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
@@ -4830,7 +4830,7 @@ button[data-cost]::after {
 .pd-title { font-size: 12.5px; }
 .pd-miss { font-size: 11px; color: #a03a3a; }
 .pd-ok { font-size: 11px; color: var(--ok-text); }
-.pd-msg { margin-top: 8px; font-size: 11.5px; color: var(--ink); }
+.pd-msg { margin-top: 8px; font-size: 12.5px; color: var(--ink); }
 .pd-broken { margin-top: 8px; font-size: 11px; color: #a03a3a; }
 /* 2026-11-12 第二轮：提成时就地改三块。
    编辑框与计划卡里的「改一句」同节奏（.plan-ta 的几何），但**默认收起** ——
@@ -4838,8 +4838,8 @@ button[data-cost]::after {
 .pd-editing { font-size: 11px; color: var(--accent, #6b5b95); }
 .pd-changed { font-size: 11px; color: var(--muted); }
 .pd-edit { margin: 6px 0 10px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; background: var(--card); }
-.pd-edit-l { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
-.pd-edit-hint { margin-left: 6px; font-size: 10.5px; color: var(--muted); opacity: .8; }
+.pd-edit-l { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+.pd-edit-hint { margin-left: 6px; font-size: 11px; color: var(--muted); opacity: .8; }
 .pd-ta { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 7px 9px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
   color: var(--ink); font-size: 12px; line-height: 1.55; resize: vertical; }

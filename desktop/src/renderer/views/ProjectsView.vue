@@ -10,7 +10,7 @@
            删除入口原来只在每张项目卡右上角那个小 🗑 上，这里明写出来省得再找。 -->
       <div class="pv-tools">
         <button class="pri" title="在 registry.yaml 里登记一个新项目" @click="ctl.openNewProject">＋ 新建项目</button>
-        <span class="pv-tools-hint">删除项目登记：每张项目卡右上角的 🗑（只删登记，不动任务卡与文件）</span>
+        <span class="pv-tools-hint">删除项目：每张卡右上角 🗑（只删登记，不动任务卡与文件）</span>
       </div>
       <!-- 第 7 条：项目章程缺口一眼可见 + 一键补骨架（原先只能逐个点开卡看） -->
       <div class="charter-bar">

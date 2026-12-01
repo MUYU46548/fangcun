@@ -1223,6 +1223,25 @@ export function memoryOverview() {
   }
 }
 
+/** 回收站里还在的条目 id（体检时把“被移进回收站”当成存在，不是悬空） */
+function trashedMemoryIds(): Set<string> {
+  const out = new Set<string>()
+  let names: string[] = []
+  try { names = fs.readdirSync(memoryTrashDirPath()) } catch { return out }
+  for (const name of names) {
+    if (!name.endsWith('.md') || name.startsWith('.')) continue
+    // 重名时文件名是 `<id>.1.md`；先按文件名兜底，再按 frontmatter 的 id 精确认
+    out.add(name.replace(/\.md$/, '').replace(/\.\d+$/, ''))
+    try {
+      const text = fs.readFileSync(path.join(memoryTrashDirPath(), name), 'utf-8')
+      const { fm } = parseFrontmatter(text)
+      const id = String(fm['id'] || '').trim()
+      if (id) out.add(id)
+    } catch { /* 坏文件跳过：体检会另报 */ }
+  }
+  return out
+}
+
 /** 体检：迁移/写坏时给出逐条问题，不静默。 */
 export function memoryCheck(): {
   ok: boolean
@@ -1230,6 +1249,10 @@ export function memoryCheck(): {
   counts: { total: number; claims: number; legacy: number; evidence: number; pinned: number }
 } {
   const rows = scanEntries()
+  // 2026-12-01：被取代的旧条目可以被用户移进回收站（「已驳回 → 移入回收站」）。
+  // 它不在活跃区，但**并没有丢失** —— 回收站里的 id 也算存在，否则会报一条假悬空链
+  //（真实现场：mem-20261129-22/23/24 的 `取代:` 指向已被移入 .trash 的三条旧条目）。
+  const trashed = trashedMemoryIds()
   const issues: string[] = []
   const seenIds = new Map<string, string>()
   for (const r of rows) {
@@ -1248,7 +1271,7 @@ export function memoryCheck(): {
       if (!ep.startsWith(root + path.sep)) issues.push(`${at}: 证据路径逃出 memory/`)
       else if (!fs.existsSync(ep)) issues.push(`${at}: 证据文件不存在 ${r.evidencePath}`)
     }
-    if (r.supersedes && !rows.some((x) => x.id === r.supersedes)) {
+    if (r.supersedes && !rows.some((x) => x.id === r.supersedes) && !trashed.has(r.supersedes)) {
       issues.push(`${at}: 取代的 id 不存在 ${r.supersedes}`)
     }
     if (r.id) {
@@ -1466,9 +1489,9 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
   const evidenceErr = validateEvidencePath(String(raw?.evidencePath || ''))
   if (evidenceErr) return { ok: false, error: evidenceErr }
 
-  // 取代的 id 必须存在；否则落一条悬空链
+  // 取代的 id 必须存在（活跃区或回收站）；否则落一条悬空链
   const supersedes = String(raw?.supersedes || '').trim()
-  if (supersedes && !scanEntries().some((r) => r.id === supersedes)) {
+  if (supersedes && !scanEntries().some((r) => r.id === supersedes) && !trashedMemoryIds().has(supersedes)) {
     return { ok: false, error: `取代的 id 不存在：${supersedes}` }
   }
 

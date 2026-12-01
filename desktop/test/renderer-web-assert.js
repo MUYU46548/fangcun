@@ -3154,6 +3154,33 @@
         $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim()).join('|'))
       check('★ “作战计划”摆法渲染出来（PlanView 真挂上）',
         await waitFor(() => $$('#board.pv .plan-view').length === 1, 5000, '作战计划'))
+      // 2026-12-01（11-29 第 13 条「一堆大大小小的字很丑」）：先量分布，再统一到 3 档。
+      // 只量**正文/标题文本**：按钮有自己的两档尺寸（基座 12 / 11.5，全站共用），
+      // 容器 div 上没有直接文本（`textContent` 会带出子按钮）—— 这两类都不算“一堆字号”。
+      {
+        const counts = new Map()
+        for (const el of $$('.plan-view *')) {
+          if (el.tagName === 'BUTTON' || el.closest('button')) continue
+          const direct = Array.from(el.childNodes || []).some((n) => n.nodeType === 3 && String(n.textContent || '').trim())
+          if (!direct || !el.offsetParent) continue
+          const t = (el.textContent || '').trim()
+          if (!t) continue
+          const fs = getComputedStyle(el).fontSize
+          if (!counts.has(fs)) counts.set(fs, { n: 0, samples: [] })
+          const c = counts.get(fs)
+          c.n++
+          if (c.samples.length < 3) c.samples.push((el.className || el.tagName) + '｜' + t.slice(0, 18))
+        }
+        const dist = Array.from(counts.entries())
+          .sort((a, b) => parseFloat(b[0]) - parseFloat(a[0]))
+          .map(([k, v]) => `${k}×${v.n}（${v.samples.join(' / ')}）`)
+        // 三档：16 = 页标题 / 12.5 = 正文 / 11 = 次要信息。多出任何一档都红。
+        const ALLOWED = new Set(['16px', '12.5px', '11px'])
+        const sizes = Array.from(counts.keys())
+        check('★★ 作战计划首屏字号 ≤3 档（16 标题 / 12.5 正文 / 11 次要）',
+          sizes.every((s) => ALLOWED.has(s)) && sizes.length <= 3,
+          dist.join(' | '))
+      }
       // ── 投入产出账（2026-11-15 改：默认收起成一行）────────────────────
       // 为什么改成"先验收起、再展开验三格"：这一块在首屏占掉近一屏，而它不是这一页的动作
       // （进来是裁决/推格）。但**收起不等于隐藏**：收起态必须仍给关键读数 + 口径边界。
@@ -3999,22 +4026,27 @@
 
     // ── 每日推进面（0.6.0 P2“今天推哪一格”）──────────────────────────
     // 判据不是"有块 UI"，而是：① 挂在日志页（不新开页面）；② **恒 3 行**；
-    // ③ 第一行点名今天推的那一格、第二行带**判据原文**（这条是 P2 里程碑的原话）。
+    // ③ 首屏只写人话（今天推哪一格 / 判据几条、跑没跑 / 下一步去哪）；
+    //    判据原文进 title（2026-12-01 · 11-29 第 13 条「看不懂、一堆机器话」）。
     const dbLines = $$('.daily-band .db-line').map((x) => (x.textContent || '').trim())
+    const dbTitle = (($('.daily-band') || {}).getAttribute ? ($('.daily-band') || {}).getAttribute('title') : '') || ''
     check('★ 日志页顶部有“每日推进面”（.logs-sticky 里的 .daily-band，不是新开的一页）',
       !!$('.logs-sticky .daily-band'))
-    check('★★ 推进面恒 3 行：今天推哪一格 / 判据 / 状态',
+    check('★★ 推进面恒 3 行：今天推哪一格 / 判据情况 / 下一步',
       dbLines.length === 3, dbLines.length + ' 行：' + dbLines.join(' || '))
-    check('★★ 第一行点名推哪一格、第二行带判据原文（不是只报条数）',
-      /^今天推：/.test(dbLines[0] || '') && /判据 3 条/.test(dbLines[1] || '') && /cmd: echo ok/.test(dbLines[1] || ''),
-      dbLines.slice(0, 2).join(' || '))
+    check('★★ 第一行点名推哪一格、第二行只说人话（判据原文进 title）',
+      /^今天推 P0 · 格式与机检$/.test(dbLines[0] || '')
+        && /判据 3 条 · 还没跑过/.test(dbLines[1] || '')
+        && !/cmd:/.test(dbLines[1] || '')
+        && /cmd: echo ok/.test(dbTitle),
+      dbLines.slice(0, 2).join(' || ') + ' ｜ title=' + dbTitle.slice(0, 80))
     check('★ 需要人动时才有“去作战计划”跳转（2026-11-03：找入口找了好久）',
       (() => {
         const b = $('.daily-band .db-go')
         return !!b && /去作战计划|去裁决/.test(b.textContent || '')
       })(), (($('.daily-band .db-go') || {}).textContent || '没有 .db-go'))
-    check('★ 第三行说清状态与判据执行情况',
-      /状态：已冻结/.test(dbLines[2] || '') && /尚未执行/.test(dbLines[2] || ''), dbLines[2])
+    check('★ 第三行是可执行动作（去跑判据），不是“状态：已冻结”这种机器话',
+      /跑判据/.test(dbLines[2] || '') && !/^状态：/.test(dbLines[2] || ''), dbLines[2])
     // 2026-11-02（暮雨“待裁决的东西在哪里？没看见”）：这条带以前只认“已冻结”，
     // 等裁决的卡在唯一日频入口里一个字都没有。夹具里 P1 是待裁决 → 必须被数出来。
     check('★★ 待裁决的卡在日志页也被数出来（第三行“另有 N 张待裁决”）',

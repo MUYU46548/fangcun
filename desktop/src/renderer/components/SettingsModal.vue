@@ -51,7 +51,7 @@
       <DiagSettings :active="ctl.settingsTab === 'diag'" />
       <div class="sect" id="set-log-retain" v-show="ctl.settingsTab === 'data'">
         <h4>日志清理</h4>
-        <div class="hint">已完成日志默认保留这么多天，到期后点日志页的“清理超期”标为“已归档”（只改状态，不删文件）。逐条完成时填的天数仍然优先。</div>
+        <div class="hint">已完成日志保留这么多天；到期后「清理超期」只标归档，不删文件。逐条完成时填的天数优先。</div>
         <div class="sect-btns retain-row">
           <input type="number" min="0" step="1" class="retain-input"
             v-model.number="ctl.logRetainDefault" @change="ctl.onLogRetainDefaultChange" />
@@ -61,7 +61,7 @@
       <!-- 2026-10-03 卡 012：看板已完成任务自动归档（仿日志清理；**默认关闭**） -->
       <div class="sect" id="set-board-archive" v-show="ctl.settingsTab === 'data'">
         <h4>看板归档</h4>
-        <div class="hint">“已完成”且超过这么多天没更新过的任务，会被移进归档区（“归档”标签里能看到、可随时还原，文件不会被删）。0 = 关闭。</div>
+        <div class="hint">已完成且这么多天没更新的任务移进归档区（在「归档」里，可还原，文件不删）。0 = 关闭。</div>
         <div class="sect-btns retain-row">
           <input type="number" min="0" step="1" class="retain-input"
             v-model.number="ctl.archiveDays" @change="ctl.onArchiveDaysChange" />
