@@ -503,6 +503,40 @@ check('★ 坏的草案在 broken 里点名（不静默丢）', (() => {
     String(md).slice(0, 80))
 }
 
+// ══ G. 一次提成的失败说明：同一原因只写一次（2026-12-01 · 11-29 第 13 条）══
+// 用户原话：「把同一句理由逐格重复 4 遍，字号大小不一」。
+// 判据：4 格都因同一原因失败时，那句话在屏幕上**只出现 1 次**；受影响的是哪几格仍要列全。
+{
+  const { describeProposeFailures } = require(path.join(DIST, 'shared', 'planFailures.js'))
+  const same = describeProposeFailures([
+    { id: 'P1', reason: '没带澄清卷' },
+    { id: 'P2', reason: '没带澄清卷' },
+    { id: 'P3', reason: '没带澄清卷' },
+    { id: 'P4', reason: '没带澄清卷' },
+  ])
+  check('★★ 四格同一原因 → 原因只出现 1 次（不再逐格重复 4 遍）',
+    (same.match(/没带澄清卷/g) || []).length === 1, same)
+  check('★ 受影响的是哪几格照样列出来（P1–P4 都在）',
+    ['P1', 'P2', 'P3', 'P4'].every((x) => same.includes(x)), same)
+  const mixed = describeProposeFailures([{ id: 'P1', reason: '没带澄清卷' }, { id: 'P2', reason: '重号' }])
+  check('★ 不同原因逐条写、不合并成“未知原因”',
+    /P1：没带澄清卷/.test(mixed) && /P2：重号/.test(mixed), mixed)
+  check('★ 空列表返回空串（不硬造一句“没提成 0 格”）', describeProposeFailures([]) === '')
+  // 现场原句：4 格的报错只有括号里的格号/标题不同，其余一模一样（11-29 截图）
+  const perStage = describeProposeFailures([
+    { id: 'P0', reason: '这一格已经在计划卡里了（P0【既有红：让回归基线可信】） —— 同一格不用再提一次；要改它请在界面上用「改一句」' },
+    { id: 'P1', reason: '这一格已经在计划卡里了（P1【底图生成第一轮：参数面板 → 道路 → 气候派生补全】） —— 同一格不用再提一次；要改它请在界面上用「改一句」' },
+    { id: 'P2', reason: '这一格已经在计划卡里了（P2【底图生成第二轮：河流阈值口径收口】） —— 同一格不用再提一次；要改它请在界面上用「改一句」' },
+    { id: 'P3', reason: '这一格已经在计划卡里了（P3【收口：主线一轮的可验证产物】） —— 同一格不用再提一次；要改它请在界面上用「改一句」' },
+  ])
+  check('★★ 逐格不同的只是 `（P<n>【标题】）` 时也能归并：同一句原因只出现 1 次',
+    (perStage.match(/同一格不用再提一次/g) || []).length === 1, perStage)
+  check('★ 归并后仍列出全部格号（P0–P3 一个不少）',
+    ['P0', 'P1', 'P2', 'P3'].every((x) => perStage.includes(x)), perStage)
+  check('★ 摘要里剥掉了逐格的标题（不再把 P0 的括号原文复制 4 遍）',
+    !perStage.includes('既有红：让回归基线可信'), perStage)
+}
+
 console.log('')
 if (failures.length) { console.log('失败明细：'); failures.forEach((x) => console.log('  · ' + x)) }
 console.log(`通过 ${pass} / 失败 ${fail}`)

@@ -74,6 +74,8 @@ const store = {
       confidence: 0.8, importance: 3, pinned: false, legacy: false,
       evidence: '这条用来验证「默认不返回已撤销」。',
       file: 'memory/incidents/c.md', tags: [],
+      // 2026-12-01：被取代的旧条目要能在详情里追到新条目的一句话（11-29 第 7 条后半）
+      supersededBy: 'lesson-20261117-01',
     },
     {
       id: 'mem-20261119-01', type: '事故', scope: '', project: 'fangcun-base',

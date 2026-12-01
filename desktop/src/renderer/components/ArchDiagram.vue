@@ -213,15 +213,13 @@ function submitReject(): void {
         </div>
         <div class="archd-side-block" v-else>
           <div class="archd-side-h">怎么读</div>
-          <div class="archd-side-note" v-if="isFileView">
-            这是文件级视图：一个方块 = 一个真实代码文件（数字是 1）。
-            连线有<strong>加载</strong>（HTML 里 &lt;script src&gt; 的顺序）和<strong>引用</strong>（符号在一个文件里声明、在另一个文件里被用到）。
-            点一个方块看它的路径与证据；不认可哪一块，就点开它再点“剔除这一块”。
+          <div class="archd-side-note" v-if="isFileView"
+            title="文件级视图：一个方块 = 一个真实代码文件（数字是 1）。连线有两种：加载 = HTML 里 &lt;script src&gt; 的顺序；引用 = 符号在一个文件里声明、在另一个文件里被用到。点一个方块看它的路径与证据；不认可哪一块，就点开它再点“剔除这一块”。">
+            一个方块 = 一个真实代码文件。连线：<strong>加载</strong>（HTML 脚本顺序）/ <strong>引用</strong>（谁用了谁的全局符号）。
           </div>
-          <div class="archd-side-note" v-else>
-            点一个方块看它由哪些文件构成；点一下再点一次取消。
-            方块里的大数字是扫到的代码文件数，不是"应该有"的模块数。
-            不认可哪一块，就点开它再点“剔除这一块”。
+          <div class="archd-side-note" v-else
+            title="点一个方块看它由哪些文件构成；点一下再点一次取消。方块里的大数字是扫到的代码文件数，不是“应该有”的模块数。不认可哪一块，就点开它再点“剔除这一块”。">
+            点方块看它由哪些文件构成。数字是扫到的文件数，不是“应该有”的模块数。
           </div>
           <div class="archd-side-none">没有选中的节点</div>
         </div>
@@ -271,9 +269,9 @@ function submitReject(): void {
     </div>
 
     <div class="archd-foot">
-      <div class="archd-foot-text">
-        节点只来自真实存在的目录 / 文件；连线只来自真实的 import / IPC / &lt;script src&gt; 计数 —— 没有证据的地方不画箭头，也不编模块。
-        <b>导出前必须过校验并点“通过”</b>：没签字的图不会导出。
+      <div class="archd-foot-text"
+        title="节点只来自真实存在的目录 / 文件；连线只来自真实的 import / IPC / script src 计数 —— 没有证据的地方不画箭头，也不编模块。导出前必须过校验并点“通过”：没签字的图不会导出。">
+        节点 / 连线都来自真实代码；导出前要过校验，并由你点「通过」。
       </div>
       <div class="archd-foot-acts">
         <template v-if="!rejecting">

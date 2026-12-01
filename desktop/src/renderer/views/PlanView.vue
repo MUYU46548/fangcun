@@ -410,6 +410,7 @@ import { explainCriteria, foldPlan } from '../../shared/criteriaExplain'
 import { readUiPref, saveUiPref } from '../prefs'
 import { formatEvidence, planSummary } from '../../shared/evidenceText'
 import { toPlain } from '../../shared/plain'
+import { describeProposeFailures } from '../../shared/planFailures'
 
 interface Stage {
   id: string; title: string; status: string; what: string
@@ -797,7 +798,7 @@ async function proposeReadyStages(d: any): Promise<void> {
   draftBusy.value = true
   draftMsg.value = ''
   const okIds: string[] = []
-  const failed: string[] = []
+  const failed: Array<{ id: string; reason: string }> = []
   try {
     for (const s of ready) {
       try {
@@ -807,9 +808,9 @@ async function proposeReadyStages(d: any): Promise<void> {
           draft: String(d?.file || ''), stageId: String(s?.id || ''), deck: draftDeck.value, patch,
         })
         if (r?.ok) okIds.push(String(s.id))
-        else failed.push(`${s.id}（${r?.error || '未知原因'}）`)
+        else failed.push({ id: String(s.id), reason: String(r?.error || '未知原因') })
       } catch (e: any) {
-        failed.push(`${s.id}（${e?.message || e}）`)
+        failed.push({ id: String(s.id), reason: String(e?.message || e) })
       }
     }
   } finally {
@@ -817,7 +818,7 @@ async function proposeReadyStages(d: any): Promise<void> {
   }
   const parts = [`已提成 ${okIds.length} 格`]
   if (okIds.length) parts[0] += `：${okIds.join(' / ')}`
-  if (failed.length) parts.push(`没提成 ${failed.length} 格 —— ${failed.join('；')}`)
+  if (failed.length) parts.push(describeProposeFailures(failed))
   draftMsg.value = parts.join('；')
   msg.value = draftMsg.value
   msgType.value = failed.length ? 'bad' : 'ok'

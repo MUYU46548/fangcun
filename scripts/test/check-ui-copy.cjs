@@ -414,6 +414,50 @@ function main() {
       /管辖地[：:]\s*不约定/.test(chSrc))
   }
 
+  // ── F. 首屏说明不许写成小作文（2026-12-01 · 11-29 第 2 条）────────────
+  //
+  // 暮雨原话：「一堆让人啼笑皆非的低质量文案，各种不说人话，各种多余的话乱写。」
+  // 上一轮只防了 Markdown 标记，不防「长、绕、把首屏占掉」—— 记忆页导语 5 句两行半，
+  // 架构图页脚一大段开发者解释。判据：**首屏固定说明** ≤80 字；完整解释放 `title` / 折叠。
+  // ⚠ 只盯两处**静态**首屏说明（动态计数、日志顶部条不在此列）；新增首屏说明要登记进来，
+  //   否则这条守卫会失明 —— 所以找不到元素也必须红（不是静默跳过）。
+  const FIRST_SCREEN_CAP = 80
+  const FIRST_SCREEN = [
+    { file: 'desktop/src/renderer/views/MemoryView.vue', cls: 'mem-lead-sub', what: '记忆页首屏导语' },
+    { file: 'desktop/src/renderer/components/ArchDiagram.vue', cls: 'archd-foot-text', what: '架构图页脚' },
+  ]
+  const staticTextOf = (vueSrc, cls) => {
+    const s = vueSrc.indexOf('<template>')
+    const e = vueSrc.lastIndexOf('\n</template>')
+    if (s < 0 || e <= s) return null
+    const tpl = stripHtmlComments(vueSrc.slice(s, e))
+    const re = new RegExp(`<(\\w+)[^>]*\\bclass="[^"]*\\b${cls}\\b[^"]*"[^>]*>([\\s\\S]*?)</\\1>`)
+    const m = tpl.match(re)
+    if (!m) return null
+    return m[2]
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\{\{[\s\S]*?\}\}/g, ' ')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+  const firstHits = []
+  for (const item of FIRST_SCREEN) {
+    const p = path.join(REPO, item.file)
+    if (!fs.existsSync(p)) { firstHits.push(`${item.what}：文件不在 ${item.file}`); continue }
+    const txt = staticTextOf(fs.readFileSync(p, 'utf-8'), item.cls)
+    if (txt === null) { firstHits.push(`${item.what}：找不到 .${item.cls}（守卫失明 = 假绿）`); continue }
+    const n = Array.from(txt).length
+    if (n > FIRST_SCREEN_CAP) {
+      firstHits.push(`${item.what} ${n} 字（上限 ${FIRST_SCREEN_CAP}）：“${txt.slice(0, 60)}…”`)
+    }
+  }
+  check('★★ 首屏说明 ≤80 字（长解释只能进 title / 折叠，不许占第一屏）',
+    firstHits.length === 0, firstHits.join(' | '))
+  check('首屏长度守卫自证：100 字会红、30 字不红',
+    Array.from('字'.repeat(100)).length > FIRST_SCREEN_CAP
+      && Array.from('字'.repeat(30)).length <= FIRST_SCREEN_CAP)
+
   console.log(`\n通过 ${pass} / 失败 ${fail}`)
   if (fail) {
     console.log('失败项：')

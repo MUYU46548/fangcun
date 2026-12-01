@@ -11169,6 +11169,35 @@
       const revokedChip = $$('.memory-view .mem-status-chips button').find((b) => /已驳回/.test(b.textContent || ''))
       if (revokedChip) revokedChip.click()
       const hasRevokedRow = await waitFor(() => $$('.memory-view .mem-item').length > 0, 3000, 'revoked rows')
+      // 2026-12-01（11-29 第 7 条后半）：被取代的旧条目，详情要能追到「新条目说的是什么」
+      {
+        await waitFor(
+          () => $$('.memory-view .mem-item').some((el) => /一条已撤销的教训/.test(el.textContent || '')),
+          4000, 'superseded row'
+        )
+        const supRow = $$('.memory-view .mem-item').find((el) => /一条已撤销的教训/.test(el.textContent || ''))
+        const supDetail = supRow
+          ? Array.prototype.slice.call(supRow.querySelectorAll('button'))
+            .find((b) => (b.textContent || '').indexOf('详情') >= 0)
+          : null
+        if (supDetail) {
+          supDetail.click()
+          // 新条目是异步读的：等那一句话真的填进来（不是只等盒子出现）
+          const gotClaim = await waitFor(() => {
+            const el = $('.mem-superseded')
+            return !!el && /用户问「可不可以」/.test(el.textContent || '')
+              && /lesson-20261117-01/.test(el.textContent || '')
+          }, 4000, 'superseded claim')
+          const supText = (($('.mem-superseded') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 120)
+          check('★★ 被取代的旧条目详情能追到新条目的一句话（不再只有一个 id）',
+            !!gotClaim, supText || '没有 .mem-superseded')
+          const closeSup = $$('.mem-preview button').find((b) => (b.textContent || '').trim() === '关闭')
+          if (closeSup) closeSup.click()
+          await sleep(200)
+        } else {
+          check('★★ 被取代的旧条目详情能追到新条目的一句话（前置：已驳回行有详情）', false, '没有详情按钮')
+        }
+      }
       const trashBtn = $$('.memory-view .mem-item button').find((b) => (b.textContent || '').indexOf('移入回收站') >= 0)
       check('★★ 已驳回行内有「移入回收站」按钮（不再藏在筛选面板里）', hasRevokedRow && !!trashBtn,
         $$('.memory-view .mem-item button').map((b) => (b.textContent || '').trim()).slice(0, 8).join('|'))

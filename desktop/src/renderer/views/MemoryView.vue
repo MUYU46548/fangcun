@@ -10,10 +10,11 @@
 
       <div class="mem-head">
         <div class="mem-lead">记忆</div>
-        <div class="mem-lead-sub">
-          记忆是方寸的可选功能，和其他 agent 的记忆互为补充。推荐用来记各项目的施工教训和通用条目：
-          一句话说清是什么，再留一段原文；平时只看那句话，需要细节时再翻原文。
-          AI 可以起草，你点头后才算数；也可以自己记。
+        <!-- 2026-12-01（11-29 第 2 条「一堆不说人话」）：首屏说明从 5 句压到 1 句；
+             完整解释挪进 title，不占第一屏。 -->
+        <div class="mem-lead-sub"
+          title="记忆是方寸的可选功能，和其他 agent 的记忆互为补充。推荐用来记各项目的施工教训和通用条目：一句话说清是什么，再留一段原文；平时只看那句话，需要细节时再翻原文。AI 可以起草，你点头后才算数；也可以自己记。">
+          记施工教训和通用条目：一句话说清是什么，原文留在详情里；AI 起草的要你点头才算数。
         </div>
       </div>
 
@@ -236,7 +237,7 @@
       <!-- 空态：必须分清"还没录"与"筛出来没有" -->
       <div class="mem-empty" v-if="!rows.length && !busy">
         <template v-if="overview && overview.total === 0">
-          还没有记过任何东西。点「记一条」开始 —— 一句话说清是什么，原文可以很长，但平时只显示那一句。
+          还没有记过任何东西。点「记一条」开始：一句话说清是什么，原文放详情。
           <div class="mem-empty-act">
             <Button size="tool" variant="primary" @click="openNew()">＋ 记下第一条</Button>
           </div>
@@ -317,8 +318,15 @@
           <span>重要 {{ openedRow.importance }}/5</span>
           <span>{{ openedRow.status }}</span>
           <span v-if="openedRow.approvalTime">上次审批 {{ fmtTime(openedRow.approvalTime) }}<template v-if="openedRow.approvalNote"> · {{ openedRow.approvalNote }}</template></span>
-          <span v-if="openedRow.supersededBy">已被 {{ openedRow.supersededBy }} 取代</span>
           <span v-if="openedRow.source" class="mem-detail-src">来源 {{ openedRow.source }}</span>
+        </div>
+        <!-- 2026-12-01（11-29 第 7 条后半）：被取代的旧条目要能看到「新条目说的是什么」，
+             不再只有一个 id 让人自己去搜。 -->
+        <div v-if="openedRow && openedRow.supersededBy" class="mem-superseded">
+          <b>已由新条目取代</b>
+          <span v-if="openedSuperseded && openedSuperseded.claim">{{ openedSuperseded.claim }}</span>
+          <span v-else class="mem-superseded-loading">正在读新条目…</span>
+          <code>{{ openedRow.supersededBy }}</code>
         </div>
         <div v-if="openedClaim" class="mem-detail-claim">{{ openedClaim }}</div>
         <div class="mem-detail-sub">原文 / 证据</div>
@@ -624,6 +632,8 @@ const openedClaim = ref('')
 const openedEvidence = ref('')
 /** 详情对应的整行（2026-11-30）：用于元数据与 编辑 / 撤销 / 回收站 动作；从「刚记下」条进来时为 null */
 const openedRow = ref<any>(null)
+/** 被取代的旧条目 → 新条目的那一句话（2026-12-01）；读不到就留空，不编 */
+const openedSuperseded = ref<{ id: string; claim: string } | null>(null)
 const types = ref<string[]>(['事故', '教训', '纪律', '决定', '偏好', '事实'])
 /** 2026-11-20：开关关闭时页面顶部横幅；只影响 agent 自动读写，数据照常可管 */
 const memoryEnabled = ref(true)
@@ -1541,9 +1551,30 @@ async function open(file: string, row?: any) {
     openedClaim.value = String(r.claim || '')
     openedEvidence.value = String(r.evidence || '')
     openedRow.value = row || null
+    openedSuperseded.value = null
+    if (row && row.supersededBy) void loadSuperseded(row.supersededBy)
   } catch (e: any) {
     alert('读取失败：' + (e?.message || e))
   }
+}
+
+/**
+ * 2026-12-01：旧条目详情里补一句「取代它的是什么」。
+ * 只读；按 id 搜一次（搜不到就只显示 id，不编一句话）。
+ */
+async function loadSuperseded(id: string): Promise<void> {
+  const at = String(id || '').trim()
+  if (!at) return
+  openedSuperseded.value = { id: at, claim: '' }
+  try {
+    const r: any = await (window as any).tegula.memorySearch({
+      q: at, limit: 10, includeRevoked: true, includePending: true,
+    })
+    const hit = (r?.rows || []).find((x: any) => String(x && x.id) === at)
+    if (hit && openedSuperseded.value && openedSuperseded.value.id === at) {
+      openedSuperseded.value = { id: at, claim: String(hit.claim || hit.title || '') }
+    }
+  } catch { /* 读不到就只显示 id */ }
 }
 
 /** 点「移入回收站」：先出确认条，不直接动数据（2026-11-30） */
@@ -1575,6 +1606,7 @@ function closePreview(): void {
   openedClaim.value = ''
   openedEvidence.value = ''
   openedRow.value = null
+  openedSuperseded.value = null
 }
 
 async function rebuild() {
