@@ -61,6 +61,13 @@
         <Button size="sm" variant="ghost" @click="trashOneAsk = null">取消</Button>
         <Button size="sm" variant="danger" @click="trashOne">确认移入</Button>
       </div>
+      <!-- 2026-12-01（用户第 2 条）：勾选后能**批量**丢回收站，不用一条一条点。
+           口径与单条入口完全一致：只动「已驳回」（状态=已撤销），有效 / 待审批一条不碰。 -->
+      <div v-if="trashSelAsk" class="mem-trash-warn">
+        <span>确认把选中的 <b>{{ selectedRevokedRows.length }}</b> 条已驳回记忆移入回收站？只动「已驳回」，其他状态一条不动；回收站不参与检索 / 注入，随时能还原。</span>
+        <Button size="sm" variant="ghost" @click="trashSelAsk = false">取消</Button>
+        <Button size="sm" variant="danger" @click="trashSelected">确认移入</Button>
+      </div>
 
       <div v-show="moreOpen" class="mem-more-panel">
         <select class="mem-sel" v-model="typeFilter" @change="load()">
@@ -130,6 +137,11 @@
         <Button size="tool" variant="ghost" :disabled="!selectedFiles.length || batchBusy"
           @click="askReject(selectedFiles, '选中的 ' + selectedFiles.length + ' 条')">驳回选中</Button>
         <Button size="tool" variant="ghost" :disabled="!selectedFiles.length || batchBusy" @click="openBatchEdit">批量改字段</Button>
+        <Button size="tool" variant="ghost" :disabled="!selectedRevokedRows.length || batchBusy"
+          :title="selectedRevokedRows.length
+            ? '把选中的「已驳回」条目批量移入回收站（会再确认一次；可还原）'
+            : '选中的里没有「已驳回」条目 —— 有效 / 待审批不许移入回收站'"
+          @click="trashSelAsk = true">🗑 移入回收站<template v-if="selectedRevokedRows.length">（{{ selectedRevokedRows.length }}）</template></Button>
         <Button size="tool" variant="ghost" :disabled="!selectedFiles.length || batchBusy" @click="selectedFiles = []">清空选择</Button>
         <span class="mem-sep">·</span>
         <Button size="tool" variant="primary" :disabled="batchBusy" @click="batchAsk = '有效'">全部通过</Button>
@@ -200,8 +212,10 @@
         </div>
       </div>
 
-      <!-- 人工合并（2026-11-27 用户拍板 C）：自己看出重复也能合，不必等 45% 字面簇 -->
-      <div v-if="selectedFiles.length >= 2" class="mem-merge">
+      <!-- 人工合并（2026-11-27 用户拍板 C）：自己看出重复也能合，不必等 45% 字面簇。
+           2026-12-01：只在**选了 ≥2 条有效**时才出现 —— 勾已驳回去批量回收站时，
+           原来会多出一块「只能合有效条目」的禁用合并条，纯噪音。 -->
+      <div v-if="selectedEffectiveCount >= 2" class="mem-merge">
         <div class="mem-merge-h">
           <b>把选中的 {{ selectedFiles.length }} 条合成一条</b>
           <span>保留最长原句；其余标「已撤销 + 被合并」，文件不删。</span>
@@ -588,6 +602,8 @@ const revokeRows = computed(() => rows.value.filter((r: any) => r && r.status ==
 const trashAsk = ref(false)
 /** 单条回收站确认（2026-11-30）：带上整行，确认条里能说清是哪一个 */
 const trashOneAsk = ref<any>(null)
+/** 批量回收站确认（2026-12-01 · 用户第 2 条）：勾选后一次移走选中的「已驳回」 */
+const trashSelAsk = ref(false)
 const overview = ref<any>(null)
 const moreCount = ref(0)
 /** 刚建的那条（2026-11-27）：常驻一条，列表被筛选/上限挡掉也找得到 */
@@ -675,6 +691,7 @@ const statusChip = computed(() => {
 })
 function setStatusChip(k: string): void {
   trashAsk.value = false
+  trashSelAsk.value = false
   if (k === '有效') {
     statusFilter.value = ''
     includeRevoked.value = false
@@ -695,7 +712,26 @@ function setStatusChip(k: string): void {
   void load()
 }
 const selectedFiles = ref<string[]>([])
-/** 人工合并（2026-11-27 用户拍板 C）：勾 ≥2 条 → 只允许同类型 + 同作用域 + 都是有效。 */
+/**
+ * 选中的行里真正「已驳回」的那些（2026-12-01 · 用户第 2 条）。
+ *
+ * 批量丢回收站只动这些：有效 / 待审批一条不碰 —— 与单条入口、主进程
+ * `trashMemory()` 的硬校验同一口径（那边也会拒）。
+ */
+const selectedRevokedRows = computed(() => {
+  const pick = new Set(selectedFiles.value)
+  return rows.value.filter((r: any) => r && pick.has(r.file) && r.status === '已撤销')
+})
+/** 选中的「有效」条数 —— 人工合并块只在 ≥2 时才出现（勾已驳回不再冒出一块禁用提示） */
+const selectedEffectiveCount = computed(() => {
+  const pick = new Set(selectedFiles.value)
+  return rows.value.filter((r: any) => r && pick.has(r.file) && r.status === '有效').length
+})
+// 选择变了（或撤回了刚选的条目）→ 收起确认条，别让旧计数指向一批看不见的条目
+watch(selectedFiles, () => {
+  if (trashSelAsk.value && !selectedRevokedRows.value.length) trashSelAsk.value = false
+})
+// 人工合并（2026-11-27 用户拍板 C）：勾 ≥2 条 → 只允许同类型 + 同作用域 + 都是有效。
 const manualMergeAsk = ref(false)
 const manualMerge = computed(() => {
   const picked = rows.value.filter((r) => selectedFiles.value.includes(r.file))
@@ -1153,6 +1189,34 @@ async function trashAllRevoked(): Promise<void> {
   }
   trashAsk.value = false
   trashOneAsk.value = null
+  trashSelAsk.value = false
+  notice.value = `已移入回收站 ${ok}/${files.length} 条` + (firstErr ? `（${firstErr}）` : '')
+  await load()
+}
+
+/**
+ * 2026-12-01（用户第 2 条）：**批量**丢回收站。
+ *
+ * 与「一条一条丢」走同一条通道（`memoryTrash`），只动选中的「已驳回」；
+ * 逐条计数并如实报失败，不把“成功 2 条、失败 1 条”说成“全部成功”。
+ */
+async function trashSelected(): Promise<void> {
+  const files = selectedRevokedRows.value.map((r: any) => r.file).filter(Boolean)
+  if (!files.length) { trashSelAsk.value = false; return }
+  let ok = 0
+  let firstErr = ''
+  for (const f of files) {
+    try {
+      const r: any = await (window as any).tegula.memoryTrash(f)
+      if (r && r.ok) ok++
+      else if (!firstErr) firstErr = String((r && r.error) || '')
+    } catch (e: any) {
+      if (!firstErr) firstErr = String(e?.message || e)
+    }
+  }
+  trashSelAsk.value = false
+  // 列表马上重载；先把选择清掉，避免刷新后还指向已移走的条目
+  selectedFiles.value = []
   notice.value = `已移入回收站 ${ok}/${files.length} 条` + (firstErr ? `（${firstErr}）` : '')
   await load()
 }

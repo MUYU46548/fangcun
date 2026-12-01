@@ -10241,7 +10241,10 @@
           window.__fcTest.callCount('archCancel') > cancelBefore,
           JSON.stringify(window.__fcTest.calls().map((c) => c.name)))
 
-        const closeBtn = $$('#arch-modal .archd-head button').find((b) => (b.textContent || '').trim() === '关闭')
+        // 2026-12-01（用户第 3 条）：关闭按钮在右上角，图标 ✕（不再挤在标题行末尾）
+        const closeBtn = $('#arch-modal [data-arch-close]')
+        check('★★ 关闭按钮在右上角（✕ 图标，不再是标题行末尾的「关闭」）', !!closeBtn,
+          $$('#arch-modal button').map((b) => (b.textContent || '').trim()).slice(0, 8).join(' | '))
         if (closeBtn) closeBtn.click()
         await sleep(250)
         const warn = $('.archd-closewarn')
@@ -10330,7 +10333,7 @@
       check('★ 导出成功后明说落到哪（不是静默）',
         await waitFor(() => (($('#toast') || {}).textContent || '').indexOf('已导出') >= 0, 3000, 'toast'),
         (($('#toast') || {}).textContent || '').slice(0, 100))
-      const closeBtn = $$('#arch-modal button').find((b) => (b.textContent || '').trim() === '关闭')
+      const closeBtn = $('#arch-modal [data-arch-close]')
       if (closeBtn) closeBtn.click()
       await sleep(300)
       check('  关闭后从 DOM 消失', !$('#arch-modal'))
@@ -10351,7 +10354,7 @@
           /项硬伤/.test(($('.archd-side') || {}).textContent || '')
             && !/道通过/.test(($('.archd-side') || {}).textContent || ''),
           (($('.archd-side') || {}).textContent || '').slice(0, 90))
-        const closeBad = $$('#arch-modal button').find((b) => (b.textContent || '').trim() === '关闭')
+        const closeBad = $('#arch-modal [data-arch-close]')
         if (closeBad) { closeBad.click(); await sleep(300) }
       }
       window.__fcTest.setArchBad(false)
@@ -11186,6 +11189,70 @@
         check('★★ 确认移入 → 恰好调 1 次 memoryTrash（走既有回收站通道）',
           await waitFor(() => window.__fcTest.callCount('memoryTrash') === 1, 3000, 'memoryTrash'),
           'calls=' + window.__fcTest.callCount('memoryTrash'))
+      }
+
+      // 2026-12-01（用户第 2 条）：多选 → 批量移入回收站（不用一条一条丢）。
+      // 夹具里已驳回可能只剩 1 条（上一步刚移走一条）——直接用桩把一条有效改成已驳回，
+      // 不靠“切页签再切回来”的时序（第一版就是这么写出假红的）。
+      {
+        window.__fcTest.reset()
+        try {
+          const eff = await window.tegula.memorySearch({ status: '有效', includeRevoked: true, includePending: true, limit: 50 })
+          const target = (eff.rows || []).find((r) => r && r.status === '有效' && r.file)
+          if (target) await window.tegula.memorySetStatus(target.file, '已撤销', 'e2e 批量回收站')
+        } catch { /* 桩不支持就直接看现有已驳回有几条 */ }
+        if (revokedChip) revokedChip.click()
+        await waitFor(() => $$('.memory-view .mem-item').length >= 2, 4000, 'two revoked rows')
+        // 切胶囊会触发一次异步 load；等它真的落定再取节点 —— 否则拿到的是马上要被替换掉的旧 DOM。
+        await sleep(700)
+        window.__fcTest.reset()
+
+        const boxes = $$('.memory-view .mem-item .mem-pick input[type="checkbox"]')
+        check('★★ 已驳回列表能多选（批量操作的前提）', boxes.length >= 2, 'boxes=' + boxes.length)
+        // 先勾一条让批量条出现，再用条上的「全选本页」选满 ——
+        // 切胶囊后 Vue 会替换行节点，逐个对旧节点派发 change 会有一个不生效（实测 checked=1/2）。
+        boxes[0].checked = true
+        boxes[0].dispatchEvent(new Event('change', { bubbles: true }))
+        const barShown = await waitFor(() => $('.memory-view .mem-batch'), 3000, 'batch bar after 1')
+        const allBox = barShown ? $('.memory-view .mem-batch input[type="checkbox"]') : null
+        if (allBox) {
+          allBox.checked = true
+          allBox.dispatchEvent(new Event('change', { bubbles: true }))
+        }
+        const batchBar = await waitFor(() => $('.memory-view .mem-batch'), 3000, 'batch bar')
+        const batchTrash = () => $$('.memory-view .mem-batch button').find((b) => (b.textContent || '').indexOf('移入回收站') >= 0)
+        // 计数直接从按钮文案取（「🗑 移入回收站（N）」）—— 比解析批量条那一行稳，
+        // 那一行在 Vue 重渲染的瞬间可能拿到空 textContent。
+        const selCount = (() => {
+          const b = batchTrash()
+          const m = b ? /移入回收站（(\d+)）/.exec(b.textContent || '') : null
+          return m ? Number(m[1]) : 0
+        })()
+        check('★★ 多选后出现「移入回收站」批量按钮（不再只能一条一条丢）',
+          !!batchBar && !!batchTrash() && selCount >= 2,
+          `bar=${!!batchBar} btn=${!!batchTrash()} count=${selCount} text=${JSON.stringify(((batchBar || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 100))}`)
+        check('★★ 勾选已驳回时不冒出「把选中的 N 条合成一条」干扰块（合并只对有效条目有意义）',
+          !$$('.memory-view .mem-merge').some((el) => /把选中的/.test(el.textContent || '')),
+          $$('.memory-view .mem-merge').map((el) => (el.textContent || '').slice(0, 50)).join(' | '))
+        if (batchBar && batchTrash()) {
+          batchTrash().click()
+          const bar = await waitFor(() => $$('.mem-trash-warn').find((x) => /选中的/.test(x.textContent || '')), 3000, 'batch trash confirm')
+          check('★★ 批量移入先二次确认（与单条同一安全口径）', !!bar,
+            $$('.mem-trash-warn').map((x) => (x.textContent || '').slice(0, 60)).join('|'))
+          const cancel = bar ? $$('.mem-trash-warn button').find((b) => (b.textContent || '').trim() === '取消') : null
+          if (cancel) cancel.click()
+          await sleep(200)
+          check('★★ 取消批量移入 → memoryTrash 一次都没调（什么都不动）',
+            window.__fcTest.callCount('memoryTrash') === 0, 'calls=' + window.__fcTest.callCount('memoryTrash'))
+          const again = batchTrash()
+          if (again) again.click()
+          const bar2 = await waitFor(() => $$('.mem-trash-warn').find((x) => /选中的/.test(x.textContent || '')), 3000, 'batch trash confirm 2')
+          const ok = bar2 ? $$('.mem-trash-warn button').find((b) => (b.textContent || '').trim() === '确认移入') : null
+          if (ok) ok.click()
+          check('★★ 确认后批量调 memoryTrash 次数 = 选中条数（逐条走同一条回收站通道）',
+            await waitFor(() => window.__fcTest.callCount('memoryTrash') === selCount, 4000, 'memoryTrash xN'),
+            `calls=${window.__fcTest.callCount('memoryTrash')} / selected=${selCount}`)
+        }
       }
     }
 

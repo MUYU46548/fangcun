@@ -326,7 +326,7 @@ function main() {
         }
       }
       const isUtility = (c) => /\[[^\]]*\]/.test(c)
-        || /^(?:flex|grid|block|inline|hidden|items-|justify-|gap-|p[trblxy]?-|m[trblxy]?-|w-|h-|min-|max-|text-|font-|leading-|tracking-|bg-|border|rounded|shadow|opacity-|cursor-|select-|whitespace-|overflow-|truncate|uppercase|underline|line-through|transition|duration-|space-|aspect-|z-|absolute|relative|fixed|sticky|static|col-|row-|order-|self-|place-|table)/.test(c)
+        || /^(?:flex|grid|block|inline|hidden|items-|justify-|gap-|p[trblxy]?-|m[trblxy]?-|w-|h-|min-|max-|text-|font-|leading-|tracking-|bg-|border|rounded|shadow|opacity-|cursor-|select-|whitespace-|overflow-|truncate|uppercase|underline|line-through|transition|duration-|space-|aspect-|z-|right-|top-|left-|bottom-|inset-|absolute|relative|fixed|sticky|static|col-|row-|order-|self-|place-|table)/.test(c)
       const localGeom = (c) => {
         const local = localSel.filter(sel => new RegExp(`\\.${esc(c)}(?![\\w-])`).test(sel))
         if (!local.length) return false

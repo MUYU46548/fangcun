@@ -14,7 +14,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { parseRegistry } from '../data'
-import { buildArchGraph, filterArchGraph, type ArchGraph, type ArchScanFacts } from '../../shared/archGraph'
+import { buildArchGraph, filterArchGraph, roleOfDir, type ArchGraph, type ArchScanFacts } from '../../shared/archGraph'
 import { evaluateArchGraph, repairArchGraph, type ArchReview } from '../../shared/archValidate'
 
 const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.vue'])
@@ -35,9 +35,10 @@ function safeReadText(p: string): string {
   }
 }
 
-function walkFiles(repo: string): { files: string[]; truncated: boolean } {
+function walkFiles(repo: string): { files: string[]; truncated: boolean; skipped: Array<{ what: string; why: string }> } {
   const files: string[] = []
   let truncated = false
+  const skipped: Array<{ what: string; why: string }> = []
   const walk = (dir: string, depth: number) => {
     if (files.length >= MAX_FILES) { truncated = true; return }
     if (depth > 6) return
@@ -47,7 +48,19 @@ function walkFiles(repo: string): { files: string[]; truncated: boolean } {
       if (e.name.startsWith('.')) continue
       const p = path.join(dir, e.name)
       if (e.isDirectory()) {
-        if (SKIP_DIR.has(e.name) || /^release[-.]/.test(e.name)) continue
+        // 2026-12-01：`desktop-build` 这类**构建产物**目录和源码重复 —— 以前扫进图里，
+        // 记忆圣所那种项目会凭空多出「desktop-build 21 个文件」一整块。
+        // 只认明确以 -build / -dist 结尾的名字，不拿 `build` 通配（有些仓库真有 src/build）。
+        const buildish = /-(build|dist)$/i.test(e.name) || /^(build|dist|out)-/i.test(e.name)
+        if (SKIP_DIR.has(e.name) || /^release[-.]/.test(e.name) || buildish) {
+          if (buildish && skipped.length < 8) {
+            skipped.push({
+              what: path.relative(repo, p).split(path.sep).join('/'),
+              why: '构建产物目录（与源码重复），不进架构图',
+            })
+          }
+          continue
+        }
         walk(p, depth + 1)
         if (files.length >= MAX_FILES) { truncated = true; return }
       } else if (e.isFile() && CODE_EXT.has(path.extname(e.name).toLowerCase())) {
@@ -60,7 +73,34 @@ function walkFiles(repo: string): { files: string[]; truncated: boolean } {
   const src = path.join(repo, 'src')
   if (fs.existsSync(src) && fs.statSync(src).isDirectory()) walk(src, 0)
   else walk(repo, 0)
-  return { files, truncated }
+  return { files, truncated, skipped }
+}
+
+/**
+ * HTML 入口（2026-12-01 · 文件级视图用）。
+ *
+ * 只在仓库根附近找 `<script src>` —— 平铺 js 项目的入口就一个 index.html；
+ * 刻意限制层数/数量，避免把 docs 里几十份导出页都当成入口。
+ */
+function collectHtmls(repo: string): string[] {
+  const out: string[] = []
+  const walk = (dir: string, depth: number) => {
+    if (out.length >= 12 || depth > 3) return
+    let ents: fs.Dirent[] = []
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+    for (const e of ents) {
+      if (e.name.startsWith('.')) continue
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) {
+        if (SKIP_DIR.has(e.name) || /^release[-.]/.test(e.name) || /-(build|dist)$/i.test(e.name)) continue
+        walk(p, depth + 1)
+      } else if (e.isFile() && path.extname(e.name).toLowerCase() === '.html') {
+        out.push(p)
+      }
+    }
+  }
+  walk(repo, 0)
+  return out
 }
 
 /** 文件 → 目录级节点 id（`src/main/services/logs.ts` → `src/main/services`；根目录散文件 → `(根目录)`）
@@ -112,6 +152,43 @@ export function rollupFineNodes(rawCount: Map<string, number>, maxNodes = 13): M
       .sort((a, b) => a[1] - b[1])[0]
     if (!cand) break
     map.set(cand[0], parentOf(cand[0]))
+  }
+
+  // 2026-12-01：只压总数不够 —— 同一层超过 6 块时 `archValidate` 的 row-width 硬门会红。
+  // 现场：sitian 有 14 节点 / 26 连线，图是画得出来的，却因为「渲染层 8 块」导不出去。
+  // 做法仍然是有据可查的减法：把这一层里**文件最少**的子目录并进它们共同的父目录
+  //（父目录真实存在；不造"其他 / 杂项"这种假节点）。
+  const countOf = new Map<string, number>()
+  for (const [raw, fin] of map) countOf.set(fin, (countOf.get(fin) || 0) + (rawCount.get(raw) || 0))
+  for (let guard2 = 0; guard2 < 80; guard2++) {
+    const byRow = new Map<number, Set<string>>()
+    for (const id of new Set(map.values())) {
+      const r = roleOfDir(id).row
+      if (!byRow.has(r)) byRow.set(r, new Set())
+      byRow.get(r)!.add(id)
+    }
+    const wide = Array.from(byRow.entries())
+      .filter(([, ids]) => ids.size > 6)
+      .sort((a, b) => b[1].size - a[1].size)[0]
+    if (!wide) break
+    const ids = Array.from(wide[1])
+    // 共同父目录（全路径前缀）；根目录不给合并（那会造出不存在的节点）
+    const segs = ids.map((id) => id.split('/'))
+    let common = segs[0].slice()
+    for (const s of segs) {
+      let i = 0
+      while (i < common.length && i < s.length && common[i] === s[i]) i++
+      common = common.slice(0, i)
+    }
+    const target = common.join('/')
+    const cands = ids
+      .filter((id) => id !== target && (target ? (id + '/').startsWith(target + '/') : true))
+      .sort((a, b) => (countOf.get(a) || 0) - (countOf.get(b) || 0))
+    if (!target || !cands.length) break
+    const victim = cands[0]
+    for (const [raw, fin] of map) if (fin === victim) map.set(raw, target)
+    countOf.set(target, (countOf.get(target) || 0) + (countOf.get(victim) || 0))
+    countOf.delete(victim)
   }
   return map
 }
@@ -219,6 +296,148 @@ function resolveImport(fromFile: string, spec: string): string | null {
   return null
 }
 
+// ── 文件级视图（2026-12-01 · 用户第 3 条「架构图绘制功能依旧等于不存在」）──────────
+//
+// 目录级扫描对 `js/` 平铺 + `<script src>` 的仓库只能给出 4 个互不相连的方块 ——
+// 用户看到的就是“等于不存在”。文件级视图换一套**同样有据可查**的事实：
+//   ① `index.html` 里的 `<script src>` 加载关系（逐条带行号）；
+//   ② 跨文件符号引用：名字在 A 文件顶层声明、在 B 文件被引用（标识符边界计数）。
+// 两条都不是猜的：每条连线都带 `文件:行号` 样例，审计时能逐条点回源码。
+
+/** 内置名 / 太通用的名字：即使某个文件顶层声明了，也不拿它当“A 依赖 B”的证据 */
+const BUILTIN_SYMBOLS = new Set([
+  'window', 'document', 'console', 'module', 'exports', 'require', 'undefined', 'globalThis',
+  'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Promise', 'Date', 'RegExp',
+  'Error', 'Map', 'Set', 'Symbol', 'Intl', 'Reflect', 'Proxy', 'parseInt', 'parseFloat',
+  'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame',
+  'localStorage', 'sessionStorage', 'fetch', 'alert', 'confirm', 'prompt', 'navigator',
+  'location', 'history', 'performance', 'customElements', 'HTMLElement', 'Element', 'Node',
+  'Event', 'CustomEvent', 'Image', 'Audio', 'URL', 'URLSearchParams', 'TextEncoder',
+  'TextDecoder', 'Blob', 'File', 'FormData', 'WebSocket', 'Worker', 'indexedDB',
+])
+
+/** 顶层声明名的过滤：小写名要够具体（≥6），大写开头（类/构造器）≥3 */
+function okSymbolName(name: string): boolean {
+  const n = String(name || '')
+  if (n.length < 3 || n.startsWith('_') || BUILTIN_SYMBOLS.has(n)) return false
+  if (/^[A-Z]/.test(n)) return true
+  return n.length >= 6
+}
+
+const RE_TOP_DECL = /^(?:export\s+)?(?:async\s+)?(?:function|class)\s+([A-Za-z_$][\w$]*)|^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/gm
+const RE_TOKEN = /[A-Za-z_$][\w$]{2,}/g
+
+/** 只看行首声明 —— 缩进的 `function` 是局部函数，跨文件引用不到 */
+function topLevelDecls(text: string): string[] {
+  const out: string[] = []
+  RE_TOP_DECL.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = RE_TOP_DECL.exec(text)) && out.length < 80) {
+    const name = m[1] || m[2]
+    if (name && okSymbolName(name) && !out.includes(name)) out.push(name)
+  }
+  return out
+}
+
+function buildFileViewFacts(
+  root: string,
+  used: string[],
+  htmls: string[],
+  relOf: Map<string, string>,
+  skipped: Array<{ what: string; why: string }>,
+): ArchScanFacts['fileView'] | undefined {
+  if (used.length < 3 || used.length > 400) return undefined
+  const texts = new Map<string, string>()
+  const list: Array<{ path: string; bytes: number }> = []
+  for (const f of used) {
+    const rel = relOf.get(f) || ''
+    if (!rel) continue
+    let bytes = 0
+    try { bytes = fs.statSync(f).size } catch { continue }
+    list.push({ path: rel, bytes })
+    const text = safeReadText(f)
+    if (text) texts.set(rel, text)
+  }
+  if (list.length < 3) return undefined
+
+  // ① 顶层声明 → 归属文件（同名声明在多个文件里 = 归属不明，全部放弃，不猜）
+  const owner = new Map<string, string>()
+  const ambiguous = new Set<string>()
+  for (const x of list) {
+    const text = texts.get(x.path) || ''
+    if (!text) continue
+    for (const name of topLevelDecls(text)) {
+      if (ambiguous.has(name)) continue
+      const prev = owner.get(name)
+      if (prev && prev !== x.path) { ambiguous.add(name); owner.delete(name) } else owner.set(name, x.path)
+    }
+  }
+
+  // ② 跨文件引用（逐行扫，样例能指回行号；注释行跳过，减少误报）
+  const refs: Array<{ from: string; to: string; count: number; samples: string[] }> = []
+  for (const x of list) {
+    const text = texts.get(x.path) || ''
+    if (!text) continue
+    const perTo = new Map<string, number>()
+    const samples = new Map<string, string[]>()
+    const lines = text.split(/\r?\n/)
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      const t = line.trim()
+      if (!t || t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) continue
+      RE_TOKEN.lastIndex = 0
+      let m: RegExpExecArray | null
+      while ((m = RE_TOKEN.exec(line))) {
+        const name = m[0]
+        if (!okSymbolName(name)) continue
+        const to = owner.get(name)
+        if (!to || to === x.path) continue
+        perTo.set(to, (perTo.get(to) || 0) + 1)
+        const arr = samples.get(to) || []
+        if (arr.length < 3) arr.push(`${x.path}:${i + 1} · ${t.slice(0, 110)}`)
+        samples.set(to, arr)
+      }
+    }
+    for (const [to, count] of perTo) {
+      refs.push({ from: x.path, to, count: Math.min(count, 9999), samples: samples.get(to) || [] })
+    }
+  }
+  refs.sort((a, b) => b.count - a.count)
+  refs.length = Math.min(refs.length, 80)
+
+  // ③ HTML 里的 <script src> 加载关系
+  const loadMap = new Map<string, { from: string; to: string; count: number; samples: string[] }>()
+  for (const h of htmls.slice(0, 12)) {
+    const text = safeReadText(h)
+    if (!text) continue
+    const htmlRel = path.relative(root, h).split(path.sep).join('/')
+    const lines = text.split(/\r?\n/)
+    for (let i = 0; i < lines.length; i++) {
+      const re = /<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi
+      let m: RegExpExecArray | null
+      while ((m = re.exec(lines[i]))) {
+        const src = String(m[1] || '').trim()
+        if (!src || /^(https?:)?\/\//i.test(src)) continue
+        const clean = src.split('?')[0].split('#')[0]
+        let abs = ''
+        try { abs = path.resolve(path.dirname(h), clean) } catch { continue }
+        let isFile = false
+        try { isFile = fs.statSync(abs).isFile() } catch { continue }
+        if (!isFile || !CODE_EXT.has(path.extname(abs).toLowerCase())) continue
+        const to = path.relative(root, abs).split(path.sep).join('/')
+        const key = htmlRel + '\u0000' + to
+        if (!loadMap.has(key)) loadMap.set(key, { from: htmlRel, to, count: 0, samples: [] })
+        const rec = loadMap.get(key)!
+        rec.count++
+        if (rec.samples.length < 3) rec.samples.push(`${htmlRel}:${i + 1} · <script src="${src}">`)
+      }
+    }
+  }
+  const loads = Array.from(loadMap.values()).sort((a, b) => b.count - a.count)
+  if (!loads.length && !refs.length) return undefined
+  return { files: list, loads, refs, skipped: skipped.slice(0, 8) }
+}
+
 function lineSamples(text: string, re: RegExp, rel: string, cap = 3): string[] {
   const out: string[] = []
   const lines = text.split(/\r?\n/)
@@ -241,7 +460,11 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
   const root = String(repo || '').trim()
   const pkgInfo = root && fs.existsSync(root) ? findPackageJson(root) : { pkg: null, base: '' }
   const pkg = pkgInfo.pkg
-  const { files, truncated } = root && fs.existsSync(root) ? walkFiles(root) : { files: [], truncated: false }
+  const walked = root && fs.existsSync(root)
+    ? walkFiles(root)
+    : { files: [] as string[], truncated: false, skipped: [] as Array<{ what: string; why: string }> }
+  const { files, truncated, skipped } = walked
+  const htmls = root && fs.existsSync(root) ? collectHtmls(root) : []
   const limit = Number(opts.maxFiles) > 0 ? Number(opts.maxFiles) : MAX_FILES
   const used = files.slice(0, limit)
 
@@ -321,6 +544,12 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
     }
   }
 
+  // 2026-12-01：目录级一条连线都画不出来 + 代码集中在少数目录 → 再算一份**文件级**事实。
+  // 只在此时算，正常模块化项目不为它多读一遍源码。
+  const fileView = edgeMap.size === 0 && dirMap.size <= 6
+    ? buildFileViewFacts(root, used, htmls, relOf, skipped)
+    : undefined
+
   return {
     project: { id: '', name: '', repo: root },
     packageJson: pkg,
@@ -331,6 +560,7 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
     imports: Array.from(edgeMap.values()).sort((a, b) => b.count - a.count),
     ipc,
     ports,
+    fileView,
     scannedFiles: used.length,
     truncated: truncated || files.length > limit,
   }

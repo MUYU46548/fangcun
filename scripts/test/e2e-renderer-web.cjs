@@ -431,6 +431,9 @@ function main() {
       // `.lp-ctrls button` 刷成 accent 底白字、hover 看不清。这张图以后每次目检都拍。
       ['看板', '列视图', 'launchpad', 'lp'],
       ['记忆', '', 'memory-view'],
+      // 2026-12-01（用户第 2 条）：多选 → 批量移入回收站的确认态。
+      // 要看见的是：勾选后批量条上的「🗑 移入回收站（N）」、以及二次确认条（说清只动已驳回）。
+      ['记忆', '', 'memory-batch-trash', 'membatch'],
       // 2026-11-30（11-29 第 4 条）：详情浮层 —— 要看见 一句话 / 元数据 / 原文 / 编辑 / 移入回收站。
       ['记忆', '', 'memory-detail', 'memdetail'],
       // 2026-11-18：记忆页的写入框（暮雨“记忆页必须开放写”）。要看的是：
@@ -1246,6 +1249,25 @@ function main() {
     if (mb) { mb.click(); await sleep(400) }
     const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('启动台') >= 0)
     if (opt) { opt.click(); await sleep(800) }
+  }
+` : ''}
+  ${extra === 'membatch' ? `
+  // 2026-12-01（用户第 2 条）：批量回收站确认态。
+  // 夹具默认只有 1 条已驳回 —— 先用桩再撤一条，保证能看见“已选 2 条 / 移入回收站（2）”。
+  {
+    try { await window.tegula.memorySetStatus('memory/lessons/b.md', '已撤销', '截图用') } catch {}
+    const ch = all('.memory-view .mem-status-chips button').find((b) => /已驳回/.test(b.textContent || ''))
+    if (ch) { ch.click(); await sleep(700) }
+    // 逐条勾、每次重新取节点：第一次勾选会让批量条插入 DOM，旧 NodeList 里的第二个节点可能已被替换
+    for (let i = 0; i < 2; i++) {
+      const boxes = all('.memory-view .mem-item .mem-pick input[type="checkbox"]')
+      if (!boxes[i]) continue
+      boxes[i].checked = true
+      boxes[i].dispatchEvent(new Event('change', { bubbles: true }))
+      await sleep(250)
+    }
+    const btn = all('.memory-view .mem-batch button').find((b) => (b.textContent || '').indexOf('移入回收站') >= 0)
+    if (btn) { btn.click(); await sleep(500) }
   }
 ` : ''}
   ${extra === 'memdetail' ? `

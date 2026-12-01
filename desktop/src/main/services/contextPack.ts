@@ -808,6 +808,30 @@ function dirtyPaths(line: string): string[] {
  * 拦死会误伤（同一批文件本来就要一起改）；只提示、写进任务书，让第二个 agent 知道
  * **不要 `git add -A` / `git stash` / `git checkout -- .`**。
  */
+/**
+ * 任务书里是否**点名**了这个路径（2026-12-01 · 用户第 5 条）。
+ *
+ * 旧实现是 `text.includes(norm)`：仓库根一个 0 字节的垃圾文件叫 `1`，
+ * 于是任何任务书（里面总有“第 1 条 / 1.”）都会命中它，**每次派单**都顶一条
+ * 「开工前现场：这些文件已经有未提交改动 - 1」——用户问“会不会成为每日噪音”，
+ * 答案是会，而且它当时已经在响了。
+ *
+ * 现在两条：① 短于 3 个字符的路径不参与（`1` 这种不是证据）；
+ * ② 匹配必须落在路径边界上（前后不能紧贴字母 / 数字 / `_ . -`），
+ *    避免把 `a1.md` 当成 `1`、把 `xapp.ts` 当成 `app.ts`。
+ */
+function mentionsPath(text: string, norm: string): boolean {
+  if (norm.length < 3) return false
+  const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const before = '(^|[^A-Za-z0-9_.\\-])'
+  const after = '(?=$|[^A-Za-z0-9_.\\-])'
+  if (new RegExp(before + esc(norm) + after).test(text)) return true
+  const base = norm.split('/').pop() || ''
+  // 短名（`a.md`）只认完整路径；带扩展名的 6 字以上文件名才允许单说名字
+  if (base.length < 6 || !base.includes('.')) return false
+  return new RegExp(before + esc(base) + after).test(text)
+}
+
 function findDirtyOverlap(text: string, dirty: string[]): string[] {
   const out: string[] = []
   const generic = new Set(['readme.md', 'package.json', 'package-lock.json', 'agents.md', 'license', '.gitignore'])
@@ -816,8 +840,7 @@ function findDirtyOverlap(text: string, dirty: string[]): string[] {
       const norm = raw.replace(/\\/g, '/').replace(/^\.\//, '')
       const base = norm.split('/').pop() || ''
       if (!base || generic.has(base.toLowerCase())) continue
-      const hit = text.includes(norm) || (base.length >= 6 && text.includes(base))
-      if (hit && !out.includes(norm)) out.push(norm)
+      if (mentionsPath(text, norm) && !out.includes(norm)) out.push(norm)
     }
   }
   return out.slice(0, 20)

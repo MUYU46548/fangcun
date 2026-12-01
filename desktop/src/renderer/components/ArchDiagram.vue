@@ -102,6 +102,8 @@ const canApprove = computed(() => !!props.review?.ok && !props.busy)
  *  「每个节点/连线都过了证据审计」这种话会把 0 连线的草稿说成合格 —— 用户看到的就是
  *  「莫名其妙告诉我通过」。质量以校验门为准，来源只报来源。 */
 const sourceLabel = computed(() => (/DSH/.test(String(props.graph?.subtitle || '')) ? 'DSH 草稿' : '扫描图'))
+/** 2026-12-01：文件级视图（平铺 js 仓库）—— 侧栏“怎么读”要换成文件口径，不然说的是目录 */
+const isFileView = computed(() => /文件级/.test(String(props.graph?.subtitle || '')))
 const statusText = computed(() => {
   const r = props.review
   if (!r) return ''
@@ -131,6 +133,13 @@ function submitReject(): void {
 
 <template>
   <div id="arch-modal" class="archd">
+    <!-- 2026-12-01（用户第 3 条）：关窗按钮搬到右上角，图标 ✕ ——
+         原来它挤在标题行最末尾（「导出 HTML… / ⟳ 重扫 / 关闭」一排），窗口一窄就换行，
+         用户原话“你自己不觉得硌人吗”。全世界窗口应用都长这样，照做。 -->
+    <button type="button" data-arch-close
+      class="absolute right-2 top-2 z-10 h-7 w-7 rounded-md border-0 bg-transparent text-[18px] leading-none text-[var(--muted)] hover:bg-[var(--tint)] hover:text-[var(--ink)]"
+      aria-label="关闭架构图" :title="busy ? '还在生成 —— 点了会先问你一句' : '关闭这张图'"
+      @click="requestClose()">✕</button>
     <div class="archd-head">
       <div class="archd-head-main">
         <div class="archd-ttl">{{ graph.title }}</div>
@@ -171,8 +180,6 @@ function submitReject(): void {
            但**不许静默覆盖**回放图（按钮名与 title 都说清它会替换）。 -->
       <Button class="archd-refresh font-[inherit]" variant="ghost" size="tool" :disabled="busy"
         title="按当前代码重新扫描（不花 token；会替换面板上回放的图）" @click="emit('refresh')">⟳ 重扫</Button>
-      <button class="ghost font-[inherit]" :title="busy ? '还在生成 —— 点了会先问你一句' : '关闭这张图'"
-        @click="requestClose()">{{ busy ? '关闭' : '关闭' }}</button>
     </div>
 
     <!-- 生成中横幅（2026-11-05 暮雨第 2 条：“耗时很长，没其他提示，挂着窗口干等”）——
@@ -206,7 +213,12 @@ function submitReject(): void {
         </div>
         <div class="archd-side-block" v-else>
           <div class="archd-side-h">怎么读</div>
-          <div class="archd-side-note">
+          <div class="archd-side-note" v-if="isFileView">
+            这是文件级视图：一个方块 = 一个真实代码文件（数字是 1）。
+            连线有<strong>加载</strong>（HTML 里 &lt;script src&gt; 的顺序）和<strong>引用</strong>（符号在一个文件里声明、在另一个文件里被用到）。
+            点一个方块看它的路径与证据；不认可哪一块，就点开它再点“剔除这一块”。
+          </div>
+          <div class="archd-side-note" v-else>
             点一个方块看它由哪些文件构成；点一下再点一次取消。
             方块里的大数字是扫到的代码文件数，不是"应该有"的模块数。
             不认可哪一块，就点开它再点“剔除这一块”。
@@ -260,7 +272,7 @@ function submitReject(): void {
 
     <div class="archd-foot">
       <div class="archd-foot-text">
-        节点只来自真实存在的目录；连线只来自真实的 import / IPC 计数 —— 没有证据的地方不画箭头，也不编模块。
+        节点只来自真实存在的目录 / 文件；连线只来自真实的 import / IPC / &lt;script src&gt; 计数 —— 没有证据的地方不画箭头，也不编模块。
         <b>导出前必须过校验并点“通过”</b>：没签字的图不会导出。
       </div>
       <div class="archd-foot-acts">
@@ -286,8 +298,10 @@ function submitReject(): void {
   width: min(1280px, 96vw); max-height: 92vh; display: flex; flex-direction: column;
   background: var(--card); border: 1px solid var(--border); border-radius: 16px;
   box-shadow: var(--shadow); padding: 14px 16px 10px;
+  /* 2026-12-01：右上角 ✕ 是绝对定位，壳子必须是定位上下文 */
+  position: relative;
 }
-.archd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line-2); }
+.archd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line-2); padding-right: 26px; }
 .archd-head-main { display: flex; flex-direction: column; gap: 2px; }
 .archd-ttl { font-size: 16px; font-weight: 700; }
 .archd-sub { font-size: 11.5px; color: var(--muted); }

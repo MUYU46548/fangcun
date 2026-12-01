@@ -251,6 +251,98 @@ console.log('\n== ②b 分层校验 / 逐块剔除 / 驳回重画（2026-10-30 �
 }
 
 
+console.log('\n== ②c 平铺 js 仓库：文件级视图（2026-12-01 · 用户第 3 条「等于不存在」）==')
+// 目录级 import 为 0 的仓库（`js/` 平铺 + `<script src>`）以前只能画出 4 个互不相连的方块。
+// 现在退到文件级：节点 = 真实代码文件，连线 = HTML 加载 + 跨文件符号引用，每条带行号样例。
+{
+  const flat = path.join(TMP, 'flat-html-app')
+  const fw = (rel, text) => {
+    const p = path.join(flat, rel)
+    fs.mkdirSync(path.dirname(p), { recursive: true })
+    fs.writeFileSync(p, text, 'utf8')
+  }
+  fw('index.html', [
+    '<!doctype html><html><body>',
+    '<script src="js/store.js"></script>',
+    '<script src="js/ui.js"></script>',
+    '<script src="vendor/lib.js"></script>',
+    '</body></html>',
+  ].join('\n'))
+  fw('js/store.js', 'const Store = { load() { return 1 } }\nfunction normalizeKey(k) { return String(k) }\n')
+  fw('js/ui.js', 'function renderUI() { Store.load(); normalizeKey("x") }\nrenderUI()\n')
+  fw('js/extra.js', 'function helperExtra() { return Store.load() + normalizeKey("y") }\n')
+  fw('vendor/lib.js', 'const VendorThing = { version: 1 }\n')
+  // 构建产物：与源码重复，绝不能进图（记忆圣所里 `desktop-build/` 有 21 个 js 文件）
+  fw('desktop-build/js/dup.js', 'const Store = { dup: true }\nfunction normalizeKey() {}\n')
+
+  const flatFacts = arch.scanProject(flat)
+  check('★★ 构建产物目录（desktop-build/）不进图', !JSON.stringify(flatFacts.dirs).includes('desktop-build'),
+    JSON.stringify(flatFacts.dirs.map((d) => d.path)))
+  check('★★ 扫到文件级事实：<script src> 加载 + 跨文件符号引用',
+    !!flatFacts.fileView && flatFacts.fileView.loads.length >= 3 && flatFacts.fileView.refs.length >= 1,
+    JSON.stringify({ loads: flatFacts.fileView && flatFacts.fileView.loads.length, refs: flatFacts.fileView && flatFacts.fileView.refs.length }))
+  check('★ 模块化项目不启用文件级视图（仍按目录 import 画）', facts.fileView === undefined)
+
+  const flatGraph = G.buildArchGraph({ ...flatFacts, project: { id: 'flat', name: '平铺项目', repo: flat } })
+  check('★★ 平铺仓库不再只有方块：有「加载」连线（来自 <script src>）',
+    flatGraph.edges.some((e) => e.kind === 'load'), JSON.stringify(flatGraph.edges.map((e) => e.kind)))
+  check('★★ 跨文件引用成边（ui.js → store.js），样例能指回源码行号', (() => {
+    const e = flatGraph.edges.find((x) => x.kind === 'ref' && /ui\.js$/.test(x.from) && /store\.js$/.test(x.to))
+    return !!e && String(e.samples[0] || '').indexOf(':') > 0 && /·/.test(String(e.samples[0] || ''))
+  })(), JSON.stringify(flatGraph.edges.filter((e) => e.kind === 'ref')))
+  check('★★ 文件级节点都指向真实存在的文件（没有编出来的模块）',
+    flatGraph.nodes.every((n) => !!n.samples[0] && fs.existsSync(path.join(flat, n.samples[0]))),
+    flatGraph.nodes.map((n) => n.id + '←' + (n.samples[0] || '')).join(' | '))
+  check('★ 文件级子标题/证据说清这是文件级 + 哪两类事实',
+    /文件级/.test(flatGraph.subtitle) && flatGraph.evidence.some((x) => /加载关系/.test(x))
+      && flatGraph.evidence.some((x) => /跨文件引用/.test(x)),
+    flatGraph.evidence.join(' | '))
+  const flatReview = V.evaluateArchGraph(flatGraph)
+  check('★★ 文件级图能过质量硬门（既有节点也有真实连线）', flatReview.ok === true, flatReview.text)
+}
+
+console.log('\n== ②d 同一层超过 6 块 → 自动并回共同父目录（sitian 现场）==')
+// 2026-12-01 实测：sitian 的渲染层有 8 个块，图有 14 节点 / 26 连线却卡在 row-width 硬门，
+// 用户看到的是「硬门未过，不能通过」——功能等于半死。归并必须发生在扫描器这一层。
+{
+  const raw = new Map()
+  for (const n of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) raw.set('src/renderer/src/' + n, 1)
+  raw.set('src/renderer/src/core', 3)
+  raw.set('src/main', 2)
+  const m = arch.rollupFineNodes(raw)
+  const finals = Array.from(new Set(m.values()))
+  const row0 = finals.filter((id) => G.roleOfDir(id).row === 0)
+  check('★★ 同一层超过 6 块 → 并回共同父目录，压到 ≤6（否则 row-width 硬门永远红）',
+    row0.length <= 6, `${row0.length} 块：${row0.join(',')}`)
+  check('★ 并回去的是真实父目录（不造“其他 / 杂项”这类假节点）',
+    row0.every((id) => id === 'src/renderer/src' || id.startsWith('src/renderer/src/')), row0.join(','))
+}
+
+console.log('\n== ②e 没有 HTML 入口的平铺 js 仓库：仍可按跨文件引用画 ==')
+{
+  const noEntry = path.join(TMP, 'flat-no-html')
+  const w = (rel, text) => {
+    const p = path.join(noEntry, rel)
+    fs.mkdirSync(path.dirname(p), { recursive: true })
+    fs.writeFileSync(p, text, 'utf8')
+  }
+  w('js/alpha.js', 'const AlphaThing = { go() { return 1 } }\n')
+  w('js/beta.js', 'function useAlpha() { return AlphaThing.go() }\n')
+  w('js/gamma.js', 'function useAlpha2() { return AlphaThing.go() + 1 }\n')
+  const f = arch.scanProject(noEntry)
+  check('★ 没有 <script src> 也扫到了跨文件引用（不因为没有入口就放弃）',
+    !!f.fileView && f.fileView.loads.length === 0 && f.fileView.refs.length >= 1,
+    JSON.stringify({ loads: f.fileView && f.fileView.loads.length, refs: f.fileView && f.fileView.refs.length }))
+  const g = G.buildArchGraph({ ...f, project: { id: 'nohtml', name: '无入口项目', repo: noEntry } })
+  check('★★ 没有入口也能出图（节点 = 真实文件，连线 = 引用），不再直接 0 连线',
+    g.nodes.length >= 3 && g.edges.some((e) => e.kind === 'ref'), JSON.stringify(g.edges.map((e) => e.kind)))
+  check('★ 无入口时子标题/证据说清“没有 HTML 入口”，不假装有',
+    /没有 HTML 入口/.test(g.subtitle) || g.evidence.some((x) => /没有 HTML 入口/.test(x)),
+    g.subtitle)
+  const rv = V.evaluateArchGraph(g)
+  check('★★ 无入口的文件级图也能过质量硬门', rv.ok === true, rv.text)
+}
+
 console.log('\n== ③ 空仓库：缺什么必须说出来，不许装 ==')
 const emptyRoot = path.join(TMP, 'empty-repo')
 fs.mkdirSync(emptyRoot, { recursive: true })

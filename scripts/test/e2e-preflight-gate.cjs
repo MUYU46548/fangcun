@@ -217,6 +217,16 @@ const noOverlap = cp.dispatchMessageToDsh(
 )
 check('★ 没提到的脏文件不硬凑交集', noOverlap.ok === true && !noOverlap.fileOverlap,
   JSON.stringify({ ok: noOverlap.ok, overlap: noOverlap.fileOverlap, err: noOverlap.error }))
+// ⑤d 2026-12-01（用户第 5 条）：仓库根一个 0 字节垃圾文件叫 `1`，
+// 旧实现按 `text.includes('1')` 命中 → 每份任务书都顶一条「未提交改动 - 1」。
+fs.writeFileSync(path.join(overlapRepo, '1'), '')
+const shortJunk = cp.dispatchMessageToDsh(
+  'p-overlap', 'work', '第 1 条：请改 src/app.ts 的渲染', Date.now(), null, '', { allowDirty: true },
+)
+check('★★ 1 个字符的脏文件名不当成文件交集（治每天“未提交改动 - 1”的噪音）',
+  shortJunk.ok === true && (shortJunk.fileOverlap || []).includes('src/app.ts')
+  && !(shortJunk.fileOverlap || []).includes('1'),
+  JSON.stringify(shortJunk.fileOverlap))
 
 // ── ⑤c 只读派单（架构图）：脏工作区不拦、也不打快照 ─────────────────────
 const readOnlyHit = cp.dispatchMessageToDsh(

@@ -14,8 +14,7 @@
  *  · `<title>` 给悬停提示；证据列在 `renderArchHtml` 里逐条列出。
  */
 
-import { rowLabel, rowOfNode, type ArchGraph, type ArchNode } from './archGraph'
-
+import { rowLabel, rowOfNode, type ArchEdgeKind, type ArchGraph, type ArchNode } from './archGraph'
 const BOX_W = 214
 const BOX_H = 64
 const GAP_X = 24
@@ -74,7 +73,9 @@ export function layoutArch(graph: ArchGraph): ArchLayout {
     const total = n * BOX_W + (n - 1) * GAP_X
     const startX = contentX + Math.max(0, (innerW - total) / 2)
     const top = PAD + ri * GAP_Y
-    bands.push({ row: r.row, label: rowLabel(r.row), x: 8, y: top - 22, w: BAND_W - 8, h: BOX_H + 44 })
+    // 2026-12-01：文件级视图会给节点带 rowTitle（“js 目录 / 入口 / 外部库”），
+    // 优先级：节点自己的行标题 > 按层号给的默认标题。
+    bands.push({ row: r.row, label: r.nodes[0]?.rowTitle || rowLabel(r.row), x: 8, y: top - 22, w: BAND_W - 8, h: BOX_H + 44 })
     r.nodes.forEach((node, i) => {
       boxes.push({ node, x: startX + i * (BOX_W + GAP_X), y: top, w: BOX_W, h: BOX_H })
     })
@@ -144,17 +145,25 @@ const KIND_LABEL: Record<string, string> = {
   import: 'import',
   ipc: 'IPC',
   bridge: '桥',
+  load: '加载',
+  ref: '引用',
 }
 const STROKE: Record<string, string> = {
   import: '#8f88a8',
   ipc: '#b07a2a',
   bridge: '#2f6f8f',
+  load: '#5f7f43',
+  ref: '#8a6f9e',
 }
+/** 连线种类顺序（图例 / defs / 标签文案共用） */
+const EDGE_KINDS: ArchEdgeKind[] = ['import', 'ipc', 'bridge', 'load', 'ref']
 
 /** 连线标签要不要显示（导入太密时只显示 ≥5 的；IPC/桥永远显示） */
 export function shouldShowEdgeLabel(kind: string, count: number, active = ''): boolean {
   if (active) return true
   if (kind === 'ipc' || kind === 'bridge') return true
+  // 文件级：加载是星形（每条 1 次），全标会糊；引用 ≥3 次才写数字
+  if (kind === 'load' || kind === 'ref') return count >= 3
   return count >= 5
 }
 
@@ -175,6 +184,8 @@ export function renderArchSvg(graph: ArchGraph, opts: { active?: string } = {}):
 .archd-edge.import path { stroke: #8f88a8; }
 .archd-edge.ipc path { stroke: #b07a2a; stroke-dasharray: 5 3; }
 .archd-edge.bridge path { stroke: #2f6f8f; stroke-dasharray: 2 3; }
+.archd-edge.load path { stroke: #5f7f43; stroke-dasharray: 6 3; }
+.archd-edge.ref path { stroke: #8a6f9e; }
 .archd-edge.on path { stroke-width: 2.8; opacity: 1; }
 .archd-edge.dim { opacity: .1; }
 .archd-edge-label { font-size: 9.5px; fill: #7d7889; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
@@ -190,7 +201,7 @@ export function renderArchSvg(graph: ArchGraph, opts: { active?: string } = {}):
 .archd-node .kindbar { rx: 2; }
 .archd-legend text { font-size: 10px; fill: #7d7889; }
 </style>`)
-  out.push('<defs>' + ['import', 'ipc', 'bridge'].map((k) =>
+  out.push('<defs>' + EDGE_KINDS.map((k) =>
     `<marker id="archd-arrow-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="${STROKE[k]}"/></marker>`,
   ).join('') + '</defs>')
 
@@ -214,7 +225,11 @@ export function renderArchSvg(graph: ArchGraph, opts: { active?: string } = {}):
     out.push(`<g class="${cls}" data-edge="${esc(e.from)}-${esc(e.to)}">`)
     out.push(`<path d="${route.d}" marker-end="url(#archd-arrow-${e.kind})"><title>${esc(e.label)}${e.samples && e.samples.length ? '\n' + esc(e.samples.join('\n')) : ''}</title></path>`)
     if (shouldShowEdgeLabel(e.kind, e.count, opts.active)) {
-      const text = e.kind === 'import' ? `import ×${e.count}` : e.kind === 'ipc' ? `IPC ×${e.count}` : `桥 ×${e.count}`
+      const text = e.kind === 'import' ? `import ×${e.count}`
+        : e.kind === 'ipc' ? `IPC ×${e.count}`
+          : e.kind === 'bridge' ? `桥 ×${e.count}`
+            : e.kind === 'load' ? `加载 ×${e.count}`
+              : `引用 ×${e.count}`
       out.push(`<text class="archd-edge-label" x="${route.lx}" y="${route.ly}" text-anchor="${route.anchor}">${esc(text)}</text>`)
     }
     out.push('</g>')
@@ -238,13 +253,18 @@ export function renderArchSvg(graph: ArchGraph, opts: { active?: string } = {}):
   }
 
   // 图例（连线颜色 = 证据类型 + 方向说明）
+  // 2026-12-01：只列**图上真有的**种类 —— 文件级图没有 import/IPC 就别摆那两行，免得读图的人找一条不存在的线。
+  const present = (graph.edges || []).map((e) => e.kind)
+  const legendKinds = EDGE_KINDS.filter((k) => present.indexOf(k) >= 0)
+  const isFileView = /文件级/.test(String(graph.subtitle || ''))
   let lx = BAND_W + GUTTER
   const ly = lay.height - 12
-  for (const k of ['import', 'ipc', 'bridge']) {
-    out.push(`<g class="archd-legend"><rect x="${lx}" y="${ly - 8}" width="16" height="2" fill="${STROKE[k]}"/><text x="${lx + 22}" y="${ly - 3}">${KIND_LABEL[k]}（来自源码计数）</text></g>`)
-    lx += 150
+  for (const k of (legendKinds.length ? legendKinds : ['import'])) {
+    const why = k === 'load' ? '（<script src>）' : k === 'ref' ? '（全局符号）' : '（源码计数）'
+    out.push(`<g class="archd-legend"><rect x="${lx}" y="${ly - 8}" width="16" height="2" fill="${STROKE[k]}"/><text x="${lx + 22}" y="${ly - 3}">${esc(KIND_LABEL[k] + why)}</text></g>`)
+    lx += 138
   }
-  out.push(`<g class="archd-legend"><text x="${lay.width - GUTTER}" y="${ly - 3}" text-anchor="end">从上到下 = 从界面到内核</text></g>`)
+  out.push(`<g class="archd-legend"><text x="${lay.width - GUTTER}" y="${ly - 3}" text-anchor="end">${isFileView ? '从上到下 = 入口 → 代码 → 外部库' : '从上到下 = 从界面到内核'}</text></g>`)
   out.push('</svg>')
   return out.join('\n')
 }
@@ -252,11 +272,27 @@ export function renderArchSvg(graph: ArchGraph, opts: { active?: string } = {}):
 /** 独立 HTML（导出给用户，落到哪里由用户选；方寸自己不往项目仓库写） */
 export function renderArchHtml(graph: ArchGraph): string {
   const svg = renderArchSvg(graph)
+  const isFileView = /文件级/.test(String(graph.subtitle || ''))
   const missing = (graph.missing || []).map((m) => `<li><b>${esc(m.what)}</b>：${esc(m.why)}</li>`).join('\n')
   const evidence = (graph.evidence || []).map((e) => `<li>${esc(e)}</li>`).join('\n')
   const nodes = (graph.nodes || [])
     .map((n) => `<li><b>${esc(n.label)}</b> <code>${esc(n.note)}</code> · ${n.files} 个文件${n.samples.length ? '<br><span class="s">' + esc(n.samples.join(' · ')) + '</span>' : ''}</li>`)
     .join('\n')
+  const howTo = isFileView
+    ? [
+      '节点 = 真实存在的代码文件（文件级视图；方块里的数字是 1，不是"应该有"的模块）。',
+      '连线 = HTML 里的 <code>&lt;script src&gt;</code> 加载顺序（绿虚线）或跨文件符号引用（紫实线）；每条都带 <code>文件:行号</code>。',
+      '分带按目录归类（入口 / 各代码目录 / 外部库），是显示选择，不是调用层级。',
+      '外部库只列清单，不猜它们之间的调用关系。',
+      '这张图由方寸本地只读扫描生成，没有调用任何模型、没有联网。',
+    ]
+    : [
+      '节点 = 真实存在的目录（数字是扫到的代码文件数），不是"应该有"的模块。',
+      '连线 = 目录之间真实的 import / IPC 计数；没有证据的地方不画箭头。',
+      '层名只是按目录路径归类（renderer / preload / main / shared），不是猜出来的调用关系。',
+      '外部依赖只列清单，不猜它们之间的调用关系。',
+      '这张图由方寸本地只读扫描生成，没有调用任何模型、没有联网。',
+    ]
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(graph.title)}</title>
 <style>
@@ -297,11 +333,7 @@ ${missing ? `<div class="cols"><section><h2 class="miss">缺什么（缺不等�
 <section><h2>证据</h2><ul>${evidence}</ul></section></div>
 <div class="cols"><section><h2>组件明细</h2><ul>${nodes}</ul></section>
 <section><h2>怎么读这张图</h2><ul>
-<li>节点 = 真实存在的目录（数字是扫到的代码文件数），不是"应该有"的模块。</li>
-<li>连线 = 目录之间真实的 import / IPC 计数；没有证据的地方不画箭头。</li>
-<li>层名只是按目录路径归类（renderer / preload / main / shared），不是猜出来的调用关系。</li>
-<li>外部依赖只列清单，不猜它们之间的调用关系。</li>
-<li>这张图由方寸本地只读扫描生成，没有调用任何模型、没有联网。</li>
+${howTo.map((x) => `<li>${x}</li>`).join('\n')}
 </ul></section></div>
 <p class="foot">方寸自绘架构图 · ${esc(graph.scannedFiles)} 个文件 · 缺项已如实列出</p>
 </body></html>`
