@@ -11002,8 +11002,8 @@
       // 2026-12-01（11-29 第 7 条后半）：弱相关 + 疑似复发（只提示，不自动合并/改状态）
       check('★★ 记忆页列出「弱相关」段（同类型同作用域，18%–45%；只是提示）',
         !!$('.memory-view .mem-weak')
-        && /弱相关 1 组/.test((($('.memory-view .mem-weak') || {}).textContent || ''))
-        && /改代码前先读文件/.test((($('.memory-view .mem-weak') || {}).textContent || '')),
+        && /弱相关 8 组/.test((($('.memory-view .mem-weak') || {}).textContent || ''))
+        && /GH_TOKEN/.test((($('.memory-view .mem-weak') || {}).textContent || '')),
         (($('.memory-view .mem-weak') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 140))
       if (openBtn) {
         openBtn.click()

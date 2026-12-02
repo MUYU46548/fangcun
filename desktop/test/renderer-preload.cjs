@@ -1168,11 +1168,49 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('memoryWatch', [file || ''])
     return {
       ok: true,
-      weak: [{
-        a: { id: 'mem-weak-a', file: 'memory/claims/mem-weak-a.md', claim: '改代码前先读文件' },
-        b: { id: 'mem-weak-b', file: 'memory/claims/mem-weak-b.md', claim: '改文件前先读路径' },
-        scope: 'world', kind: '教训', overlap: 0.43, shared: ['文件', '前先', '先读'],
-      }],
+      // 2026-12-02：夹具改成 8 组**长句**（照用户真机截图那批），用来目检两栏布局会不会退回灰墙。
+      weak: [
+        {
+          a: { id: 'mem-weak-a1', file: 'memory/claims/mem-weak-a1.md', claim: '本机一直能发 GitHub Release，不要只看 gh auth status：凭据可能只在 Windows 用户环境变量 GH_TOKEN 里' },
+          b: { id: 'mem-weak-b1', file: 'memory/claims/mem-weak-b1.md', claim: 'npm / GitHub 凭据要读用户级环境变量（HKCU\\Environment），gh 没登录不等于没有凭据' },
+          scope: 'world', kind: '教训', overlap: 0.44, shared: ['环境', '变量', '凭据'],
+        },
+        {
+          a: { id: 'mem-weak-a2', file: 'memory/claims/mem-weak-a2.md', claim: '`_set_root()` 只刷 nf.api 自己的常量、漏刷配置变量，导致 `/state` 指向书库 B 而 `/config/*` 返回另一本书的 project.yaml' },
+          b: { id: 'mem-weak-b2', file: 'memory/claims/mem-weak-b2.md', claim: '`nf.api --root` 换根时漏刷配置，配置路径常量在 import 时按脚本位置固化，静默读写错书' },
+          scope: 'world', kind: '事故', overlap: 0.38, shared: ['配置', '路径', '静默'],
+        },
+        {
+          a: { id: 'mem-weak-a3', file: 'memory/claims/mem-weak-a3.md', claim: '判定「这件事没做过」只能读结果记录与产物文件；只看任务状态会冤枉用户，把已经做完的活报成零单' },
+          b: { id: 'mem-weak-b3', file: 'memory/claims/mem-weak-b3.md', claim: '状态字段与结果记录打架时以证据为准：汇报「没做过」之前必须先读结果记录与产物文件' },
+          scope: 'world', kind: '教训', overlap: 0.36, shared: ['结果', '记录', '产物'],
+        },
+        {
+          a: { id: 'mem-weak-a4', file: 'memory/claims/mem-weak-a4.md', claim: '把 Vue 响应式代理直接塞进 IPC 载荷，`saveProject` 每次保存都会失败——转成纯对象后再交给主进程才存得下去' },
+          b: { id: 'mem-weak-b4', file: 'memory/claims/mem-weak-b4.md', claim: '渲染层把 Vue 响应式代理直接当 IPC 载荷，contextBridge 结构化克隆必抛错，报文连 preload 都进不去' },
+          scope: 'world', kind: '事故', overlap: 0.31, shared: ['代理', '载荷', '主进程'],
+        },
+        {
+          a: { id: 'mem-weak-a5', file: 'memory/claims/mem-weak-a5.md', claim: 'Windows 上 ThreadingHTTPServer 默认同一端口可重复绑定；旧服务没死透时两个进程同时 LISTENING，请求打到旧进程，像修了没生效' },
+          b: { id: 'mem-weak-b5', file: 'memory/claims/mem-weak-b5.md', claim: 'Windows 允许同一端口被多个进程同时监听：8798 上有 6 个进程在听，请求会随机落到残留实例上' },
+          scope: 'world', kind: '事实', overlap: 0.25, shared: ['端口', '进程', '监听'],
+        },
+        {
+          a: { id: 'mem-weak-a6', file: 'memory/claims/mem-weak-a6.md', claim: '自动回归测试由 agent 自己跑完再报，不许推给用户手测：用户原话「以后你自己测」' },
+          b: { id: 'mem-weak-b6', file: 'memory/claims/mem-weak-b6.md', claim: '验证先自证、探针先证活；能自己查的清不推给用户' },
+          scope: 'world', kind: '纪律', overlap: 0.24, shared: ['自己', '用户', '测试'],
+        },
+        {
+          a: { id: 'mem-weak-a7', file: 'memory/claims/mem-weak-a7.md', claim: '进行中与完成只能由用户手动标：agent 把进行中的卡退回待处理，用户就再分不清哪些已经派给 AI 跑过' },
+          b: { id: 'mem-weak-b7', file: 'memory/claims/mem-weak-b7.md', claim: '永远不要给 DSH 派单 / 长程任务加自动超时或自动杀，要停只能由用户手动停' },
+          scope: 'world', kind: '纪律', overlap: 0.23, shared: ['用户', '手动', '派单'],
+        },
+        {
+          a: { id: 'mem-weak-a8', file: 'memory/claims/mem-weak-a8.md', claim: 'Windows 上 ThreadingHTTPServer.allow_reuse_address=1 让二次绑定直接成功：新实例不报错而是挂住陪跑，两个服务抢一个端口' },
+          b: { id: 'mem-weak-b8', file: 'memory/claims/mem-weak-b8.md', claim: 'Windows 上 ThreadingHTTPServer 默认可重复绑定同一端口，旧服务没死透时两个进程同时 LISTENING' },
+          scope: 'world', kind: '事实', overlap: 0.22, shared: ['端口', '绑定', '两个'],
+        },
+      ],
       recurrence: file ? [{
         id: 'lesson-20261117-01', file: 'memory/claims/lesson-20261117-01.md',
         kind: '纪律', claim: '杀宿主进程前先盘点并报 PID', overlap: 0.36, importance: 5,

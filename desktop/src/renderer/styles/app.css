@@ -4979,7 +4979,7 @@ button[data-cost]::after {
 .mem-weak-row { padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card); }
 .mem-weak-claims { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); gap: 8px; align-items: start; }
 .mem-weak-claim { color: var(--ink); line-height: 1.65; overflow-wrap: anywhere; }
-.mem-weak-vs { color: var(--accent); opacity: .65; font-size: 13px; text-align: center; padding-top: 2px; }
+.mem-weak-vs { color: var(--accent); opacity: .65; font-size: 13px; text-align: center; align-self: center; }
 .mem-weak-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
 .mem-weak-chip {
   padding: 1px 6px; border-radius: 5px;
