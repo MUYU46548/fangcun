@@ -853,7 +853,7 @@ export function searchLedgers(q: {
  *
  * 返回的 `text` 是 body（不含 frontmatter）；`chars` 是 body 字符数。
  */
-export function memoryCore(opts: { record?: boolean } = {}): {
+export function memoryCore(opts: { record?: boolean; rows?: MemoryEntry[] } = {}): {
   ok: boolean
   text: string
   chars: number
@@ -910,7 +910,8 @@ export function memoryCore(opts: { record?: boolean } = {}): {
         recordMemoryUsage('core', ids, '')
       } catch { /* 静默 */ }
     }
-    const pinnedRows = scanEntries().filter((r) => r.status === '有效' && r.pinned)
+    const allRows = opts.rows || scanEntries()
+    const pinnedRows = allRows.filter((r) => r.status === '有效' && r.pinned)
     const pinnedCount = pinnedRows.length
     const injected = truncated ? text.slice(0, budget) : text
     // 钉住但正文里没有 → 被生成预算或读取预算剪掉。列 id（最多 20 条），不静默。
@@ -1318,7 +1319,7 @@ export function memoryOverview() {
   const pendingLatest = pendingRows[0]
     ? { file: pendingRows[0].file, claim: pendingRows[0].claim, project: pendingRows[0].project || '', time: pendingRows[0].time || '' }
     : null
-  const core = memoryCore({ record: false })
+  const core = memoryCore({ record: false, rows })
   return {
     total: rows.length,
     effective: rows.filter((r) => r.status === '有效').length,
@@ -1415,7 +1416,7 @@ export function memoryCheck(): {
       }
     }
   }
-  const core = memoryCore({ record: false })
+  const core = memoryCore({ record: false, rows })
   if (!core.missing && core.chars > core.budget) {
     issues.push(`memory/core.md ${core.chars} 字，超过预算 ${core.budget}`)
   }
