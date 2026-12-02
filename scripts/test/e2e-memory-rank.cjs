@@ -141,6 +141,17 @@ check('★ limit 生效且 truncated 说出来（total 仍是裁剪前）',
   JSON.stringify({ returned: limited.returned, total: limited.total }))
 const tiny = R.rankMemories(items, { q: 'kill', maxChars: 100, now: NOW })
 check('★ 预算极小也至少留 1 条（不能返回空）', tiny.rows.length === 1, String(tiny.rows.length))
+// 2026-12-02（卡 89ff0e4e）：被剪的尾巴必须列 id + 原因，不许只报一个 dropped 数。
+check('★★ limit 剪掉的尾巴列 id + 原因（limit），不只报数',
+  limited.droppedRows.length === limited.dropped
+    && limited.droppedRows.length > 0
+    && limited.droppedRows.every((x) => x.reason === 'limit' && !!x.item.id),
+  JSON.stringify(limited.droppedRows.map((x) => [x.item.id, x.reason])))
+check('★★ 字数预算剪掉的尾巴标 budget（与条数上限分开）',
+  tiny.droppedRows.length > 0 && tiny.droppedRows.every((x) => x.reason === 'budget'),
+  JSON.stringify(tiny.droppedRows.map((x) => [x.item.id, x.reason])))
+check('★ 尾巴最多列 20 条，其余用 droppedMore 明说（列出 + more == dropped）',
+  limited.droppedRows.length + limited.droppedMore === limited.dropped)
 
 const proj = R.rankMemories(items, { project: 'fangcun-base', projectFirst: true, now: NOW })
 check('★★ 无查询（简报）：本项目条目排第一',
@@ -181,6 +192,11 @@ const coreTiny = R.renderCore(items, { budget: 100 })
 check('★★ renderCore 超预算：至少留 1 条，dropped/truncated 说出来',
   coreTiny.text.length > 0 && coreTiny.truncated === true && coreTiny.dropped > 0,
   JSON.stringify({ chars: coreTiny.chars, dropped: coreTiny.dropped }))
+// 2026-12-02（卡 89ff0e4e）：核心被剪的钉住条目也要列 id，不只报数
+check('★★ renderCore 超预算：被丢的条目列 id（droppedIds）',
+  coreTiny.droppedIds.length > 0
+    && coreTiny.droppedIds.length + coreTiny.droppedMore === coreTiny.dropped,
+  JSON.stringify({ dropped: coreTiny.dropped, ids: coreTiny.droppedIds }))
 const corePrefix = R.renderCore(items.slice(0, 1), { budget: 200, prefix: '人工补充'.repeat(20) })
 check('★ renderCore 的人工补充块也算预算（前缀太长就丢条目）',
   corePrefix.chars <= 200 && corePrefix.text.startsWith('人工补充'),

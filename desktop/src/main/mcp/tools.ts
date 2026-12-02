@@ -1935,6 +1935,13 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         limit: Number(args.limit) || undefined,
       })
       const ov = memoryOverview()
+      // 2026-12-02（卡 89ff0e4e）：被剪的尾巴要列 id，不许只报一个数。
+      const cutHint = r.dropped > 0
+        ? `另有 ${r.dropped} 条被剪（${r.droppedRows.some((x) => x.reason === 'budget') ? '字数预算' : '条数上限'}）；`
+          + `id：${r.droppedRows.map((x) => x.id).join('、') || '（见 droppedItems）'}`
+          + (r.droppedMore > 0 ? ` …共 ${r.dropped}` : '')
+          + '。调预算去「设置 → 通用 → 记忆」。'
+        : ''
 
       // ── 台账检索（2026-11-23）───────────────────────────────────────
       // 实测缺口：四份台账 921 条，原先一条都没进记忆（覆盖率 0.0%）。
@@ -1969,6 +1976,9 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         returned: r.rows.length,
         truncated: r.truncated,
         dropped: r.dropped,
+        // 被剪尾巴（最多 20 条）：id + 一句话 + 原因（limit / budget）
+        droppedItems: r.droppedRows,
+        droppedMore: r.droppedMore,
         chars: r.chars,
         legacy: r.legacy,
         // 2026-12-02：驳回记忆被用户开关挡住时，明说"挡住了"，不假装"查不到"
@@ -1980,7 +1990,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             ? REVOKED_BLOCKED_HINT
             : (ov.pending > 0 && !args.includePending
               ? `筛出来 0 条；另有 ${ov.pending} 条待审批（默认不返回）。要看待审批用 includePending=true，或让用户在记忆页通过。`
-              : `筛出来 0 条（库中共 ${ov.total} 条）。放宽条件试试 includeRevoked=true / includePending=true 或去掉 type。`))) : '',
+              : `筛出来 0 条（库中共 ${ov.total} 条）。放宽条件试试 includeRevoked=true / includePending=true 或去掉 type。`))) : cutHint,
         overview: {
           total: ov.total, effective: ov.effective, pending: ov.pending, revoked: ov.revoked,
           claims: ov.claims, legacy: ov.legacy, evidence: ov.evidence, pinned: ov.pinned, byType: ov.byType,
@@ -2047,6 +2057,8 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           truncated: false,
           missing: false,
           pinnedCount: 0,
+          droppedIds: [],
+          droppedMore: 0,
           hint: '记忆已关闭（方寸 → 设置 → 通用 → 记忆）。关掉 ≠ 没有记忆：数据还在，记忆页照常可看可管。',
         }, null, 2) }] }
       }
@@ -2068,6 +2080,9 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         updatedAt: c.updatedAt,
         pinnedCount: c.pinnedCount,
         generated: c.generated,
+        // 钉住但没装进核心的 id（预算不够）：不许静默丢
+        droppedIds: c.droppedIds,
+        droppedMore: c.droppedMore,
         archived: ov.effective,
         hint: !injectOn
           ? '「开工自动注入核心」这个子开关是关的（方寸 → 设置 → 通用 → 记忆）。'
@@ -2076,8 +2091,12 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           : (c.missing
             ? '固定核心还没生成（memory/core.md）；归档里有记忆，按需用 memory_search / memory_read，不要全量注入。'
             : (c.truncated
-              ? `核心超过 ${c.budget} 字，已截断 —— 请减少钉住条目或精简 core.manual.md，不要把完整事故塞进来。`
-              : `这是生成的核心（钉住 claim，按预算 ${c.budget} 字排）。完整证据用 memory_search 找指针、memory_read 取正文；不会自动注入。`)),
+              ? `核心超过 ${c.budget} 字，已截断；被剪的钉住条目：${c.droppedIds.join('、') || '（见 droppedIds）'}`
+                + (c.droppedMore > 0 ? ` …共 ${c.droppedIds.length + c.droppedMore} 条` : '')
+                + ' —— 去「设置 → 通用 → 记忆」调大「常读记忆字数上限」，或取消钉住；不要把完整事故塞进来。'
+              : `这是生成的核心（钉住 claim，按预算 ${c.budget} 字排，用了 ${c.chars} 字`
+                + (c.chars < c.budget ? '，**没占满**：多出的预算今天没有东西可装，不是被剪' : '')
+                + '）。完整证据用 memory_search 找指针、memory_read 取正文；不会自动注入。')),
       }, null, 2) }] }
     }
 
@@ -2138,10 +2157,17 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       // 显式传 force:true 表示"我知道它关着，但我这次就是要一份"——那不算绕过，
       // 因为开关是"别自动喂给我"，不是"不许我看"（记忆页一直是全开的）。
       if (!memorySubPref('memoryBriefing') && args.force !== true) return subOff('memoryBriefing')
-      const b = memoryBriefing(project, Number(args.limit) || 5)
+      // 条数不传就按用户在设置里定的预算（2026-12-02 · 卡 89ff0e4e）
+      const b = memoryBriefing(project, Number(args.limit) || undefined)
       // 复核提醒（2026-11-24）：规划 §3.3 要求「>180 天在简报里标待复核」，
       // 而 `复核` 字段此前只被解析、从没被读过 —— 等于这个承诺没兑现。
       const overdue = b.items.filter((x) => x.reviewOverdue)
+      const cutHint = b.dropped > 0
+        ? `另有 ${b.dropped} 条被剪（${b.droppedRows.some((x) => x.reason === 'budget') ? '字数预算' : '条数上限'}）；`
+          + `id：${b.droppedRows.map((x) => x.id).join('、') || '（见 droppedItems）'}`
+          + (b.droppedMore > 0 ? ` …共 ${b.dropped}` : '')
+          + '。调预算去「设置 → 通用 → 记忆」。'
+        : ''
       return { content: [{ type: 'text', text: JSON.stringify({
         ok: true,
         project: b.project,
@@ -2149,15 +2175,20 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         returned: b.returned,
         truncated: b.truncated,
         dropped: b.dropped,
+        // 被剪尾巴：id + 一句话 + 原因（limit / budget）；剪了谁必须能看见
+        droppedItems: b.droppedRows,
+        droppedMore: b.droppedMore,
+        limit: b.limit,
+        budget: b.budget,
         chars: b.chars,
         reviewOverdue: overdue.length,
         items: b.items,
         hint: b.total === 0
           ? '这个项目还没有有效记忆（不是读不到）。'
-          : (overdue.length
+          : [cutHint, (overdue.length
             ? `其中 ${overdue.length} 条已过复核周期（>180 天）：${overdue.map((x) => x.id + ' @ ' + x.review).join('、')}`
               + ' —— 请向用户确认它还成立吗，不要当成现行规矩直接用。'
-            : '要原文/证据用 memory_read({file})；简报只给 claim，不塞正文。'),
+            : '要原文/证据用 memory_read({file})；简报只给 claim，不塞正文。')].filter(Boolean).join(' '),
       }, null, 2) }] }
     }
 

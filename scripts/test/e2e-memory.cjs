@@ -22,7 +22,7 @@ const DATA = REPO // 本机数据根就是仓库根
 //   ① 把 `electron` 重定向到测试桩 —— 这套测试跑的是**真数据根**，
 //      而 `prefs.ts` 里 `import { app } from 'electron'`；没有重定向时
 //      `app` 是 undefined（真 electron 包在纯 Node 下拿不到 app），
-//      `getPrefs()` 静默返回 `{}` → 预算永远 800（本机用户设的是 4000）。
+//      `getPrefs()` 静默返回 `{}` → 预算退回代码默认 3000（本机用户设的是 4000）。
 //      **这不是产品缺陷**：产品里 app 一定存在。是测试缺了桩。
 //   ② 造一份带预算的 prefs，位置就是桩的 userData ——
 //      `FC_TEST_USERDATA` 是在**桩被 require 那一刻**读进常量的，
@@ -128,6 +128,10 @@ check('★★ 固定核心存在、非空、按用户预算守住（这是唯一
     && core.chars <= core.budget
     && core.budget >= 200 && core.budget <= 4000,
   JSON.stringify({ ok: core.ok, missing: core.missing, chars: core.chars, budget: core.budget }))
+// 2026-12-02（卡 89ff0e4e）：报出来的预算必须是**用户设的那个数**，不是默认值、不是界面假写。
+// 本套的 prefs 夹具设的就是 4000（见文件顶部），所以这里钉等值 —— 读不到 prefs 会退回 3000，必红。
+check('★★ 报出来的 core 预算 = 用户设的 4000（不是默认 3000，不是假写）',
+  core.budget === 4000, String(core.budget))
 check('★★ core.md 不被当成归档条目（不参与检索/计数）',
   !mem.searchMemory({}).rows.some((r) => /(^|\/)core\.md$/.test(String(r.file || '')))
     && mem.memoryOverview().total > 0,
@@ -536,6 +540,71 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     check('★★ 开工简报最多 5 条（且 truncated 说出来）',
       scaleBrief.items.length === 5 && scaleBrief.truncated === true,
       JSON.stringify({ returned: scaleBrief.items.length, total: scaleBrief.total }))
+
+    // ⑪ 注入预算可调（2026-12-02 · 卡 89ff0e4e）──────────────────────────
+    // 判据不是"设置页有输入框"，而是**改 prefs 后主进程真的按新值剪**，且被剪的能列 id。
+    {
+      const prefFile = path.join(process.env.FC_TEST_USERDATA, 'prefs.json')
+      const writePrefs = (patch) => {
+        const cur = JSON.parse(fs.readFileSync(prefFile, 'utf-8'))
+        fs.writeFileSync(prefFile, JSON.stringify({ ...cur, ...patch }), 'utf-8')
+      }
+      writePrefs({ memorySearchLimit: 3, memorySearchBudget: 20000 })
+      const s3 = mem.searchMemory({})
+      check('★★ 检索条数按用户预算剪（不是写死 10），且尾巴列 id',
+        s3.rows.length === 3 && s3.dropped > 0
+          && s3.droppedRows.length > 0
+          && s3.droppedRows.every((x) => x.reason === 'limit' && !!x.id),
+        JSON.stringify({ returned: s3.rows.length, dropped: s3.dropped, ids: s3.droppedRows.slice(0, 3).map((x) => x.id) }))
+
+      writePrefs({ memorySearchLimit: 50, memorySearchBudget: 300 })
+      const s4 = mem.searchMemory({})
+      check('★★ 检索字数按用户预算剪，被剪尾巴标 budget（列 id）',
+        s4.rows.length >= 1 && s4.dropped > 0 && s4.rows.length < s4.total
+          && s4.droppedRows.some((x) => x.reason === 'budget' && !!x.id),
+        JSON.stringify({ returned: s4.rows.length, total: s4.total, dropped: s4.dropped, reasons: [...new Set(s4.droppedRows.map((x) => x.reason))] }))
+
+      writePrefs({ memoryBriefingLimit: 2, memoryBriefingBudget: 20000 })
+      const b3 = mem.memoryBriefing('fangcun-base')
+      check('★★ 简报条数按用户预算剪（不是写死 5），且回传本次 limit/budget',
+        b3.returned <= 2 && b3.limit === 2 && b3.budget === 20000 && b3.dropped > 0,
+        JSON.stringify({ returned: b3.returned, limit: b3.limit, budget: b3.budget, dropped: b3.dropped }))
+
+      // MCP 真调用：剪了谁必须出现在输出里（不只一个 dropped 数）
+      let mcpBrief = null
+      try {
+        const tools = require(toolsPath)
+        const res = tools.handleMCPToolCall('memory_briefing', { project: 'fangcun-base' }, {})
+        if (res && typeof res.then !== 'function') {
+          mcpBrief = JSON.parse(res.content[0].text || '{}')
+        }
+      } catch { /* 下面断言会红 */ }
+      check('★★ MCP memory_briefing 输出被剪 id（droppedItems + reason）',
+        !!mcpBrief && mcpBrief.dropped > 0 && Array.isArray(mcpBrief.droppedItems)
+          && mcpBrief.droppedItems.length > 0
+          && mcpBrief.droppedItems.every((x) => !!x.id && (x.reason === 'limit' || x.reason === 'budget')),
+        JSON.stringify(mcpBrief && { dropped: mcpBrief.dropped, items: (mcpBrief.droppedItems || []).slice(0, 2) }))
+
+      // 预览（记忆页的「开工简报」）不许把使用强度刷上去 —— 否则 top-N 自我固化
+      const usageFile = path.join(tmpRoot, 'memory', 'usage.jsonl')
+      const sizeBefore = fs.existsSync(usageFile) ? fs.statSync(usageFile).size : 0
+      const prev = mem.memoryBriefing('fangcun-base', undefined, { record: false })
+      const sizeAfter = fs.existsSync(usageFile) ? fs.statSync(usageFile).size : 0
+      check('★ 预览 record:false 不写使用计量（预览不该改变排序）',
+        prev.returned >= 1 && sizeAfter === sizeBefore,
+        JSON.stringify({ returned: prev.returned, before: sizeBefore, after: sizeAfter }))
+
+      // 走 prefs 服务的写入口（与设置页 IPC 同一条路）：证明「界面写 → 主进程读」不是两条口径
+      const prefsSvc = require(path.join(DIST, 'services', 'prefs.js'))
+      prefsSvc.setPrefs({ memorySearchLimit: 7, memorySearchBudget: 4321, memoryBriefingLimit: 4, memoryBriefingBudget: 7777 })
+      check('★★ 经 prefs 写入后，服务层现读生效（设置页 IPC 走同一条路）',
+        mem.searchLimit() === 7 && mem.searchBudget() === 4321
+          && mem.briefingLimit() === 4 && mem.briefingBudget() === 7777,
+        JSON.stringify({ l: mem.searchLimit(), b: mem.searchBudget(), bl: mem.briefingLimit(), bb: mem.briefingBudget() }))
+
+      // 恢复默认（后面的断言按默认口径跑）
+      writePrefs({ memorySearchLimit: 10, memorySearchBudget: 3000, memoryBriefingLimit: 5, memoryBriefingBudget: 6000 })
+    }
 
     // 2026-11-29 事故：旧版审批不写「审批时间」，读口不能给空串（会被误判成“没批过”）。
     const legacyTag = 'zzlegacyapproval'

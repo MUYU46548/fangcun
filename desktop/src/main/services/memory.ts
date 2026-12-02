@@ -555,6 +555,9 @@ export function searchMemory(q: MemoryQuery = {}): {
   total: number
   truncated: boolean
   dropped: number
+  /** 被剪尾巴（最多 20 条）：id + 一句话 + 原因；浏览模式同样列 id */
+  droppedRows: Array<{ id: string; claim: string; score: number; reason: 'limit' | 'budget' }>
+  droppedMore: number
   chars: number
   legacy: number
 } {
@@ -592,11 +595,17 @@ export function searchMemory(q: MemoryQuery = {}): {
     const sorted = hit.slice().sort((a, b) => at(b) - at(a))
     const limit = Math.max(1, Math.min(50, Number(q.limit) || 10))
     const rows = sorted.slice(0, limit).map((r) => ({ ...r, score: 0, relevance: 0 }))
+    const droppedCount = Math.max(0, sorted.length - rows.length)
     return {
       rows,
       total: sorted.length,
-      truncated: sorted.length > rows.length,
-      dropped: Math.max(0, sorted.length - rows.length),
+      truncated: droppedCount > 0,
+      dropped: droppedCount,
+      // 浏览模式的截断也列 id（最多 20 条）：页面要能说清"还有哪些没列出来"
+      droppedRows: sorted.slice(rows.length, rows.length + 20).map((r) => ({
+        id: r.id, claim: String(r.claim || '').slice(0, 80), score: 0, reason: 'limit' as const,
+      })),
+      droppedMore: Math.max(0, droppedCount - 20),
       chars: rows.reduce((n, r) => n + String(r.claim || '').length, 0),
       legacy: sorted.filter((r) => r.legacy).length,
     }
@@ -607,8 +616,9 @@ export function searchMemory(q: MemoryQuery = {}): {
   const ranked = rankMemories(withHits, {
     q: q.q,
     project: projectWanted || q.project,
-    limit: q.limit || 10,
-    maxChars: MEMORY_BUDGETS.search,
+    // 2026-12-02（卡 89ff0e4e）：条数与字数走用户预算，不再写死 10 条 / 3000 字
+    limit: q.limit || searchLimit(),
+    maxChars: searchBudget(),
     minScore: q.q ? MEMORY_BUDGETS.minScore : 0,
   })
   const rows = ranked.rows.map((x) => ({ ...x.item, score: x.score, relevance: x.relevance }))
@@ -623,6 +633,9 @@ export function searchMemory(q: MemoryQuery = {}): {
     total: ranked.total,
     truncated: ranked.truncated,
     dropped: ranked.dropped,
+    /** 被剪尾巴（最多 20 条）：**列 id，不只报数** */
+    droppedRows: droppedForOutput(ranked.droppedRows),
+    droppedMore: ranked.droppedMore,
     chars: ranked.chars,
     legacy: hit.filter((r) => r.legacy).length,
   }
@@ -689,7 +702,72 @@ export function coreBudgetSource(): { value: number; trusted: boolean } {
 }
 
 /**
- * 读台账索引（2026-11-23）。
+ * 检索 / 开工简报的**条数与字数**预算（2026-12-02 · 卡 89ff0e4e）。
+ *
+ * 由来（暮雨 2026-11-21）：「记忆预算是否根本没留设置余地？这玩意业界通用做法是玩家自己调」；
+ * 2026-11-25 决策 R4：「core 3000 / 简报 6000 / 检索 3000 字。**用户可调**」。
+ * 此前这几个值全是 `MEMORY_BUDGETS` 里的常量 —— 用户把预算调大，检索照样被常量剪。
+ *
+ * 约定：
+ *  · 每次调用**现读** prefs，保存后下一次调用生效（不用重启）；
+ *  · 认不出 / 越界一律钳到区间，不抛错（预算是旋钮，不能因为它让记忆读不出来）；
+ *  · 读不到 prefs 时退回**默认值**，且不写盘（这里没有写盘动作，所以不像 core 那样会抖）。
+ */
+export const SEARCH_LIMIT_MIN = 1
+export const SEARCH_LIMIT_MAX = 50
+export const SEARCH_BUDGET_MIN = 200
+export const SEARCH_BUDGET_MAX = 20000
+export const BRIEFING_LIMIT_MIN = 1
+export const BRIEFING_LIMIT_MAX = 20
+export const BRIEFING_BUDGET_MIN = 500
+export const BRIEFING_BUDGET_MAX = 20000
+
+/** 读一个整数偏好并钳区间；没设过 / 认不出 → 默认值（不是 0） */
+function prefInt(key: string, def: number, lo: number, hi: number): number {
+  try {
+    const v = getPref(key)
+    if (v === undefined || v === null || v === '') return def
+    const n = Number(v)
+    if (!Number.isFinite(n)) return def
+    return Math.round(Math.min(hi, Math.max(lo, n)))
+  } catch {
+    return def
+  }
+}
+
+/** `memory_search` 默认返回条数（prefs `memorySearchLimit`，默认 10，1–50） */
+export function searchLimit(): number {
+  return prefInt('memorySearchLimit', 10, SEARCH_LIMIT_MIN, SEARCH_LIMIT_MAX)
+}
+
+/** `memory_search` 字数上限（prefs `memorySearchBudget`，默认 3000，200–20000） */
+export function searchBudget(): number {
+  return prefInt('memorySearchBudget', MEMORY_BUDGETS.search, SEARCH_BUDGET_MIN, SEARCH_BUDGET_MAX)
+}
+
+/** `memory_briefing` 默认条数（prefs `memoryBriefingLimit`，默认 5，1–20） */
+export function briefingLimit(): number {
+  return prefInt('memoryBriefingLimit', 5, BRIEFING_LIMIT_MIN, BRIEFING_LIMIT_MAX)
+}
+
+/** `memory_briefing` 字数上限（prefs `memoryBriefingBudget`，默认 6000，500–20000） */
+export function briefingBudget(): number {
+  return prefInt('memoryBriefingBudget', MEMORY_BUDGETS.briefing, BRIEFING_BUDGET_MIN, BRIEFING_BUDGET_MAX)
+}
+
+/** 被剪尾巴 → 给 MCP / 界面看的扁平结构（claim 截到 80 字，只用来认领是哪条） */
+function droppedForOutput<T extends { id: string; claim: string }>(
+  rows: Array<{ item: T; score: number; reason: 'limit' | 'budget' }>,
+): Array<{ id: string; claim: string; score: number; reason: 'limit' | 'budget' }> {
+  return rows.map((x) => ({
+    id: x.item.id,
+    claim: String(x.item.claim || '').slice(0, 80),
+    score: x.score,
+    reason: x.reason,
+  }))
+}
+
+/** 读台账索引（2026-11-23）。
  *
  * 只读一个派生文件，不扫四份台账 —— 否则每次 memory_search 都要读 900+ 个 md，
  * 那是秒级延迟，agent 会以为记忆坏了。
@@ -785,6 +863,9 @@ export function memoryCore(opts: { record?: boolean } = {}): {
   updatedAt: string
   pinnedCount: number
   generated: boolean
+  /** 钉住但**没装进注入块**的 id（预算不够 / 被截断）：不静默丢，要能看见剪了谁 */
+  droppedIds: string[]
+  droppedMore: number
 } {
   const full = path.join(memoryDir(), 'core.md')
   const manual = path.join(memoryDir(), 'core.manual.md')
@@ -806,6 +887,7 @@ export function memoryCore(opts: { record?: boolean } = {}): {
     return {
       ok: true, text: '', chars: 0, budget: MEMORY_CORE_BUDGET, truncated: false,
       missing: true, updatedAt: '', pinnedCount: 0, generated: false,
+      droppedIds: [], droppedMore: 0,
     }
   }
   try {
@@ -825,10 +907,18 @@ export function memoryCore(opts: { record?: boolean } = {}): {
         recordMemoryUsage('core', ids, '')
       } catch { /* 静默 */ }
     }
-    const pinnedCount = scanEntries().filter((r) => r.status === '有效' && r.pinned).length
+    const pinnedRows = scanEntries().filter((r) => r.status === '有效' && r.pinned)
+    const pinnedCount = pinnedRows.length
+    const injected = truncated ? text.slice(0, budget) : text
+    // 钉住但正文里没有 → 被生成预算或读取预算剪掉。列 id（最多 20 条），不静默。
+    const present = new Set(
+      (String(injected).match(/→\s*(mem-[\w-]+)/g) || [])
+        .map((x) => x.replace(/^→\s*/, '').trim()),
+    )
+    const missingIds = pinnedRows.filter((r) => r.id && !present.has(r.id)).map((r) => String(r.id))
     return {
       ok: true,
-      text: truncated ? text.slice(0, budget) : text,
+      text: injected,
       chars: text.length,
       budget,
       truncated,
@@ -836,17 +926,20 @@ export function memoryCore(opts: { record?: boolean } = {}): {
       updatedAt: String(fm['生成'] || fm['更新'] || ''),
       pinnedCount,
       generated: target === full,
+      droppedIds: missingIds.slice(0, 20),
+      droppedMore: Math.max(0, missingIds.length - 20),
     }
   } catch {
     return {
       ok: false, text: '', chars: 0, budget: MEMORY_CORE_BUDGET, truncated: false,
       missing: true, updatedAt: '', pinnedCount: 0, generated: false,
+      droppedIds: [], droppedMore: 0,
     }
   }
 }
 
 /**
- * 生成 `core.md`：钉住的 claim 按重要度排序，≤800 字；`core.manual.md` 可选（算进预算）。
+ * 生成 `core.md`：钉住的 claim 按重要度排序，≤ 用户预算（默认 3000）；`core.manual.md` 可选（算进预算）。
  *
  * 没有钉住条目、也没有人工补充块时**不写** —— 避免把用户手写的旧 core 覆盖成空。
  * 返回 `ok:false, missing:true` 让调用方知道"这次没生成"，不是"生成失败"。
@@ -856,6 +949,8 @@ export function generateCore(rowsIn?: MemoryEntry[]): {
   missing: boolean
   chars: number
   dropped: number
+  droppedIds: string[]
+  droppedMore: number
 } {
   const rows = (rowsIn || scanEntries()).filter((r) => r.status === '有效' && r.pinned)
   const manualPath = path.join(memoryDir(), 'core.manual.md')
@@ -867,7 +962,7 @@ export function generateCore(rowsIn?: MemoryEntry[]): {
     }
   } catch { /* 人工块读不到就不带，不影响生成 */ }
   if (!rows.length && !manual) {
-    return { ok: false, missing: true, chars: 0, dropped: 0 }
+    return { ok: false, missing: true, chars: 0, dropped: 0, droppedIds: [], droppedMore: 0 }
   }
   // 预留标题/说明约 80 字，正文按 720 排
   const src = coreBudgetSource()
@@ -887,10 +982,13 @@ export function generateCore(rowsIn?: MemoryEntry[]): {
   ].join('\n')
   const text = header + rendered.text + '\n'
   // ⚠ 预算不可信（纯 Node / 无 electron 读不到 prefs）时**不写盘**：
-  //   否则会把用户在设置页设的 4000 覆盖成默认 800，下次真机又改回来 —— 来回抖。
+  //   否则会把用户在设置页设的 4000 覆盖成默认 3000，下次真机又改回来 —— 来回抖。
   //   这时返回 ok:true 但不动文件，调用方读到的还是原来那份（它按原预算排的）。
   if (src.trusted) atomicWrite(path.join(memoryDir(), 'core.md'), text)
-  return { ok: true, missing: false, chars: rendered.chars + 80, dropped: rendered.dropped }
+  return {
+    ok: true, missing: false, chars: rendered.chars + 80, dropped: rendered.dropped,
+    droppedIds: rendered.droppedIds, droppedMore: rendered.droppedMore,
+  }
 }
 
 export interface MemoryBriefingItem {
@@ -942,17 +1040,25 @@ export function reviewAgeDays(review: string, now: number): number | null {
  * 默认 5 条、上限 20；只给 claim/指针，正文用 memory_read 取。
  * 排序：本项目优先 → 重要度 → 新鲜度 → 时间（由 rankMemories 统一算）。
  */
-export function memoryBriefing(project: string, limit = 5): {
+export function memoryBriefing(project: string, limit?: number, opts: { record?: boolean } = {}): {
   project: string
   total: number
   returned: number
   truncated: boolean
   dropped: number
+  /** 被剪尾巴（最多 20 条）：条数上限与字数预算分开标 */
+  droppedRows: Array<{ id: string; claim: string; score: number; reason: 'limit' | 'budget' }>
+  droppedMore: number
+  /** 本次实际用的条数 / 字数预算（用户可调，界面上要对得上） */
+  limit: number
+  budget: number
   chars: number
   items: MemoryBriefingItem[]
 } {
   // 2026-11-29：项目参数归一（传显示名「方寸」也能拿到 fangcun-base 的条目）
   const p = canonicalMemoryProject(String(project || '')).value
+  const lim = clamp(Math.round(numOr(limit, briefingLimit())), 1, 20)
+  const budget = briefingBudget()
   const all = withUsage(scanEntries().filter((r) => {
     if (r.status !== '有效') return false
     const cross = r.project === MEMORY_PROJECT_CROSS || String(r.scope || '').includes(MEMORY_PROJECT_CROSS)
@@ -961,12 +1067,15 @@ export function memoryBriefing(project: string, limit = 5): {
   const ranked = rankMemories(all, {
     project: p,
     projectFirst: true,
-    limit: clamp(Math.round(numOr(limit, 5)), 1, 20),
-    maxChars: MEMORY_BUDGETS.briefing,
+    limit: lim,
+    maxChars: budget,
     minScore: 0,
   })
   const briefingItems = ranked.rows
-  try { recordMemoryUsage('briefing', briefingItems.map((x) => x.item.id), '') } catch { /* 静默 */ }
+  // 界面上的「预览」不许把使用强度刷上去（record:false）：那会让 top-N 自我固化。
+  if (opts.record !== false) {
+    try { recordMemoryUsage('briefing', briefingItems.map((x) => x.item.id), '') } catch { /* 静默 */ }
+  }
   const items = ranked.rows.map((x) => {
     const age = reviewAgeDays(x.item.review, Date.now())
     return {
@@ -994,6 +1103,10 @@ export function memoryBriefing(project: string, limit = 5): {
     returned: items.length,
     truncated: ranked.truncated,
     dropped: ranked.dropped,
+    droppedRows: droppedForOutput(ranked.droppedRows),
+    droppedMore: ranked.droppedMore,
+    limit: lim,
+    budget,
     chars: ranked.chars,
     items,
   }

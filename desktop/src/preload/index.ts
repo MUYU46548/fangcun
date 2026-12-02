@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('tegula', {
   memorySearch: (q: any) => ipcRenderer.invoke('memorySearch', q),
   memoryRead: (file: string) => ipcRenderer.invoke('memoryRead', file),
   memoryOverview: () => ipcRenderer.invoke('memoryOverview'),
+  /** 开工简报预览（2026-12-02）：只读、不记使用强度；给记忆页看「会带哪几条 / 被剪哪几条」 */
+  memoryBriefing: (project: string, opts?: { limit?: number }) =>
+    ipcRenderer.invoke('memoryBriefing', project, opts || {}),
   memoryRebuild: () => ipcRenderer.invoke('memoryRebuild'),
   // 写入（2026-11-18）：记忆是用户资产，他自己也得能改 —— 不该只有 agent 能落盘
   memoryCreate: (input: any) => ipcRenderer.invoke('memoryCreate', input),

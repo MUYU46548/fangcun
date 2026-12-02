@@ -20,8 +20,14 @@ const memoryBriefing = ref(true)
 // 2026-12-02（暮雨）：驳回记忆允许 AI 按需查，但默认关（防污染）。
 // 这是**允许型**开关：键不存在 = 关；打开后 agent 才能传 includeRevoked=true。
 const memoryAgentRevoked = ref(false)
-// 常读记忆的字数上限（用户可调；键不存在 = 800）
+// 常读记忆的字数上限（用户可调；键不存在 = 3000）
 const memoryCoreBudget = ref(3000)
+// 2026-12-02（卡 89ff0e4e）：检索 / 开工简报的条数与字数也是用户旋钮，不再写死。
+const memorySearchLimit = ref(10)
+const memorySearchBudget = ref(3000)
+const memoryBriefingBudget = ref(6000)
+/** 语义：保存后**下一次调用**就按新值算（主进程每次现读 prefs），不用重启 */
+const MEMORY_BUDGET_HINT = '保存后下一次调用生效（主进程每次现读，不用重启）'
 // 勾了「自动注入」但预算偏小时，明说会被丢 —— 不许静默
 const budgetNote = computed(() => {
   if (!memoryEnabled.value || !memoryInjectCore.value) return ''
@@ -37,15 +43,25 @@ async function loadMemoryPrefs(): Promise<void> {
     memoryInjectCore.value = p?.memoryInjectCore !== false
     memoryBriefing.value = p?.memoryBriefing !== false
     memoryAgentRevoked.value = p?.memoryAgentRevoked === true
-  const b = Number(p?.memoryCoreBudget)
-  memoryCoreBudget.value = Number.isFinite(b) && b > 0 ? b : 3000
+    const b = Number(p?.memoryCoreBudget)
+    memoryCoreBudget.value = Number.isFinite(b) && b > 0 ? b : 3000
+    memorySearchLimit.value = clampNum(p?.memorySearchLimit, 1, 50, 10)
+    memorySearchBudget.value = clampNum(p?.memorySearchBudget, 200, 20000, 3000)
+    memoryBriefingBudget.value = clampNum(p?.memoryBriefingBudget, 500, 20000, 6000)
   } catch { /* 读不到偏好按开处理；不挡设置页 */ }
+}
+
+/** 数值旋钮通用：认不出 → 默认值；越界 → 钳到区间（与主进程同一口径） */
+function clampNum(v: any, lo: number, hi: number, def: number): number {
+  const n = Number(v)
+  if (!Number.isFinite(n) || n <= 0) return def
+  return Math.round(Math.min(hi, Math.max(lo, n)))
 }
 
 /** 预算钳到 200–4000（与主进程 CORE_BUDGET_MIN/MAX 同一区间，前端先挡一道） */
 function clampBudget(v: any): number {
   const n = Number(v)
-  if (!Number.isFinite(n) || n <= 0) return 800
+  if (!Number.isFinite(n) || n <= 0) return 3000
   return Math.round(Math.min(4000, Math.max(200, n)))
 }
 
@@ -58,8 +74,11 @@ async function saveMemoryPrefs(): Promise<void> {
       memoryBriefing: memoryBriefing.value,
       memoryAgentRevoked: memoryAgentRevoked.value,
       memoryCoreBudget: clampBudget(memoryCoreBudget.value),
+      memorySearchLimit: clampNum(memorySearchLimit.value, 1, 50, 10),
+      memorySearchBudget: clampNum(memorySearchBudget.value, 200, 20000, 3000),
+      memoryBriefingBudget: clampNum(memoryBriefingBudget.value, 500, 20000, 6000),
     })
-    memoryMsg.value = r?.ok === false ? ('没存进去：' + (r?.error || '未知原因')) : '已保存（立即生效）'
+    memoryMsg.value = r?.ok === false ? ('没存进去：' + (r?.error || '未知原因')) : '已保存（下一次调用生效）'
   } catch (e: any) {
     memoryMsg.value = '没存进去：' + (e?.message || e)
   }
@@ -307,12 +326,37 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
               <input type="number" class="mem-budget-in" min="200" max="4000" step="50"
                 v-model.number="memoryCoreBudget" :disabled="!memoryEnabled || !memoryInjectCore"
                 @change="saveMemoryPrefs" />
-              <span class="hint-inline">字（200–4000，默认 800）</span>
+              <span class="hint-inline">字（200–4000，默认 3000）</span>
             </label>
             <div class="hint" v-if="budgetNote">{{ budgetNote }}</div>
             <label class="chk mem-pref"><input type="checkbox" v-model="memoryBriefing" :disabled="!memoryEnabled" @change="saveMemoryPrefs" />
-              开工时按项目给一份提醒（最多 5 条）
+              开工时按项目给一份提醒（默认 5 条）
             </label>
+            <!-- 2026-12-02（卡 89ff0e4e）：检索/简报的条数与字数也是用户旋钮。
+                 原先写死 MEMORY_BUDGETS.search=3000 / briefing=6000 / 检索 10 条 ——
+                 用户把预算调大，检索照样被常量剪，界面上还看不见。 -->
+            <label class="chk mem-pref mem-budget" :class="{ off: !memoryEnabled || !memoryBriefing }">
+              开工简报字数上限
+              <input type="number" class="mem-budget-in" min="500" max="20000" step="500"
+                v-model.number="memoryBriefingBudget" :disabled="!memoryEnabled || !memoryBriefing"
+                @change="saveMemoryPrefs" />
+              <span class="hint-inline">字（500–20000，默认 6000）</span>
+            </label>
+            <label class="chk mem-pref mem-budget" :class="{ off: !memoryEnabled }">
+              agent 检索条数上限
+              <input type="number" class="mem-budget-in" min="1" max="50" step="1"
+                v-model.number="memorySearchLimit" :disabled="!memoryEnabled"
+                @change="saveMemoryPrefs" />
+              <span class="hint-inline">条（1–50，默认 10）</span>
+            </label>
+            <label class="chk mem-pref mem-budget" :class="{ off: !memoryEnabled }">
+              agent 检索字数上限
+              <input type="number" class="mem-budget-in" min="200" max="20000" step="100"
+                v-model.number="memorySearchBudget" :disabled="!memoryEnabled"
+                @change="saveMemoryPrefs" />
+              <span class="hint-inline">字（200–20000，默认 3000）</span>
+            </label>
+            <div class="hint">{{ MEMORY_BUDGET_HINT }}；调大只影响「能装几条」，不会让不相关的记忆变相关。</div>
             <!-- 2026-12-02（暮雨）：驳回记忆允许 AI 按需查，但默认关，防污染。
                  关着时 agent 传 includeRevoked 会收到“用户没允许”的说明，不会假装这些记忆不存在。 -->
             <label class="chk mem-pref"><input type="checkbox" v-model="memoryAgentRevoked" :disabled="!memoryEnabled" @change="saveMemoryPrefs" />

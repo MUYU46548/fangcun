@@ -81,6 +81,16 @@ export interface RankedRow<T> {
   gate?: number
 }
 
+/** 被剪的原因：超过调用方给的条数 / 超过字数预算 */
+export type DropReason = 'limit' | 'budget'
+
+/** 被剪掉的尾巴里的一条（列 id 用；`dropped` 是总数，这里只放前 N 条） */
+export interface DroppedRow<T> {
+  item: T
+  score: number
+  reason: DropReason
+}
+
 export interface RankResult<T> {
   rows: RankedRow<T>[]
   /** 过滤后、限条数/预算前的命中数 */
@@ -89,6 +99,10 @@ export interface RankResult<T> {
   truncated: boolean
   /** 因条数或预算被丢掉的条数（total - returned） */
   dropped: number
+  /** 被剪的尾巴（最多 20 条）：**要列 id，不许只报一个数**（卡 89ff0e4e） */
+  droppedRows: DroppedRow<T>[]
+  /** 尾巴里没列出来的条数（dropped - droppedRows.length） */
+  droppedMore: number
   /** 实际返回的 claim 字符数（不含元数据开销） */
   chars: number
   minScore: number
@@ -399,16 +413,36 @@ export function rankMemories<T extends RankableMemory>(
   })
 
   const rows: RankedRow<T>[] = []
+  const droppedRows: DroppedRow<T>[] = []
+  /** 尾巴最多列 20 条：多余的是"还有 N 条没列"（计数仍旧准） */
+  const DROPPED_LIST_MAX = 20
   let chars = 0
+  // 一旦触到条数/预算，剩下的**全部**算被剪（与原实现一致：原实现在这里 break，
+  // 不再看后面的短条目）。区别只在于这里继续沿尾巴走，把 id 收集下来。
+  let cut: DropReason | '' = ''
   for (const r of ranked) {
-    if (rows.length >= limit) break
-    const cost = String(r.item.claim || '').length + 80
-    if (rows.length > 0 && chars + cost > maxChars) break
+    if (!cut) {
+      if (rows.length >= limit) cut = 'limit'
+      else {
+        const cost = String(r.item.claim || '').length + 80
+        if (rows.length > 0 && chars + cost > maxChars) cut = 'budget'
+      }
+    }
+    if (cut) {
+      if (droppedRows.length < DROPPED_LIST_MAX) {
+        droppedRows.push({ item: r.item, score: r.score, reason: cut })
+      }
+      continue
+    }
     rows.push(r)
     chars += String(r.item.claim || '').length
   }
   const dropped = total - rows.length
-  return { rows, total, returned: rows.length, truncated: dropped > 0, dropped, chars, minScore }
+  return {
+    rows, total, returned: rows.length, truncated: dropped > 0, dropped, chars, minScore,
+    droppedRows,
+    droppedMore: dropped - droppedRows.length,
+  }
 }
 
 /**
@@ -420,7 +454,7 @@ export function rankMemories<T extends RankableMemory>(
 export function renderCore(
   items: RankableMemory[],
   opts: { budget?: number; prefix?: string } = {},
-): { text: string; chars: number; dropped: number; truncated: boolean } {
+): { text: string; chars: number; dropped: number; truncated: boolean; droppedIds: string[]; droppedMore: number } {
   const budget = clamp(Math.round(numOr(opts.budget, MEMORY_BUDGETS.core)), 100, 10000)
   const prefix = String(opts.prefix || '').trim()
   let used = prefix.length
@@ -429,14 +463,19 @@ export function renderCore(
     || String(b.time || '').localeCompare(String(a.time || ''))
     || String(a.id || '').localeCompare(String(b.id || '')))
   let dropped = 0
+  const droppedIds: string[] = []
   for (const m of sorted) {
     const code = m.pinned && (m as any).code ? `[${(m as any).code}] ` : ''
     const line = `- ${code}${String(m.claim || '').trim()} → ${m.id}`
     const cost = line.length + (lines.length || prefix ? 1 : 0)
-    if (used + cost > budget) { dropped++; continue }
+    if (used + cost > budget) {
+      dropped++
+      if (droppedIds.length < 20 && m.id) droppedIds.push(String(m.id))
+      continue
+    }
     lines.push(line)
     used += cost
   }
   const text = [prefix, lines.join('\n')].filter(Boolean).join('\n\n')
-  return { text, chars: text.length, dropped, truncated: dropped > 0 }
+  return { text, chars: text.length, dropped, truncated: dropped > 0, droppedIds, droppedMore: dropped - droppedIds.length }
 }

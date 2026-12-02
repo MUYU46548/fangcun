@@ -190,6 +190,9 @@ export function registerIpcHandlers(): void {
   })
   guardedHandle('memoryRead', (_event, file: string) => memoryService.readMemory(file))
   guardedHandle('memoryOverview', () => memoryService.memoryOverview())
+  // 开工简报预览（2026-12-02 · 卡 89ff0e4e）：只读，record:false —— 预览不许把使用强度刷上去
+  guardedHandle('memoryBriefing', (_event, project: string, opts: any) =>
+    memoryService.memoryBriefing(String(project || ''), opts?.limit, { record: false }))
   // 索引是派生数据：源文件改了之后重算（界面上的"刷新"走这条）
   guardedHandle('memoryRebuild', () => memoryService.rebuildIndex())
   // ── 记忆写入（2026-11-18 暮雨：“记忆页必须开放写，不然出问题用户想改都改不了”）──

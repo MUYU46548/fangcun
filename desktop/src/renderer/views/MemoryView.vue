@@ -189,12 +189,38 @@
         <span>一句话 <b>{{ overview.claims }}</b> 条 · 原文 <b>{{ overview.evidence }}</b> 篇 · 开工常读 <b>{{ overview.pinned }}</b> 条</span>
         <span v-if="overview.legacy" class="mem-legacy">旧格式 {{ overview.legacy }} 条</span>
         <span class="mem-sep">·</span>
-        <span>开工时会带 <b>{{ overview.coreChars }}</b>/{{ overview.coreBudget }} 字</span>
+        <span>开工时会带 <b>{{ overview.coreChars }}</b>/{{ overview.coreBudget }} 字<template v-if="overview.coreChars < overview.coreBudget">（没占满：多出的预算今天没东西可装）</template></span>
         <span class="mem-sep">·</span>
         <span class="mem-types">
           <span v-for="(n, t) in overview.byType" :key="t" class="mem-tag">{{ t }} {{ n }}</span>
         </span>
       </div>
+
+      <!-- 开工简报预览（2026-12-02 · 卡 89ff0e4e）：选定项目时给「会带哪几条 / 被剪哪几条」。
+           默认折叠，不抢首屏；剪了谁必须列 id，不只报一个数。 -->
+      <details class="mem-inject" v-if="briefPreview && briefPreview.total > 0">
+        <summary>
+          开工简报（{{ briefPreview.project }}）：会带 <b>{{ briefPreview.returned }}</b> 条
+          <template v-if="briefPreview.dropped"> · 被剪 <b>{{ briefPreview.dropped }}</b> 条</template>
+          · {{ briefPreview.chars }}/{{ briefPreview.budget }} 字（最多 {{ briefPreview.limit }} 条）
+        </summary>
+        <div class="mem-inject-body">
+          <div class="mem-inject-h">会带</div>
+          <div v-for="it in briefPreview.items" :key="it.id" class="mem-inject-row">
+            <code>{{ it.id }}</code><span>{{ it.claim }}</span>
+          </div>
+          <template v-if="briefPreview.dropped">
+            <div class="mem-inject-h">
+              被剪（{{ briefPreview.dropped }} 条<template v-if="briefPreview.droppedMore">，下面只列前 {{ briefPreview.droppedItems.length }}</template>）
+            </div>
+            <div v-for="d in briefPreview.droppedItems" :key="d.id" class="mem-inject-row cut">
+              <code>{{ d.id }}</code><span>{{ d.claim }}</span>
+              <span class="mem-inject-why">{{ d.reason === 'budget' ? '超字数' : '超条数' }}</span>
+            </div>
+            <div v-if="briefPreview.droppedMore" class="mem-inject-more">还有 {{ briefPreview.droppedMore }} 条没列出来（共 {{ briefPreview.dropped }} 条被剪）</div>
+          </template>
+        </div>
+      </details>
 
       <!-- 重复候选（P16.3 合并有根）：只给候选，点合并才动；合并句必须是原句之一 -->
       <div v-if="mergeCandidates.length" class="mem-merge">
@@ -673,6 +699,8 @@ const trashOneAsk = ref<any>(null)
 /** 批量回收站确认（2026-12-01 · 用户第 2 条）：勾选后一次移走选中的「已驳回」 */
 const trashSelAsk = ref(false)
 const overview = ref<any>(null)
+/** 开工简报预览（2026-12-02 · 卡 89ff0e4e）：当前项目筛选下「会带哪几条 / 被剪哪几条」 */
+const briefPreview = ref<any>(null)
 const moreCount = ref(0)
 /** 刚建的那条（2026-11-27）：常驻一条，列表被筛选/上限挡掉也找得到 */
 const createdBar = ref<{ id: string; file: string; claim: string } | null>(null)
@@ -1360,6 +1388,22 @@ async function enableMemory() {
   }
 }
 
+/**
+ * 开工简报预览（2026-12-02 · 卡 89ff0e4e）：
+ *   「本次注入」对记忆页来说就是开工时那份按项目简报 —— 会带哪几条、被剪哪几条。
+ *   只读、record:false（预览不许把 top-N 的使用强度刷上去，否则自我固化）。
+ *   「跨项目」「通用 / 全局」没有"这个项目的简报"这回事，直接不显示。
+ */
+async function loadBriefPreview(): Promise<void> {
+  const p = projectFilter.value
+  if (!p || p === '__global__' || p === MEMORY_CROSS) { briefPreview.value = null; return }
+  try {
+    // 不传 limit：用设置里的「开工简报条数」，否则预览与实际注入不是同一份口径
+    const r = await (window as any).tegula.memoryBriefing?.(p)
+    briefPreview.value = r || null
+  } catch { briefPreview.value = null }
+}
+
 async function load() {
   busy.value = true
   try {
@@ -1411,9 +1455,11 @@ async function load() {
       && !registryProjects.value.some((p) => p.id === projectFilter.value)) {
       projectFilter.value = ''
     }
+    await loadBriefPreview()
   } catch (e: any) {
     rows.value = []
     overview.value = null
+    briefPreview.value = null
     alert('查询失败：' + (e?.message || e))
   } finally {
     busy.value = false

@@ -4925,6 +4925,23 @@ button[data-cost]::after {
   font-size: 11px; color: var(--muted);
 }
 
+/* 开工简报预览（2026-12-02 · 卡 89ff0e4e）：默认折叠；只用来回答「会带谁 / 剪了谁」 */
+.mem-inject { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.mem-inject > summary { cursor: pointer; line-height: 1.5; }
+.mem-inject > summary b { color: var(--ink); font-weight: 650; }
+.mem-inject-body {
+  margin-top: 6px; padding: 8px 12px;
+  border: 1px dashed var(--line-2); border-radius: 8px;
+}
+.mem-inject-h { margin: 8px 0 2px; color: var(--ink); font-weight: 600; }
+.mem-inject-h:first-child { margin-top: 0; }
+.mem-inject-row { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+.mem-inject-row code { flex: none; color: var(--muted); }
+.mem-inject-row span { min-width: 0; }
+.mem-inject-row.cut span { opacity: .82; }
+.mem-inject-why { flex: none; color: var(--warn-ink, #9a5b00); }
+.mem-inject-more { margin-top: 4px; opacity: .8; }
+
 /* 合并候选（P16.3）：只给候选，点合并才动 */
 .mem-merge {
   margin-top: 12px; padding: 8px 12px;
