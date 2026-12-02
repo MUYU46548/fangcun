@@ -137,6 +137,25 @@ console.log('\n-- ④ 反例：重复必须被抓到 --')
   } finally {
     if (created) { try { fs.unlinkSync(dup) } catch {} }
   }
+  // 反例②（2026-12-02）：已撤销的旧条（supersedes 的历史）不算重复。
+  // 它和取代它的新条必然同句 —— 算进来的话，每次正确「取代」都会永远报红。
+  {
+    const rev = path.join(REPO, 'memory', 'claims', 'zz-audit-revoked.md')
+    let revCreated = false
+    try {
+      let text = fs.readFileSync(src, 'utf-8')
+      text = text.replace(/^id: mem-20261120-06$/m, 'id: zz-audit-revoked')
+      text = text.replace(/^状态: .*$/m, '状态: 已撤销')
+      fs.writeFileSync(rev, text, 'utf-8')
+      revCreated = true
+      const rep2 = runJson()
+      check('★★ 已撤销的旧条（被取代的历史）不算重复',
+        !rep2.duplicates.some((d) => d.a === 'zz-audit-revoked' || d.b === 'zz-audit-revoked'),
+        JSON.stringify(rep2.duplicates.slice(0, 2)))
+    } finally {
+      if (revCreated) { try { fs.unlinkSync(rev) } catch {} }
+    }
+  }
   const after = runJson()
   check('★ 清理后重复回到 0（确认夹具已删，没污染真库）',
     after.duplicates.length === 0 && after.total > 0, `dups=${after.duplicates.length}`)

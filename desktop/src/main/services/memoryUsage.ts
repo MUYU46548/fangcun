@@ -107,7 +107,6 @@ function trimIfHuge(p: string): void {
 
 /** 只有这三类算「召回」。core 是每轮**推送**，把它算进来会把钉住条目刷成常数（2026-11-25 · P16.1）。 */
 const RECALL_TOOLS = new Set(['search', 'read', 'briefing'])
-
 /**
  * 读回计量：近 N 天每条记忆被召回的次数。
  *
@@ -115,7 +114,9 @@ const RECALL_TOOLS = new Set(['search', 'read', 'briefing'])
  * 调用方据此说"计量还没开始"，而不是"N 条从没被用过"（本仓的四态混淆，栽过四次）。
  *
  * `recallOnly`：只算 search/read/briefing 的命中（core 注入是推送，不是召回）。
- * 日志里仍保留 core 行（用户 2026-11-25 D3=B：core 也记），但排序不能拿它当强度。
+ * 日志里仍能保留 core 行（用户 2026-11-25 D3=B 的"core 也记"），但**只在调用方显式
+ * record:true 时写**（2026-12-02：插件每 60 秒刷状态行会调 memory_core，那不是注入）；
+ * 排序永远不能拿 core 行当强度。
  */
 export function readMemoryUsage(days = 30, now = Date.now(), opts: { recallOnly?: boolean } = {}): {
   started: boolean
@@ -138,6 +139,11 @@ export function readMemoryUsage(days = 30, now = Date.now(), opts: { recallOnly?
   for (const line of text.split('\n')) {
     const t = line.trim()
     if (!t) continue
+    // 2026-12-02：recallOnly 时先用**廉价子串**挡掉非召回行，再 JSON.parse。
+    // 起因：插件每 60 秒刷一次状态行会调 memory_core（旧实现每次都记），
+    // core 行一度占 95%（1.36 万行 / 3MB 文件）—— 为了把它们全部 parse 再丢掉，
+    // 每次检索都白花 20–30ms，条目一多就是"几百份就撑不住"的真身。
+    if (opts.recallOnly && !/"tool"\s*:\s*"(?:search|read|briefing)"/.test(t)) continue
     let ev: any
     try {
       ev = JSON.parse(t)

@@ -606,6 +606,26 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
       writePrefs({ memorySearchLimit: 10, memorySearchBudget: 3000, memoryBriefingLimit: 5, memoryBriefingBudget: 6000 })
     }
 
+    // ⑫ core 使用计量：默认不记（插件每 60 秒刷状态行会调 memory_core，那不是注入）
+    {
+      const pinned = mem.createMemory({
+        type: '事实', claim: 'core 计量夹具：钉住条目', evidence: 'core 计量证据',
+        source: 'e2e-memory（临时根）', project: 'fangcun-base', pinned: true,
+      })
+      check('★ core 计量夹具：钉住条目建成功', pinned.ok === true, pinned.error || '')
+      mem.generateCore()
+      const usagePath = path.join(tmpRoot, 'memory', 'usage.jsonl')
+      const size0 = fs.existsSync(usagePath) ? fs.statSync(usagePath).size : 0
+      const coreNoRec = mem.memoryCore()
+      const size1 = fs.existsSync(usagePath) ? fs.statSync(usagePath).size : 0
+      check('★★ memory_core 默认不写 usage（状态探针 ≠ 注入，别再刷爆日志）',
+        coreNoRec.ok === true && size1 === size0, `${size0} -> ${size1}`)
+      const coreRec = mem.memoryCore({ record: true })
+      const size2 = fs.existsSync(usagePath) ? fs.statSync(usagePath).size : 0
+      check('★★ memory_core 显式 record:true 才记一次（能力保留，调用方要自己知道在注入）',
+        coreRec.ok === true && size2 > size1, `${size1} -> ${size2}`)
+    }
+
     // 2026-11-29 事故：旧版审批不写「审批时间」，读口不能给空串（会被误判成“没批过”）。
     const legacyTag = 'zzlegacyapproval'
     mem.createMemory({

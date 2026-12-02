@@ -900,7 +900,10 @@ export function memoryCore(opts: { record?: boolean } = {}): {
     // 使用强度天然最高 —— 这个信号对"哪条该留"很关键。
     // 2026-11-27（用户拍板 A）：只有**真注入**才记。概览/体检只是读一眼 core 多长，
     // 以前它们也走这里 → 5 秒/10 秒轮询把 core 刷成 95.5% 的"使用"，必须分开。
-    if (opts.record !== false) {
+    // 2026-12-02：**默认改成不记** —— 插件每 60 秒刷新状态行时也会调 memory_core，
+    // 那不是注入，却把 usage.jsonl 刷到 1.36 万行（core 占 95%），每次排名都要解析它。
+    // 只有调用方**明确知道自己在注入**（args.record === true）才留痕。
+    if (opts.record === true) {
       try {
         const ids = (String(text).match(/→\s*(mem-[\w-]+)/g) || [])
           .map((x) => x.replace(/^→\s*/, '').trim())

@@ -263,7 +263,11 @@ def build():
     errors = [r for r in rows if r.get('error')]
     live = [r for r in rows if not r.get('error')]
     usage_ok, usage = load_usage()
-    dups = find_duplicates(live)
+    # 2026-12-02：重复检测只看「还没被撤销」的条目。
+    # 已撤销是历史 —— 尤其 supersedes 的旧条，它与取代它的新条**必然同句**；
+    # 把它们算进来，等于让一次正确的「取代」永远报一条重复（12-01 那 3 组就是这么来的）。
+    dup_rows = [r for r in live if r.get('status') != '已撤销']
+    dups = find_duplicates(dup_rows)
     never_any, never_active = stale_ids(live, usage_ok, usage)
     room = core_room(live)
     by_type = {}

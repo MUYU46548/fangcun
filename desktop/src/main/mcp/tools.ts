@@ -580,6 +580,12 @@ export const MCP_TOOLS: MCPTool[] = [
           description: 'Return the core even if the 「开工自动注入核心」 sub-switch is off '
             + '(use for a one-off read the user explicitly asked for). Default false.',
         },
+        record: {
+          type: 'boolean',
+          description: 'Record this call as a core injection in usage.jsonl. Default **false**: a status/probe read '
+            + '(the plugin refreshes its status line every 60s) must not inflate usage. Pass true only when the '
+            + 'core is actually being injected into a session context.',
+        },
       },
     },
   },
@@ -2062,7 +2068,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           hint: '记忆已关闭（方寸 → 设置 → 通用 → 记忆）。关掉 ≠ 没有记忆：数据还在，记忆页照常可看可管。',
         }, null, 2) }] }
       }
-      const c = memoryCore()
+      const c = memoryCore({ record: args.record === true })
       const ov = memoryOverview()
       // 子开关（2026-11-24）：关掉「开工自动注入核心」就不给正文 —— 但**说明库里有几条**，
       // 让调用方能区分"关着"与"没有记忆"（本仓反复栽的四态混淆）。
