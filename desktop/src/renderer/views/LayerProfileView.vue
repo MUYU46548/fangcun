@@ -293,6 +293,11 @@ onMounted(() => { void reload(false) })
   color: var(--muted); font-size: 12px;
 }
 .lp-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+/* 2026-12-02（守卫抓到这三个类名没有样式）：它们是外壳/文本节点，
+   此前完全靠浏览器默认 —— 换行、缩进、颜色都不受控。 */
+.lp-split { display: flex; flex-direction: column; gap: 10px; }
+.lp-anom-t { color: var(--ink); }
+.lp-one { display: block; }
 .lp-tab {
   padding: 4px 12px; border-radius: 6px; cursor: pointer;
   border: 1px solid var(--border); background: transparent; color: var(--ink); font-size: 13px;

@@ -70,6 +70,14 @@ export function explainParsedCheck(c: ParsedCheck): { plain: string; basis: stri
   if (c.kind === 'num') {
     const METRIC: Record<string, string> = { lines: '行', entries: '条', bytes: '字节', chars: '字符' }
     const OP: Record<string, string> = { '>=': '不少于', '<=': '不多于', '==': '正好', '!=': '不能是', '>': '多于', '<': '少于' }
+    if (c.metric === 'files') {
+      // 2026-12-02：`num: <目录> 下 <扩展名> 文件数` —— 数的是**直接子文件**，不是行/字节
+      return {
+        plain: `${c.path} 下直接的 ${c.ext || ''} 文件${OP[c.op] || c.op} ${c.expected} 个`,
+        basis: '只数该目录的直接子文件（不进子目录）；目录不存在算判不了',
+        kindLabel,
+      }
+    }
     const unit = METRIC[c.metric] || c.metric
     return {
       plain: `${c.path} 的${unit}数${OP[c.op] || c.op} ${c.expected}`,

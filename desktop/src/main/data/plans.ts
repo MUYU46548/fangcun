@@ -248,6 +248,16 @@ function setStageField(lines: string[], range: StageRange, key: string, value: s
   range.end++
 }
 
+/** 在阶段块内删掉一行 `- 键:`（没有就什么都不做）。用于推进成功后清掉**旧的**打回理由 —— */
+/* 不清的话，卡上会一直挂着"上次打回：判据未过…"，而它其实早就过了（2026-12-02 实测 P16 就是这样）。 */
+function clearStageField(lines: string[], range: StageRange, key: string): boolean {
+  const re = new RegExp(`^-\\s*${key}\\s*[:：]`)
+  for (let k = range.head + 1; k < range.end; k++) {
+    if (re.test(lines[k].trim())) { lines.splice(k, 1); range.end--; return true }
+  }
+  return false
+}
+
 /** 在“修订记录”节末尾追加一行（不排序、不改旧条目） */
 function appendRevision(lines: string[], day: string, note: string): void {
   const rIdx = lines.findIndex((l) => /^##\s*修订记录/.test(l))
@@ -371,6 +381,9 @@ export function advanceStage(input: AdvanceStageInput): AdvanceStageResult {
     const evidence = `${ref ? ref + ' · ' : `自检 ${iso} · `}${gate.passed}/${gate.total} 判据通过`
     setStageField(lines, range, '状态', '完成')
     setStageField(lines, range, '证据', evidence)
+    // 2026-12-02：过了就把**旧打回理由**删掉。留着它，界面会在已完成的卡上显示
+    // “上次打回：判据未过…”，人读到的是"这张卡没做完"（P16 真数据就是这么来的）。
+    clearStageField(lines, range, '打回理由')
     appendRevision(lines, day, `${input.stageId} 判据全过 → 完成（${gate.passed}/${gate.total}）`)
     fs.writeFileSync(p, lines.join('\n'), 'utf-8')
     const back = readPlan(file) || undefined

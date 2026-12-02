@@ -109,9 +109,13 @@ for (const f of files) {
   const parts = t.split(/^###\s*(P\d+)/m)
   for (let i = 1; i < parts.length; i += 2) {
     const id = parts[i]
-    const lines = criteriaOf(parts[i + 1] || '')
+    const body = parts[i + 1] || ''
+    const lines = criteriaOf(body)
     if (lines === null) continue                 // 不是阶段卡（没有判据段）
-    stages.push({ f, id, n: lines.length })
+    // 2026-12-02：已冻结阶段不参与「可机检」断言 —— 它们是已裁决通过、**还没开工**的草案；
+    // 状态一变（开工 / 推进失败写成未完成）就会自动重新纳入。这里只打印点名，不静默丢。
+    const status = String((/- 状态:\s*(.+)$/m.exec(body) || [])[1] || '').trim()
+    stages.push({ f, id, n: lines.length, status })
     for (const l of lines) {
       let kind = 'unknown'
       let reason = ''
@@ -120,7 +124,7 @@ for (const f of files) {
         kind = (r && r.kind) || 'unknown'
         reason = (r && r.reason) || ''
       } catch (e) { kind = 'unknown'; reason = String(e.message || e) }
-      if (kind === 'unknown') unknown.push({ f, id, raw: l, reason })
+      if (kind === 'unknown') unknown.push({ f, id, raw: l, reason, status })
     }
   }
 }
@@ -134,11 +138,14 @@ check('★★ 每一张阶段卡都有判据（没有判据的格永远推不动
   empty.map((s) => s.f + ' ' + s.id).join(' | '))
 
 // ── ③ unknown 必须与登记**逐条**对得上（多一条 = 新写坏了；少一条 = 登记过期）──
+// 已冻结阶段的 unknown 不算「写坏了」：那些卡还没开工，等裁决/开工时状态一变就自动纳入。
+const frozenUnknown = unknown.filter((u) => u.status === '已冻结')
+const liveUnknown = unknown.filter((u) => u.status !== '已冻结')
 const allowKeys = new Set(UNKNOWN_ALLOW.map((a) => a.where + ' || ' + a.raw))
 const actualKeys = new Set(unknown.map((u) => u.f + ' ' + u.id + ' || ' + u.raw))
 
-const newOnes = unknown.filter((u) => !allowKeys.has(u.f + ' ' + u.id + ' || ' + u.raw))
-check('★★★ 没登记的 unknown = 0（新写坏的判据当场红）', newOnes.length === 0,
+const newOnes = liveUnknown.filter((u) => !allowKeys.has(u.f + ' ' + u.id + ' || ' + u.raw))
+check('★★★ 没登记的 unknown = 0（新写坏的判据当场红；已冻结阶段不计）', newOnes.length === 0,
   newOnes.map((u) => `${u.f} ${u.id} :: ${u.raw}  [${u.reason}]`).join(' | '))
 
 const fixedButRegistered = UNKNOWN_ALLOW.filter((a) => !actualKeys.has(a.where + ' || ' + a.raw))
@@ -149,7 +156,13 @@ check('★★ 登记只许变短：修好了的条目必须从 UNKNOWN_ALLOW 删
 // ── 汇总（给人看的口径）──────────────────────────────────────────────
 const total = stages.reduce((a, s) => a + s.n, 0)
 console.log('')
-console.log(`阶段卡 ${stages.length} 张 · 判据 ${total} 条 · unknown ${unknown.length} 条（已登记 ${UNKNOWN_ALLOW.length}）`)
+console.log(`阶段卡 ${stages.length} 张 · 判据 ${total} 条 · unknown ${unknown.length} 条（其中已冻结 ${frozenUnknown.length} 条不参与；已登记 ${UNKNOWN_ALLOW.length}）`)
+if (frozenUnknown.length) {
+  console.log('')
+  console.log('已冻结阶段的 unknown（打印机点名，不挡守卫；状态一变就自动重新纳入）：')
+  for (const u of frozenUnknown) console.log(`  · ${u.f} ${u.id} :: ${u.raw}`)
+  console.log('  → 这些卡还没开工（已裁决通过、状态 已冻结）；开工/推进时若仍解析不了，会当场变红。')
+}
 if (UNKNOWN_ALLOW.length) {
   console.log('')
   console.log('已登记的 unknown（每次运行都打印，登记 ≠ 藏起来）：')

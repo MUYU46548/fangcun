@@ -256,6 +256,17 @@
       </span>
     </header>
 
+    <!-- 推进条（2026-12-02）—— 用户原话：「事实上整个方寸里现在没有任何一处能让我看做到哪一步了」。
+         只读一行：现在卡在哪一段 / 阶段账 / 未完成卡 / 最久多久没动。点它去「项目 → 作战计划」。
+         ⚠ 缺数据就说「读不到」，绝不报 0（`shared/progressStrip.ts` 里那三条口径）。 -->
+    <div v-if="progressStrip" class="progress-strip" :class="{ 'ps-missing': progressStrip.missing.length }"
+      data-progress-strip role="status" :title="progressStripTitle" @click="openProgressTarget">
+      <span class="ps-label">推进</span>
+      <span class="ps-text">{{ progressStrip.text }}</span>
+      <span v-if="stripNext" class="ps-next">{{ stripNext }}</span>
+      <span class="ps-go">{{ progressStrip.stage ? '去计划页处理 →' : '看计划 →' }}</span>
+    </div>
+
     <!-- 记忆待审批 · 置顶高亮（2026-11-20）：
          跨页签常驻；有新待审批就出现，点「去审批」直接切到记忆页并筛待审批。 -->
     <div v-if="memPending > 0 && !memBannerClosed" class="mem-top-banner" role="status">
@@ -988,6 +999,7 @@ import IdeasView from './views/IdeasView.vue'
 import MemoryView from './views/MemoryView.vue'
 import LaunchpadView from './views/LaunchpadView.vue'
 import { localPriority, priorityLabel } from '../shared/priority'
+import { buildProgressStrip, nextActionOf } from '../shared/progressStrip'
 import { buildBlockerIndex, boardCardMeta, openOnly } from '../shared/boardCards'
 import type { BoardCardMeta } from '../shared/boardCards'
 import { copyText } from '../shared/clipboard'
@@ -1098,6 +1110,52 @@ interface Project {
   ['路线图']?: string
   /** 13 份项目说明转正（2026-10-16 批次第 2 项）：registry 透传，详情页一句话定位 */
   ['说明']?: string
+}
+
+// ── 推进条（2026-12-02）─────────────────────────────────────────────────
+// 数据自己拉一次：计划卡（plansGet）+ 活跃任务（loadTasks('active')）。
+// ⚠ 不复用 `tasks`：它跟着当前页签变（记忆页 / 成本页时是别的数据），
+//   拿它算「未完成卡 N」会突然变成 0 —— 那正是本条要治的病。
+// ⚠ 也不新增 IPC：两个通道都是现成的，读而已。
+const stripPlans = ref<any[]>([])
+const stripTasks = ref<any[]>([])
+const stripPlansError = ref('')
+const stripTasksError = ref('')
+async function loadProgressStrip(): Promise<void> {
+  try {
+    const r: any = await window.tegula.plansGet()
+    stripPlans.value = r?.ok ? (r.docs || []) : []
+    stripPlansError.value = r?.ok ? '' : String(r?.error || '读取失败')
+  } catch (e: any) {
+    stripPlans.value = []
+    stripPlansError.value = String(e?.message || e)
+  }
+  try {
+    stripTasks.value = await window.tegula.loadTasks('active')
+    stripTasksError.value = ''
+  } catch (e: any) {
+    stripTasks.value = []
+    stripTasksError.value = String(e?.message || e)
+  }
+}
+const progressStrip = computed(() => buildProgressStrip({
+  plans: stripPlans.value,
+  tasks: stripTasks.value,
+  plansError: stripPlansError.value,
+  tasksError: stripTasksError.value,
+}))
+const stripNext = computed(() => nextActionOf(progressStrip.value))
+const progressStripTitle = computed(() => {
+  const s = progressStrip.value
+  if (!s) return ''
+  if (!s.missing.length) return '只读汇总：计划卡 + 未完成卡。点一下去「项目 → 作战计划」'
+  return '缺数据：' + s.missing.join('；') + ' —— 这里如实说"读不到"，不当成 0'
+})
+/** 点推进条 → 去那一项目的作战计划（没有当前阶段就回项目页） */
+function openProgressTarget(): void {
+  const st = progressStrip.value?.stage
+  if (st && st.projectId) { openPlans({ id: st.projectId }); return }
+  if (curView.value !== 'projects') navigateTo('projects')
 }
 
 // ── State ───────────────────────────────────────────────────────────────
@@ -3369,6 +3427,7 @@ async function refreshAllData(): Promise<void> {
   }
   try {
     await step('任务与项目', () => loadAll())
+    await step('推进条', () => loadProgressStrip())
     await step('日志', () => loadLogs())
     await step('待办', () => loadTodos())
     await step('想法', () => loadIdeas())
@@ -8879,6 +8938,9 @@ onMounted(() => {
   window.addEventListener('fc-app-error', onAppError as EventListener)
   loadAppLogPath()
   checkRuntimeFreshness()
+  // 推进条（2026-12-02）：进门就拉一次 —— 同"派生状态懒加载 = 界面说假话"那条纪律，
+  // 不能等用户切换页签才有数。读失败也照样出条（条上会写"读不到"）。
+  void loadProgressStrip()
   // 拖拽计数兜底归零：**只对页面内自己拖的元素有效**（那时 dragend/drop 会落在 window 上）。
   // OS 文件拖拽（资源管理器拖进来）收场时这两个监听都收不到 —— 真正兜底的是 dragPulse 心跳。
   window.addEventListener('dragend', dragResetAll)

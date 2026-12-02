@@ -19,13 +19,26 @@
 <template>
   <main id="board" class="cost-view" data-cost-view>
     <div class="cost-head">
-      <div class="cost-lead">AI 花销与用量</div>
+      <div class="cost-lead">本机可见用量</div>
       <div class="cost-lead-sub">
-        数据源：本机 AI 调用留痕（外部客户端经 MCP 上报的另计，不混算）。
-        只累加<b>供应商真报了 token</b>的调用 —— 没报数字的只计数、不折算；
-        方寸不内置单价表，也不读你的订阅额度。
+        这是一本<b>本机可见</b>账，不是账单：只记方寸自己发起、且供应商真报了 token 的调用
+        （没报数字的只计数、不折算）；外部客户端经 MCP 上报的另计。
+        方寸不内置单价表，也不读你的订阅额度 —— 真实花费请看各订阅账户控制台。
       </div>
     </div>
+
+    <!-- 三个子页签（2026-12-02 · 用户：「ABC 全要，给我整到一起做成三个子页签」）：
+         概览 = 原成本页全部内容 + 新的月度曲线/预测；
+         台账 = 逐日明细（原来没有，只有一张月表）；
+         差异 = 只回答「为什么账对不上」（我方有据 / 外部读不到 / 差额待填）。 -->
+    <div class="cost-tabs" data-cost-tabs>
+      <Button class="ct" variant="ghost" size="tool" :class="{ on: tab === 'overview' }" data-cost-tab="overview" @click="tab = 'overview'">概览 · 曲线与预算</Button>
+      <Button class="ct" variant="ghost" size="tool" :class="{ on: tab === 'ledger' }" data-cost-tab="ledger" @click="tab = 'ledger'">台账 · 逐日明细</Button>
+      <Button class="ct" variant="ghost" size="tool" :class="{ on: tab === 'diff' }" data-cost-tab="diff" @click="tab = 'diff'">来源 · 哪些不在这本账里</Button>
+    </div>
+
+    <!-- 概览（默认页签）：原有内容一块不动，测试与用户习惯都靠它 -->
+    <section v-show="tab === 'overview'" data-cost-panel="overview">
 
     <!-- 月度花销：按**自然月**而不是“近 30 天”——1 号那天滚动窗口会把上个月的账算进“本月”，
          用户一核对就发现数字对不上；报表错一次就没人再信它。 -->
@@ -38,6 +51,11 @@
         <div class="usage-dash-h">
           用量概览
           <em>本机 AI 留痕 · 只算供应商报了 usage 的调用 · 口径：实测，不按 token 估钱</em>
+        </div>
+        <!-- 2026-12-02：外部上报的语义如果没声明，总量可能是重复计数 —— 必须写在首屏，
+             否则用户拿它去对账，只会得到"方寸在骗人"的结论。 -->
+        <div v-if="currentValue && currentValue.external_note" class="usage-dedup-note" data-usage-dedup-note>
+          {{ currentValue.external_note }}
         </div>
         <div class="usage-cards">
           <div class="usage-card" data-ucard="tokens">
@@ -91,6 +109,12 @@
                    placeholder="例：5000000" @keyup.enter="saveBudget()" />
             <Button variant="outline" size="tool" @click="saveBudget()">保存</Button>
             <Button v-if="budgetTokens > 0" variant="outline" size="tool" @click="clearBudget()">清除</Button>
+            <!-- 2026-12-02：每月重置日 —— 用来画「到几号为止」的那段预测；不填按月末 -->
+            <label class="ub-reset">
+              重置日
+              <input class="ub-reset-in" type="number" min="1" max="28" step="1" v-model="resetInput"
+                     placeholder="月末" @keyup.enter="saveReset()" @change="saveReset()" />
+            </label>
           </div>
           <div class="ub-body">
             <div v-if="budgetTokens > 0" class="ub-ring-wrap">
@@ -143,6 +167,38 @@
       <div class="cost-empty-sub">等 DSH 上报第一次调用，这里就会有数。</div>
     </div>
 
+    <!-- 月度用量曲线 + 预测（2026-12-02 · 用户：「我最想要的带预测线的图怎么一直不出现？
+         用户填个预算每个月看走量。」）——
+         实线 = 已发生累计；虚线 = 按已发生日均外推到重置日；橙线 = 100% 预算。
+         没设预算时**不画百分比曲线**（没有分母就不该有刻度），只提示去填。 -->
+    <section v-if="budgetTokens > 0" class="cost-forecast" data-cost-forecast>
+      <div class="cf-head">
+        <b>本月用量曲线</b>
+        <span class="cf-sub">{{ forecast.text }}</span>
+        <span v-if="overTop" class="cf-over">预测超出图顶（图只画到 150%）</span>
+        <span class="cf-state" :class="'cs-' + forecast.state" data-cf-state>{{ stateLabel }}</span>
+      </div>
+      <svg class="cf-svg" viewBox="0 0 720 220" preserveAspectRatio="none" role="img" aria-label="月度累计用量与预测">
+        <line v-for="g in gridLines" :key="'g' + g" :x1="CH.l" :x2="CH.w - CH.r" :y1="yOf(g)" :y2="yOf(g)" class="cf-grid" />
+        <text v-for="g in gridLines" :key="'gl' + g" :x="CH.l - 6" :y="yOf(g) + 3" text-anchor="end" class="cf-tick">{{ g }}%</text>
+        <line :x1="CH.l" :x2="CH.w - CH.r" :y1="yOf(100)" :y2="yOf(100)" class="cf-limit" data-cf-limit="1" />
+        <path :d="areaPath" class="cf-area" />
+        <path :d="actualPath" class="cf-line" data-cf-actual="1" />
+        <path :d="forecastPath" class="cf-forecast-line" data-cf-forecast="1" />
+        <circle :cx="xOf(forecast.elapsed)" :cy="yOf(nowPct)" r="3.5" class="cf-dot" data-cf-dot="1" />
+        <text :x="CH.w - CH.r" :y="yOf(100) - 6" text-anchor="end" class="cf-lab">100% 预算</text>
+      </svg>
+      <div class="cf-axis"><span>1 号</span><span>{{ forecast.resetDay }} 号（重置）</span></div>
+      <div class="cf-note">
+        实线＝已发生；虚线＝按已发生日均外推；橙线＝你设的 100%。
+        方寸读不到供应商的 5 小时 / 周 / 月配额，这条线只对<b>你自己设的预算</b>负责。
+      </div>
+    </section>
+    <div v-else class="cost-forecast cf-unset" data-cost-forecast-unset>
+      <b>设了预算才会画这条曲线</b>
+      <span>在下面「本月 token 预算」填一个数，图上就会出现 100% 线与预测线 —— 没设就不画刻度。</span>
+    </div>
+
     <!-- 跨渠道 token 对比（0.6.0 第 2 批 · 2026-11-02）
          口径：只比 token；金额列只转述记录里已有的标注（供应商自报 / 用户自填 / 未折算）；
          方寸不内置单价表、不猜单价；local 与 external 分开算，不做跨渠道金额合计。 -->
@@ -182,7 +238,7 @@
           <span class="chan-money" :class="{ none: row.money.kind === 'none' }">{{ row.money.text }}</span>
         </div>
         <div class="chan-row chan-row-total">
-          <span class="chan-name">总计</span>
+          <span class="chan-name">各渠道合计</span>
           <span class="chan-num">{{ ctl.chanReport.totals.calls }}</span>
           <span class="chan-num">{{ ctl.chanReport.totals.promptTokens.toLocaleString() }}</span>
           <span class="chan-num">{{ ctl.chanReport.totals.completionTokens.toLocaleString() }}</span>
@@ -192,6 +248,59 @@
       </div>
       <div v-else class="chan-empty">{{ ctl.chanReport.emptyText }}</div>
     </div>
+
+    </section>
+
+    <!-- 台账：逐日明细（原来只有月表，看不到"某一天为什么暴涨"） -->
+    <section v-show="tab === 'ledger'" data-cost-panel="ledger">
+      <div class="cost-ledger">
+        <div class="cl-head">
+          <b>逐日明细 · {{ currentValue ? currentValue.month : localMonthKey() }}</b>
+          <span class="cl-sub">只列有记录的日子；「—」= 那天没有调用，不是 0 次。</span>
+        </div>
+        <table class="cl-table" data-cost-ledger>
+          <thead><tr><th>日期</th><th class="n">调用</th><th class="n">新输入</th><th class="n">输出</th><th class="n">合计</th><th class="n">累计</th><th>占预算</th></tr></thead>
+          <tbody>
+            <tr v-for="row in ledgerRows" :key="row.date" :data-cl-day="row.date">
+              <td class="cl-date">{{ row.date.slice(5) }}</td>
+              <td class="n">{{ row.calls || '—' }}</td>
+              <td class="n">{{ row.new_input ? fmtTok(row.new_input) : '—' }}</td>
+              <td class="n">{{ row.completion ? fmtTok(row.completion) : '—' }}</td>
+              <td class="n"><b>{{ row.tokens ? fmtTok(row.tokens) : '—' }}</b></td>
+              <td class="n">{{ row.cum ? fmtTok(row.cum) : '—' }}</td>
+              <td class="cl-pct">{{ pctText(row.pct) }}</td>
+            </tr>
+            <tr v-if="!ledgerRows.length"><td colspan="7" class="cl-empty">本月还没有调用记录</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 来源：回答「这本账里有什么、没有什么」（2026-12-02 问卷 S3 选 A：
+         不做对账，只报本机可见用量 —— 所以这里**不出现**差额 / 对账 / 总计，也不做减法）。 -->
+    <section v-show="tab === 'diff'" data-cost-panel="diff">
+      <div class="cost-diff">
+        <div class="cd-row">
+          <div class="cd-t">本机可见：方寸自己发起的调用</div>
+          <div class="cd-m">ai-trace · {{ currentValue ? currentValue.calls : 0 }} 次 · 有据（新输入 + 输出）</div>
+          <div class="cd-v">{{ fmtTok(currentTokens) }}<small>tokens</small></div>
+        </div>
+        <div class="cd-row warn">
+          <div class="cd-t">DSH 上报（外部）</div>
+          <div class="cd-m">由 DSH 通过 MCP 上报；语义未声明时原样计入，总量可能重复计数</div>
+          <div class="cd-v">—<small>见上方提示</small></div>
+        </div>
+        <div class="cd-row bad">
+          <div class="cd-t">非 DSH 客户端（Hermes 等订阅）</div>
+          <div class="cd-m">非 DSH 客户端产生的 Token 消耗请去对应订阅账户控制台查看</div>
+          <div class="cd-v">—<small>读不到</small></div>
+        </div>
+        <div class="cd-foot">
+          这是一本<b>本机可见用量</b>账，不是账单：方寸只记录自己能看到的调用，
+          不估算、不折算、不替你猜订阅里还剩多少。要真实花费，以各订阅账户控制台为准。
+        </div>
+      </div>
+    </section>
   </main>
 </template>
 
@@ -199,6 +308,7 @@
 import Button from '../components/ui/Button.vue'
 import { computed, onMounted, ref } from 'vue'
 import { readUiPref, saveUiPref } from '../prefs'
+import { buildCostForecast, toPath, type CostPoint } from '../../shared/costForecast'
 
 /**
  * 成本页（2026-11-28 · 从 AskView 搬出）
@@ -208,6 +318,9 @@ import { readUiPref, saveUiPref } from '../prefs'
  */
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
+
+// ── 三个子页签（2026-12-02）────────────────────────────────────────────
+const tab = ref<'overview' | 'ledger' | 'diff'>('overview')
 
 // 用量概览：本月大数 + 每日柱 + 按当前速度外推。
 // 只画本机实测；方寸拿不到订阅的 5h/周/月限额，**不编额度**。
@@ -318,6 +431,112 @@ function clearBudget(): void {
   applyBudget(0)
 }
 
+// ── 重置日（2026-12-02）：预测线画到哪一天 ───────────────────────────────
+// 1–28 之外一律按月末（2 月没有 31 号）；没填 = 空串，不编一个 6 号。
+const RESET_KEY = 'fc_usage_budget_reset_day'
+const resetDay = ref(0)
+const resetInput = ref('')
+function applyReset(v: any): void {
+  const raw = String(v ?? '').trim()
+  const n = Math.floor(Number(raw) || 0)
+  const ok = n >= 1 && n <= 28 ? n : 0
+  resetDay.value = ok
+  resetInput.value = ok > 0 ? String(ok) : ''
+  saveUiPref(RESET_KEY, ok)
+}
+function saveReset(): void { applyReset(resetInput.value) }
+
+// ── 月度曲线与预测（纯逻辑在 shared/costForecast.ts，这里只做几何映射）──────
+const forecast = computed(() => buildCostForecast({
+  month: String(currentValue.value?.month || localMonthKey()),
+  days: currentDays.value.map((d: any) => ({ date: String(d?.date || ''), tokens: dayMain(d) })),
+  budget: budgetTokens.value,
+  resetDay: resetDay.value,
+}))
+const nowPct = computed(() => {
+  const b = budgetTokens.value
+  return b > 0 ? (currentTokens.value / b) * 100 : 0
+})
+const stateLabel = computed(() => {
+  const s = forecast.value.state
+  if (s === 'over') return '已超预算'
+  if (s === 'projected-over') return '按当前速度会超'
+  if (s === 'tight') return '接近预算'
+  if (s === 'ok') return '在预算内'
+  return '未设预算'
+})
+/** 图上的纵轴上限：默认到 110%，有预测就跟着放大，但**封顶 150%**。
+ *  为什么封顶：真数据里按日均外推常是 800%–1200%，照实放大整条实测线会被压成贴着底边的一条直线
+ *  ——图就没用了。封顶后超出的部分在标题里如实写「超出图顶」。
+ */
+const Y_CAP = 150
+const maxPct = computed(() => {
+  const vals = [
+    ...forecast.value.daily.map((p: CostPoint) => p.pct || 0),
+    ...forecast.value.forecast.map((p: CostPoint) => p.pct || 0),
+  ]
+  const m = Math.max(105, ...vals)
+  return Math.min(Y_CAP, Math.ceil((m * 1.06) / 10) * 10)
+})
+const overTop = computed(() => {
+  const pcts = [
+    ...forecast.value.daily.map((p: CostPoint) => p.pct || 0),
+    ...forecast.value.forecast.map((p: CostPoint) => p.pct || 0),
+  ]
+  return pcts.some((v) => v > Y_CAP)
+})
+const CH = { w: 720, h: 220, l: 46, r: 16, t: 16, b: 30 }
+const dim = computed(() => Math.max(1, forecast.value.daysInMonth || 1))
+function xOf(day: number): number {
+  const span = Math.max(1, dim.value - 1)
+  return CH.l + ((Math.max(1, Math.min(day, dim.value)) - 1) / span) * (CH.w - CH.l - CH.r)
+}
+function yOf(pct: number): number {
+  const top = CH.t
+  const bottom = CH.h - CH.b
+  const p = Math.max(0, Math.min(maxPct.value, pct))
+  return bottom - (p / maxPct.value) * (bottom - top)
+}
+const gridLines = computed(() => [0, 50, 100].filter((g) => g <= maxPct.value))
+const actualPath = computed(() => toPath(forecast.value.daily.map((p: CostPoint) => ({ x: xOf(p.day), y: yOf(p.pct || 0) }))))
+const forecastPath = computed(() => {
+  const pts: Array<{ x: number; y: number }> = []
+  const last = forecast.value.daily[forecast.value.daily.length - 1]
+  if (last) pts.push({ x: xOf(last.day), y: yOf(last.pct || 0) })
+  for (const p of forecast.value.forecast) pts.push({ x: xOf(p.day), y: yOf(p.pct || 0) })
+  return toPath(pts)
+})
+const areaPath = computed(() => {
+  const pts = forecast.value.daily.map((p: CostPoint) => ({ x: xOf(p.day), y: yOf(p.pct || 0) }))
+  if (pts.length < 2) return ''
+  const bottom = CH.h - CH.b
+  return `M${pts[0].x} ${bottom} ` + pts.map((p) => `L${p.x} ${p.y}`).join(' ') + ` L${pts[pts.length - 1].x} ${bottom} Z`
+})
+
+// ── 台账：逐日明细 ─────────────────────────────────────────────────────
+const ledgerRows = computed(() => {
+  const rows: Array<{ date: string; calls: number; new_input: number; completion: number; tokens: number; cum: number; pct: number | null }> = []
+  let cum = 0
+  for (const d of currentDays.value) {
+    const tokens = dayMain(d)
+    cum += tokens
+    rows.push({
+      date: String(d.date || ''),
+      calls: Number(d.calls) || 0,
+      new_input: Number(d.new_input_tokens) || 0,
+      completion: Number(d.completion_tokens) || 0,
+      tokens,
+      cum,
+      pct: budgetTokens.value > 0 ? (cum / budgetTokens.value) * 100 : null,
+    })
+  }
+  return rows.sort((a, b) => (a.date < b.date ? 1 : -1))
+})
+function pctText(v: number | null): string {
+  if (v === null) return '—'
+  return Math.round(v) + '%'
+}
+
 onMounted(async () => {
   void ctl.initCost()
   // 真身优先（localStorage 可能因为换 origin 被清空）
@@ -326,10 +545,16 @@ onMounted(async () => {
     const n = Math.max(0, Math.floor(Number(p?.[BUDGET_KEY]) || 0))
     budgetTokens.value = n
     budgetInput.value = n > 0 ? String(n) : ''
+    const rd = Math.floor(Number(p?.[RESET_KEY]) || 0)
+    resetDay.value = rd >= 1 && rd <= 28 ? rd : 0
+    resetInput.value = resetDay.value > 0 ? String(resetDay.value) : ''
   } catch {
     const n = Math.max(0, Math.floor(Number(readUiPref<number>(BUDGET_KEY, 0)) || 0))
     budgetTokens.value = n
     budgetInput.value = n > 0 ? String(n) : ''
+    const rd = Math.floor(Number(readUiPref<number>(RESET_KEY, 0)) || 0)
+    resetDay.value = rd >= 1 && rd <= 28 ? rd : 0
+    resetInput.value = resetDay.value > 0 ? String(resetDay.value) : ''
   }
 })
 </script>

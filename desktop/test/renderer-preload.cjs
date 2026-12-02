@@ -3080,9 +3080,19 @@ contextBridge.exposeInMainWorld('tegula', {
       months: [
         // 金额三态各来一条（2026-10-25 卡 005）：本月有金额且 1 笔未折算；上月纯未折算
         { month: curMonth, calls: 3, ok: 2, fail: 1, token_calls: 2, prompt_tokens: 90, completion_tokens: 40, total_tokens: 1300, new_input_tokens: 70, cache_read_tokens: 20, cost: '0.42000000', cost_calls: 2, provider_cost_calls: 1, unpriced_calls: 1, external_calls: 1, byTrigger: [{ trigger: 'desktop.ask', calls: 2, total_tokens: 300 }], days: [...recent,
-          { date: `${curMonth}-01`, calls: 1, new_input_tokens: 30, completion_tokens: 10, total_tokens: 30 },
-          { date: `${curMonth}-02`, calls: 1, new_input_tokens: 25, completion_tokens: 20, total_tokens: 45 },
-          { date: `${curMonth}-03`, calls: 1, new_input_tokens: 15, completion_tokens: 10, total_tokens: 35 },
+          // 2026-12-02：**逐日之和必须等于月汇总**（110）。原来 usageRecent 多塞两天却不改汇总，
+          // 成本页环上 55% / 曲线标题 92%，看起来就是"账抓不准"。这里按开关给两套三天数据。
+          ...(store.usageRecent
+            ? [
+                { date: `${curMonth}-01`, calls: 1, new_input_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+                { date: `${curMonth}-02`, calls: 1, new_input_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+                { date: `${curMonth}-03`, calls: 0, new_input_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+              ]
+            : [
+                { date: `${curMonth}-01`, calls: 1, new_input_tokens: 30, completion_tokens: 10, total_tokens: 30 },
+                { date: `${curMonth}-02`, calls: 1, new_input_tokens: 25, completion_tokens: 20, total_tokens: 45 },
+                { date: `${curMonth}-03`, calls: 1, new_input_tokens: 15, completion_tokens: 10, total_tokens: 35 },
+              ]),
         ] },
         { month: prevMonth, calls: 1, ok: 1, fail: 0, token_calls: 1, prompt_tokens: 10, completion_tokens: 5, total_tokens: 500, new_input_tokens: 8, cache_read_tokens: 2, cost: '0.00000000', cost_calls: 0, provider_cost_calls: 0, unpriced_calls: 1, external_calls: 0, byTrigger: [{ trigger: 'desktop.draftProjectBrief', calls: 1, total_tokens: 500 }], days: [
           { date: `${prevMonth}-01`, calls: 1, new_input_tokens: 8, completion_tokens: 5, total_tokens: 500 },

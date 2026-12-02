@@ -14,10 +14,11 @@
 <template>
   <div class="plan-view">
     <div class="plan-head">
-      <h3>作战计划 · 裁决</h3>
-      <span class="plan-sub">三块齐全才给"通过"；打回必须写理由；改一句会留痕并把状态退回未冻结</span>
-      <span v-if="totalStages" class="plan-count" data-plan-count>
-        未完成 {{ totalStages - doneStages.length }} · 已完成 {{ doneStages.length }}
+      <h3>作战计划</h3>
+      <span class="plan-sub">决定下一段做什么：通过（冻结）→ 跑判据 → 推进成「完成」</span>
+      <span v-if="totalStages" class="plan-count" data-plan-count
+        title="已冻结 = 已裁决通过、还没推进；待做 = 未完成 / 待裁决 / 未填状态">
+        已完成 {{ counts.done }} · 已冻结 {{ counts.frozen }} · 待做 {{ counts.open }}
       </span>
       <!-- 2026-11-08 暮雨第 8 条：“已完成的一直挂在里面，几百条占满页面”。
            默认折叠 —— 这一页要回答的是“还有哪张卡在等我”，做完的不该占屏。
@@ -26,6 +27,19 @@
         {{ showDone ? '收起已完成' : '展开已完成 ' + doneStages.length }}
       </Button>
       <Button class="plan-reload" variant="ghost" size="sm" @click="load()">⟳ 重读</Button>
+    </div>
+
+    <!-- 2026-12-02（暮雨：「作战计划页的那堆东西我根本看不懂，我到现在都不知道那些到底是做什么的」）：
+         首屏先回答三件事 —— 这页干什么 / 现在是哪张卡 / 下一步点哪。下面原有内容一块不动。 -->
+    <div class="plan-now" data-plan-now>
+      <div class="plan-now-what"><b>这一页干什么：</b>排下一段活，并把一段活验收成「完成」。一张阶段卡 = 一段活；「判据」= 这段活的验收条件。</div>
+      <div v-if="nowStage" class="plan-now-row">
+        <span class="plan-now-k">现在</span>
+        <Button variant="ghost" size="sm" :title="'滚到这张卡'" @click="scrollToStage(nowStage.key)">{{ nowStage.label }}</Button>
+        <span class="plan-now-k">你下一步点</span>
+        <span class="plan-now-next">{{ nowStage.next }}</span>
+      </div>
+      <div v-else class="plan-now-row plan-now-none">没有等你推进的阶段 —— 所有卡都已完成，或还没有计划卡。</div>
     </div>
     <!-- 2026-11-03：这一页只回答“这张卡能不能冻结”，但用户还得知道**冻了之后去哪推**。
          把整条回路写在这里（不新增页面、不改动作）：裁决 → 冻结 → 日志页看今天推哪格 →
@@ -266,9 +280,16 @@
       </div>
 
       <div v-for="s in doc.stages" :key="doc.file + s.id" class="plan-stage"
-        :class="{ bad: s.missing.length, 'just-verdict': flashKey === runKey(doc, s), done: isDone(s) }"
+        :class="{ bad: s.missing.length, 'just-verdict': flashKey === runKey(doc, s), done: isDone(s), open: isExpanded(doc, s) }"
         :data-stage="doc.file + '::' + s.id">
-        <div class="plan-stage-head">
+        <!-- 2026-12-02（暮雨：「点了不会展开」）：原来只有标题下面那行灰字可点，
+             而用户点的是**标题那一行** —— 那里没有事件，点下去毫无反应。
+             整行标题现在都可点（含折叠箭头的视觉提示），展开后点它也能收回。 -->
+        <div class="plan-stage-head" role="button" tabindex="0"
+          :title="isExpanded(doc, s) ? '收起这一段' : '点开看这一段的技术方案 / 照抄点 / 判据'"
+          @click="toggleStageOrDone(doc, s)"
+          @keydown.enter.prevent="toggleStageOrDone(doc, s)"
+          @keydown.space.prevent="toggleStageOrDone(doc, s)">
           <span class="plan-id">{{ s.id }}</span>
           <span class="plan-title">{{ s.title }}</span>
           <span class="plan-status" :class="'ps-' + statusKey(s.status)">{{ s.status || '未填状态' }}</span>
@@ -356,11 +377,11 @@
           <Button class="plan-act-reject" variant="danger" size="sm" :disabled="busy || s.status === '完成'" @click="openText(doc, s, 'reject')">↩ 打回</Button>
           <Button class="plan-act-amend" variant="ghost" size="sm" :disabled="busy || s.status === '完成'" @click="openText(doc, s, 'amend')">✎ 改一句</Button>
           <!-- P4 界面入口（2026-11-02）：只有点这里才起进程；打开这一页永远不会跑判据 -->
-          <Button class="plan-run-checks" variant="ghost" size="sm" :disabled="runBusy" title="真跑这一格的判据（不写任何文件）"
-            @click="runChecks(doc, s)">⚙ 跑判据</Button>
-          <Button class="plan-run-advance" variant="primary" size="sm" :disabled="runBusy" :class="{ 'needs-freeze': s.status !== '已冻结' }"
-            :title="s.status !== '已冻结' ? '这张卡还没冻结 —— 推进会被闸门拒绝（先点“通过（冻结）”）' : '跑判据 → 闸门 → 判据全过才写得进完成'"
-            @click="advance(doc, s)">▶ 推进这一格</Button>
+          <Button class="plan-run-checks" variant="ghost" size="sm" :disabled="runBusy" title="真跑这一格的验收条件（不写任何文件）"
+            @click="runChecks(doc, s)">⚙ 跑验收</Button>
+          <Button class="plan-run-advance" variant="primary" size="sm" :disabled="runBusy" :class="{ 'needs-freeze': !canAdvanceNow(s) }"
+            :title="!canAdvanceNow(s) ? '这张卡还没裁决 —— 先点「通过（冻结）」' : (s.status === '未完成' ? '重跑验收；全过就记成完成' : '跑验收 → 全过才记成完成')"
+            @click="advance(doc, s)">✓ 确认这一段做完</Button>
           <span v-if="s.rejectReason" class="plan-reason">上次打回：{{ s.rejectReason }}</span>
           <span v-if="s.verdict" class="plan-verdict">{{ s.verdict }}</span>
         </div>
@@ -454,6 +475,12 @@ function canFreeze(s: Stage): boolean {
   if (!st) return true
   return st === '待裁决' || st === '待裁决（未冻结）' || st === '未冻结' || st === '未完成'
 }
+/** 2026-12-02：未完成（上次推进失败）也可以直接重推 —— 数据层 `advanceStage` 本来就允许；
+ *  界面此前只认「已冻结」，于是 P16 这种“判据修好了、状态还停在未完成”的卡要先点通过再推，白白多两步。 */
+function canAdvanceNow(s: Stage): boolean {
+  const st = String(s.status || '').trim()
+  return st === '已冻结' || st === '未完成'
+}
 function projectOf(doc: Doc): string {
   const fromTitle = String(doc.title || '').split('·')[0].trim()
   if (fromTitle) return fromTitle
@@ -542,6 +569,21 @@ function toggleStage(doc: Doc, s: any): void {
   const k = stageKey(doc, s)
   foldKey.value = { ...foldKey.value, [k]: !isExpanded(doc, s) }
 }
+/**
+ * 点整行标题时的展开/收起（2026-12-02）。
+ *
+ * 为什么不是直接调 `toggleStage`：已完成的卡还有**第二道折叠**（`showDone` 总闸）。
+ * 用户点标题的意图是"我要看这一张"，两步折叠会让它点一下、再点一下才开 ——
+ * 那正是「点了不会展开」投诉的来源。所以：完成卡没开总闸时，一并开总闸**并**展开这一张。
+ */
+function toggleStageOrDone(doc: Doc, s: Stage): void {
+  if (isDone(s) && !showDone.value) {
+    showDone.value = true
+    foldKey.value = { ...foldKey.value, [stageKey(doc, s)]: true }
+    return
+  }
+  toggleStage(doc, s)
+}
 
 /**
  * 判据区的“减负”（2026-11-15 暮雨第 1 条）。
@@ -584,6 +626,52 @@ const doneStages = computed(() => {
   const out: Array<{ file: string; stageId: string }> = []
   for (const d of visibleDocs.value) for (const s of d.stages) if (isDone(s)) out.push({ file: d.file, stageId: s.id })
   return out
+})
+/** 状态计数（2026-12-02）：原来页头只算「完成 / 未完成」，把 7 张已冻结全算成未完成 —— 用户看到的数跟计划卡对不上。 */
+const counts = computed(() => {
+  let done = 0, frozen = 0, open = 0
+  for (const d of visibleDocs.value) {
+    for (const s of d.stages) {
+      const st = String(s.status || '').trim()
+      if (st === '完成') done++
+      else if (st === '已冻结') frozen++
+      else open++
+    }
+  }
+  return { done, frozen, open }
+})
+/** 现在该看哪张 + 下一步点哪（2026-12-02：用户原话“我根本看不懂…不知道那些是做什么的”）。
+ *  优先级：未完成（上次推进失败，要重跑）> 已冻结（已裁决通过，下一步跑判据）> 待裁决（要人拍板）。
+ *  只在**当前筛选**里找；跨项目时按计划卡顺序取第一张，并把项目名带出来。 */
+const nowStage = computed(() => {
+  const rank = (st: string): number => {
+    if (st === '未完成') return 0
+    if (st === '已冻结') return 1
+    if (st === '待裁决' || st === '待裁决（未冻结）' || st === '未冻结' || !st) return 2
+    return 9
+  }
+  let best: { rank: number; doc: Doc; stage: Stage; status: string } | null = null
+  for (const d of visibleDocs.value) {
+    for (const s of d.stages) {
+      const st = String(s.status || '').trim()
+      const r = rank(st)
+      if (r > 2) continue
+      if (!best || r < best.rank) best = { rank: r, doc: d, stage: s, status: st }
+    }
+  }
+  if (!best) return null
+  const next = best.status === '未完成'
+    ? '点「▶ 推进这一格」重跑判据；全过就写成「完成」。'
+    : best.status === '已冻结'
+      ? '点「⚙ 跑判据」看结果；全过后点「▶ 推进这一格」。'
+      : '点「✓ 通过（冻结）」或「↩ 打回」（打回要写理由）。'
+  const title = String(best.stage.title || '').trim()
+  const short = title.length > 22 ? title.slice(0, 22) + '…' : title
+  return {
+    key: best.doc.file + '::' + best.stage.id,
+    label: `${projectOf(best.doc)} · ${best.stage.id} ${short}（${best.status || '未填状态'}）`,
+    next,
+  }
 })
 function todayLocal(): string {
   const d = new Date()

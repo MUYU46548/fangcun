@@ -90,6 +90,38 @@
           </div>
         </div>
       </div>
+
+      <!-- 2026-11-29：记忆回收站（暮雨：「眼不见但还能找回，不可检索」）。
+           记忆条目移进 memory/.trash/ 后不出现在检索/核心/简报里，但仍能从这里还原。
+           ⚠ 2026-12-02（用户截图里「记忆（11）」那条横条压在任务行上）：
+             它原来写在 `</main>` **外面** —— 成了组件根上的裸兄弟节点，不在回收站的
+             滚动容器里，于是和任务列表互不相干、视觉上叠在一起。
+             现在搬进 `<main class="trash-view">`，作为任务列表之后的**第二段**。 -->
+      <section class="mem-trash" data-mem-trash>
+        <div class="mem-trash-head">
+          <b>记忆（{{ memTrash.length }}）</b>
+          <span class="hint">已驳回的记忆移到这里：不参与检索、不注入，但能还原。</span>
+          <Button variant="ghost" size="tool" @click="loadMemTrash">刷新</Button>
+        </div>
+        <div v-if="!memTrash.length" class="empty-text">回收站里没有记忆条目</div>
+        <div v-for="m in memTrash" :key="m.name" class="trash-item mem-row">
+          <!-- 2026-12-02：这里原来用 `.ti-main / .ti-title / .ti-meta / .ti-actions` —— 这四个类
+               **没有任何一条 CSS**（全仓搜过），于是记忆条目是一坨没有排版的裸文字。
+               现在复用任务行同一套 `.trash-*`：两段长得一样，也不再出现"另起一套类名"的分叉。 -->
+          <div class="trash-main">
+            <div class="trash-line1">
+              <span class="trash-title">{{ m.claim || m.id }}</span>
+            </div>
+            <div class="trash-line2">
+              <span class="trash-meta">{{ m.type || '未分类' }} · {{ m.mtime }} · {{ m.name }}</span>
+            </div>
+          </div>
+          <div class="trash-actions">
+            <Button class="trash-btn" variant="ghost" size="tool" @click="restoreMem(m.name)">↩ 还原</Button>
+            <Button class="trash-btn danger" variant="ghost" size="tool" @click="purgeMem(m.name)">🗑 彻底删除</Button>
+          </div>
+        </div>
+      </section>
     </main>
 
     <div id="trash-purge-overlay" class="overlay" v-if="trashPurgeOpen" @mousedown.self="closeTrashPurge()">
@@ -119,27 +151,6 @@
             <li v-if="trashPurgePreview.count > 8" class="lpurge-more">…等共 {{ trashPurgePreview.count }} 项</li>
           </ul>
           <div v-else>没有早于该日期的条目，无需清理。</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 2026-11-29：记忆回收站（暮雨：「眼不见但还能找回，不可检索」）。
-         记忆条目移进 memory/.trash/ 后不出现在检索/核心/简报里，但仍能从这里还原。 -->
-    <div class="mem-trash">
-      <div class="mem-trash-head">
-        <b>记忆（{{ memTrash.length }}）</b>
-        <span class="hint">已驳回的记忆移到这里：不参与检索、不注入，但能还原。</span>
-        <Button variant="ghost" size="tool" @click="loadMemTrash">刷新</Button>
-      </div>
-      <div v-if="!memTrash.length" class="empty-text">回收站里没有记忆条目</div>
-      <div v-for="m in memTrash" :key="m.name" class="trash-item mem-row">
-        <div class="ti-main">
-          <div class="ti-title">{{ m.claim || m.id }}</div>
-          <div class="ti-meta">{{ m.type || '未分类' }} · {{ m.mtime }} · {{ m.name }}</div>
-        </div>
-        <div class="ti-actions">
-          <Button variant="ghost" size="sm" @click="restoreMem(m.name)">↩ 还原</Button>
-          <Button variant="ghost" size="sm" danger @click="purgeMem(m.name)">🗑 彻底删除</Button>
         </div>
       </div>
     </div>

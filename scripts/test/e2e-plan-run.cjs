@@ -174,6 +174,27 @@ async function main() {
   check('★★ 打回理由含判据原文', reason.includes('process.exit(3)'), reason)
   check('★★ 打回理由含实际值', reason.includes('实际值'), reason)
 
+  // 2026-12-02：**修好之后再推一次，旧的打回理由必须消失**。
+  // 真数据 P16 就是这个现场：判据修好了、状态推成完成，卡上仍挂着
+  // “上次打回：判据未过…”，人读到的是"这张卡没做完"。
+  {
+    const planPath = path.join(ROOT, 'task-data', 'plans', 'test-plan.md')
+    // ⚠ 必须**全部替换**：a1 写进去的「打回理由」那一行里也含有同一段原文
+    //   （`“cmd: … process.exit(3)” → 实际值…`），只替换第一处会改到理由、改不到判据 ——
+    //   第一版就是这么假红的（判据还是 exit 3，当然推不过）。
+    const fixed = fs.readFileSync(planPath, 'utf-8')
+      .split('process.exit(3)').join('process.exit(0)')     // 命令修好了
+      .split("含 'NOT-THERE'").join("含 'HELLO'")            // 原文也修好了（P1 有两条判据）
+    fs.writeFileSync(planPath, fixed, 'utf-8')
+    const a2 = await advance({}, { file: 'test-plan.md', stageId: 'P1', repo: ROOT })
+    const after2 = fs.readFileSync(planPath, 'utf-8')
+    check('★ 修好判据后再推 → 这次真的推进了', a2.advanced === true, JSON.stringify({ advanced: a2.advanced, error: a2.error }))
+    check('★★★ 推进成功后旧的「打回理由」被清掉（完成卡上不许再挂"判据未过"）',
+      !/^- 打回理由:/m.test(after2), (after2.match(/^- 打回理由: .*$/m) || ['(已清)'])[0])
+    check('★ 状态是完成、证据仍在（清理由不等于清证据）',
+      /^- 状态: 完成$/m.test(after2) && /^- 证据: .*判据通过/m.test(after2))
+  }
+
   console.log('\n== ⑤ 未裁决的卡：判据全过也不许推 ==')
   const a3 = await advance({}, { file: 'test-plan.md', stageId: 'P3', repo: ROOT })
   check('P3 没推进', a3.advanced === false)

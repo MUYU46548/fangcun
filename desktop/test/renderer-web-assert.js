@@ -3195,6 +3195,32 @@
           sizes.every((s) => ALLOWED.has(s)) && sizes.length <= 3,
           dist.join(' | '))
       }
+      // 2026-12-02（用户：「作战计划页的那堆东西我根本看不懂」）：
+      // 首屏必须自己说清三件事 —— 这页干什么 / 现在哪张卡 / 下一步点哪。
+      // 只断言"有这三块"，不判文案好不好（那要靠人看截图）。
+      {
+        const now = $('.plan-view [data-plan-now]')
+        const nowText = (now && now.textContent) || ''
+        check('★★ 作战计划首屏说清「这页干什么 / 现在哪张 / 下一步点哪」',
+          !!now && /这一页干什么/.test(nowText) && /现在/.test(nowText) && /下一步/.test(nowText),
+          nowText.replace(/\s+/g, ' ').trim().slice(0, 140))
+      }
+      // 2026-12-02（暮雨：「整个方寸里没有任何一处能让我看做到哪一步」）：
+      // 看板顶部一行只读推进条 —— 跨页签常驻，不用点进任何页面就能看见。
+      {
+        const strip = $('[data-progress-strip]')
+        const txt = (strip && strip.textContent) || ''
+        check('★★ 看板顶部有只读「推进」条（不再需要问 AI 做到哪一步）',
+          !!strip && /推进/.test(txt), txt.replace(/\s+/g, ' ').trim().slice(0, 120))
+        check('★★ 条上给出阶段账（完成 / 已冻结 / 待做 三个数都在）',
+          /阶段/.test(txt) && /完成/.test(txt) && /已冻结/.test(txt) && /待做/.test(txt),
+          txt.replace(/\s+/g, ' ').trim().slice(0, 140))
+        check('★★ 条上给出未完成卡与最久天数（缺数据时说读不到，不报 0）',
+          /未完成卡/.test(txt) && /(最久 \d+ 天|读不到|还没有任务)/.test(txt),
+          txt.replace(/\s+/g, ' ').trim().slice(0, 140))
+        check('★ 条末写着「去计划页处理 / 看计划」（点它就去那一页）',
+          /去计划页处理|看计划/.test(txt), txt.replace(/\s+/g, ' ').trim().slice(-30))
+      }
       // ── 投入产出账（2026-11-15 改：默认收起成一行）────────────────────
       // 为什么改成"先验收起、再展开验三格"：这一块在首屏占掉近一屏，而它不是这一页的动作
       // （进来是裁决/推格）。但**收起不等于隐藏**：收起态必须仍给关键读数 + 口径边界。
@@ -3452,6 +3478,19 @@
         check('★ 已完成的卡仍默认收起（2026-11-08 的规则没被这轮改坏）',
           doneBoxes.length >= 1 && doneBoxes.every((b) => !b.querySelector('.plan-block')),
           'done=' + doneBoxes.length)
+        // 2026-12-02（暮雨：「点了不会展开」）：**点标题那一行**必须能展开。
+        // 原来只有标题下面那行灰字可点 —— 用户点的却是标题，于是"点了毫无反应"。
+        // 这里点已完成那张的标题行：既要开总闸、又要展开这一张（一次点开，不是两次）。
+        const doneHead = doneBoxes.length ? doneBoxes[0].querySelector('.plan-stage-head') : null
+        check('★ 标题行本身可点（带 role=button，不是只有下面那行灰字能点）',
+          !!doneHead && doneHead.getAttribute('role') === 'button', doneHead ? doneHead.outerHTML.slice(0, 80) : '无')
+        if (doneHead) {
+          doneHead.click()
+          await sleep(300)
+          const opened = $$('.plan-view .plan-stage.done').filter((b) => b.querySelector('.plan-block')).length
+          check('★★ 点已完成那张的标题行 → 内容直接打开（一次点开，不用点两遍）',
+            opened >= 1, 'opened=' + opened)
+        }
       }
 
       check('★ 条目点名阶段号（点了能跳过去，不是一句光话）',
@@ -3575,11 +3614,11 @@
       }
 
       check('★ 每张阶段卡都有“跑判据”“推进这一格”（P4 不再是只有数据层的死功能）',
-        !!stageBtn('P0', '跑判据') && !!stageBtn('P0', '推进这一格')
-        && !!stageBtn('P1', '跑判据') && !!stageBtn('P1', '推进这一格'),
+        !!stageBtn('P0', '跑验收') && !!stageBtn('P0', '确认这一段做完')
+        && !!stageBtn('P1', '跑验收') && !!stageBtn('P1', '确认这一段做完'),
         $$('.plan-view .plan-stage').length + ' 张卡')
 
-      const p0Run = stageBtn('P0', '跑判据')
+      const p0Run = stageBtn('P0', '跑验收')
       if (p0Run) p0Run.click()
       check('★ 点“跑判据”真调 plansChecks，参数带 file + stageId',
         await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'plansChecks'
@@ -3597,7 +3636,7 @@
         !!p0RunBox && /全过/.test(((p0RunBox.querySelector('.plan-run-head') || {}).textContent) || ''),
         p0RunBox ? ((p0RunBox.querySelector('.plan-run-head') || {}).textContent || '').slice(0, 80) : '')
 
-      const p1Run = stageBtn('P1', '跑判据')
+      const p1Run = stageBtn('P1', '跑验收')
       if (p1Run) p1Run.click()
       check('★ 判据没过的格子：结果块标红，head 说“不许跨格”',
         await waitFor(() => {
@@ -3608,7 +3647,7 @@
         stageBox('P1') && stageBox('P1').querySelector('.plan-run')
           ? (stageBox('P1').querySelector('.plan-run').textContent || '').slice(0, 80) : '没有')
 
-      const p1Go = stageBtn('P1', '推进这一格')
+      const p1Go = stageBtn('P1', '确认这一段做完')
       if (p1Go) p1Go.click()
       check('★ 点“推进这一格”真调 plansAdvance，参数带 file + stageId',
         await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'plansAdvance'
@@ -3621,7 +3660,7 @@
         }, 6000, 'msg'),
         ((($('.plan-view .plan-msg') || {}).textContent) || '').slice(0, 120))
 
-      const p0Go = stageBtn('P0', '推进这一格')
+      const p0Go = stageBtn('P0', '确认这一段做完')
       if (p0Go) p0Go.click()
       check('★★ 判据全过：推进成功，界面说“已推进”',
         await waitFor(() => /已推进/.test(((($('.plan-view .plan-msg') || {}).textContent) || '')), 6000, 'msg'),
@@ -6330,6 +6369,21 @@
       'items=' + $$('.trash-view .trash-item').length)
     check('默认非批量：无批量栏、动作按钮可见', $$('.trash-view .batch-bar').length === 0 &&
       $$('.trash-view .trash-actions').every(e => e.getClientRects().length > 0))
+    // 2026-12-02（用户截图：「记忆（11）」那条横条压在任务行上面）：
+    // 回收站里有两段 —— 任务回收站与记忆回收站。它们必须**各自成段、互不重叠**。
+    // 几何断言（不靠肉眼）：记忆段的顶边不许高过任务列表最后一项的底边。
+    {
+      const list = $$('.trash-view .trash-list')[0]
+      const mem = $('.trash-view .mem-trash')
+      const lastItem = list ? list.querySelector('.trash-item:last-of-type') : null
+      const lb = lastItem ? lastItem.getBoundingClientRect() : null
+      const mb = mem ? mem.getBoundingClientRect() : null
+      const gapOk = !!(lb && mb) && mb.top >= lb.bottom - 1
+      check('★★ 回收站两段不重叠（记忆段在任务列表之后，不许压在行上）',
+        gapOk, JSON.stringify({ 任务末行底: lb && Math.round(lb.bottom), 记忆段顶: mb && Math.round(mb.top) }))
+      check('★ 记忆段自己成段（作用域在 .trash-view 内，不是飘在 board 外面）',
+        !!mem && !!mem.closest('.trash-view'))
+    }
     // 批 5（2026-11-11）：回收站三件换到基座 —— 判据是几何 + 一处**语义色**：
     // `.trash-btn` / `.trash-refresh` 原来是 12.5px 字 + 5px 12 内距（约 29 高），统一到工具行 28；
     // 「🗑 彻底删除」保留 `danger` 类但用 ghost 变体 —— 必须是**红字白底**，不是实心红块。
@@ -8898,6 +8952,60 @@
           if (clear) { clear.click(); await sleep(120) }
           check('★★ 清除后回到“未设预算”（环消失，不画 0%）',
             !$('#board.cost-view [data-budget-ring]') && ubText().indexOf('未设预算') >= 0, ubText().slice(0, 100))
+
+          // ── 2026-12-02（用户：「带预测线的图怎么一直不出现？填个预算每个月看走量」）──
+          // 三件事必须同时成立：① 没预算时不画百分比曲线；② 设了预算真出现实测线 + 预测线 + 100% 线；
+          // ③ 三个子页签能切（ABC 全要，装到一起）。
+          check('★★ 没设预算时不画百分比曲线（没分母就没有刻度）',
+            !$('#board.cost-view [data-cost-forecast]') && !!$('#board.cost-view [data-cost-forecast-unset]'))
+          await setBudget(200)
+          {
+            const fc = $('#board.cost-view [data-cost-forecast]')
+            const actual = $('#board.cost-view [data-cf-actual]')
+            const fore = $('#board.cost-view [data-cf-forecast]')
+            const limit = $('#board.cost-view [data-cf-limit]')
+            check('★★ 设了预算就出现「实测线 + 预测线 + 100% 线」三条（这是这一轮的主诉求）',
+              !!fc && !!actual && !!fore && !!limit,
+              JSON.stringify({ fc: !!fc, actual: !!actual, forecast: !!fore, limit: !!limit }))
+            check('★ 实测线是真路径（M 开头，不是空 d）',
+              !!actual && /^M/.test(String(actual.getAttribute('d') || '')), actual && String(actual.getAttribute('d')).slice(0, 40))
+            check('★ 图上写着 100% 预算（不是只有一条没标注的线）',
+              !!fc && (fc.textContent || '').indexOf('100%') >= 0)
+          }
+          {
+            const tabs = $$('#board.cost-view [data-cost-tab]')
+            check('★★ 成本页三个子页签都在（概览 / 台账 / 差异）',
+              tabs.length === 3 && ['overview', 'ledger', 'diff'].every((k) => tabs.some((t) => t.getAttribute('data-cost-tab') === k)),
+              tabs.map((t) => t.getAttribute('data-cost-tab')).join(','))
+            const clickTab = async (k) => {
+              const b = $('#board.cost-view [data-cost-tab="' + k + '"]')
+              if (b) b.click()
+              await sleep(120)
+            }
+            await clickTab('ledger')
+            check('★★ 切到「台账」真出逐日明细表（不是空壳）',
+              $$('#board.cost-view [data-cost-ledger] tbody tr').length >= 2,
+              String($$('#board.cost-view [data-cost-ledger] tbody tr').length))
+            await clickTab('diff')
+            // 2026-12-02 问卷 S3=A：**不做对账，只报本机可见用量**。
+            // 所以这一段要证明三件事：① 标题写死「本机可见用量」；② 非 DSH 客户端那句指路在；
+            // ③ 页面里**不再出现**「差额 / 对账 / 总计」三个词（否则又变回一本真账）。
+            {
+              const title = (($('#board.cost-view .cost-lead') || {}).textContent || '').trim()
+              check('★★ 成本页标题写死「本机可见用量」（不是"花销"也不是"账单"）',
+                title === '本机可见用量', title)
+              const diffTxt = (($('#board.cost-view [data-cost-panel="diff"]') || {}).textContent || '').replace(/\s+/g, ' ')
+              check('★★ 来源页签点名「非 DSH 客户端…请去对应订阅账户控制台查看」',
+                diffTxt.indexOf('非 DSH 客户端产生的 Token 消耗请去对应订阅账户控制台查看') >= 0,
+                diffTxt.slice(0, 120))
+              const bodyTxt = (($('#board.cost-view') || {}).textContent || '')
+              const banned = ['差额', '对账', '总计'].filter((w) => bodyTxt.indexOf(w) >= 0)
+              check('★★★ 页面里不再出现「差额 / 对账 / 总计」（S3=A：不做减法，就不许留钩子）',
+                banned.length === 0, '出现：' + banned.join('、'))
+            }
+            await clickTab('overview')
+          }
+          if (clear) { clear.click(); await sleep(120) }
         }
 
         // ── 逐笔金额（2026-10-25 卡 005 B 档）────────────────────────────────

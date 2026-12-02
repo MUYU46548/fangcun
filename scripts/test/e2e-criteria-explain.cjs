@@ -60,6 +60,11 @@ const M = build()
   const n2 = M.explainCriteria('num: docs/x.md 字符数 <= 500')
   check('★ num: <= → 「不多于」，单位跟着指标走',
     n2.plain === 'docs/x.md 的字符数不多于 500', n2.plain)
+  // 2026-12-02：P16 的 `num: <目录> 下 <扩展名> 文件数` —— 数的是一堆文件，不是行/字节
+  const n3 = M.explainCriteria('num: memory/claims 下 .md 文件数 >= 45')
+  check('★★ num: 「目录下 N 个 .md」译成文件个数（不是行数/字节）',
+    n3.plain === 'memory/claims 下直接的 .md 文件不少于 45 个', n3.plain)
+  check('★ num files: 口径讲清「只数直接子文件」', n3.basis.indexOf('直接子文件') >= 0, n3.basis)
 
   const c = M.explainCriteria('cmd: node scripts/test/x.cjs')
   check('★★ cmd: 译成「跑通这条命令：<命令>」',

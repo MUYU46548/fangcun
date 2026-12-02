@@ -67,6 +67,17 @@ write('docs/empty.txt', '')                                     // 0 行
 write('docs/报告-2026.md', '需求id: A\n需求id: B\n')             // 每行含 需求id
 write('docs/bad-report.md', '需求id: A\n这行没有\n')             // 反例
 write('desktop/src/app.ts', 'export const x = 1 // nocriteria\n')
+// 2026-12-02：`num: <目录> 下 <扩展名> 文件数` 的夹具
+// 直接子文件：a/b/c 三个 .md + UPPER.MD 一个（大小写不敏感）+ notes.txt 一个
+// nested/deep.md 在子目录里 —— **不递归**，不许被数进来
+write('docs/claims/a.md', '# a\n')
+write('docs/claims/b.md', '# b\n')
+write('docs/claims/c.md', '# c\n')
+write('docs/claims/UPPER.MD', '# upper\n')
+write('docs/claims/notes.txt', 'x\n')
+write('docs/claims/nested/deep.md', '# deep\n')
+write('docs/claims-empty/.keep', '')
+write('docs/claims-file.md', 'not a dir\n')
 const RO = { root: ROOT }
 
 console.log('== ① 解析：四类前缀 + 未知 ==')
@@ -95,6 +106,11 @@ check('★ str: 单个词可以不帶引号（设计稿写法）',
   parseCheckLine('str: desktop/src/app.ts 含 nocriteria').text === 'nocriteria')
 check('★★ str: 散文（原文没引号且含空格）→ unknown，不许拿整句去搜',
   k('str: desktop/src/app.ts 含 三种动作分支 且每支都有路径') === 'unknown')
+check('★★ str: `含\'…\'`（引号紧跟、没空格）也认 —— P17–P21 草案的写法',
+  parseCheckLine("str: desktop/src/app.ts 含'nocriteria'").kind === 'str'
+  && parseCheckLine("str: desktop/src/app.ts 含'nocriteria'").text === 'nocriteria')
+check('★★ str: 没空格也不是引号（`含abc`）→ unknown（不许把散文当原文）',
+  k('str: desktop/src/app.ts 含nocriteria') === 'unknown')
 check('★ str: 没写目标文件（本文件）→ unknown',
   k('str: 本文件含 范围 / 交付物 五个二级标题') === 'unknown')
 check('★ str: 文案里没写“含”→ unknown', k('str: 无已冻结计划时显示提示语') === 'unknown')
@@ -105,6 +121,19 @@ check('★ num: 认得四个指标', ['行数', '条目数', '字节数', '字�
   const p = parseCheckLine(`num: docs/x.md ${m} >= 0`)
   return p.kind === 'num'
 }))
+// 2026-12-02：P16 的写法 `num: memory/claims 下 .md 文件数 >= 45`
+const fn = parseCheckLine('num: docs/claims 下 .md 文件数 >= 3')
+check('★★ num: 「<目录> 下 <扩展名> 文件数」解析成 num/files（P16 的写法）',
+  fn.kind === 'num' && fn.metric === 'files' && fn.ext === '.md'
+  && fn.path === 'docs/claims' && fn.op === '>=' && fn.expected === 3,
+  JSON.stringify(fn))
+check('★ num: files 形态也认比较符 ≥ / ＝',
+  parseCheckLine('num: docs/claims 下 .md 文件数 ≥ 3').op === '>='
+  && parseCheckLine('num: docs/claims 下 .md 文件数 = 3').op === '==')
+check('★★ num: files 形态写不清 → unknown（不糊默认扩展名、不猜）',
+  k('num: docs/claims 下 文件数 >= 3') === 'unknown'
+  && k('num: docs/claims 下 .md 文件数 约等于 3') === 'unknown',
+  [k('num: docs/claims 下 文件数 >= 3'), k('num: docs/claims 下 .md 文件数 约等于 3')].join(','))
 check('★★ num: 认不出的指标 → unknown（不糊默认值）', k('num: docs/x.md 字数 >= 3') === 'unknown')
 check('★ num: 散文 → unknown', k('num: 四类前缀各至少 1 条用例真跑通过（4/4）') === 'unknown')
 
@@ -124,6 +153,8 @@ console.log('\n== ② 执行：str / num / file ==')
 ;(async () => {
   let r = await runCriterion("str: desktop/src/app.ts 含 'nocriteria'", RO)
   check('★ str 命中 → pass', r.state === 'pass' && r.ok === true, r.detail)
+  r = await runCriterion("str: desktop/src/app.ts 含'nocriteria'", RO)
+  check("★ str 引号紧跟（含'…'）也真跑命中", r.state === 'pass', r.detail)
   r = await runCriterion("str: desktop/src/app.ts 含 '不存在的词'", RO)
   check('★ str 未命中 → fail', r.state === 'fail' && r.ok === false, r.detail)
   r = await runCriterion("str: desktop/src/app.ts 含 'nocriteria'", { root: path.join(ROOT, 'nope') })
@@ -141,6 +172,26 @@ console.log('\n== ② 执行：str / num / file ==')
   check('★ num 字节数可算', r.state === 'pass' && r.evidence.actual > 0, r.detail)
   r = await runCriterion('num: docs/sample.md 字符数 >= 1', RO)
   check('★ num 字符数可算', r.state === 'pass' && r.evidence.actual > 0, r.detail)
+
+  // ── num/files：只数直接子文件（2026-12-02）──────────────────────────────
+  r = await runCriterion('num: docs/claims 下 .md 文件数 >= 4', RO)
+  check('★★ num files: 只数直接子文件（4 个 .md；子目录 nested 里的不算，扩展名大小写不敏感）',
+    r.state === 'pass' && r.evidence.actual === 4, r.detail)
+  r = await runCriterion('num: docs/claims 下 .md 文件数 == 5', RO)
+  check('★ num files: 数不对 → fail 且报实际值（不是静默过）',
+    r.state === 'fail' && r.evidence.actual === 4, r.detail)
+  r = await runCriterion('num: docs/claims 下 .txt 文件数 == 1', RO)
+  check('★ num files: 扩展名要真区分（.txt 只数 txt，不把 .md 算进来）',
+    r.state === 'pass' && r.evidence.actual === 1, r.detail)
+  r = await runCriterion('num: docs/claims-empty 下 .md 文件数 == 0', RO)
+  check('★★ num files: 0 个文件 ≠ 读失败（空目录 == 0 应 pass）',
+    r.state === 'pass' && r.evidence.actual === 0, r.detail)
+  r = await runCriterion('num: docs/no-such-dir 下 .md 文件数 >= 0', RO)
+  check('★★ num files: 目录不存在 → unknown（不是 0，也不是 fail）',
+    r.state === 'unknown' && r.ok === false, r.detail)
+  r = await runCriterion('num: docs/claims-file.md 下 .md 文件数 >= 0', RO)
+  check('★ num files: 目标不是目录 → unknown（不去数它的邻居）',
+    r.state === 'unknown' && r.ok === false, r.detail)
 
   r = await runCriterion('file: docs/sample.md 存在', RO)
   check('★ file 存在 → pass', r.state === 'pass', r.detail)
@@ -241,15 +292,41 @@ console.log('\n== ② 执行：str / num / file ==')
     check('★ cmd / str / file 三类在真卡上都被用到（卡面确实按前缀写）',
       ['cmd', 'str', 'file'].every((x) =>
         lines.some((l) => new RegExp('^\\s*(?:-\\s*)?' + x + '\\s*[:：]').test(l))))
-    const kinds = parsed.reduce((m, p) => (m[p.kind] = (m[p.kind] || 0) + 1, m), {})
-    check('★★ 真卡判据全部可机检：unknown = 0（改写前是 23 条散文，闸门被它们 forever 挡着）',
+    // 2026-12-02：已冻结阶段（已裁决通过、还没开工的草案）不参与「可机检」断言；
+    // 状态一变（开工 / 推进失败）就自动重新纳入。这里打印点名，不静默丢。
+    const isFrozen = (s) => String(s.status || '').trim() === '已冻结'
+    const liveStages = doc.stages.filter((s) => !isFrozen(s))
+    const frozenStages = doc.stages.filter(isFrozen)
+    const liveLines = liveStages.reduce((a, s) => a.concat(s.criteria || []), [])
+    const frozenLines = frozenStages.reduce((a, s) => a.concat(s.criteria || []), [])
+    const liveParsed = parseCheckLines(liveLines)
+    const frozenParsed = parseCheckLines(frozenLines)
+    const liveKinds = liveParsed.reduce((m, p) => (m[p.kind] = (m[p.kind] || 0) + 1, m), {})
+    const frozenUnknown = frozenParsed.filter((p) => p.kind === 'unknown')
+    check('★★ 真卡（非冻结阶段）判据全部可机检：unknown = 0（散文判据会被闸门 forever 挡着）',
       // ⚠ 不写死 cmd 的条数：真卡会加卡，写死就等于“加一张卡就红”（2026-11-12 实测）。
-      //   这里量的是**没有散文判据**（unknown=0）与“三类真在用”，不是某一类的精确条数。
-      (kinds.unknown || 0) === 0 && (kinds.cmd || 0) >= 8 && (kinds.str || 0) >= 1 && (kinds.file || 0) >= 1,
-      JSON.stringify(kinds))
-    check('★ 真卡上的 cmd 判据全部指向仓库里的脚本（不是随手一句）',
-      parsed.filter((p) => p.kind === 'cmd').every((p) => /^(?:python|node)\s+scripts\//.test(p.command)),
-      parsed.filter((p) => p.kind === 'cmd').map((p) => p.command).join(' | '))
+      //   这里量的是**非冻结阶段没有散文判据**与“三类真在用”，不是某一类的精确条数。
+      (liveKinds.unknown || 0) === 0 && (liveKinds.cmd || 0) >= 8 && (liveKinds.str || 0) >= 1 && (liveKinds.file || 0) >= 1,
+      JSON.stringify(liveKinds) + `；已冻结 ${frozenStages.length} 张 / ${frozenLines.length} 条，其中 unknown ${frozenUnknown.length} 条不参与`)
+    console.log(`  （已冻结阶段 ${frozenStages.length} 张 / ${frozenLines.length} 条判据不参与「可机检」断言；unknown ${frozenUnknown.length} 条已点名，状态一变自动纳入）`)
+    // 2026-12-02：P16 的 `num: memory/claims 下 .md 文件数 >= 45` 必须解析成 num/files，
+    // 并在真数据上判 pass（这是本卡要治的假红；阈值取自卡上原文，不写死条数）
+    const p16 = doc.stages.find((s) => s.id === 'P16')
+    const p16line = p16 ? (p16.criteria || []).find((l) => /下\s+\.md\s+文件数/.test(l)) : ''
+    const p16spec = p16line ? parseCheckLine(p16line) : null
+    check('★★ P16 的「目录下 .md 文件数」判据解析成 num/files（不再是 unknown）',
+      !!p16spec && p16spec.kind === 'num' && p16spec.metric === 'files' && p16spec.ext === '.md',
+      p16spec ? JSON.stringify(p16spec) : 'P16 上没找到这条判据')
+    if (p16spec && p16spec.kind === 'num') {
+      const realFiles = await runCriterion(p16line, { root: REPO })
+      check('★★ 真数据：P16 这条判据判 pass（memory/claims 的 .md 数 ≥ 卡上阈值）',
+        realFiles.state === 'pass' && typeof realFiles.evidence.actual === 'number'
+        && realFiles.evidence.actual >= p16spec.expected,
+        realFiles.detail)
+    }
+    check('★ 真卡上的 cmd 判据全部指向仓库里的脚本（不是随手一句；只看非冻结阶段）',
+      liveParsed.filter((p) => p.kind === 'cmd').every((p) => /^(?:python|node)\s+scripts\//.test(p.command)),
+      liveParsed.filter((p) => p.kind === 'cmd').map((p) => p.command).join(' | '))
     check('★ unknown 的每一条都有可读 reason',
       parsed.filter((p) => p.kind === 'unknown').every((p) => typeof p.reason === 'string' && p.reason.length > 5))
     const p3 = doc && doc.stages.find((s) => s.id === 'P3')
@@ -292,6 +369,8 @@ console.log('\n== ② 执行：str / num / file ==')
     'cmd: echo `date`',
     'cmd:',
     "str: desktop/src/app.ts 含 'nocriteria'",
+    "str: desktop/src/app.ts 含'nocriteria'",
+    'str: desktop/src/app.ts 含nocriteria',
     'str: desktop/src/app.ts 含 nocriteria',
     'str: desktop/src/app.ts 含 三种动作分支 且每支都有路径',
     'str: 本文件含 范围 / 交付物 五个二级标题',
@@ -300,6 +379,11 @@ console.log('\n== ② 执行：str / num / file ==')
     'num: docs/x.md 行数 ≥ 3',
     'num: docs/x.md 条目数 = 2',
     'num: docs/x.md 字数 >= 3',
+    'num: docs/claims 下 .md 文件数 >= 3',
+    'num: docs/claims 下 .txt 文件数 == 1',
+    'num: docs/claims 下 文件数 >= 3',
+    'num: docs/claims 下 .md 文件数 约等于 3',
+    'num: 本文件 下 .md 文件数 >= 3',
     'num: 四类前缀各至少 1 条用例真跑通过（4/4）',
     'file: docs/x.md 存在',
     'file: docs/自检报告-*.md 存在',

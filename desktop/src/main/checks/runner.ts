@@ -42,6 +42,8 @@ export interface CheckEvidence {
   expected?: number
   op?: NumOp
   metric?: NumMetric
+  /** num: metric=files 时数的扩展名（如 `.md`） */
+  ext?: string
   /** cmd: */
   command?: string
   exitCode?: number | null
@@ -274,10 +276,51 @@ function compare(actual: number, op: NumOp, expected: number): boolean {
   }
 }
 
+/**
+ * 数目录下**直接子文件**里后缀为 `ext` 的个数（0 个文件 ≠ 读失败）。
+ *
+ * 三条口径（与 `checkSpec.ts` 的语法注释一致）：
+ *   · **不递归**：子目录里的文件不算；
+ *   · **不跟符号链接**：`withFileTypes` 的 `isFile()` 对链接为 false；
+ *   · **目录不存在 / 不是目录 / 读不了 → unknown**（不是 0，也不是 fail —— 那是"没判出来"）。
+ */
+function countFiles(root: string, rel: string, ext: string):
+  { ok: true; actual: number } | { ok: false; reason: string } {
+  const abs = resolveInRoot(root, rel)
+  let st: fs.Stats
+  try {
+    st = fs.statSync(abs)
+  } catch {
+    return { ok: false, reason: `目录不存在：${rel}` }
+  }
+  if (!st.isDirectory()) return { ok: false, reason: `不是目录：${rel}` }
+  const suffix = String(ext || '').toLowerCase()
+  if (!suffix) return { ok: false, reason: 'num: 没写扩展名（例如 .md）' }
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(abs, { withFileTypes: true })
+  } catch (e: any) {
+    return { ok: false, reason: `读不了目录 ${rel}：${e?.message || e}` }
+  }
+  const actual = entries.filter((d) => d.isFile() && d.name.toLowerCase().endsWith(suffix)).length
+  return { ok: true, actual }
+}
+
 function runNum(p: ParsedCheck & { kind: 'num' }, opts: RunChecksOptions): CheckResult {
   const root = opts.root || process.cwd()
-  const read = readText(root, p.path)
   const evidence: CheckEvidence = { path: p.path, op: p.op, expected: p.expected, metric: p.metric }
+  if (p.metric === 'files') {
+    if (p.ext) evidence.ext = p.ext
+    const counted = countFiles(root, p.path, p.ext || '')
+    if ('reason' in counted) {
+      // 目录不存在 / 不是目录 / 读不了 —— 都是"判不了"，不许当 0 或 fail
+      return result(p, 'unknown', counted.reason, evidence)
+    }
+    evidence.actual = counted.actual
+    const detail = `${p.metricText} = ${counted.actual}，要求 ${p.op} ${p.expected}`
+    return result(p, compare(counted.actual, p.op, p.expected) ? 'pass' : 'fail', detail, evidence)
+  }
+  const read = readText(root, p.path)
   if ('error' in read) return result(p, 'fail', read.error, evidence)
   const actual = countMetric(read.text, p.metric)
   evidence.actual = actual

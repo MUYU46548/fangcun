@@ -220,10 +220,17 @@ console.log('\n== ⑥ 接线/边界守卫 ==')
   // 2026-11-11（0.7.0 规划根基）：原来钉的是“恒为 2 个口”。草案入口是**有意的**新增两条：
   //   `plans:drafts`（只读草案）与 `plans:proposeFromDraft`（提成阶段卡）——
   //   后者**不是第二套写路径**：它只是按 (草案, 格) 取出正文，然后调 `proposeStage`（下面那条断言钉着）。
-  // 所以判据从“恒 2 个”改成“只许这四个名字，多一个就红” —— 既保留“不许偷偷加口”，又不误伤有意的入口。
+  // 2026-12-02：`plans:memos` / `plans:memoStatus` 也是既有入口（规划备忘，2026-11-26）——
+  //   本守卫当时没跟着更新，于是**从那天起一直是红的**。它们读写的是**规划备忘卡**，
+  //   不碰阶段状态/判据，也不是第二条闸门；加进白名单并写明身份。
+  // 所以判据从“恒 2 个”改成“只许这几个名字，多一个就红” —— 既保留“不许偷偷加口”，又不误伤有意的入口。
   const ipcNames = (IPC.match(/guardedHandle\('([^']+)'/g) || []).map((s) => s.replace(/^guardedHandle\('/, '').replace(/'$/, ''))
-  const ALLOWED_IPC = ['plans:get', 'plans:verdict', 'plans:drafts', 'plans:proposeFromDraft']
-  check('★ 计划 IPC 只许这四个名字（草案入口是明加的；再多一个就是“偷偷加口”）',
+  const ALLOWED_IPC = [
+    'plans:get', 'plans:verdict',            // 读卡 / 裁决（冻结、打回、改一句）
+    'plans:drafts', 'plans:proposeFromDraft', // 草案只读 / 提成（走同一条 proposeStage 闸）
+    'plans:memos', 'plans:memoStatus',        // 规划备忘：列卡 / 改阅读状态（不碰阶段）
+  ]
+  check('★ 计划 IPC 只许这几个名字（草案与备忘是明加的；再多一个就是“偷偷加口”）',
     ipcNames.length === ALLOWED_IPC.length && ALLOWED_IPC.every((n) => ipcNames.includes(n)),
     JSON.stringify(ipcNames))
   check('★★ 草案提成**不开第二套写路径**：它只调 proposeStage（同一条闸）',

@@ -1656,6 +1656,69 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 /* 首块不再需要“与上面的问答框分隔”的那条上边线（这页上面只有标题） */
 .cost-view .cost-block { margin-top: 0; padding-top: 0; border-top: 0; }
 .cost-empty-sub { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+/* 成本页三个子页签 + 月度曲线（2026-12-02） */
+.cost-tabs { display: flex; gap: 6px; margin: 4px 0 14px; flex-wrap: wrap; }
+.usage-dedup-note { margin: 0 0 10px; padding: 7px 10px; border-radius: 8px; font-size: 11.5px;
+  line-height: 1.7; color: #7a4a12; background: #fdf6e8; border: 1px solid #ecd4ae; }
+.cost-tabs .ct { font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: #fff; color: var(--muted); cursor: pointer; }
+.cost-tabs .ct:hover { color: var(--ink); border-color: var(--accent-soft); }
+.cost-tabs .ct.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cost-forecast { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px 16px; margin: 0 0 14px; }
+.cf-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.cf-head b { font-size: 13.5px; }
+.cf-sub { font-size: 12px; color: var(--muted); }
+.cf-state { margin-left: auto; font-size: 11.5px; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); }
+.cf-state.cs-ok { color: var(--success); border-color: #c9e3d2; background: #f1f8f4; }
+.cf-state.cs-tight { color: var(--warning); border-color: #eddcb9; background: #fdf8ee; }
+.cf-state.cs-over, .cf-state.cs-projected-over { color: var(--danger); border-color: #f3cdc7; background: #fdf3f2; }
+.cf-svg { width: 100%; height: 220px; display: block; }
+.cf-grid { stroke: var(--line-2); stroke-width: 1; }
+.cf-limit { stroke: var(--warning); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.cf-line { fill: none; stroke: var(--success); stroke-width: 2; }
+.cf-forecast-line { fill: none; stroke: var(--warning); stroke-width: 2; stroke-dasharray: 5 4; }
+.cf-area { fill: var(--success); opacity: .08; }
+.cf-dot { fill: #fff; stroke: var(--success); stroke-width: 2; }
+.cf-lab { font-size: 10.5px; fill: var(--warning); }
+.cf-tick { font-size: 10px; fill: var(--muted); }
+.cf-over { font-size: 11px; color: var(--warning); }
+.cf-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.cf-note { margin-top: 8px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+.cf-unset { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted);
+  border-style: dashed; }
+.cf-unset b { color: var(--ink); font-size: 13px; }
+.ub-reset { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.ub-reset-in { width: 66px; padding: 3px 7px; font: inherit; font-size: 12px; border-radius: 6px;
+  border: 1px solid var(--border); background: #fff; color: var(--ink); }
+/* 台账 */
+.cost-ledger { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.cl-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.cl-head b { font-size: 13.5px; }
+.cl-sub { font-size: 11.5px; color: var(--muted); }
+.cl-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.cl-table th, .cl-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line-2); }
+.cl-table th { font-size: 11px; color: var(--muted); font-weight: 600; }
+.cl-table td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.cl-date { font-family: ui-monospace, Consolas, monospace; color: var(--muted); }
+.cl-pct { color: var(--muted); font-size: 11.5px; }
+.cl-empty { color: var(--muted); text-align: center; padding: 18px 0; }
+/* 差异 */
+.cost-diff { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.cd-row { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: end;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.cd-t { font-size: 13.5px; font-weight: 600; }
+.cd-m { grid-column: 1; font-size: 11.5px; color: var(--muted); }
+.cd-v { grid-row: 1 / span 2; grid-column: 2; font-size: 22px; font-weight: 700;
+  font-variant-numeric: tabular-nums; }
+.cd-v small { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+.cd-row.warn .cd-v { color: var(--warning); }
+.cd-row.bad .cd-v { color: var(--danger); }
+.cd-foot { font-size: 11.5px; color: var(--muted); line-height: 1.8; }
+/* 2026-12-02（守卫 check-undefined-classes 抓到：写了类名但没有样式）：
+   空态本身由 `.empty-text` 管排版，这里只补它作为**空态块**该有的呼吸。 */
+.cost-empty { padding: 28px 0; text-align: center; }
 /* 月报表：压成页脚的一条，不跟主内容抢眼（它是"随时可查"，不是每次都要读） */
 .ask-report, .ask-acc { margin-top: 30px; padding-top: 14px; border-top: 1px solid var(--border); }
 /* ⚠ 账户口径**不叫** .ask-report：月报表那条断言按 `.ask-report` 数"这一页只有一块"，
@@ -2371,9 +2434,34 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .blockers-count { font-size: 12px; color: var(--muted); }
 /* 作战计划（0.6.0 P1）：三块缺一即红；三个动作恰好三个 */
 .plan-view { width: 100%; max-width: 1080px; margin: 0 auto; padding: 14px 4px 40px; }
-.plan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-.plan-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.plan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }.plan-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
 .plan-sub { font-size: 12.5px; color: var(--muted); }
+/* 2026-12-02：首屏三问 —— 这页干什么 / 现在是哪张 / 下一步点哪。
+   用户原话：「作战计划页的那堆东西我根本看不懂，我到现在都不知道那些到底是做什么的。」
+   只加一块，原有内容一块不动；字号只两档（13 正文 / 12 辅助），不再往下掉。 */
+.plan-now { margin: 0 0 12px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--tint); color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+.plan-now-what b { color: var(--accent); }
+.plan-now-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 5px; }
+.plan-now-k { font-size: 11px; color: var(--muted); }
+.plan-now-next { color: var(--ink); }
+.plan-now-none { color: var(--muted); font-size: 12.5px; }
+/* 推进条（2026-12-02）：跨页签常驻的一行只读进度。
+   为什么要常驻：用户原话「整个方寸里没有任何一处能让我看做到哪一步」——
+   它必须不点开任何页面就能看见，所以放在顶栏下面、任务条上面。
+   只做一行（不换行成块）：换行就变成又一条"大字横幅"，那是他讨厌的东西。 */
+.progress-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 5px 12px; margin: 0; font-size: 12px; line-height: 1.6;
+  background: var(--tint); border-bottom: 1px solid var(--border); color: var(--ink);
+  cursor: pointer; }
+.progress-strip:hover { background: var(--tint-3); }
+.progress-strip .ps-label { font-size: 11px; font-weight: 700; color: var(--accent);
+  border: 1px solid var(--accent-soft); border-radius: 999px; padding: 0 7px; }
+.progress-strip .ps-text { color: var(--ink); }
+.progress-strip .ps-next { color: var(--muted); }
+.progress-strip .ps-go { margin-left: auto; color: var(--accent); font-size: 11px; }
+/* 缺数据时**不装作正常**：左侧标签变警示色，title 里写清缺什么 */
+.progress-strip.ps-missing .ps-label { color: var(--warning); border-color: var(--warning); }
 .plan-how { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--tint); color: var(--ink); font-size: 12.5px; line-height: 1.75; }
 .plan-how b { color: var(--accent); }
@@ -2499,7 +2587,14 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
   background: var(--tint-2); color: var(--accent); font-size: 11px; display: inline-block; }
 .plan-count { font-size: 12.5px; color: var(--muted); margin-left: 4px; font-variant-numeric: tabular-nums; }
 
-.plan-stage-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.plan-stage-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;
+  cursor: pointer; border-radius: 8px; }
+/* 2026-12-02：标题行也可点（用户「点了不会展开」）—— 用伪元素画折叠箭头，
+   它不产生文本节点，所以不会多出一档字号（首屏 ≤3 档那条守卫照旧）。 */
+.plan-stage-head::before { content: '▸'; font-size: 11px; color: var(--muted); }
+.plan-stage.open .plan-stage-head::before { content: '▾'; }
+.plan-stage-head:hover .plan-title { color: var(--accent); }
+.plan-stage-head:hover::before { color: var(--accent); }
 .plan-id { font-size: 11px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 999px; padding: 1px 8px; }
 .plan-title { font-size: 12.5px; font-weight: 700; }
 .plan-status { font-size: 11px; color: var(--muted); background: var(--tint-3); border-radius: 999px; padding: 1px 8px; }
@@ -2852,6 +2947,11 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .bk-status.bk-running .bk-dot { background: #d9a44a; animation: bk-pulse 1.2s ease-in-out infinite; }
 @keyframes bk-pulse { 50% { opacity: 0.35; } }
 .bk-status .bk-next { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+/* 2026-12-02（守卫抓到 .bk-status-text / .bk-sect-hint 无样式）：
+   前者是状态胶囊里的那行字（原来只有父级排版，字重与正文一样，读不出"这是一句状态"）；
+   后者是"备份范围"说明（靠 .hint 排版，但缺了与上方状态之间的一点间距）。 */
+.bk-status .bk-status-text { font-weight: 600; }
+.bk-sect-hint { margin-top: 6px; }
 .bk-err-line { font-size: 12px; color: #8a4343; background: #fdf5f5; border: 1px solid #eedcdc; border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; word-break: break-all; }
 
 .bk-grid { display: grid; grid-template-columns: 92px 1fr; gap: 8px 10px; align-items: center; margin-bottom: 12px; }
@@ -4346,6 +4446,11 @@ button[data-cost]::after {
   border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--ink); outline: none;
 }
 .trash-search:focus { border-color: var(--accent); }
+/* 2026-12-02（守卫抓到「.trash-filter 无样式」）：回收站顶栏那两个下拉，
+   此前是浏览器默认外观 —— 和旁边的搜索框、按钮不是一套，宽窄也随手。 */
+.trash-filter { padding: 5px 8px; font: inherit; font-size: 12px; font-family: inherit;
+  border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--ink); max-width: 180px; }
+.trash-filter:focus { outline: none; border-color: var(--accent); }
 .trash-notebar { font-size: 12px; color: var(--muted); margin-bottom: 12px; line-height: 1.6; }
 .trash-header h3 { font-size: 16px; font-weight: 700; }
 .trash-hint { font-size: 12.5px; color: var(--muted); }
@@ -4356,6 +4461,15 @@ button[data-cost]::after {
 }
 .trash-refresh:hover { border-color: var(--accent); color: var(--accent); }
 .trash-list { display: flex; flex-direction: column; gap: 8px; }
+/* 记忆回收站（2026-12-02）：回收站里的**第二段**。
+   原来它没有一行样式、还写在 </main> 外面 —— 于是和任务列表叠在一起。
+   现在：与任务列表之间一条分隔线 + 段头上方留白；段内条目复用 .trash-item。 */
+.mem-trash { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line-2); }
+.mem-trash-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.mem-trash-head b { font-size: 13.5px; }
+.mem-trash-head .hint { font-size: 11.5px; color: var(--muted); }
+.mem-trash-head button { margin-left: auto; }
+.mem-trash .mem-row { align-items: flex-start; }
 .trash-item {
   background: #fff; border: 1px solid var(--border); border-radius: 12px;
   padding: 11px 14px; box-shadow: var(--shadow-card);
@@ -5072,6 +5186,14 @@ button[data-cost]::after {
 
 .mem-pref { display: flex; align-items: flex-start; gap: 6px; margin: 3px 0; line-height: 1.6; }
 .mem-pref input { margin-top: 3px; }
+/* 2026-12-02（守卫抓到「.mem-budget / .mem-budget-in 无样式」）：
+   这四行是记忆预算输入 —— 没有样式时 `<input type=number>` 是浏览器默认外观，
+   和旁边别的输入框长得不像，还会被挤成一行文字中间的一个小方块。 */
+.mem-budget { align-items: center; flex-wrap: wrap; }
+.mem-budget.off { opacity: .55; }
+.mem-budget-in { width: 96px; padding: 3px 8px; font: inherit; font-size: 12.5px;
+  border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--ink); }
+.mem-budget-in:focus { outline: none; border-color: var(--accent); }
 .mem-off { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px;
   padding: 10px 12px; border-radius: 10px; border: 1px solid #f0d3a8; background: #fff8ec;
   color: #8a5a12; font-size: 12.5px; line-height: 1.6; }

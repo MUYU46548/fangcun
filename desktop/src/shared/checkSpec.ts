@@ -16,6 +16,7 @@
  *   cmd:  <命令>                          # 退出码 0 即通过（反引号包起来的命令也认）
  *   str:  <相对路径> 含 '<原文>'           # 引号优先；不含空格的单个词可不加引号
  *   num:  <相对路径> <指标> <比较> <数字>   # 指标：行数 / 条目数 / 字节数 / 字符数
+ *   num:  <目录> 下 <扩展名> 文件数 <比较> <数字>   # 只数该目录**直接**子文件；不递归
  *   file: <相对路径或 glob> 存在[且含 '<原文>'][且每行含 '<原文>']
  *
  * ⚠ 为什么 `str:` 要求引号（或单个词）：判据是中文散文，`含三种动作分支` 这种句子
@@ -26,8 +27,8 @@
 export type CheckKind = 'cmd' | 'str' | 'num' | 'file'
 export type CheckState = 'pass' | 'fail' | 'unknown'
 
-/** `num:` 支持的文件指标（都是可复算的，不猜业务含义） */
-export type NumMetric = 'lines' | 'entries' | 'bytes' | 'chars'
+/** `num:` 支持的指标（都是可复算的，不猜业务含义） */
+export type NumMetric = 'lines' | 'entries' | 'bytes' | 'chars' | 'files'
 export type NumOp = '>=' | '<=' | '==' | '!=' | '>' | '<'
 
 export interface BaseCheck {
@@ -45,6 +46,11 @@ export interface NumCheck extends BaseCheck {
   metricText: string
   op: NumOp
   expected: number
+  /**
+   * 仅 `metric=files`：要数的扩展名（含点，如 `.md`）。
+   * 只数该目录的**直接子文件** —— 不进子目录、不跟符号链接；目录不存在算 unknown。
+   */
+  ext?: string
 }
 export interface FileCheck extends BaseCheck {
   kind: 'file'
@@ -233,23 +239,26 @@ export function parseCheckLine(raw: string): ParsedCheck {
   }
 
   if (prefix === 'str') {
-    // 含 两侧都要有空格：中文里 `本文件含 …` 这种没空格的是散文，不认
-    // accept：路径合法 **且** 后面紧跟着 `含 …`
+    // 含 后面要有空格或引号：`本文件含 …` 这种没空格的是散文，不认；
+    // 但 `含'原文'`（引号紧跟）是明确的原文，2026-12-02 起认（P17–P21 草案里有 17 条这么写）。
+    // accept：路径合法 **且** 后面紧跟着 `含 …` / `含'…'`
+    const STR_TAIL = /^\s+(?:含|包含|contains)(?:\s+|(?=['"“『`]))/
+    const STR_REASON = "str: 只认“<相对路径> 含 '<原文>'”—— 含 后面要有空格或引号，原文要带引号"
     const tk = takePathTokens(body, (p) => {
       if (!looksRelativePath(p)) return false
       const at = body.indexOf(p) + p.length
-      return /^\s+(?:含|包含|contains)\s+/.test(body.slice(at))
+      return STR_TAIL.test(body.slice(at))
     })
-    if (!tk) return unknown(line, "str: 只认“<相对路径> 含 '<原文>'”—— 含 两侧要有空格，原文要带引号")
-    const sm = /^(?:含|包含|contains)\s+(\S[\s\S]*)$/i.exec(tk.rest)
-    if (!sm) {
-      return unknown(line, "str: 只认“<相对路径> 含 '<原文>'”—— 含 两侧要有空格，原文要带引号")
-    }
+    if (!tk) return unknown(line, STR_REASON)
+    const sm = /^(?:含|包含|contains)(\s*)(\S[\s\S]*)$/i.exec(tk.rest)
+    if (!sm) return unknown(line, STR_REASON)
+    // 没空格时，只认**引号开头**的原文（`含abc` 这种分不清原文与说明，仍旧 unknown）
+    if (!sm[1] && !/^['"“『`]/.test(sm[2])) return unknown(line, STR_REASON)
     const filePath = unquoteFull(tk.path) ?? tk.path.trim()
     if (!looksRelativePath(filePath)) {
       return unknown(line, `str: 目标文件要写相对路径（拿到的是“${filePath}”；“本文件”这类指代不认）`)
     }
-    const text = parseLiteral(sm[1])
+    const text = parseLiteral(sm[2])
     if (text === null) {
       return unknown(line, "str: 要匹配的原文请用引号括起来（或写成不含空格的单个词）—— 否则分不清原文与说明")
     }
@@ -257,26 +266,44 @@ export function parseCheckLine(raw: string): ParsedCheck {
   }
 
   if (prefix === 'num') {
-    // accept：路径合法 **且** 后面紧跟 `<指标> <比较> <数字>`，**且指标要认得出来**
+    // accept：路径合法 **且** 后面紧跟 `<指标> <比较> <数字>`，**且指标要认得出来**；
+    // 或者「<目录> 下 <扩展名> 文件数 <比较> <数字>」（2026-12-02 新增：P16 的
+    // `num: memory/claims 下 .md 文件数 >= 45` 此前被判 unknown，计划上成了**假红**）。
     // ⚠ 第一版只写了 `^\s+\S+\s*<op>` —— `09 另一款产品计划/x.md 行数 >= 10` 会被
     //   从长到短试成「`09 另一款产品计划/x.md 行数` 当路径」，剩下的 `>= 10` 里指标就读成了 `>`。
     //   所以这里必须把**指标词本身**也验一遍：它只能是 行数/条目数/字节数/字符数。
     const NUM_TAIL = /^\s+(\S+)\s*(>=|<=|==|!=|>|<|≥|≤|＝|=)\s*-?\d+(?:\.\d+)?\s*$/
+    // `下 .md 文件数 >= 45` —— 既用于 body 尾部（前面有空格）也用于 takePathTokens 返回的 rest（已 trim）
+    const FILES_TAIL = /^\s*下\s+(\.[A-Za-z0-9_]+)\s+文件数\s*(>=|<=|==|!=|>|<|≥|≤|＝|=)\s*(-?\d+(?:\.\d+)?)\s*$/
     const numAccept = (p: string): boolean => {
       if (!looksRelativePath(p)) return false
       const at = body.indexOf(p) + p.length
-      const m = NUM_TAIL.exec(body.slice(at))
-      return !!m && parseMetric(m[1]) !== null
+      const tail = body.slice(at)
+      const m = NUM_TAIL.exec(tail)
+      return (!!m && parseMetric(m[1]) !== null) || FILES_TAIL.test(tail)
     }
     const tk = takePathTokens(body, numAccept)
     if (!tk) {
-      return unknown(line, 'num: 只认“<相对路径> <指标> <比较> <数字>”，指标 = 行数 / 条目数 / 字节数 / 字符数')
+      return unknown(line, 'num: 只认“<相对路径> <指标> <比较> <数字>”，指标 = 行数 / 条目数 / 字节数 / 字符数；或“<目录> 下 <扩展名> 文件数 <比较> <数字>”')
+    }
+    const filePath = unquoteFull(tk.path) ?? tk.path.trim()
+    // 先试 files 形态（`下 .md 文件数`）。老四指标写法不会命中它。
+    const fm = FILES_TAIL.exec(tk.rest)
+    if (fm) {
+      if (!looksRelativePath(filePath)) {
+        return unknown(line, `num: 目标文件要写相对路径（拿到的是“${filePath}”）`)
+      }
+      const fop = normalizeOp(fm[2])
+      if (!fop) return unknown(line, `num: 认不出比较符“${fm[2]}”`)
+      return {
+        kind: 'num', raw: line, path: filePath.replace(/\\/g, '/'),
+        metric: 'files', metricText: `${fm[1]} 文件数`, ext: fm[1], op: fop, expected: Number(fm[3]),
+      }
     }
     const nm = /^(\S+)\s*(>=|<=|==|!=|>|<|≥|≤|＝|=)\s*(-?\d+(?:\.\d+)?)\s*$/.exec(tk.rest)
     if (!nm) {
-      return unknown(line, 'num: 只认“<相对路径> <指标> <比较> <数字>”，指标 = 行数 / 条目数 / 字节数 / 字符数')
+      return unknown(line, 'num: 只认“<相对路径> <指标> <比较> <数字>”，指标 = 行数 / 条目数 / 字节数 / 字符数；或“<目录> 下 <扩展名> 文件数 <比较> <数字>”')
     }
-    const filePath = unquoteFull(tk.path) ?? tk.path.trim()
     if (!looksRelativePath(filePath)) {
       return unknown(line, `num: 目标文件要写相对路径（拿到的是“${filePath}”）`)
     }

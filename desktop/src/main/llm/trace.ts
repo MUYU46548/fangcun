@@ -13,6 +13,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { parseAmount, formatAmount } from '../../shared/balance'
+import { dedupeExternalUsage, type DedupeInfo } from '../../shared/usageDedup'
 
 export interface TraceRecord {
   ts: string
@@ -189,6 +190,8 @@ export interface TraceResult {
   }
   path: string
   error?: string
+  /** 外部上报去重的结论（含「语义未声明」点名）——界面必须显示，不许静默 */
+  dedupe?: DedupeInfo
 }
 
 /**
@@ -240,18 +243,23 @@ export function readTrace(q: TraceQuery = {}): TraceResult {
     if (q.trigger && r.trigger !== q.trigger) continue
     recs.push(r)
   }
-  recs.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')))
+  // 2026-12-02：**外部上报是累计值，按条相加会重复计数**（实测 1491 条加出 15.0B，
+  // 单看最后一轮只有几千万）。这里统一换成增量，之后所有汇总/曲线/月报都拿这一份。
+  // 去重只在 origin=external 且 note 里带 session/turn 的记录上生效；方寸自己的调用原样。
+  const deduped = dedupeExternalUsage(recs as any[])
+  const all = deduped.records as TraceRecord[]
+  all.sort((a, b) => String(b.ts || '').localeCompare(String(a.ts || '')))
   // token 只累加**真的报了 token** 的记录：早期记录没有 usage，拿 0 糊进去等于谎报"这次花了 0"
-  const withTok = recs.filter((r) => typeof r.total_tokens === 'number' || typeof r.prompt_tokens === 'number')
+  const withTok = all.filter((r) => typeof r.total_tokens === 'number' || typeof r.prompt_tokens === 'number')
   const sumTok = (k: 'prompt_tokens' | 'completion_tokens' | 'total_tokens') =>
     withTok.reduce((s, r) => s + (typeof r[k] === 'number' ? (r[k] as number) : 0), 0)
   const summary = {
-    count: recs.length,
-    ok: recs.filter((r) => r.ok).length,
-    fail: recs.filter((r) => !r.ok).length,
-    prompt_chars: recs.reduce((s, r) => s + (r.prompt_chars || 0), 0),
-    completion_chars: recs.reduce((s, r) => s + (r.completion_chars || 0), 0),
-    duration_ms: recs.reduce((s, r) => s + (r.duration_ms || 0), 0),
+    count: all.length,
+    ok: all.filter((r) => r.ok).length,
+    fail: all.filter((r) => !r.ok).length,
+    prompt_chars: all.reduce((s, r) => s + (r.prompt_chars || 0), 0),
+    completion_chars: all.reduce((s, r) => s + (r.completion_chars || 0), 0),
+    duration_ms: all.reduce((s, r) => s + (r.duration_ms || 0), 0),
     token_calls: withTok.length,
     prompt_tokens: sumTok('prompt_tokens'),
     completion_tokens: sumTok('completion_tokens'),
@@ -259,7 +267,7 @@ export function readTrace(q: TraceQuery = {}): TraceResult {
   }
   // limit = -1 表示"全要"（统计用）；其余情况沿用"给最近 N 条"
   const limit = q.limit === -1 ? Number.MAX_SAFE_INTEGER : q.limit && q.limit > 0 ? q.limit : 50
-  return { records: recs.slice(0, limit), summary, path: p }
+  return { records: all.slice(0, limit), summary, path: p, dedupe: deduped.info }
 }
 
 export interface UsageStats {
@@ -442,6 +450,8 @@ export interface MonthUsage {
   unpriced_calls: number
   /** 其中**外部上报**的笔数（DSH / Hermes 等别的客户端自己报的，不是方寸实测） */
   external_calls: number
+  /** 外部上报去重口径（有就显示：语义未声明时总量可能重复计数） */
+  external_note?: string
   byTrigger: Array<{ trigger: string; calls: number; total_tokens: number }>
   /** 按天（本地自然日）：只给趋势图/预测用，不替代月度汇总 */
   days: Array<{
@@ -552,6 +562,9 @@ export function usageByMonth(months = 3): MonthUsage[] {
     map.set(m, cur)
   }
   const limit = months > 0 ? months : 3
+  // 2026-12-02：外部上报的**语义**（增量 / 累计 / 未声明）必须一路带到界面 ——
+  // 未声明时总量可能重复计数，界面要明说，不许静默。
+  const extNote = r.dedupe && r.dedupe.external ? r.dedupe.note : ''
   return [...map.values()]
     .sort((a, b) => b.month.localeCompare(a.month))
     .slice(0, limit)
@@ -559,6 +572,7 @@ export function usageByMonth(months = 3): MonthUsage[] {
       const { _costSum, _extCalls, _unattrCalls, _days, ...rest } = m as MonthAcc
       return {
         ...rest,
+        ...(extNote ? { external_note: extNote } : {}),
         unattributed_pct: _extCalls ? Math.round((_unattrCalls / _extCalls) * 1000) / 10 : 0,
         cost: formatAmount(_costSum, 8),
         byTrigger: m.byTrigger.sort((a, b) => b.calls - a.calls),
