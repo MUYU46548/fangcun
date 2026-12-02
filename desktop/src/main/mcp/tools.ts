@@ -132,6 +132,21 @@ function subOff(key: 'memoryInjectCore' | 'memoryBriefing'): MCPToolResult {
   }
 }
 
+/**
+ * 已驳回记忆：允许 AI 按需查吗（2026-12-02 · 暮雨）。
+ *
+ * 「驳回记忆允许 AI 按需查（且可在方寸中设置关闭，默认关，防止污染）」——
+ * 所以这是**允许型**开关：键不存在 = 关（与 memoryInjectCore 那种"缺省开"相反）。
+ * 关着的时候不是"没有这些条目"，而是"用户没允许 AI 看"——两种说法不许混。
+ */
+function memoryAgentRevokedAllowed(): boolean {
+  try { return getPref('memoryAgentRevoked') === true } catch { return false }
+}
+
+const REVOKED_BLOCKED_HINT =
+  '「已驳回记忆」默认不对 AI 开放（防污染）。这些条目不是不存在，是用户没允许 agent 查；'
+  + '要查请让用户在 方寸 → 设置 → 通用 → 记忆 打开「允许 AI 按需查已驳回记忆」。'
+
 export const MCP_TOOLS: MCPTool[] = [
   {
     name: 'list_tasks',
@@ -498,7 +513,8 @@ export const MCP_TOOLS: MCPTool[] = [
       + 'It answers "what happened / which rule was bought with a real loss / which applies across projects", '
       + 'NOT "what to do next" (that is a task card). Results are ranked by relevance × confidence × importance '
       + '× freshness × usage, and each row carries only the one-line claim (never the full evidence) — '
-      + 'use memory_read for the verbatim evidence. Revoked entries are excluded unless includeRevoked is true; '
+      + 'use memory_read for the verbatim evidence. Revoked entries are NOT returned by default, and includeRevoked=true '
+      + 'only works when the user enabled 「允许 AI 按需查已驳回记忆」 in settings (default off, to prevent pollution); '
       + 'pending agent proposals are excluded unless includePending is true (they are not effective yet).',
     inputSchema: {
       type: 'object',
@@ -513,7 +529,7 @@ export const MCP_TOOLS: MCPTool[] = [
             + 'the rest must match exactly. Omit = no scope filtering.',
         },
         project: { type: 'string', description: 'Project id, e.g. dsh-fangcun' },
-        includeRevoked: { type: 'boolean', description: 'Include 已撤销 entries (default false)' },
+        includeRevoked: { type: 'boolean', description: 'Include 已撤销 entries (default false). Only effective when the user enabled 「允许 AI 按需查已驳回记忆」 in settings; otherwise returns revokedBlocked + hint. Set by the user, not by the agent.' },
         includePending: { type: 'boolean', description: 'Include 待审批 agent proposals (default false)' },
         includeLedgers: {
           type: 'boolean',
@@ -531,7 +547,8 @@ export const MCP_TOOLS: MCPTool[] = [
     description: 'READ-ONLY. Read one memory entry by its `file` path from memory_search '
       + '(e.g. memory/claims/xxx.md). Refuses any path outside memory/. Returns the verbatim evidence; '
       + 'pass `anchor` (e.g. "D5") to read only that section of a long evidence file — '
-      + 'a missing anchor is an error, never a silent full-file dump.',
+      + 'a missing anchor is an error, never a silent full-file dump. '
+      + 'Revoked entries are refused unless the user enabled 「允许 AI 按需查已驳回记忆」 in settings (default off).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1901,6 +1918,11 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
     case 'memory_search': {
       const off = memoryOff()
       if (off) return off
+      // 2026-12-02：驳回记忆默认对 AI 关门；只有用户开了「允许 AI 按需查已驳回记忆」才放行。
+      // 关着时**不静默丢弃**：返回 revokedBlocked + 为什么，让模型知道"不是没有，是没允许"。
+      const wantsRevoked = args.includeRevoked === true
+      const allowRevoked = memoryAgentRevokedAllowed()
+      const includeRevoked = wantsRevoked && allowRevoked
       // 记忆层（2026-11-17）：读口直接读源文件，不走索引 —— 索引是派生数据，源才是真相。
       const r = searchMemory({
         q: String(args.q || '').trim() || undefined,
@@ -1908,7 +1930,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         scope: String(args.scope || '').trim() || undefined,
         scopes: Array.isArray(args.scopes) ? args.scopes.map((x: any) => String(x)) : undefined,
         project: String(args.project || '').trim() || undefined,
-        includeRevoked: args.includeRevoked === true,
+        includeRevoked,
         includePending: args.includePending === true,
         limit: Number(args.limit) || undefined,
       })
@@ -1949,12 +1971,16 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         dropped: r.dropped,
         chars: r.chars,
         legacy: r.legacy,
+        // 2026-12-02：驳回记忆被用户开关挡住时，明说"挡住了"，不假装"查不到"
+        ...(wantsRevoked && !allowRevoked ? { revokedBlocked: true, revokedHint: REVOKED_BLOCKED_HINT } : {}),
         // 空库要说清是「还没录」而不是「筛出来没有」——混着说会让人以为记忆是空的
         hint: r.total === 0 ? (ov.total === 0
           ? '记忆库还没有任何条目 —— 这不是“筛出来没有”，是还没录过。'
-          : (ov.pending > 0 && !args.includePending
-            ? `筛出来 0 条；另有 ${ov.pending} 条待审批（默认不返回）。要看待审批用 includePending=true，或让用户在记忆页通过。`
-            : `筛出来 0 条（库中共 ${ov.total} 条）。放宽条件试试 includeRevoked=true / includePending=true 或去掉 type。`)) : '',
+          : (wantsRevoked && !allowRevoked
+            ? REVOKED_BLOCKED_HINT
+            : (ov.pending > 0 && !args.includePending
+              ? `筛出来 0 条；另有 ${ov.pending} 条待审批（默认不返回）。要看待审批用 includePending=true，或让用户在记忆页通过。`
+              : `筛出来 0 条（库中共 ${ov.total} 条）。放宽条件试试 includeRevoked=true / includePending=true 或去掉 type。`))) : '',
         overview: {
           total: ov.total, effective: ov.effective, pending: ov.pending, revoked: ov.revoked,
           claims: ov.claims, legacy: ov.legacy, evidence: ov.evidence, pinned: ov.pinned, byType: ov.byType,
@@ -1979,6 +2005,16 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       const off = memoryOff()
       if (off) return off
       const r = readMemory(String(args.file || ''), Number(args.maxChars) || 8000, String(args.anchor || ''))
+      // 2026-12-02：已驳回条目默认对 AI 关门（与 memory_search 同一开关）。
+      // 路径可能被猜/被旧结果带出来，所以读口也必须自己判一次，不能只靠检索口挡。
+      if (r.ok && String(r.status || '') === '已撤销' && !memoryAgentRevokedAllowed()) {
+        return { content: [{ type: 'text', text: JSON.stringify({
+          ok: false,
+          error: '这条记忆已被驳回（已撤销），默认不对 AI 开放',
+          revokedBlocked: true,
+          hint: REVOKED_BLOCKED_HINT,
+        }, null, 2) }], isError: true }
+      }
       if (!r.ok) {
         // 拒绝要说清为什么，不许静默返回空
         return { content: [{ type: 'text', text: JSON.stringify({

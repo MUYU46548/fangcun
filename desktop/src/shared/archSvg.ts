@@ -139,6 +139,9 @@ const COLORS: Record<string, { fill: string; stroke: string; text: string; accen
   layer: { fill: '#ffffff', stroke: '#c9c6d6', text: '#17181c', accent: '#6b5bb5' },
   shared: { fill: '#f6f4fb', stroke: '#b9b3d0', text: '#3c3f47', accent: '#8f80c9' },
   external: { fill: '#fbfbfa', stroke: '#d8d5cf', text: '#6b6f78', accent: '#b8b3a8' },
+  // 2026-12-02（卡 ec76ad12）：数据流图的两种新节点 —— 通道用 IPC 同色系，存储用灰绿。
+  channel: { fill: '#fdf5e6', stroke: '#dcc08a', text: '#5a4514', accent: '#b07a2a' },
+  store: { fill: '#f1f6f1', stroke: '#b9cdb7', text: '#3c5140', accent: '#5f7f43' },
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -147,6 +150,10 @@ const KIND_LABEL: Record<string, string> = {
   bridge: '桥',
   load: '加载',
   ref: '引用',
+  mention: '文中提到',
+  step: '下一步',
+  use: '流程用到',
+  store: '存储读写',
 }
 const STROKE: Record<string, string> = {
   import: '#8f88a8',
@@ -154,14 +161,18 @@ const STROKE: Record<string, string> = {
   bridge: '#2f6f8f',
   load: '#5f7f43',
   ref: '#8a6f9e',
+  mention: '#8a7f6a',
+  step: '#3f6f4a',
+  use: '#2f6f8f',
+  store: '#5f7f43',
 }
 /** 连线种类顺序（图例 / defs / 标签文案共用） */
-const EDGE_KINDS: ArchEdgeKind[] = ['import', 'ipc', 'bridge', 'load', 'ref']
+const EDGE_KINDS: ArchEdgeKind[] = ['import', 'ipc', 'bridge', 'load', 'ref', 'mention', 'step', 'use', 'store']
 
 /** 连线标签要不要显示（导入太密时只显示 ≥5 的；IPC/桥永远显示） */
 export function shouldShowEdgeLabel(kind: string, count: number, active = ''): boolean {
   if (active) return true
-  if (kind === 'ipc' || kind === 'bridge') return true
+  if (kind === 'ipc' || kind === 'bridge' || kind === 'mention' || kind === 'step' || kind === 'use' || kind === 'store') return true
   // 文件级：加载是星形（每条 1 次），全标会糊；引用 ≥3 次才写数字
   if (kind === 'load' || kind === 'ref') return count >= 3
   return count >= 5
@@ -229,7 +240,11 @@ export function renderArchSvg(graph: ArchGraph, opts: { active?: string } = {}):
         : e.kind === 'ipc' ? `IPC ×${e.count}`
           : e.kind === 'bridge' ? `桥 ×${e.count}`
             : e.kind === 'load' ? `加载 ×${e.count}`
-              : `引用 ×${e.count}`
+              : e.kind === 'mention' ? `文中提到 ×${e.count}`
+                : e.kind === 'step' ? '下一步'
+                  : e.kind === 'use' ? `流程用到 ×${e.count}`
+                    : e.kind === 'store' ? `读写 ×${e.count}`
+                      : `引用 ×${e.count}`
       out.push(`<text class="archd-edge-label" x="${route.lx}" y="${route.ly}" text-anchor="${route.anchor}">${esc(text)}</text>`)
     }
     out.push('</g>')
@@ -257,14 +272,32 @@ export function renderArchSvg(graph: ArchGraph, opts: { active?: string } = {}):
   const present = (graph.edges || []).map((e) => e.kind)
   const legendKinds = EDGE_KINDS.filter((k) => present.indexOf(k) >= 0)
   const isFileView = /文件级/.test(String(graph.subtitle || ''))
+  const mode = String(graph.mode || 'code')
   let lx = BAND_W + GUTTER
   const ly = lay.height - 12
-  for (const k of (legendKinds.length ? legendKinds : ['import'])) {
-    const why = k === 'load' ? '（<script src>）' : k === 'ref' ? '（全局符号）' : '（源码计数）'
+  // 2026-12-02：0 连线的文档清单不许摆一条“import（源码计数）”的图例 —— 图上根本没有 import。
+  if (!legendKinds.length) {
+    out.push(`<g class="archd-legend"><text x="${lx}" y="${ly - 3}">没有连线（文档没写关系；不是方寸漏画）</text></g>`)
+  }
+  for (const k of legendKinds) {
+    const why = k === 'load' ? '（<script src>）'
+      : k === 'ref' ? '（全局符号）'
+        : k === 'mention' ? '（文档原文）'
+          : k === 'step' ? '（文档顺序）'
+            : k === 'use' ? '（步骤文字）'
+              : k === 'store' ? '（文件级）'
+                : '（源码计数）'
     out.push(`<g class="archd-legend"><rect x="${lx}" y="${ly - 8}" width="16" height="2" fill="${STROKE[k]}"/><text x="${lx + 22}" y="${ly - 3}">${esc(KIND_LABEL[k] + why)}</text></g>`)
     lx += 138
   }
-  out.push(`<g class="archd-legend"><text x="${lay.width - GUTTER}" y="${ly - 3}" text-anchor="end">${isFileView ? '从上到下 = 入口 → 代码 → 外部库' : '从上到下 = 从界面到内核'}</text></g>`)
+  const bottomText = mode === 'system'
+    ? '方块 = 文档里的系统条目 · 连线 = 文中提到（不是依赖）'
+    : mode === 'game'
+      ? '上排 = 核心循环步骤 · 下排 = 系统条目'
+      : mode === 'dataflow'
+        ? '从上到下 = 界面 → IPC 通道 → 主进程 → 存储'
+        : (isFileView ? '从上到下 = 入口 → 代码 → 外部库' : '从上到下 = 从界面到内核')
+  out.push(`<g class="archd-legend"><text x="${lay.width - GUTTER}" y="${ly - 3}" text-anchor="end">${bottomText}</text></g>`)
   out.push('</svg>')
   return out.join('\n')
 }
@@ -273,26 +306,50 @@ export function renderArchSvg(graph: ArchGraph, opts: { active?: string } = {}):
 export function renderArchHtml(graph: ArchGraph): string {
   const svg = renderArchSvg(graph)
   const isFileView = /文件级/.test(String(graph.subtitle || ''))
+  const mode = String(graph.mode || 'code')
+  const countUnit = mode === 'code' ? '个文件' : mode === 'dataflow' ? '条依据' : '条证据'
   const missing = (graph.missing || []).map((m) => `<li><b>${esc(m.what)}</b>：${esc(m.why)}</li>`).join('\n')
   const evidence = (graph.evidence || []).map((e) => `<li>${esc(e)}</li>`).join('\n')
   const nodes = (graph.nodes || [])
-    .map((n) => `<li><b>${esc(n.label)}</b> <code>${esc(n.note)}</code> · ${n.files} 个文件${n.samples.length ? '<br><span class="s">' + esc(n.samples.join(' · ')) + '</span>' : ''}</li>`)
+    .map((n) => `<li><b>${esc(n.label)}</b> <code>${esc(n.note)}</code> · ${n.files} ${countUnit}${n.samples.length ? '<br><span class="s">' + esc(n.samples.join(' · ')) + '</span>' : ''}</li>`)
     .join('\n')
-  const howTo = isFileView
+  const howTo = mode === 'system'
     ? [
-      '节点 = 真实存在的代码文件（文件级视图；方块里的数字是 1，不是"应该有"的模块）。',
-      '连线 = HTML 里的 <code>&lt;script src&gt;</code> 加载顺序（绿虚线）或跨文件符号引用（紫实线）；每条都带 <code>文件:行号</code>。',
-      '分带按目录归类（入口 / 各代码目录 / 外部库），是显示选择，不是调用层级。',
-      '外部库只列清单，不猜它们之间的调用关系。',
+      '方块 = 文档里真的写着的系统条目（功能一览 / 结构地图），每条带 <code>文档:行</code>。',
+      '连线 = 一个条目的说明里出现了另一个条目的名字（棕虚线），标签写「文中提到」—— <b>不是依赖</b>。',
+      '文档没写关系时这张图就是清单：不补箭头、不按名字像不像连线。',
+      '想画得更全：在文档里补「功能一览」条目或「结构地图」，再重扫。',
       '这张图由方寸本地只读扫描生成，没有调用任何模型、没有联网。',
     ]
-    : [
-      '节点 = 真实存在的目录（数字是扫到的代码文件数），不是"应该有"的模块。',
-      '连线 = 目录之间真实的 import / IPC 计数；没有证据的地方不画箭头。',
-      '层名只是按目录路径归类（renderer / preload / main / shared），不是猜出来的调用关系。',
-      '外部依赖只列清单，不猜它们之间的调用关系。',
-      '这张图由方寸本地只读扫描生成，没有调用任何模型、没有联网。',
-    ]
+    : mode === 'game'
+      ? [
+        '上排 = 文档「游戏流程 / 核心循环」里的有序步骤，逐条带 <code>文档:行</code>。',
+        '下排 = 文档里的系统条目；连线「流程用到」表示该步骤文字里真的出现了这个系统名。',
+        '没有 GDD / README 的核心循环就 0 个节点 —— 方寸不按代码猜玩法。',
+        '这张图由方寸本地只读扫描生成，没有执行游戏、没有读存档、没有联网。',
+      ]
+      : mode === 'dataflow'
+        ? [
+          '方块 = 调用方（renderer） / IPC 通道 / 处理方（handler 注册） / 存储访问，逐条带 <code>文件:行</code>。',
+          '连线 = 桥调用、IPC 注册、文件级存储读写；只画调用最多的 6 个通道。',
+          'handler 内部再调哪个 service 没有逐层追踪 —— 断点写在「缺什么」里，不假装有调用图。',
+          '这张图由方寸本地只读扫描生成，没有执行、没有联网。',
+        ]
+        : isFileView
+          ? [
+            '节点 = 真实存在的代码文件（文件级视图；方块里的数字是 1，不是"应该有"的模块）。',
+            '连线 = HTML 里的 <code>&lt;script src&gt;</code> 加载顺序（绿虚线）或跨文件符号引用（紫实线）；每条都带 <code>文件:行号</code>。',
+            '分带按目录归类（入口 / 各代码目录 / 外部库），是显示选择，不是调用层级。',
+            '外部库只列清单，不猜它们之间的调用关系。',
+            '这张图由方寸本地只读扫描生成，没有调用任何模型、没有联网。',
+          ]
+          : [
+            '节点 = 真实存在的目录（数字是扫到的代码文件数），不是"应该有"的模块。',
+            '连线 = 目录之间真实的 import / IPC 计数；没有证据的地方不画箭头。',
+            '层名只是按目录路径归类（renderer / preload / main / shared），不是猜出来的调用关系。',
+            '外部依赖只列清单，不猜它们之间的调用关系。',
+            '这张图由方寸本地只读扫描生成，没有调用任何模型、没有联网。',
+          ]
   return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(graph.title)}</title>
 <style>

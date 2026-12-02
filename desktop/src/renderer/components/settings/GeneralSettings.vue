@@ -17,6 +17,9 @@ const {
 const memoryEnabled = ref(true)
 const memoryInjectCore = ref(true)
 const memoryBriefing = ref(true)
+// 2026-12-02（暮雨）：驳回记忆允许 AI 按需查，但默认关（防污染）。
+// 这是**允许型**开关：键不存在 = 关；打开后 agent 才能传 includeRevoked=true。
+const memoryAgentRevoked = ref(false)
 // 常读记忆的字数上限（用户可调；键不存在 = 800）
 const memoryCoreBudget = ref(3000)
 // 勾了「自动注入」但预算偏小时，明说会被丢 —— 不许静默
@@ -33,6 +36,7 @@ async function loadMemoryPrefs(): Promise<void> {
     memoryEnabled.value = p?.memoryEnabled !== false
     memoryInjectCore.value = p?.memoryInjectCore !== false
     memoryBriefing.value = p?.memoryBriefing !== false
+    memoryAgentRevoked.value = p?.memoryAgentRevoked === true
   const b = Number(p?.memoryCoreBudget)
   memoryCoreBudget.value = Number.isFinite(b) && b > 0 ? b : 3000
   } catch { /* 读不到偏好按开处理；不挡设置页 */ }
@@ -52,6 +56,7 @@ async function saveMemoryPrefs(): Promise<void> {
       memoryEnabled: memoryEnabled.value,
       memoryInjectCore: memoryInjectCore.value,
       memoryBriefing: memoryBriefing.value,
+      memoryAgentRevoked: memoryAgentRevoked.value,
       memoryCoreBudget: clampBudget(memoryCoreBudget.value),
     })
     memoryMsg.value = r?.ok === false ? ('没存进去：' + (r?.error || '未知原因')) : '已保存（立即生效）'
@@ -308,6 +313,12 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
             <label class="chk mem-pref"><input type="checkbox" v-model="memoryBriefing" :disabled="!memoryEnabled" @change="saveMemoryPrefs" />
               开工时按项目给一份提醒（最多 5 条）
             </label>
+            <!-- 2026-12-02（暮雨）：驳回记忆允许 AI 按需查，但默认关，防污染。
+                 关着时 agent 传 includeRevoked 会收到“用户没允许”的说明，不会假装这些记忆不存在。 -->
+            <label class="chk mem-pref"><input type="checkbox" v-model="memoryAgentRevoked" :disabled="!memoryEnabled" @change="saveMemoryPrefs" />
+              允许 AI 按需查「已驳回」记忆（默认关，防污染）
+            </label>
+            <div class="hint">开启后 agent 传 <code>includeRevoked=true</code> 才能查到；关闭时它会收到“用户没允许”的说明，不会把这些记忆说成不存在。</div>
             <div class="hint">「开工常读」是在记忆页勾了「开工时常读」的那几条；这里不用逐条挑。</div>
             <div class="hint" v-if="memoryMsg">{{ memoryMsg }}</div>
           </div>

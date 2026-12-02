@@ -3,8 +3,9 @@
  * 开工前安全闸 · 接进派工流程（2026-11-29 · 卡 真实项目开工前安全闸）
  *
  * 判据不是“脚本存在”，而是**派单流程自己会跑它**：
- *   ① 真项目 `work` 派单前自动检查；工作区脏 / detached HEAD / 不是 git → **一个派单文件都不写**；
- *   ② 用户明确确认“要一起改”才允许带脏工作区重发（allowDirty）；
+ *   ① 真项目 `work` 派单前自动检查；detached HEAD / 快照失败 → **一个派单文件都不写**；
+ *   ② 脏工作区 **不再拦**（2026-12-02 暮雨：「没提交我也得派活」），但脏文件仍回传、
+ *      任务书照旧点名“不要一起提交”；旧参数 allowDirty 仍兼容；
  *   ③ detached HEAD / 不是 git 这两类**不因 allowDirty 放行**（改坏了没法回滚）；
  *   ④ `plan` 是只读规划，不因此被拦；没登记仓库的项目也照常派；
  *   ⑤ 与 `scripts/preflight-project.cjs` 在同一批仓库上给同一个结论（两份实现不许分叉）。
@@ -111,27 +112,19 @@ check('★★ 干净仓库 → 派单成功、文件落盘',
   okClean.ok === true && !okClean.preflight && dispatchFiles().length === before + 1,
   JSON.stringify({ ok: okClean.ok, reason: okClean.reason, err: okClean.error }))
 
-// ── ② 脏工作区：拦下，且**一个文件都不写** ────────────────────────────
+// ── ② 脏工作区：不再拦（2026-12-02 · 暮雨「没提交我也得派活」）──────────
 const beforeDirty = dispatchFiles().length
-const blocked = call('p-dirty')
-check('★★ 脏工作区 → 派单被拦下（reason=preflight / code=dirty）',
-  blocked.ok === false && blocked.reason === 'preflight' && blocked.preflight
-  && blocked.preflight.code === 'dirty' && blocked.preflight.dirtyCount === 1,
-  JSON.stringify({ ok: blocked.ok, reason: blocked.reason, pf: blocked.preflight }))
-check('★★ 拦下时没有写任何派单文件（不是“写了再删”）',
-  dispatchFiles().length === beforeDirty, `${beforeDirty} → ${dispatchFiles().length}`)
-check('★ 错误说明带出未提交文件（人知道该清理什么）',
-  /b\.md/.test(String(blocked.error || '')) && /未提交/.test(String(blocked.error || '')),
-  blocked.error)
+const dirtyNow = call('p-dirty')
+check('★★ 脏工作区 → 照常派单（不再弹确认、不再拦）',
+  dirtyNow.ok === true && !dirtyNow.preflight && dispatchFiles().length === beforeDirty + 1,
+  JSON.stringify({ ok: dirtyNow.ok, reason: dirtyNow.reason, err: dirtyNow.error }))
+check('★★ 放行后仍如实报脏（不是把脏说成干净）',
+  preflightProject(dirty, { allowDirty: true }).dirtyCount === 1)
 
-// ── ③ 用户确认后带 allowDirty 重发：放行，但仍如实说脏 ────────────────
-const dirtyOk = call('p-dirty', 'work', { allowDirty: true })
-check('★★ 用户确认“一起改” → allowDirty 放行，文件落盘',
-  dirtyOk.ok === true && dispatchFiles().length === beforeDirty + 1,
-  JSON.stringify({ ok: dirtyOk.ok, err: dirtyOk.error }))
-const pfDirty = preflightProject(dirty, { allowDirty: true })
-check('★ 放行时仍如实报脏（不是把脏说成干净）',
-  pfDirty.ok === true && pfDirty.dirtyCount === 1 && /1 个未提交/.test(pfDirty.reason), pfDirty.reason)
+// ── ③ 旧参数 allowDirty 仍然兼容（界面已不再传它）──────────────────────
+const dirtyAllow = call('p-dirty', 'work', { allowDirty: true })
+check('★ 旧参数 allowDirty 仍可用（老调用方零破坏）', dirtyAllow.ok === true,
+  JSON.stringify({ ok: dirtyAllow.ok, err: dirtyAllow.error }))
 
 // ── ④ detached HEAD 仍拦；非 git 改成“先快照再放行” ────────────────────
 const beforeHard = dispatchFiles().length
@@ -252,19 +245,23 @@ const bAllow = cli.preflight(dirty, { allowDirty: true })
 check('★ 与 CLI 同结论：脏工作区 allowDirty',
   aAllow.ok === bAllow.ok && aAllow.ok === true, `TS=${aAllow.ok} CLI=${bAllow.ok}`)
 
-// ── ⑦ 界面接线（源码守卫）：拦下后必须能确认“一起改”再重发 ─────────────
+// ── ⑦ 界面接线（源码守卫）：脏工作区不再拦；提示合成一条 ───────────────
 {
   const app = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue'), 'utf-8')
-  check('★★ 界面有脏工作区确认（不放行 detached / 非 git）',
-    /function confirmDirtyDispatch/.test(app) && /pf\.code !== 'dirty'/.test(app))
-  check('★★ 确认后带 allowDirty 重发（不是只弹一句错误）',
-    /send\(true\)/.test(app) && /sendLog\(true\)/.test(app) && /\{ allowDirty: true \}/.test(app))
+  check('★★ 界面不再弹脏工作区确认（2026-12-02 起直接派）',
+    !/confirmDirtyDispatch/.test(app) && !/开工前检查：工作区有/.test(app))
+  check('★★ 界面不再需要 allowDirty 重发（没有 send(true) / sendLog(true)）',
+    !/send\(true\)/.test(app) && !/sendLog\(true\)/.test(app))
   const preload = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'preload', 'index.ts'), 'utf-8')
-  check('★★ 预加载层把 allowDirty 传下去（界面传了、通道丢了也白搭）',
+  check('★ 预加载层仍保留 allowDirty 参数（老调用方零破坏）',
     /dispatchDsh:.*allowDirty/s.test(preload) && /dispatchMessageDsh:.*allowDirty/s.test(preload))
   const cpSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'services', 'contextPack.ts'), 'utf-8')
+  check('★★ 安全闸里脏工作区一律放行（allowDirty 恒为 true）',
+    /preflightProject\(repo, \{ allowDirty: true \}\)/.test(cpSrc))
   check('★★ 数据根派单会先打数据快照（git 干净也不放过 task-data）',
     /snapshotDataRoot/.test(cpSrc) && /snapshotNonGitProject/.test(cpSrc))
+  check('★★ 成功提示把排队 / 缺项 / 文件交集**合成一条**（后到的不会顶掉“DSH 没开”）',
+    /bits\.join\('；'\)/.test(app) && !/这条日志已自动标为「进行中」/.test(app))
   check('★★ 界面成功提示写清“已做写前快照”（不是悄悄打完就算）',
     /preflightSnapshot/.test(app) && /已做写前快照/.test(app))
   check('★★ 界面会点名“这些文件已有未提交改动”（不是只写进任务书）',

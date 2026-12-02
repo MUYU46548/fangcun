@@ -743,16 +743,16 @@
     <div id="arch-overlay" class="overlay" v-if="archOpen && archGraph" @mousedown.self="archOpen = false">
       <!-- 2026-11-29：DSH 交回的草稿卡（窗口关掉也不丢 —— 卡在任务库里，回来一键收） -->
       <div v-if="archInbox.length" data-arch-inbox
-        style="position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:999px;background:var(--ui-card);border:1px solid var(--ui-border);font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.18)">
+        style="position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:999px;background:var(--ui-card);border:1px solid var(--ui-border);font-size:13px;box-shadow:var(--shadow-card);">
         <span>有 {{ archInbox.length }} 张 DSH 草稿还没收（关窗口也不丢）</span>
         <Button size="sm" @click.stop="adoptArchDraft(archInbox[0])">收这张草稿</Button>
       </div>
       <ArchDiagram :graph="archGraph" :review="archReview" :repairs="archRepairs" :rejects="archRejects"
         :busy="archBusy" :elapsed="archElapsed" :version="archVersion" :approved="archApproved"
-        :phase="archPhase" :last-run="archLast" :generated-at="archGeneratedAt"
+        :phase="archPhase" :last-run="archLast" :generated-at="archGeneratedAt" :mode="archMode"
         :excluded="archExcluded.map(x => x.id)" :excluded-info="archExcluded"
         @close="archOpen = false" @export="exportSelfArch" @cancel="cancelSelfArch" @refresh="refreshSelfArch"
-        @exclude="excludeArchNode" @restore="restoreArchNode"
+        @exclude="excludeArchNode" @restore="restoreArchNode" @mode="switchArchMode"
         @approve="approveArch" @reject="rejectArch" @generate="generateSelfArch()" />
     </div>
 
@@ -960,7 +960,7 @@ import PlansModal from './components/PlansModal.vue'
 import PlanDispatchDialog from './components/PlanDispatchDialog.vue'
 import AppEditModal from './components/AppEditModal.vue'
 import SettingsModal from './components/SettingsModal.vue'
-import type { ArchGraph } from '../shared/archGraph'
+import type { ArchGraph, ArchMode } from '../shared/archGraph'
 import { filterArchGraph } from '../shared/archGraph'
 import { evaluateArchGraph, type ArchReview } from '../shared/archValidate'
 import TodosView from './views/TodosView.vue'
@@ -4600,26 +4600,6 @@ function armDispatchCooldown(pid: string, ms: number): void {
 }
 
 /**
- * 开工前安全闸拦下时（2026-11-29）：只有“工作区脏”这一类可以确认后重发。
- * detached HEAD / 不是 git 仓库不给绕 —— 那两种情况下 agent 改坏了没法回滚。
- * 返回 true = 用户明确确认“要一起改”（调用方带 allowDirty 重发）。
- */
-function confirmDirtyDispatch(r: any): boolean {
-  const pf = r && r.preflight
-  if (!r || r.reason !== 'preflight' || !pf) return false
-  if (pf.code !== 'dirty') return false
-  const shown = (pf.dirty || []).slice(0, 8).join('\n')
-  const extra = Number(pf.dirtyCount) > (pf.dirty || []).length
-    ? `\n…还有 ${Number(pf.dirtyCount) - (pf.dirty || []).length} 个`
-    : ''
-  return confirm(
-    `开工前检查：工作区有 ${pf.dirtyCount} 个未提交改动。\n\n${shown}${extra}\n\n`
-    + '继续发送？agent 可能把这些改动一起提交或覆盖。\n'
-    + '（先提交或 stash 再发更安全；点“取消”就停在这里）',
-  )
-}
-
-/**
  * 把项目的上下文包**发送给 DSH**（2026-11-17 · 暮雨：「管子现在就做，它是其他一切的前提」）。
  *
  * ⚠ 文案口径：**UI 上是「发送给 DSH」，不是「派给 DSH」**。
@@ -4696,19 +4676,12 @@ async function dispatchToDsh(
       confirmText: kind === 'plan' ? '继续（会开 DSH 规划会话）' : '继续（会开 DSH 会话）',
     })
     if (!go) return false
-    // 2026-11-26：带任务书的派单走同一条通道（prefix 在签名范围内，模式 marker 也在里面）。
-    const send = (allowDirty = false) => message.trim() && typeof tegula.dispatchMessageDsh === 'function'
-      ? tegula.dispatchMessageDsh(pid, kind, message, undefined, allowDirty ? { allowDirty: true } : undefined)
-      : tegula.dispatchDsh(pid, kind, allowDirty ? { allowDirty: true } : undefined)
-    let r: any = await send()
-    // 2026-11-29：主进程开工安全闸拦下脏工作区 → 用户确认后带 allowDirty 重发一次。
-    if (r && r.reason === 'preflight') {
-      if (!confirmDirtyDispatch(r)) {
-        showToast(String(r.error || '开工前检查没过'), 'error')
-        return false
-      }
-      r = await send(true)
-    }
+    // 2026-12-02：脏工作区不再拦（用户工作流：没提交也要派，让 AI 检查再提交）。
+    // 安全闸只剩 detached HEAD / 快照失败等“真不能开工”的情形，由主进程原样返回报错。
+    const send = () => message.trim() && typeof tegula.dispatchMessageDsh === 'function'
+      ? tegula.dispatchMessageDsh(pid, kind, message)
+      : tegula.dispatchDsh(pid, kind)
+    const r: any = await send()
     if (!r || r.ok === false) {
       // 主进程的冷却闸（渲染层状态与它不一致时以它为准，并据此起倒计时）
       if (r && r.cooling && Number(r.leftMs) > 0) {
@@ -4739,27 +4712,27 @@ async function dispatchToDsh(
     const coolMs = Math.max(0, Number(r.cooldownMs) || 0)
     armDispatchCooldown(pid, coolMs)
     // 2026-11-24（暮雨第 8 条：「DSH 未启动时会不会卡着骗用户已成功？」）：
-    // 原来这里无条件弹绿色「已发送给 DSH…DSH 那边会冒出一个新会话」——
-    // 可 DSH 没开的时候根本没人来取文件，那句话是假的。
-    // 现在措辞以主进程的 `deliveryHint` 为准（它基于真探测：DSH 进程 + 插件），
+    // 措辞以主进程的 `deliveryHint` 为准（它基于真探测：DSH 进程 + 插件），
     // 拿不到就退回"已排队"，**绝不**再说"会冒出一个新会话"。
+    // 2026-12-02：toast 只有一条、后到的会顶掉前面的 —— 所以这里**合成一条**：
+    // 排队状态 + 缺项 + 文件交集全在一句里，不再让“DSH 没开”被后面的提示冲掉。
     const hint = String(r.deliveryHint || '').trim()
     const queuedOnly = r.delivery !== 'will-consume' && r.delivery !== 'sent'
-    // 2026-11-27：原来这条成功提示塞了三件事（结果 + 10 秒冷却 + 限流排查入口），
-    // 顶在页面上像块补丁。现在只说结果与字数；冷却/限流只在真的触发时用错误提示说。
-    const head = `${queuedOnly ? '已排队' : '已发给 DSH'}：${p.name || p.id} · ${what}（${r.chars || 0} 字）`
-      + (r.preflightSnapshot ? ' · 已做写前快照（改坏可找回）' : '')
-    showToast(hint ? `${head} —— ${hint}` : head, queuedOnly ? 'info' : 'ok')
+    const head = queuedOnly
+      ? `已排队：${p.name || p.id} · ${what}`
+      : `已发给 DSH：${p.name || p.id} · ${what}（${r.chars || 0} 字）`
+    const bits = [head]
+    if (hint) bits.push(hint)
+    if (r.preflightSnapshot) bits.push('已做写前快照（改坏可找回）')
+    const hasMissing = Array.isArray(r.missing) && r.missing.length > 0
+    if (hasMissing) bits.push(`这包缺：${r.missing.join('、')} —— agent 会以为这项目没这些规矩`)
+    const overlap = Array.isArray(r.fileOverlap) ? r.fileOverlap : []
+    if (overlap.length) {
+      bits.push(`⚠ 这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
+        + `${overlap.length > 6 ? ` 等 ${overlap.length} 个` : ''} —— 先确认分工，别一起提交`)
+    }
+    showToast(bits.join('；'), queuedOnly ? 'info' : (hasMissing || overlap.length ? 'error' : 'ok'))
     void refreshDispatchGate()
-    // 缺项单独一条，不混在"已派出"里（与 copyContextPack 同一口径）
-    if (Array.isArray(r.missing) && r.missing.length) {
-      showToast(`这包缺：${r.missing.join('、')} —— agent 会以为这项目没这些规矩`, 'error')
-    }
-    // 2026-11-29：任务书要改的文件里，已经有别人的未提交改动 —— 点名，别一起提交
-    if (Array.isArray(r.fileOverlap) && r.fileOverlap.length) {
-      showToast(`⚠ 这些文件已有未提交改动：${r.fileOverlap.slice(0, 6).join('、')}`
-        + `${r.fileOverlap.length > 6 ? ` 等 ${r.fileOverlap.length} 个` : ''} —— 先确认分工，别一起提交`, 'error')
-    }
     return true
   } catch (e: any) {
     showToast('发送异常：' + (e?.message || e), 'error')
@@ -4931,17 +4904,9 @@ async function dispatchLogToDsh(log: any): Promise<void> {
     ].filter(Boolean)
     const msg = parts.join('\n')
     // 2026-11-24（暮雨第 1 条）：带上 logId —— 派单成功后主进程会把**这一条**日志标进行中。
-    const sendLog = (allowDirty = false) =>
-      tegula.dispatchMessageDsh(pid, 'work', msg, id, allowDirty ? { allowDirty: true } : undefined)
-    let r: any = await sendLog()
-    // 2026-11-29：开工安全闸拦下脏工作区 → 确认后重发一次（detached / 非 git 不给绕）。
-    if (r && r.reason === 'preflight') {
-      if (!confirmDirtyDispatch(r)) {
-        showToast(String(r.error || '开工前检查没过'), 'error')
-        return
-      }
-      r = await sendLog(true)
-    }
+    // 2026-12-02：脏工作区不再拦，直接发；allowDirty 不再需要界面确认。
+    const sendLog = () => tegula.dispatchMessageDsh(pid, 'work', msg, id)
+    const r: any = await sendLog()
     if (!r || r.ok === false) {
       if (r && r.disabled) {
         await refreshDispatchGate()
@@ -4964,32 +4929,30 @@ async function dispatchLogToDsh(log: any): Promise<void> {
     }
     // 成功：按主进程给的冷却时长起倒计时（0 = 不冷却，就不显示）
     armDispatchCooldown(pid, Math.max(0, Number(r.cooldownMs) || 0))
-    void refreshDispatchGate()
-    // 同项目页那条（2026-11-24 暮雨第 8 条）：DSH 没开时不许说"会冒出一个新会话"。
-    const logHint = String(r.deliveryHint || '').trim()
-    const logQueued = r.delivery !== 'will-consume' && r.delivery !== 'sent'
-    showToast(
-      (logQueued ? `已排队：日志「${log.title || id}」的下一步` : `已发送给 DSH：日志「${log.title || id}」的下一步`)
-      + (logHint ? ` —— ${logHint}` : `（${r.chars || msg.length} 字）`)
-      + (r.preflightSnapshot ? ' · 已做写前快照（改坏可找回）' : ''),
-      logQueued ? 'info' : 'ok',
-    )
     // 2026-11-24（暮雨第 1 条）：派单成功 → 这条日志自动「进行中」。
     // 界面要跟着刷一次，否则用户看到的是"派了，状态没动"，会以为没生效。
-    if (r.logRunning) {
-      await loadLogs()
-      showToast('这条日志已自动标为「进行中」（派单成功就等于开工）', 'success')
-    } else if (r.logRunningError) {
-      // 没标上要说清为什么 —— 但**不是**派单失败（文件已经派出去了）。
-      showToast(`派单已发出，但日志没自动标进行中：${r.logRunningError}`, 'info')
+    if (r.logRunning) await loadLogs()
+    void refreshDispatchGate()
+    // 2026-12-02：toast 只有一条、后到的会顶掉前面的 —— 原来这里先弹“DSH 没开”
+    // 再弹“日志已标进行中”，绿字把最重要的话冲掉了。现在合成一条：
+    // 排队状态 + DSH 在不在 + 日志状态 + 缺项 + 文件交集，一次说完。
+    const logHint = String(r.deliveryHint || '').trim()
+    const logQueued = r.delivery !== 'will-consume' && r.delivery !== 'sent'
+    const bits = [logQueued
+      ? `已排队：日志「${log.title || id}」的下一步`
+      : `已发送给 DSH：日志「${log.title || id}」的下一步（${r.chars || msg.length} 字）`]
+    if (logHint) bits.push(logHint)
+    if (r.preflightSnapshot) bits.push('已做写前快照（改坏可找回）')
+    if (r.logRunning) bits.push('这条日志已标「进行中」')
+    else if (r.logRunningError) bits.push(`日志没自动标进行中：${r.logRunningError}`)
+    const hasMissing = Array.isArray(r.missing) && r.missing.length > 0
+    if (hasMissing) bits.push(`这包缺：${r.missing.join('、')} —— agent 会以为这项目没这些规矩`)
+    const overlap = Array.isArray(r.fileOverlap) ? r.fileOverlap : []
+    if (overlap.length) {
+      bits.push(`⚠ 这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
+        + `${overlap.length > 6 ? ` 等 ${overlap.length} 个` : ''} —— 先确认分工，别一起提交`)
     }
-    if (Array.isArray(r.missing) && r.missing.length) {
-      showToast(`这包缺：${r.missing.join('、')} —— agent 会以为这项目没这些规矩`, 'error')
-    }
-    if (Array.isArray(r.fileOverlap) && r.fileOverlap.length) {
-      showToast(`⚠ 这些文件已有未提交改动：${r.fileOverlap.slice(0, 6).join('、')}`
-        + `${r.fileOverlap.length > 6 ? ` 等 ${r.fileOverlap.length} 个` : ''} —— 先确认分工，别一起提交`, 'error')
-    }
+    showToast(bits.join('；'), logQueued ? 'info' : (hasMissing || overlap.length ? 'error' : 'ok'))
   } catch (e: any) {
     showToast('发送异常：' + (e?.message || e), 'error')
   } finally {
@@ -6675,6 +6638,9 @@ async function adoptArchDraft(item: any): Promise<void> {
     const r: any = await (window as any).tegula.archAdopt(item.nonce, pid)
     if (!r?.ok) { showToast(String(r?.error || '收草稿失败'), 'error'); return }
     archProjectId.value = pid
+    // 草稿只可能是代码结构图（生成链路只支持 code），收下后把模式拨回 code，
+    // 否则面板上选着“功能系统”却显示一张 DSH 代码图。
+    archMode.value = 'code'
     archSource.value = r.source === 'ai' ? 'ai' : 'scan'
     archGraph.value = r.graph
     archBaseGraph.value = r.graph
@@ -6785,6 +6751,9 @@ const archBaseGraph = ref<ArchGraph | null>(null)
 const archReview = ref<ArchReview | null>(null)
 const archRepairs = ref<string[]>([])
 const archProjectId = ref('')
+/** 当前图种（2026-12-02 · 卡 ec76ad12）：code / dataflow / system / game。
+ *  一张图只回答一类问题；换项目不重置（这是“我这次想看什么图”的选择，不是项目属性）。 */
+const archMode = ref<ArchMode>('code')
 /** 生成进度（第几次 / 在干嘛）—— 11-03 驳回"挂着窗口干等"，这条是正面回答 */
 const archPhase = ref('')
 /** 上次生成结果（落盘，重开面板能查到"上次怎么了"） */
@@ -6817,6 +6786,10 @@ function applyArchFilter(): void {
 async function generateSelfArch(feedback = ''): Promise<void> {
   const id = archProjectId.value
   if (!id || archBusy.value) return
+  if (archMode.value !== 'code') {
+    showToast('这个图种不派单：功能系统 / 玩法循环只按文档、数据流只按调用事实本地出图', 'info')
+    return
+  }
   archBusy.value = true
   // 派单 + 等草稿要走 DSH 会话，通常以分钟计；按钮上的计时用真数字，不编百分比
   archPhase.value = '生成中…'
@@ -6824,15 +6797,17 @@ async function generateSelfArch(feedback = ''): Promise<void> {
   if (!archProgressOff) {
     archProgressOff = (window as any).tegula.onArchProgress((p: any) => {
       if (p && p.projectId === archProjectId.value) archPhase.value = String(p.text || '')
-      // 2026-11-29：派单成功就把人放走 —— 之前要盯着按钮等十几分钟
+      // 2026-11-29：派单成功就把人放走 —— 之前要盯着按钮等十几分钟。
+      // 2026-12-02：按主进程的 delivery 说话 —— DSH 没开时只能说“已排队”，不许说“已在运行”。
       if (p && p.phase === 'dispatched') {
-        showToast('已在 DSH 里跑起来了 —— 可以去做别的事，回来收图就行', 'success')
+        showToast(String(p.text || '已发出去 —— 可以去做别的事，回来收图就行'),
+          p.delivery === 'queued' ? 'info' : 'success')
       }
     })
   }
   startArchClock()
   try {
-    const r: any = await (window as any).tegula.archGenerate(id, feedback)
+    const r: any = await (window as any).tegula.archGenerate(id, feedback, archMode.value)
     if (!r?.ok) { showToast(String(r?.error || '生成失败'), 'error'); return }
     archBaseGraph.value = r.graph
     archGraph.value = r.graph
@@ -6874,7 +6849,7 @@ async function generateSelfArch(feedback = ''): Promise<void> {
     archBusy.value = false
     archPhase.value = ''
     stopArchClock()
-    void loadArchLast(id)
+    void loadArchLast(id, 'code')
   }
 }
 
@@ -6892,7 +6867,7 @@ async function refreshSelfArch(): Promise<void> {
   if (!id || archBusy.value) return
   archBusy.value = true
   try {
-    const r: any = await (window as any).tegula.archGet(id, { fresh: true })
+    const r: any = await (window as any).tegula.archGet(id, { fresh: true, mode: archMode.value })
     if (!r?.graph) { showToast(String(r?.error || '重扫失败'), 'error'); return }
     archBaseGraph.value = r.graph
     archGraph.value = r.graph
@@ -6910,10 +6885,10 @@ async function refreshSelfArch(): Promise<void> {
   }
 }
 
-/** 上次生成结果（关窗/切页后回来能查到"上次怎么了"） */
-async function loadArchLast(id: string): Promise<void> {
+/** 上次生成结果（关窗/切页后回来能查到"上次怎么了"）；按图种分开看 */
+async function loadArchLast(id: string, mode: ArchMode = archMode.value): Promise<void> {
   try {
-    const r: any = await (window as any).tegula.archLastRun(id)
+    const r: any = await (window as any).tegula.archLastRun(id, mode)
     archLast.value = r && r.ok && !r.none ? r : null
   } catch { archLast.value = null }
 }
@@ -6929,10 +6904,10 @@ async function openSelfArch(p: any, opts: { keepExcluded?: boolean } = {}): Prom
   }
   archProjectId.value = id
   archBusy.value = true
-  void loadArchLast(id)
+  void loadArchLast(id, archMode.value)
   void loadArchInbox()
   try {
-    const r: any = await (window as any).tegula.archGet(id, { strict: archStrict.value })
+    const r: any = await (window as any).tegula.archGet(id, { strict: archStrict.value, mode: archMode.value })
     if (r?.graph) {
       archBaseGraph.value = r.graph
       archRepairs.value = Array.isArray(r.repairs) ? r.repairs : []
@@ -6943,14 +6918,52 @@ async function openSelfArch(p: any, opts: { keepExcluded?: boolean } = {}): Prom
       archSource.value = r.source === 'ai' ? 'ai' : 'scan'
       applyArchFilter()
       archOpen.value = true
-      if (r.ok === false) showToast(String(r.error || '图没生成完整，缺什么已在面板里列出'), 'error')
+      if (r.ok === false) showToast(String(r.error || '图没生成完整，缺什么已在面板里列出'), 'info')
       return
     }
-    showToast(String(r?.error || '扫不出这个项目的代码结构'), 'error')
+    showToast(String(r?.error || '扫不出这个项目的架构图'), 'error')
   } catch (e: any) {
     showToast('生成架构图失败：' + (e?.message || e), 'error')
   } finally {
     archBusy.value = false
+  }
+}
+
+/** 切图种（2026-12-02 · 卡 ec76ad12）：换模式 = 换一套证据，必须重新取图；
+ *  不沿用上一张图的剔除列表（节点 id 都不是同一批），但**不丢用户选的模式**。 */
+async function switchArchMode(m: ArchMode): Promise<void> {
+  const id = archProjectId.value
+  if (!id || archBusy.value || archMode.value === m) return
+  archMode.value = m
+  archBusy.value = true
+  archPhase.value = '按新图种重扫'
+  archExcluded.value = []
+  archRepairs.value = []
+  archRejects.value = []
+  archVersion.value = 1
+  archApproved.value = false
+  archStrict.value = false
+  archGeneratedAt.value = ''
+  archSource.value = 'scan'
+  try {
+    const r: any = await (window as any).tegula.archGet(id, { mode: m })
+    if (r?.graph) {
+      archBaseGraph.value = r.graph
+      archGraph.value = r.graph
+      archReview.value = r.review || evaluateArchGraph(r.graph)
+      archGeneratedAt.value = r.cached ? String(r.generatedAt || '') : ''
+      archSource.value = r.source === 'ai' ? 'ai' : 'scan'
+      applyArchFilter()
+      if (r.ok === false) showToast(String(r.error || '这个图种没画出节点'), 'info')
+    } else {
+      showToast(String(r?.error || '这个图种没画出节点'), 'info')
+    }
+    void loadArchLast(id, m)
+  } catch (e: any) {
+    showToast('切换图种失败：' + (e?.message || e), 'error')
+  } finally {
+    archBusy.value = false
+    archPhase.value = ''
   }
 }
 
@@ -6991,6 +7004,7 @@ async function exportSelfArch(): Promise<void> {
   try {
     const r: any = await (window as any).tegula.archExport(archProjectId.value, {
       strict: archStrict.value,
+      mode: archMode.value,
       excluded: archExcluded.value.map((x) => x.id),
     })
     if (r?.canceled) return

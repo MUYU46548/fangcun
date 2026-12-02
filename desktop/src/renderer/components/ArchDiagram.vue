@@ -18,8 +18,9 @@
 import Button from './ui/Button.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { renderArchSvg } from '../../shared/archSvg'
-import type { ArchGraph } from '../../shared/archGraph'
+import type { ArchGraph, ArchMode } from '../../shared/archGraph'
 import type { ArchReview } from '../../shared/archValidate'
+import { ARCH_MODES } from '../../shared/archModes'
 
 /**
  * 秒 → 人读得懂的时刻（2026-11-29 暮雨：「按钮显示 Ns 是否有问题？」）
@@ -57,6 +58,8 @@ const props = defineProps<{
   excluded?: string[]
   /** 已剔除节点的名字（节点已不在图里，侧栏要能列出来并“放回”） */
   excludedInfo?: Array<{ id: string; label: string }>
+  /** 当前图种（2026-12-02 · 卡 ec76ad12）：code / dataflow / system / game */
+  mode?: ArchMode
 }>()
 const emit = defineEmits<{
   (e: 'cancel'): void
@@ -69,6 +72,8 @@ const emit = defineEmits<{
   (e: 'reject', reason: string): void
   /** AI 生成图（2026-11-02）：点一下才调模型；审计不过会自动降级成扫描图 */
   (e: 'generate'): void
+  /** 切图种（2026-12-02）：父组件负责按新模式重新取图，组件不自己换数据 */
+  (e: 'mode', mode: ArchMode): void
 }>()
 
 const active = ref('')
@@ -126,7 +131,34 @@ const canApprove = computed(() => !!props.review?.ok && !props.busy)
 /** 2026-11-30：顶部只留一行短状态，不再把 graph.text 整句当条幅贴出来。
  *  「每个节点/连线都过了证据审计」这种话会把 0 连线的草稿说成合格 —— 用户看到的就是
  *  「莫名其妙告诉我通过」。质量以校验门为准，来源只报来源。 */
-const sourceLabel = computed(() => (/DSH/.test(String(props.graph?.subtitle || '')) ? 'DSH 草稿' : '扫描图'))
+const mode = computed<ArchMode>(() => (props.mode || props.graph?.mode || 'code') as ArchMode)
+const modeMeta = computed(() => ARCH_MODES.find((m) => m.id === mode.value) || ARCH_MODES[0])
+const listMode = computed(() => mode.value === 'system' || mode.value === 'game')
+/** 方块里的数字在代码图里是“文件数”，文档图/调用图里是“条依据”—— 别一律写成个文件 */
+const countUnit = computed(() => (mode.value === 'code' ? '个文件' : '条依据'))
+const sourceLabel = computed(() => {
+  if (mode.value === 'dataflow') return '调用事实图'
+  if (listMode.value) return '文档图'
+  return /DSH/.test(String(props.graph?.subtitle || '')) ? 'DSH 草稿' : '扫描图'
+})
+/** 侧栏“怎么读”：每种图回答的问题不同，读法也必须换，不然说的是另一张图 */
+const readHow = computed(() => {
+  if (mode.value === 'dataflow') {
+    return { title: '方块 = 调用方 / IPC 通道 / 处理方 / 存储。连线 = 桥调用、IPC 注册、文件级读写，逐条带 文件:行。只画调用最多的 6 个通道。', hint: 'handler 内部再调哪个 service 没有逐层追踪 —— 断点写在“缺什么”里。' }
+  }
+  if (mode.value === 'system') {
+    return { title: '方块 = 文档里的系统条目（功能一览 / 结构地图）。连线 = 文中提到（不是依赖）。', hint: '点一个方块看它的 文档:行；文档没写关系就只有清单，方寸不补箭头。' }
+  }
+  if (mode.value === 'game') {
+    return { title: '上排 = 文档里的核心循环步骤。下排 = 系统条目。连线 = 下一步 / 流程用到。', hint: '没有 GDD / README 的核心循环就一个节点都不画。' }
+  }
+  return { title: '点方块看它由哪些文件构成。数字是扫到的文件数，不是“应该有”的模块数。', hint: '' }
+})
+const footText = computed(() => (mode.value === 'code'
+  ? '节点 / 连线都来自真实代码；导出前要过校验，并由你点「通过」。'
+  : mode.value === 'dataflow'
+    ? '节点 / 连线都来自真实调用点与注册点；导出前要过校验，并由你点「通过」。'
+    : '节点 / 连线都来自文档原文；导出前要过校验，并由你点「通过」。'))
 /** 2026-12-01：文件级视图（平铺 js 仓库）—— 侧栏“怎么读”要换成文件口径，不然说的是目录 */
 const isFileView = computed(() => /文件级/.test(String(props.graph?.subtitle || '')))
 const statusText = computed(() => {
@@ -154,6 +186,12 @@ function submitReject(): void {
   rejecting.value = false
   rejectText.value = ''
 }
+
+/** 切图种：父组件按新模式重新取图；生成中不许切（避免把 A 图的结果贴到 B 模式上） */
+function switchMode(m: ArchMode): void {
+  if (props.busy || m === mode.value) return
+  emit('mode', m)
+}
 </script>
 
 <template>
@@ -169,6 +207,15 @@ function submitReject(): void {
       <div class="archd-head-main">
         <div class="archd-ttl">{{ graph.title }}</div>
         <div class="archd-sub">{{ graph.subtitle }}{{ generatedText }}</div>
+      </div>
+      <!-- 图种选择器（2026-12-02 · 卡 ec76ad12）：一张图只回答一类问题。
+           每种模式的证据来源写在 title 里；生成中禁止切换，避免结果贴错图。 -->
+      <div class="archd-modes" role="group" aria-label="图种选择">
+        <Button v-for="m in ARCH_MODES" :key="m.id" size="sm"
+          :variant="mode === m.id ? 'primary' : 'ghost'"
+          :disabled="busy"
+          :title="m.what + ' · 证据：' + m.evidence"
+          @click="switchMode(m.id)">{{ m.short }}</Button>
       </div>
       <span class="archd-text" :title="graph.text">{{ sourceLabel }} · {{ graph.nodes.length }} 个组件 · {{ graph.edges.length }} 条连线 · {{ statusText }}</span>
       <span v-if="version && version > 1" class="archd-ver" :title="'被驳回后重画到第 ' + version + ' 版'">第 {{ version }} 版</span>
@@ -191,11 +238,12 @@ function submitReject(): void {
       <!-- ⚠ 2026-11-23（卡 5c315cb7）：补上 `data-cost` —— 点一下 = 开一个 DSH 会话（实测 139 秒 / 真实费用）。
            `app.css` 的 `button[data-cost]`（金色描边 + 右上角 ¥）靠这个属性生效；
            此前这里没有它，和项目页那两个同类按钮长得完全不一样。 -->
-      <Button class="archd-gen font-[inherit]" variant="ghost" size="tool" data-cost :disabled="busy"
+      <Button v-if="mode === 'code'" class="archd-gen font-[inherit]" variant="ghost" size="tool" data-cost :disabled="busy"
         :title="busy ? (phase || '正在等 DSH') + '（预计 15–30 分钟，可随时点取消）' : '派给 DSH：DSH 会话读仓库、按扫描事实画草图；回来由方寸逐条证据审计，编的节点/连线一律拒收。预计 15–30 分钟（不算短的会一直等，可随时点取消）'"
         @click="emit('generate')">
         {{ busy ? `生成中 · ${elapsedText}` : '让 DSH 画图' }}
       </Button>
+      <span v-else class="archd-mode-note" title="非代码图种按文档 / 调用事实本地出图，不走 AI；证据不足就只列缺什么">只读扫描出图，不派单</span>
       <button class="ghost font-[inherit]" :disabled="busy || !approved || !review?.ok"
         :title="!review?.ok ? '校验没过，先重画或剔除问题块' : (!approved ? '先点“通过这张图”' : '导出成一份独立 HTML（保存位置由你选）')"
         @click="emit('export')">
@@ -233,11 +281,11 @@ function submitReject(): void {
       <aside class="archd-side">
         <!-- 选中的块：这一笔认不认可 -->
         <div class="archd-side-block" v-if="node">
-          <div class="archd-side-h">{{ node.label }}<span class="archd-side-n">{{ node.files }} 个文件</span></div>
+          <div class="archd-side-h">{{ node.label }}<span class="archd-side-n">{{ node.files }} {{ countUnit }}</span></div>
           <div class="archd-side-note">{{ node.note }}</div>
           <div class="archd-side-list">
             <div v-for="(s, i) in node.samples" :key="'s' + i" class="archd-side-item">{{ s }}</div>
-            <div v-if="!node.samples.length" class="archd-side-none">这个节点没有可列的文件样例</div>
+            <div v-if="!node.samples.length" class="archd-side-none">这个节点没有可列的证据</div>
           </div>
           <Button class="archd-exclude" variant="ghost" size="tool" title="这一块画得不对：把它从图里剔掉（不是改数据，只是这张图不画它）"
             @click="emit('exclude', node.id)">✂ 剔除这一块</Button>
@@ -248,9 +296,8 @@ function submitReject(): void {
             title="文件级视图：一个方块 = 一个真实代码文件（数字是 1）。连线有两种：加载 = HTML 里 &lt;script src&gt; 的顺序；引用 = 符号在一个文件里声明、在另一个文件里被用到。点一个方块看它的路径与证据；不认可哪一块，就点开它再点“剔除这一块”。">
             一个方块 = 一个真实代码文件。连线：<strong>加载</strong>（HTML 脚本顺序）/ <strong>引用</strong>（谁用了谁的全局符号）。
           </div>
-          <div class="archd-side-note" v-else
-            title="点一个方块看它由哪些文件构成；点一下再点一次取消。方块里的大数字是扫到的代码文件数，不是“应该有”的模块数。不认可哪一块，就点开它再点“剔除这一块”。">
-            点方块看它由哪些文件构成。数字是扫到的文件数，不是“应该有”的模块数。
+          <div class="archd-side-note" v-else :title="readHow.hint">
+            {{ readHow.title }}
           </div>
           <div class="archd-side-none">没有选中的节点</div>
         </div>
@@ -301,12 +348,16 @@ function submitReject(): void {
 
     <div class="archd-foot">
       <div class="archd-foot-text"
-        title="节点只来自真实存在的目录 / 文件；连线只来自真实的 import / IPC / script src 计数 —— 没有证据的地方不画箭头，也不编模块。导出前必须过校验并点“通过”：没签字的图不会导出。">
-        节点 / 连线都来自真实代码；导出前要过校验，并由你点「通过」。
+        :title="mode === 'code'
+          ? '节点只来自真实存在的目录 / 文件；连线只来自真实的 import / IPC / script src 计数 —— 没有证据的地方不画箭头，也不编模块。导出前必须过校验并点“通过”：没签字的图不会导出。'
+          : mode === 'dataflow'
+            ? '节点 / 连线只来自 renderer 的桥调用、preload 的通道映射、主进程的 handler 注册与文件级读写 —— handler 以内的调用没有追踪，缺什么已列出。'
+            : '节点 / 连线只来自文档原文（功能条目 / 结构地图 / 有序流程）——“文中提到”不是依赖；文档没写就只列清单或缺什么。'">
+        {{ footText }}
       </div>
       <div class="archd-foot-acts">
         <template v-if="!rejecting">
-          <Button variant="ghost" size="tool" :disabled="busy" title="这张图不认：写下哪里不行，方寸按诊断重画一版（不会改你的仓库）"
+          <Button v-if="mode === 'code'" variant="ghost" size="tool" :disabled="busy" title="这张图不认：写下哪里不行，方寸按诊断重画一版（不会改你的仓库）"
             @click="rejecting = true">↩ 驳回重画</Button>
           <button class="ok" :disabled="!canApprove || approved" :title="review?.ok ? '确认这张图，允许导出' : '校验没过，先把硬门修过'"
             @click="emit('approve')">{{ approved ? '✅ 已通过' : (review?.ok ? '✅ 通过这张图' : '硬门未过，不能通过') }}</button>
@@ -334,6 +385,10 @@ function submitReject(): void {
 .archd-head-main { display: flex; flex-direction: column; gap: 2px; }
 .archd-ttl { font-size: 16px; font-weight: 700; }
 .archd-sub { font-size: 11.5px; color: var(--muted); }
+/* 图种选择器（2026-12-02）：四个短名并排，选中的用主色；不占第二行 */
+.archd-modes { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.archd-modes :deep(button) { height: 24px; padding: 0 8px; font-size: 11px; }
+.archd-mode-note { font-size: 10.5px; color: var(--muted); }
 .archd-text { font-size: 11.5px; color: var(--ink); background: var(--tint-3); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; }
 .archd-ver { font-size: 10.5px; font-weight: 700; color: #7a5a12; background: #fbf3df; border: 1px solid #e8d6a6; border-radius: 999px; padding: 2px 8px; }
 .archd-ok { font-size: 11px; font-weight: 700; color: #3f6b3a; background: #e9f3e4; border: 1px solid #bcd4b4; border-radius: 999px; padding: 2px 8px; }

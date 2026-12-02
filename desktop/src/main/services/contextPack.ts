@@ -578,9 +578,9 @@ export interface DispatchResult {
   /** 没标上 / 没动它的原因（有值 ≠ 派单失败；派单文件已经落盘了） */
   logRunningError?: string
   /**
-   * 开工前安全闸的结果（2026-11-29）。
-   * `ok:false + reason:'preflight'` = 这次**一个文件都没写**，界面可据 `preflight.code`
-   * 决定是提示清理工作区，还是问“确认要一起改吗”后带 `allowDirty` 重发。
+   * 开工前安全闸的结果（2026-11-29；2026-12-02 起脏工作区不再拦）。
+   * `ok:false + reason:'preflight'` = 这次**一个文件都没写**（detached HEAD / 快照失败这类
+   * 真不能开工的情形）。脏工作区不会走到这里 —— 它会带着 `fileOverlap` 正常派出。
    */
   preflight?: PreflightResult
   /** 写前快照（非 git 项目 / 方寸数据根）：这次开工前已经把可回滚的包打好了 */
@@ -704,9 +704,10 @@ export function normalizeDispatchKind(raw: unknown): DispatchKind {
  */
 export interface DispatchOptions {
   /**
-   * 工作区有未提交改动时是否仍然派单（默认 false = 拦下）。
-   * 只有用户在界面上**明确确认“要一起改”**后才传 true；
-   * detached HEAD / 不是 git 仓库这两类**不因它放行**。
+   * 旧参数，保留只为兼容（2026-12-02 起**脏工作区一律放行**）。
+   * 暮雨 2026-12-02：「真没提交我也得派活，让 AI 帮我检查再提交」——
+   * 拦一下就只是多一次点击，真防护是任务书里的 fileOverlap 点名 + 提交前检查。
+   * detached HEAD / 不是 git 仓库这两类仍照原判据处理，不因它放行。
    */
   allowDirty?: boolean
   /**
@@ -719,20 +720,21 @@ export interface DispatchOptions {
 }
 
 /**
- * 派单前的开工安全闸（2026-11-29）。
+ * 派单前的开工安全闸（2026-11-29；2026-12-02 改：脏工作区不再拦）。
  *
  * 只对 `work` 生效：`plan` 是只读规划，不该因为工作区脏而被拦。
  * 项目没登记仓库路径（纯记忆/台账类项目）→ 没东西可扫，跳过。
  *
  * 通过不了怎么办（三条路，别混）：
- *   · 脏工作区 → 拦；用户确认“一起改”后才带 allowDirty 重发；
+ *   · 脏工作区 → **不拦**（暮雨 2026-12-02：「真没提交我也得派活，让 AI 帮我检查再提交」）。
+ *     仍然把脏文件带回去，任务书里点名“不要一起提交”；真防护在任务书与提交前检查，不靠弹窗。
  *   · detached / 不是 git → 不是 git 的项目**可以开工**，但必须先打写前快照；
  *   · 方寸自己的数据根 → 即使 git 干净，task-data / memory 也不在 git 里，先打数据快照。
  */
 interface PreflightGate {
   block?: PreflightResult
   snapshot?: SnapshotResult
-  /** 工作区已有未提交改动（只在 allowDirty 放行 / 数据根快照时有值） */
+  /** 工作区已有未提交改动（现在总会填：脏不再拦，但任务书要能点名） */
   dirty?: string[]
   dirtyCount?: number
 }
@@ -755,7 +757,9 @@ function preflightBeforeDispatch(projectId: string, kind: DispatchKind, opts?: D
   const dataDir = getDataDir()
   // ① 数据根：git 不保护 task-data / memory，永远先打数据快照（干净也要打）
   if (samePath(repo, dataDir)) {
-    const pf = preflightProject(repo, { allowDirty: opts?.allowDirty === true })
+    // 2026-12-02：脏工作区不再拦（用户工作流：没提交也要派，让 AI 检查再提交）。
+    // allowDirty 恒为 true；脏文件仍回传，任务书照旧点名“不要一起提交”。
+    const pf = preflightProject(repo, { allowDirty: true })
     if (!pf.ok && pf.code !== 'not-git') return { block: pf }
     const snap = snapshotDataRoot(projectId, dataDir)
     if (!snap.ok) {
@@ -764,8 +768,8 @@ function preflightBeforeDispatch(projectId: string, kind: DispatchKind, opts?: D
     return { snapshot: snap, dirty: pf.dirty, dirtyCount: pf.dirtyCount }
   }
 
-  // ② 普通 git 项目：脏 / detached 按原判据
-  const pf = preflightProject(repo, { allowDirty: opts?.allowDirty === true })
+  // ② 普通 git 项目：脏不拦（回传文件清单）；detached / 读不到仍按原判据
+  const pf = preflightProject(repo, { allowDirty: true })
   if (pf.ok) return { dirty: pf.dirty, dirtyCount: pf.dirtyCount }
   if (pf.code !== 'not-git') return { block: pf }
 
@@ -991,9 +995,9 @@ export function dispatchMessageToDsh(
     }
   }
 
-  // ①b 开工前安全闸（2026-11-29）：真项目派单前先看工作区。
-  //    判据与 `scripts/preflight-project.cjs` 同一套；**失败即停，一个文件都不写**。
-  //    这一步在总闸之后、建包之前 —— 不要先拼一万字上下文再告诉用户"工作区是脏的"。
+  // ①b 开工前安全闸（2026-11-29；2026-12-02 起脏工作区不再拦）。
+  //    detached HEAD / 快照失败仍**失败即停，一个文件都不写**；
+  //    脏工作区带着文件清单继续走 —— 任务书里点名“不要一起提交”（见下面 fileOverlap）。
   const gateResult = preflightBeforeDispatch(pid, kind, opts)
   if (gateResult.block) {
     return {

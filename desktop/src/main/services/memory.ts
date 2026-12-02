@@ -1017,6 +1017,8 @@ export function readMemory(file: string, maxChars: number = MEMORY_BUDGETS.read,
   evidence?: string
   evidencePath?: string
   anchor?: string
+  /** 条目状态（2026-12-02）：MCP 用它判断「已撤销」要不要对 agent 关门 */
+  status?: string
 } {
   // 硬闸：只允许读 memory/ 下的文件（防 `../` 逃逸读到别处）
   const rel = String(file || '').trim().replace(/\\/g, '/')
@@ -1060,11 +1062,13 @@ export function readMemory(file: string, maxChars: number = MEMORY_BUDGETS.read,
       return {
         ok: true, text: text.slice(0, cap), chars: text.length, truncated: true,
         claim, evidence, evidencePath: extractedEvidencePath(raw), anchor: usedAnchor,
+        status: String((fm as any)['状态'] || ''),
       }
     }
     return {
       ok: true, text, chars: text.length, truncated: false,
       claim, evidence, evidencePath: extractedEvidencePath(raw), anchor: usedAnchor,
+      status: String((fm as any)['状态'] || ''),
     }
   } catch (e: any) {
     return { ok: false, error: String(e?.message || e) }

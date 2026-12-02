@@ -76,6 +76,7 @@ import { dispatchArchToDsh } from './services/archDispatch'
 import { listArchDrafts, findDraftBodyByNonce, markArchAdopted } from './services/archInbox'
 import { extractDraftText } from '../shared/archPrompt'
 import { buildArchGraph } from '../shared/archGraph'
+import { normalizeArchMode } from '../shared/archModes'
 import { evaluateArchGraph } from '../shared/archValidate'
 import { renderArchHtml } from '../shared/archSvg'
 import * as rice from './data/rice'
@@ -953,7 +954,7 @@ export function registerIpcHandlers(): void {
       const consumer = await safeProbeConsumer()
       // logId 只用于「派单成功后把这条日志标进行中」（2026-11-24 暮雨第 1 条）。
       // 老调用方不传 = 与之前逐字一致（零破坏）。
-      // opts.allowDirty 只由界面在用户明确确认后传（开工安全闸）。
+      // opts.allowDirty 只是旧参数（2026-12-02 起脏工作区在安全闸里一律放行，不再需要界面确认）。
       return contextPack.dispatchMessageToDsh(
         String(projectId || ''), kind, String(message || ''), Date.now(), consumer, String(logId || ''), opts,
       )
@@ -1938,10 +1939,12 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
   // 扫描纪律写在 services/projectArch.ts 顶部（只读 / 不联网 / 不写项目仓库）。
   guardedHandle('arch:get', (_event, projectId: string, opts?: any) => {
     const pid = String(projectId || '')
+    const mode = normalizeArchMode(opts?.mode)
     // 2026-11-30（11-29 第 8 条「关掉窗口再进来就是找不到」）：生成结果连图一起落
     // `arch-last.json`，默认回放；只有明确要 `fresh:true` 才重新扫盘。
     // 回放必须带 generatedAt —— 旧图不能冒充"当前代码"。
-    const rec = readArchLast()[pid]
+    // 2026-12-02：缓存按「项目 + 图种」分开 —— 换模式不能回放到另一种图。
+    const rec = readArchRec(pid, mode)
     if (opts?.fresh !== true && rec && rec.graph && Array.isArray(rec.graph.nodes)) {
       const review = rec.review || evaluateArchGraph(rec.graph)
       return {
@@ -1954,11 +1957,13 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
         generatedAt: rec.at || '',
         source: rec.source || 'scan',
         quality: rec.quality !== false,
+        mode,
       }
     }
     // opts：strict = 驳回后重画；excluded = 人工剔掉的节点（2026-10-30 第 3 条）
     return archForProject(pid, {
       strict: opts?.strict === true,
+      mode,
       excluded: Array.isArray(opts?.excluded) ? opts.excluded.map((x: any) => String(x || '')) : [],
     })
   })
@@ -1966,9 +1971,10 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
   // 但**写这个动作是用户做的**，方寸不自动往项目仓库写）。
   guardedHandle('arch:export', async (_event, projectId: string, opts?: any) => {
     const pid = String(projectId || '')
+    const mode = normalizeArchMode(opts?.mode)
     // 与 arch:get 同一口径：面板上看到哪张图，导出的就是哪张 ——
     // 否则"看的是 DSH 图、导出的是重新扫描的图"（用户在 11-29 已遇到重开丢失）。
-    const rec = readArchLast()[pid]
+    const rec = readArchRec(pid, mode)
     const cached = opts?.fresh !== true && rec && rec.graph && Array.isArray(rec.graph.nodes)
     const r: any = cached
       ? {
@@ -1980,6 +1986,7 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
         }
       : archForProject(pid, {
           strict: opts?.strict === true,
+          mode,
           excluded: Array.isArray(opts?.excluded) ? opts.excluded.map((x: any) => String(x || '')) : [],
         })
     if (!r.ok || !r.graph) return { ok: false, error: r.error || '这张图生成失败' }
@@ -2019,17 +2026,24 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
   const readArchLast = (): Record<string, any> => {
     try { return JSON.parse(fs.readFileSync(archLastPath(), 'utf-8')) || {} } catch { return {} }
   }
-  const writeArchLast = (pid: string, rec: any): void => {
+  const writeArchLast = (pid: string, rec: any, mode?: any): void => {
     try {
       const all = readArchLast()
-      all[pid] = rec
+      all[`${pid}::${normalizeArchMode(mode)}`] = rec
       fs.mkdirSync(path.dirname(archLastPath()), { recursive: true })
       fs.writeFileSync(archLastPath(), JSON.stringify(all, null, 2), 'utf-8')
     } catch { /* 落盘失败不该挡住本次结果 */ }
   }
+  /** 按「项目 + 图种」取回放；旧格式（键只有项目 id）只对代码结构图生效 */
+  const readArchRec = (pid: string, mode?: any): any => {
+    const all = readArchLast()
+    const hit = all[`${String(pid || '')}::${normalizeArchMode(mode)}`]
+    if (hit) return hit
+    return normalizeArchMode(mode) === 'code' ? all[String(pid || '')] : undefined
+  }
 
-  guardedHandle('arch:lastRun', (_e, projectId: string) => {
-    const rec = readArchLast()[String(projectId || '')]
+  guardedHandle('arch:lastRun', (_e, projectId: string, mode?: string) => {
+    const rec = readArchRec(String(projectId || ''), mode)
     return rec ? { ok: true, ...rec } : { ok: true, none: true }
   })
 
@@ -2038,13 +2052,20 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
     return { ok: true }
   })
 
-  guardedHandle('arch:generate', async (event, projectId: string, feedback?: string) => {
+  guardedHandle('arch:generate', async (event, projectId: string, feedback?: string, mode?: string) => {
     const pid = String(projectId || '')
+    // 2026-12-02：生成 / 审计链路这一轮只对「代码结构」图成立（证据形状是 dir/import/IPC）。
+    // 其他图种由本地只读扫描出图 —— 宁可明说“不支持”，也不拿代码图冒充系统图。
+    if (normalizeArchMode(mode) !== 'code') {
+      return { ok: false, error: '这个图种暂不支持让 DSH 画图（只有“代码结构”能派单）；换回代码结构，或直接用当前扫描图' }
+    }
     archCancelled.delete(pid)
     const started = Date.now()
     try {
       const v = archForProject(pid)
       if (!v.ok || !v.facts) return { ok: false, error: v.error || '扫不出可用的扫描事实' }
+      // 2026-12-02：先探消费方在不在场 —— 架构图派单也要说真话（DSH 没开时只能说“已排队”）。
+      const consumer = await safeProbeConsumer()
       const push = (p: any) => {
         try { event.sender.send('arch:progress', { projectId: pid, ...p }) } catch { /* 窗口关了就算了 */ }
       }
@@ -2055,6 +2076,7 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
         // 生产路径：写签名派单文件 → DSH 会话按任务书建草稿卡 → 轮询收卡。
         // 方寸进程内**不**发模型请求（D-152）；这条链路就是「全走 DSH」的落地物。
         dispatch: (req) => dispatchArchToDsh(req, {
+          consumer,
           onProgress: (p) => push(p),
           shouldAbort: () => archCancelled.has(pid),
         }),
@@ -2082,7 +2104,7 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
         project: v.project || null,
         repo: v.repo || '',
       }
-      writeArchLast(pid, rec)
+      writeArchLast(pid, rec, 'code')
       return {
         ok: true,
         source: r.source,
@@ -2102,7 +2124,7 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
         nonce: r.nonce || '',
       }
     } catch (e: any) {
-      writeArchLast(pid, { at: new Date().toISOString(), source: 'scan', failKind: 'call_failed', reason: String(e?.message || e), ms: Date.now() - started })
+      writeArchLast(pid, { at: new Date().toISOString(), source: 'scan', failKind: 'call_failed', reason: String(e?.message || e), ms: Date.now() - started }, 'code')
       return { ok: false, error: e?.message || String(e) }
     } finally {
       archCancelled.delete(pid)
@@ -2136,7 +2158,7 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
       quality: review.ok, usable: review.ok && r.usable !== false,
       attempts: r.attempts, nonce: n, sessionId: r.sessionId || '',
       project: v.project || null, repo: v.repo || '', ms: 0,
-    })
+    }, 'code')
     markArchAdopted(n)
     return {
       ok: true,

@@ -127,5 +127,7 @@ export function preflightDispatchBlockText(r: PreflightResult): string {
   if (!r.dirty.length) return `${head} —— ${r.reason}`
   const lines = r.dirty.slice(0, 8).map((x) => '  ' + x)
   const more = r.dirtyCount > lines.length ? [`  …还有 ${r.dirtyCount - lines.length} 个`] : []
-  return [head, ...lines, ...more, '先提交或 stash，再重新发送；确认要一起改才允许带脏工作区派单。'].join('\n')
+  // 2026-12-02：脏工作区已不再拦派单（只有 detached / 快照失败会走到这里），
+  // 所以这句不再教人“先提交才能派”。
+  return [head, ...lines, ...more, '上面这些是当前未提交改动；detached HEAD 请先切回分支，其他原因按说明处理后重试。'].join('\n')
 }

@@ -52,11 +52,20 @@ interface DispatchLike {
   enabled?: boolean
   reason?: string
   sessionId?: string
+  /** 「有没有人来取」的口径（contextPack 的 describeDispatchDelivery 给） */
+  delivery?: 'queued' | 'will-consume' | 'sent'
+  consumerPresent?: boolean
+  deliveryHint?: string
 }
 
 export interface ArchDispatchDeps {
   /** 测试注入：默认走 `dispatchMessageToDsh`（真写签名派单文件） */
   dispatch?: (projectId: string, prompt: string) => DispatchLike
+  /**
+   * 2026-12-02：派单前探好的“消费方在不在场”。
+   * 不传时默认 dispatch 传 null → 只能保守说“已排队”，**绝不**说“已在运行”。
+   */
+  consumer?: import('../../shared/dispatchDelivery').DispatchConsumerProbe | null
   /** 测试注入：默认 `loadTasks('all')` */
   loadTasks?: (view?: string) => any[]
   sleep?: (ms: number) => Promise<void>
@@ -64,7 +73,7 @@ export interface ArchDispatchDeps {
   waitMs?: number
   pollMs?: number
   shouldAbort?: () => boolean
-  onProgress?: (p: { phase: 'wait' | 'dispatched'; text: string; sessionId?: string; nonce?: string }) => void
+  onProgress?: (p: { phase: 'wait' | 'dispatched'; text: string; sessionId?: string; nonce?: string; delivery?: 'queued' | 'will-consume' }) => void
 }
 
 /** 一次派单的 nonce：时间戳 + 随机后缀（标题里认它，不认项目名） */
@@ -119,8 +128,9 @@ export async function dispatchArchToDsh(
   const dispatch = typeof deps.dispatch === 'function'
     ? deps.dispatch
     : (projectId: string, text: string) =>
-      // 架构图是只读活（扫仓库出图，不写项目文件）：不要用脏工作区/快照闸拦它
-      dispatchMessageToDsh(projectId, 'work', text, Date.now(), null, '', { readOnly: true })
+      // 架构图是只读活（扫仓库出图，不写项目文件）：不要用脏工作区/快照闸拦它。
+      // consumer 由调用方探好传进来（2026-12-02）—— 没探到就按 null 保守处理。
+      dispatchMessageToDsh(projectId, 'work', text, Date.now(), deps.consumer || null, '', { readOnly: true })
 
   let sent = dispatch(pid, prompt)
   // 冷却不是失败：等冷却过去再派一次（卡 80f271dd 要求同一项目 10 秒内只产生 1 个派单文件，
@@ -144,14 +154,20 @@ export async function dispatchArchToDsh(
   }
 
   const sessionId0 = String((sent as DispatchLike).sessionId || '')
-  // 派单成功 = 会话已经在 DSH 里跑起来了。此刻就告诉用户「可以去做别的」——
+  // 2026-12-02：派单成功 ≠ 有人在取。DSH 没开时文件只是排队，界面不许说“已在运行”
+  // （与项目页/日志页同一条口径：`delivery === 'queued'` 或探测说消费方不在场）。
+  const queued0 = (sent as DispatchLike).delivery === 'queued' || (sent as DispatchLike).consumerPresent === false
+  // 派单成功 = 文件已落盘；DSH 在跑时很快会被取走。此刻就告诉用户「可以去做别的」——
   // 再让他盯着一个可能跑半小时的按钮是没有意义的（2026-11-29 暮雨）。
   // 之后方寸继续在后台轮询；窗口关了也不丢（草稿卡就是收件箱，见 archInbox.ts）。
   onProgress({
     phase: 'dispatched',
-    text: sessionId0 ? `已在 DSH 运行（${sessionId0}）· 可以去做别的事` : '已在 DSH 运行 · 可以去做别的事',
+    text: queued0
+      ? '已排队：DSH 现在没在运行，打开后会自动开工 · 可以去做别的事（不会丢）'
+      : (sessionId0 ? `已在 DSH 运行（${sessionId0}）· 可以去做别的事` : '已在 DSH 运行 · 可以去做别的事'),
     sessionId: sessionId0,
     nonce,
+    delivery: queued0 ? 'queued' : 'will-consume',
   })
 
   const waitMs = clampInt(deps.waitMs === undefined ? ARCH_WAIT_MS : deps.waitMs, 0, 24 * 60 * 60_000)

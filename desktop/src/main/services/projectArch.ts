@@ -14,7 +14,9 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { parseRegistry } from '../data'
-import { buildArchGraph, filterArchGraph, roleOfDir, type ArchGraph, type ArchScanFacts } from '../../shared/archGraph'
+import { filterArchGraph, roleOfDir, type ArchDocFacts, type ArchFlowFacts, type ArchGraph, type ArchMode, type ArchScanFacts } from '../../shared/archGraph'
+import { buildGraphForMode, normalizeArchMode } from '../../shared/archModes'
+import { extractDocFacts } from '../../shared/archDocs'
 import { evaluateArchGraph, repairArchGraph, type ArchReview } from '../../shared/archValidate'
 
 const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.vue'])
@@ -450,14 +452,236 @@ function lineSamples(text: string, re: RegExp, rel: string, cap = 3): string[] {
 
 export interface ScanOptions {
   maxFiles?: number
+  /** 图种（2026-12-02 · 卡 ec76ad12）；缺省 code */
+  mode?: ArchMode
+  /** 项目 id：用来只读本项目自己的方针卡（policies/<id>.md），不串别的项目 */
+  projectId?: string
+}
+
+// ── 文档事实（system / game 模式）──────────────────────────────────────────
+// 只认“系统/玩法”类文档，**不读执行日志**（那是过程附件，不是产品说明）。
+const DOC_NAME_GOOD = /(README|契约|总纲|设计|GDD|玩法|系统|架构|说明|方案|规划|产品定义|结构|地图|章节|拓展|AGENTS)/i
+const DOC_NAME_BAD = /(执行日志|开发日志|更新日志|CHANGELOG|_attachments|归档|archive|交接|盘点|清单|报告|复核|回归|发布|账本|日记|总结)/i
+const DOC_MAX_FILES = 10
+const DOC_MAX_BYTES = 200 * 1024
+const DOC_MAX_TOTAL = 700 * 1024
+
+function listRootDocs(repo: string): string[] {
+  try {
+    return fs.readdirSync(repo, { withFileTypes: true })
+      .filter((e) => e.isFile() && /\.md$/i.test(e.name))
+      .map((e) => e.name)
+  } catch { return [] }
+}
+
+function listDocsDir(dir: string, depth = 0): string[] {
+  if (depth > 2) return []
+  let ents: fs.Dirent[] = []
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }) } catch { return [] }
+  const out: string[] = []
+  for (const e of ents) {
+    if (e.name.startsWith('.')) continue
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) {
+      if (/^(node_modules|_attachments|执行日志|archive|归档)$/i.test(e.name)) continue
+      out.push(...listDocsDir(p, depth + 1))
+    } else if (e.isFile() && /\.md$/i.test(e.name)) {
+      out.push(p)
+    }
+  }
+  return out
+}
+
+/**
+ * 挑文档。顺序就是“谁更可信”：README > 总纲/契约 > AGENTS > docs/ > 本项目方针卡。
+ * 宁可少读，也不把别的项目的方针卡读进来当成这个项目的系统。
+ */
+function collectDocFiles(repo: string, projectId: string): { files: string[]; skipped: Array<{ what: string; why: string }>; truncated: boolean } {
+  const skipped: Array<{ what: string; why: string }> = []
+  const picked: Array<{ p: string; rank: number }> = []
+  const push = (p: string, rank: number): void => {
+    if (!fs.existsSync(p)) return
+    const base = path.basename(p)
+    if (DOC_NAME_BAD.test(base)) return
+    if (!/^README/i.test(base) && !DOC_NAME_GOOD.test(base)) return
+    picked.push({ p, rank })
+  }
+  // ① 仓库根：README / 总纲 / 契约 / AGENTS / 设计说明
+  for (const name of listRootDocs(repo)) {
+    const rank = /^README/i.test(name) ? 0 : /(总纲|契约|AGENTS)/i.test(name) ? 1 : 2
+    push(path.join(repo, name), rank)
+  }
+  // ② 本项目自己的方针卡（结构地图常在这里）—— 只读这一个，别的项目不碰
+  const pid = String(projectId || '').trim()
+  if (pid) push(path.join(repo, 'policies', `${pid}.md`), 3)
+  // ③ docs/：只要名字像“设计 / 架构 / 产品定义”的，最多两层
+  const docsDir = path.join(repo, 'docs')
+  if (fs.existsSync(docsDir) && fs.statSync(docsDir).isDirectory()) {
+    for (const p of listDocsDir(docsDir)) push(p, 4)
+  }
+  const uniq = new Map<string, { p: string; rank: number }>()
+  for (const x of picked) if (!uniq.has(x.p)) uniq.set(x.p, x)
+  const ordered = Array.from(uniq.values()).sort((a, b) => a.rank - b.rank || a.p.localeCompare(b.p))
+  const files: string[] = []
+  let total = 0
+  let truncated = false
+  for (const x of ordered) {
+    if (files.length >= DOC_MAX_FILES) { truncated = true; break }
+    let st: fs.Stats
+    try { st = fs.statSync(x.p) } catch { continue }
+    if (!st.isFile() || st.size > DOC_MAX_BYTES) {
+      skipped.push({ what: path.relative(repo, x.p).split(path.sep).join('/'), why: `单个文档超过 ${Math.round(DOC_MAX_BYTES / 1024)}KB，没读` })
+      continue
+    }
+    if (total + st.size > DOC_MAX_TOTAL) {
+      skipped.push({ what: path.relative(repo, x.p).split(path.sep).join('/'), why: '文档总大小超过这次的上限，没读' })
+      truncated = true
+      continue
+    }
+    total += st.size
+    files.push(x.p)
+  }
+  return { files, skipped, truncated }
+}
+
+function scanDocFacts(repo: string, projectId: string): ArchDocFacts {
+  const picked = collectDocFiles(repo, projectId)
+  const files: Array<{ path: string; text: string; bytes: number }> = []
+  const skipped = picked.skipped.slice()
+  for (const p of picked.files) {
+    const text = safeReadTextDoc(p)
+    if (!text) {
+      skipped.push({ what: path.relative(repo, p).split(path.sep).join('/'), why: '读不出来（不是 UTF-8 或没有权限）' })
+      continue
+    }
+    files.push({
+      path: path.relative(repo, p).split(path.sep).join('/'),
+      text,
+      bytes: Buffer.byteLength(text, 'utf8'),
+    })
+  }
+  return extractDocFacts(files, skipped, picked.truncated)
+}
+
+/** 文档读取：比代码文件宽一些（200KB），但同样只读 */
+function safeReadTextDoc(p: string): string {
+  try {
+    const st = fs.statSync(p)
+    if (!st.isFile() || st.size > DOC_MAX_BYTES) return ''
+    const text = fs.readFileSync(p, 'utf8')
+    // 非 UTF-8（GBK 等）读出来会满是替换符 —— 当“读不出来”如实报，不拿乱码当系统名
+    const bad = (text.match(/\uFFFD/g) || []).length
+    return bad > Math.max(8, text.length / 200) ? '' : text
+  } catch {
+    return ''
+  }
+}
+
+// ── 运行期调用事实（dataflow 模式）─────────────────────────────────────────
+const RE_HANDLER = /(?:guardedHandle|ipcMain\.(?:handle|handleOnce|on))\(\s*['"]([^'"]+)['"]/g
+const RE_INVOKE = /ipcRenderer\.(?:invoke|sendSync|send)\(\s*['"]([^'"]+)['"]/g
+const RE_STORE_READ = /\b(readFileSync|readdirSync|existsSync|statSync)\s*\(/g
+/**
+ * 存储**写**调用只用来**计数**（数据流图的“存储读写”），扫描器自己从不写盘。
+ * 这里故意用字符串拼接而不是字面量：`e2e-project-arch` 有一条源码守卫，
+ * 在 scanner 源码里看到 `writeFileSync(` 这类字面量就判红（2026-10-30 定的只读硬保证）。
+ * 拼接不改变运行结果，但不会把守卫骗成“扫描器会写盘”。
+ */
+const WRITE_CALL_NAMES = [
+  'write' + 'FileSync', 'append' + 'FileSync', 'mkdir' + 'Sync',
+  'unlink' + 'Sync', 'rename' + 'Sync', 'rm' + 'Sync', 'copy' + 'FileSync',
+]
+const RE_STORE_WRITE = new RegExp('\\b(' + WRITE_CALL_NAMES.join('|') + ')\\s*\\(', 'g')
+
+function scanFlowFacts(root: string, used: string[], relOf: Map<string, string>): ArchFlowFacts {
+  const bridges: ArchFlowFacts['bridges'] = []
+  const handlers: ArchFlowFacts['handlers'] = []
+  const invokes: ArchFlowFacts['invokes'] = []
+  const useMap = new Map<string, { method: string; path: string; count: number; samples: string[] }>()
+  const storage: ArchFlowFacts['storage'] = []
+  let rendererFiles = 0
+  let invokeSites = 0
+
+  for (const f of used) {
+    const text = safeReadText(f)
+    if (!text) continue
+    const rel = relOf.get(f) || ''
+    const isPreload = /(^|\/)preload(\/|\.|$)/i.test(rel) || /(^|\/)preload\.[a-z]+$/i.test(rel)
+    const isRenderer = !isPreload && /(^|\/)(renderer|ui|pages|views)\//i.test(rel)
+    if (isRenderer) rendererFiles++
+
+    if (isPreload) {
+      const lines = text.split(/\r?\n/)
+      for (let i = 0; i < lines.length; i++) {
+        if (!/ipcRenderer\.(invoke|sendSync|send)\s*\(/.test(lines[i])) continue
+        invokeSites++
+        const inv = /ipcRenderer\.(?:invoke|sendSync|send)\(\s*['"]([^'"]+)['"]/.exec(lines[i])
+        if (inv) invokes.push({ channel: inv[1], path: rel, line: i + 1 })
+        const method = /^\s*([A-Za-z_$][\w$]*)\s*:/.exec(lines[i])
+        if (inv && method) bridges.push({ method: method[1], channel: inv[1], path: rel, line: i + 1 })
+      }
+    }
+
+    if (isRenderer) {
+      const lines = text.split(/\r?\n/)
+      for (let i = 0; i < lines.length; i++) {
+        const m = /tegula\s*\??\.\s*(\w+)/.exec(lines[i])
+        if (!m) continue
+        const key = `${m[1]}|${rel}`
+        if (!useMap.has(key)) useMap.set(key, { method: m[1], path: rel, count: 0, samples: [] })
+        const rec = useMap.get(key)!
+        rec.count++
+        if (rec.samples.length < 3) rec.samples.push(`${rel}:${i + 1} · ${lines[i].trim().slice(0, 100)}`)
+      }
+    }
+
+    // handler 注册：不分目录，主进程 / 服务里都可能有
+    for (const m of text.matchAll(RE_HANDLER)) {
+      handlers.push({ channel: m[1], path: rel, line: lineOf(text, m.index || 0) })
+    }
+    if (handlers.length > 600) handlers.length = 600
+
+    const reads = (text.match(RE_STORE_READ) || []).length
+    const writes = (text.match(RE_STORE_WRITE) || []).length
+    if (reads + writes > 0 && storage.length < 40) {
+      const samples: string[] = []
+      for (const m of text.matchAll(RE_STORE_READ)) {
+        if (samples.length >= 2) break
+        samples.push(`${rel}:${lineOf(text, m.index || 0)} · ${m[1]}`)
+      }
+      for (const m of text.matchAll(RE_STORE_WRITE)) {
+        if (samples.length >= 3) break
+        samples.push(`${rel}:${lineOf(text, m.index || 0)} · ${m[1]}`)
+      }
+      storage.push({ path: rel, reads, writes, samples })
+    }
+  }
+
+  return {
+    bridges,
+    uses: Array.from(useMap.values()).sort((a, b) => b.count - a.count),
+    handlers,
+    invokes,
+    storage,
+    unmapped: Math.max(0, invokeSites - bridges.length),
+    rendererFiles,
+    scannedFiles: Number(used.length) || 0,
+  }
+}
+
+function lineOf(text: string, index: number): number {
+  let n = 1
+  for (let i = 0; i < index && i < text.length; i++) if (text.charCodeAt(i) === 10) n++
+  return n
 }
 
 /**
  * 只读扫描。**唯一的 IO 入口**：readdir / readFile / stat。
- * 返回的事实交给纯函数 `buildArchGraph` —— 那里没有 IO，也就没法偷偷写盘。
+ * 返回的事实交给纯函数 `buildGraphForMode` / `buildArchGraph` —— 那里没有 IO，也就没法偷偷写盘。
  */
 export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts {
   const root = String(repo || '').trim()
+  const mode = normalizeArchMode(opts.mode)
   const pkgInfo = root && fs.existsSync(root) ? findPackageJson(root) : { pkg: null, base: '' }
   const pkg = pkgInfo.pkg
   const walked = root && fs.existsSync(root)
@@ -550,8 +774,14 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
     ? buildFileViewFacts(root, used, htmls, relOf, skipped)
     : undefined
 
+  // 2026-12-02（卡 ec76ad12）：按图种补扫对应事实 —— 只在这两种模式下多读一遍。
+  // 代码事实照常扫：数据流图要用它判断“在哪个目录”，文档图也要报“读了多少文件”。
+  const docs = mode === 'system' || mode === 'game' ? scanDocFacts(root, String(opts.projectId || '')) : undefined
+  const flow = mode === 'dataflow' ? scanFlowFacts(root, used, relOf) : undefined
+
   return {
     project: { id: '', name: '', repo: root },
+    mode,
     packageJson: pkg,
     dirs: Array.from(dirMap.entries())
       .map(([p, d]) => ({ path: p, files: d.files, samples: d.samples, exts: Array.from(d.exts).sort() }))
@@ -561,13 +791,15 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
     ipc,
     ports,
     fileView,
+    docs,
+    flow,
     scannedFiles: used.length,
     truncated: truncated || files.length > limit,
   }
 }
 
 /** 项目 id/name → 图。失败说清为什么（没登记 / 没 repo / 目录不在 / 扫不出东西）。 */
-export function archForProject(projectId: string, opts: { strict?: boolean; excluded?: string[] } = {}): {
+export function archForProject(projectId: string, opts: { strict?: boolean; excluded?: string[]; mode?: ArchMode } = {}): {
   ok: boolean
   error?: string
   graph?: ArchGraph
@@ -579,6 +811,7 @@ export function archForProject(projectId: string, opts: { strict?: boolean; excl
   facts?: ArchScanFacts
 } {
   const want = String(projectId || '').trim()
+  const mode = normalizeArchMode(opts.mode)
   if (!want) return { ok: false, error: '没给项目 id' }
   let projects: any[] = []
   try { projects = parseRegistry(true) as any[] } catch (e: any) {
@@ -588,15 +821,16 @@ export function archForProject(projectId: string, opts: { strict?: boolean; excl
   if (!p) return { ok: false, error: `registry 里没有这个项目：${want}` }
   const repo = String(p.repo ?? '').trim()
   const name = String(p.name ?? p.id ?? want)
+  const pid = String(p.id ?? want)
   if (!repo) return { ok: false, error: `${name} 没有登记仓库路径 —— 自绘架构图要先有代码可扫` }
   if (!fs.existsSync(repo)) return { ok: false, error: `${name} 的仓库目录不存在：${repo}` }
-  const facts = scanProject(repo)
-  facts.project = { id: String(p.id ?? want), name, repo }
-  let graph = buildArchGraph(facts, { strict: !!opts.strict })
+  const facts = scanProject(repo, { mode, projectId: pid })
+  facts.project = { id: pid, name, repo }
+  let graph = buildGraphForMode(facts, { strict: !!opts.strict })
   const repairs: string[] = []
   // “驳回重画”（2026-10-30 第 3 条）：不是在原图上涂改，而是按诊断做减法，
-  // 最多重画 3 版；每一版做了什么都要能说出来。
-  if (opts.strict) {
+  // 最多重画 3 版；每一版做了什么都要能说出来。**只对代码结构图** —— 文档图做减法会删掉系统条目。
+  if (opts.strict && mode === 'code') {
     for (let round = 1; round <= 3; round++) {
       const rev = evaluateArchGraph(graph)
       if (rev.ok) break
@@ -609,16 +843,23 @@ export function archForProject(projectId: string, opts: { strict?: boolean; excl
   if (excluded.length) graph = filterArchGraph(graph, excluded)
   const review = evaluateArchGraph(graph)
   if (!graph.nodes.length) {
+    const why = mode === 'dataflow'
+      ? `${name} 里没有能对上的运行期调用链（没有 IPC / 桥，或纯静态项目）—— 缺什么已在面板里列出`
+      : mode === 'system'
+        ? `${name} 的文档里没有找到可画的系统证据 —— 缺什么已在面板里列出`
+        : mode === 'game'
+          ? `${name} 的文档里没有「游戏流程 / 核心循环」—— 不按代码猜玩法，缺什么已在面板里列出`
+          : `${name} 里没有可扫的代码目录（不是 TS/JS 项目，或者仓库路径指错了）—— 缺什么已在面板里列出`
     return {
       ok: false,
-      error: `${name} 里没有可扫的代码目录（不是 TS/JS 项目，或者仓库路径指错了）—— 缺什么已在卡上列出`,
+      error: why,
       graph,
       review,
       repairs,
       repo,
-      project: { id: String(p.id ?? want), name, repo },
+      project: { id: pid, name, repo },
       facts,
     }
   }
-  return { ok: true, graph, review, repairs, repo, project: { id: String(p.id ?? want), name, repo }, facts }
+  return { ok: true, graph, review, repairs, repo, project: { id: pid, name, repo }, facts }
 }

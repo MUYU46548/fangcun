@@ -14,7 +14,17 @@
  * 节点 = 目录（带文件数与样例），边 = 目录之间的 import（带条数与样例）或 IPC / 桥。
  */
 
-export type ArchNodeKind = 'entry' | 'layer' | 'shared' | 'external'
+/**
+ * 图种（2026-12-02 · 卡 ec76ad12）：一张图回答一类问题，**各有各的证据**。
+ *  · code     代码结构：目录 / import / IPC 计数（现有）
+ *  · dataflow 运行时数据流：界面 → 桥 / IPC 通道 → handler → 存储
+ *  · system   功能系统：README / 设计文档 / 方针卡里列出的系统条目
+ *  · game     玩法循环：文档里的「游戏流程 / 核心循环」步骤 + 它用到的系统
+ * 其余（时序 / 状态）本轮不做 —— 宁缺，不拿代码猜。
+ */
+export type ArchMode = 'code' | 'dataflow' | 'system' | 'game'
+
+export type ArchNodeKind = 'entry' | 'layer' | 'shared' | 'external' | 'channel' | 'store'
 
 export interface ArchNode {
   id: string
@@ -32,7 +42,16 @@ export interface ArchNode {
   rowTitle?: string
 }
 
-export type ArchEdgeKind = 'import' | 'ipc' | 'bridge' | 'load' | 'ref'
+/**
+ * 连线种类。前五种来自代码；后四种来自**文档 / 调用事实**，语义必须一眼分清：
+ *  · mention 文中提到（不是“依赖”—— 文档没写谁依赖谁就只写提到）
+ *  · step    流程的下一步
+ *  · use     流程步骤里用到了哪个系统（按步骤文字里真的出现该名字计数）
+ *  · store   存储读写（按文件统计，不是逐请求归属）
+ */
+export type ArchEdgeKind =
+  | 'import' | 'ipc' | 'bridge' | 'load' | 'ref'
+  | 'mention' | 'step' | 'use' | 'store'
 
 export interface ArchEdge {
   from: string
@@ -61,11 +80,15 @@ export interface ArchGraph {
   /** 扫描了多少文件 / 是否被截断 */
   scannedFiles: number
   truncated: boolean
+  /** 图种（2026-12-02）；缺省 = code（旧图/旧调用方一律按代码结构读） */
+  mode?: ArchMode
 }
 
 /** 扫描结果（由主进程填，纯函数只读它） */
 export interface ArchScanFacts {
   project: { id: string; name: string; repo: string }
+  /** 这次要哪种图（缺省 code；纯函数按它补扫/构图） */
+  mode?: ArchMode
   packageJson: null | {
     name?: string
     version?: string
@@ -106,7 +129,120 @@ export interface ArchScanFacts {
     /** 被跳过的构建产物目录等（缺什么要说出来） */
     skipped: Array<{ what: string; why: string }>
   }
+  /**
+   * 运行期调用事实（2026-12-02 · dataflow 模式）。
+   *
+   * 全部是可以指回 `文件:行` 的字符串匹配，**没有调用图**：
+   *  · bridges：preload 里 `方法: (...) => ipcRenderer.invoke('通道')` 的映射；
+   *  · uses：renderer 里 `tegula.方法(` 的调用点（按文件聚合）；
+   *  · handlers：`guardedHandle('通道'` / `ipcMain.handle|on('通道'` 的注册点；
+   *  · invokes：`ipcRenderer.invoke('通道'` 的调用点（preload 里，用来核对）；
+   *  · storage：文件层面的 readFileSync / writeFileSync 计数（**不是**按请求归属）。
+   * 缺任何一类就少画对应的那一段，并在 missing 里说清。
+   */
+  flow?: ArchFlowFacts
+  /**
+   * 文档事实（2026-12-02 · system / game 模式）。
+   *
+   * 只收**文档里写明的东西**：功能条目（`- **名字**：说明`）、结构地图里的模块行、
+   * 有序流程步骤。没有这些就 0 个节点 + missing，**不按标题猜系统**。
+   */
+  docs?: ArchDocFacts
   scannedFiles: number
+  truncated: boolean
+}
+
+/** preload 的桥方法 → IPC 通道（一条映射 = 一行真实代码） */
+export interface ArchFlowBridge {
+  method: string
+  channel: string
+  path: string
+  line: number
+}
+
+/** renderer 里对桥方法的调用（按文件聚合，samples 带行号） */
+export interface ArchFlowUse {
+  method: string
+  path: string
+  count: number
+  samples: string[]
+}
+
+/** IPC 通道的注册 / 调用点 */
+export interface ArchFlowSite {
+  channel: string
+  path: string
+  line: number
+}
+
+/** 存储读写（文件级计数；没有调用图，不按请求归属） */
+export interface ArchFlowStorage {
+  path: string
+  reads: number
+  writes: number
+  samples: string[]
+}
+
+export interface ArchFlowFacts {
+  bridges: ArchFlowBridge[]
+  uses: ArchFlowUse[]
+  handlers: ArchFlowSite[]
+  invokes: ArchFlowSite[]
+  storage: ArchFlowStorage[]
+  /** 解析不出通道的桥方法条数（多行写法 / 动态通道）—— 缺什么要说出来 */
+  unmapped: number
+  /** renderer 文件数（分母，用来判断“调用面有多宽”） */
+  rendererFiles: number
+  scannedFiles: number
+}
+
+/** 一份被读进来的文档 */
+export interface ArchDocSource {
+  path: string
+  lines: number
+  bytes: number
+}
+
+/** 功能条目（README 的 `- **名字**：说明` 或结构地图里的一行） */
+export interface ArchDocItem {
+  id: string
+  label: string
+  note: string
+  path: string
+  line: number
+  /** 条目原文（给人核对；连线只按它匹配“文中提到”） */
+  text: string
+}
+
+/** 有序流程的一步（文档里的 `1. **名字** …`） */
+export interface ArchDocStep {
+  id: string
+  label: string
+  text: string
+  path: string
+  line: number
+}
+
+/** 文档条目之间的关系（文中提到 / 流程用到） */
+export interface ArchDocLink {
+  from: string
+  to: string
+  count: number
+  samples: string[]
+}
+
+export interface ArchDocFacts {
+  sources: ArchDocSource[]
+  features: ArchDocItem[]
+  modules: ArchDocItem[]
+  steps: ArchDocStep[]
+  /** 条目 A 的说明里出现条目 B 的名字（不是依赖） */
+  mentions: ArchDocLink[]
+  /** 流程步骤 S 的文字里出现系统 F 的名字 */
+  stepUses: ArchDocLink[]
+  /** 被跳过的文档（太大 / 是日志 / 读不出来）—— 缺什么要说出来 */
+  skipped: Array<{ what: string; why: string }>
+  scannedBytes: number
   truncated: boolean
 }
 
@@ -172,6 +308,9 @@ export function roleOfDir(dirPath: string): { label: string; row: number; kind: 
 }
 
 export const ARCH_EMPTY_TEXT = '这个项目没有可扫的代码目录 —— 缺什么下面逐条列了，缺不等于没有。'
+export const ARCH_SYSTEM_EMPTY_TEXT = '这份仓库的文档里没有找到可画的系统证据 —— 缺什么下面逐条列了；没文档不等于没系统。'
+export const ARCH_GAME_EMPTY_TEXT = '没有找到「游戏流程 / 核心循环」这类文档 —— 不按代码猜玩法。补一份 GDD / README，写清核心循环再来。'
+export const ARCH_FLOW_EMPTY_TEXT = '没有扫到「界面 → 桥 / IPC 通道 → handler」能对上的运行期调用 —— 这个项目可能是纯静态的，数据流模式画不出请求链。'
 
 /**
  * 事实 → 图。**不做任何猜测**：
@@ -362,6 +501,7 @@ export function buildArchGraph(facts: ArchScanFacts, opts: { strict?: boolean; m
     text,
     scannedFiles: Number(f.scannedFiles) || 0,
     truncated: !!f.truncated,
+    mode: 'code',
   }
 }
 

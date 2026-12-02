@@ -60,6 +60,11 @@ export function evaluateArchGraph(graph: ArchGraph): ArchReview {
   const ids = idSet(nodes)
   const lay = layoutArch(graph)
   const gates: ArchGate[] = []
+  // 2026-12-02（卡 ec76ad12）：图种不同，硬门口径不同。
+  // 代码图 / 数据流图**零连线不叫架构图**（2026-10-31 的教训，别丢）；
+  // 功能系统 / 玩法循环可以只是“文档里列出的清单”—— 那就必须降成 warn 并明说它不是关系图。
+  const mode = String(graph.mode || 'code')
+  const listMode = mode === 'system' || mode === 'game'
 
   // 2026-10-31（用户第 4 条复核发现的漏洞）：**空图 / 零连线也能一路"通过"**。
   // 之前 9 道门量的都是"图里有的东西对不对"，没有一道量"图里到底有没有东西" ——
@@ -68,14 +73,28 @@ export function evaluateArchGraph(graph: ArchGraph): ArchReview {
   // 这条是硬门（error）：没有连线就不叫架构图，宁可不让导出。
   gates.push({
     id: 'has-content', name: '图里有东西', severity: 'error',
-    pass: nodes.length >= 1 && edges.length >= 1,
+    pass: nodes.length >= 1 && (edges.length >= 1 || listMode),
     detail: nodes.length === 0
-      ? '一个节点都没有 —— 这个仓库里没有可扫的代码目录'
+      ? (listMode ? '一个系统条目都没有 —— 文档里没有可画的证据' : '一个节点都没有 —— 这个仓库里没有可扫的代码目录')
       : edges.length === 0
-        ? `${nodes.length} 个节点但**零连线**：看不出谁依赖谁，这不是架构图`
+        ? (listMode
+          ? `${nodes.length} 个系统条目 / 零连线 —— 文档没写关系，这张图是清单，不是关系图`
+          : `${nodes.length} 个节点但**零连线**：看不出谁依赖谁，这不是架构图`)
         : `${nodes.length} 个节点 / ${edges.length} 条连线`,
-    fix: '零连线多半是扫描目录选错了（真源在别的目录），或这个项目本来就没有代码；先查 missing 说明',
+    fix: listMode
+      ? '文档里补一段系统关系（谁依赖谁 / 谁给谁供数据），再重画；没有就别把它当关系图导出'
+      : '零连线多半是扫描目录选错了（真源在别的目录），或这个项目本来就没有代码；先查 missing 说明',
   })
+  if (listMode) {
+    gates.push({
+      id: 'relations', name: '关系不是编的', severity: 'warn',
+      pass: edges.length >= 1,
+      detail: edges.length
+        ? `${edges.length} 条连线全部是「文中提到 / 流程用到」，不是推断出来的依赖`
+        : '零连线：文档只列出系统，没有写出关系 —— 保持清单形态，不补箭头',
+      fix: '要关系图就让文档把关系写出来；方寸不会按名字像不像来连线',
+    })
+  }
 
   const badNodeEvidence = nodes.filter((n) => !(n.files > 0) || !(n.samples || []).length)
   gates.push({
@@ -83,7 +102,9 @@ export function evaluateArchGraph(graph: ArchGraph): ArchReview {
     pass: badNodeEvidence.length === 0,
     detail: badNodeEvidence.length
       ? `${badNodeEvidence.length} 个节点没有文件数或文件样例：${badNodeEvidence.map((n) => n.id).join('、')}`
-      : `${nodes.length} 个节点全部来自真实目录 / 入口 / 依赖清单`,
+      : listMode
+        ? `${nodes.length} 个节点全部来自文档条目（每条带 文档:行）`
+        : `${nodes.length} 个节点全部来自真实目录 / 入口 / 依赖清单`,
     fix: '没有样例的节点不该画：要么补扫，要么删掉',
   })
 

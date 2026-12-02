@@ -89,6 +89,11 @@ check('★ queued 文案必须说清"现在没人取"或"没核实到"',
   queuedTexts.join(' || '))
 check('queued 文案里带字节数（人要知道派了多大一份）',
   describeDispatchDelivery(probe(true, false, true), 12345).hint.includes('12345'))
+// 2026-12-02：这段话进的是**纯文本 toast**，Markdown 星号会原样显示（用户实测「**不会**」）
+check('★★ queued 文案不许带 Markdown 星号（toast 不解析）',
+  queuedTexts.every((t) => !/\*\*/.test(t)), queuedTexts.join(' || '))
+check('★★ queued 文案明确告诉用户“去打开 DSH 桌面端”',
+  queuedTexts.every((t) => /打开 DSH/.test(t)), queuedTexts.join(' || '))
 
 // ── ④ will-consume 才可以说会有人取走 ──────────────────────────────────
 console.log('\n-- 有人接的时候才说会有人接 --')
@@ -151,6 +156,16 @@ check('★ 项目页派单不再无条件说"DSH 那边会冒出一个新会话"
   !/已发送给 DSH：「\$\{p\.name \|\| p\.id\}」的\$\{what\}（\$\{r\.chars \|\| 0\} 字）—— DSH 那边会冒出一个新会话/.test(appSrc))
 check('★ 日志页派单同样按 delivery 分流',
   /logQueued/.test(appSrc) && /r\.delivery !== 'will-consume'/.test(appSrc))
+// 2026-12-02：toast 只有一条 —— "DSH 没开"必须和别的提示合成一条，不能被绿字顶掉
+check('★★ 日志页成功提示合成一条（不再单独弹“日志已标进行中”把排队提示冲掉）',
+  /bits\.join\('；'\)/.test(appSrc) && !/showToast\('这条日志已自动标为「进行中」/.test(appSrc))
+// 2026-12-02：架构图派单同样不许在 DSH 没开时说“已在运行”
+const ARCHD = path.join(REPO, 'desktop', 'src', 'main', 'services', 'archDispatch.ts')
+const archSrc = fs.readFileSync(ARCHD, 'utf8')
+check('★★ 架构图派单按 delivery 分流（queued 时不许说“已在 DSH 运行”）',
+  /delivery === 'queued'/.test(archSrc) && /已排队：DSH 现在没在运行/.test(archSrc), '')
+check('★ 架构图进度把 delivery 带给界面（界面据此选 toast 类型）',
+  /delivery:\s*queued0 \? 'queued' : 'will-consume'/.test(archSrc), '')
 
 console.log(`\nRESULT ${pass} / ${pass + fail}`)
 if (fail) {

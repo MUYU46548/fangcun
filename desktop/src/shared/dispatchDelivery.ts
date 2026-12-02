@@ -87,6 +87,8 @@ export function describeDispatchDelivery(
   return {
     delivery: 'queued',
     consumerPresent: false,
-    hint: `已排队${size}，但${why} —— 现在**不会**有人来取；打开 DSH 后它会自动开工（文件已在 .dispatch-dsh/ 里等着）`,
+    // 2026-12-02：这段话会进**纯文本 toast**，所以不许带 Markdown（`**` 会原样显示）；
+    // 并且要明确告诉用户“去哪儿把它开起来、大概多久会被取走”，不是只说“没人取”。
+    hint: `已排队${size}，但${why} —— 现在不会有人来取。请打开 DSH 桌面端；打开后十几秒内会自动开工（插件每 8 秒看一次，文件已在 .dispatch-dsh/ 里等着）`,
   }
 }

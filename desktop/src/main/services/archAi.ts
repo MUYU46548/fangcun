@@ -93,6 +93,8 @@ export interface ArchProgress {
   /** 派单成功后带上，界面可以显示"在哪个会话里跑" */
   sessionId?: string
   nonce?: string
+  /** 2026-12-02：`queued` = DSH 没在跑，文件只是排队 —— 界面不许说“已在运行” */
+  delivery?: 'queued' | 'will-consume'
 }
 
 export interface ArchGenerateOptions extends ArchGenerateDeps {

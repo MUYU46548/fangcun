@@ -299,17 +299,19 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 项目梯度榜（2026-10-25）：只给项目页的“梯度榜”摆法用，见 services/projectTiers.ts */
   /** 项目结构图（方寸内核：项目 → 在途 → 已完成 → 日志；不是代码架构图） */
   projectDiagram: (projectId: string) => ipcRenderer.invoke('project:diagram', projectId),
-  /** 方寸自绘架构图（2026-10-30）：只读扫源码 → 图模型；导出由用户选保存位置 */
-  archGet: (projectId: string, opts?: { strict?: boolean; excluded?: string[] }) => ipcRenderer.invoke('arch:get', projectId, opts),
-  archExport: (projectId: string, opts?: { strict?: boolean; excluded?: string[] }) => ipcRenderer.invoke('arch:export', projectId, opts),
-  /** 架构图生成（2026-11-22 · D4）：点一下 = 派给 DSH 等草稿卡 → 方寸逐条证据审计；返回 source=ai|scan */
-  archGenerate: (projectId: string, feedback?: string) => ipcRenderer.invoke('arch:generate', projectId, feedback),
+  /** 方寸自绘架构图（2026-10-30）：只读扫源码 → 图模型；导出由用户选保存位置。
+   *  2026-12-02（卡 ec76ad12）：`opts.mode` 选图种（code / dataflow / system / game）。 */
+  archGet: (projectId: string, opts?: { strict?: boolean; excluded?: string[]; mode?: string; fresh?: boolean }) => ipcRenderer.invoke('arch:get', projectId, opts),
+  archExport: (projectId: string, opts?: { strict?: boolean; excluded?: string[]; mode?: string; fresh?: boolean }) => ipcRenderer.invoke('arch:export', projectId, opts),
+  /** 架构图生成（2026-11-22 · D4）：点一下 = 派给 DSH 等草稿卡 → 方寸逐条证据审计；返回 source=ai|scan。
+   *  只有「代码结构」图种支持派单（2026-12-02）。 */
+  archGenerate: (projectId: string, feedback?: string, mode?: string) => ipcRenderer.invoke('arch:generate', projectId, feedback, mode),
   // 草稿收件箱（2026-11-29）：窗口关掉也不丢单
   archInbox: () => ipcRenderer.invoke('arch:inbox'),
   archAdopt: (nonce: string, projectId: string) => ipcRenderer.invoke('arch:adopt', nonce, projectId),
   // 2026-11-07（修 11-03 驳回）：进度推送 / 取消 / 上次结果
   archCancel: (projectId: string) => ipcRenderer.invoke('arch:cancel', projectId),
-  archLastRun: (projectId: string) => ipcRenderer.invoke('arch:lastRun', projectId),
+  archLastRun: (projectId: string, mode?: string) => ipcRenderer.invoke('arch:lastRun', projectId, mode),
   /** 进度订阅；返回取消订阅函数（组件卸载要解掉，否则每次重开都多一个监听） */
   onArchProgress: (cb: (p: any) => void) => {
     const h = (_e: any, p: any) => cb(p)
