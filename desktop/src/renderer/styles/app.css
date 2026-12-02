@@ -4944,15 +4944,17 @@ button[data-cost]::after {
 
 /* 合并候选（P16.3）：只给候选，点合并才动 */
 .mem-merge {
-  margin-top: 12px; padding: 8px 12px;
-  border: 1px dashed var(--line-2); border-radius: 8px;
+  margin-top: 12px; padding: 10px 12px;
+  border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--tint-2);
   font-size: 12.5px; color: var(--muted);
 }
 .mem-merge-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .mem-merge-h b { color: var(--ink); }
 .mem-merge-row {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
-  margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-2);
+  margin-top: 8px; padding: 8px 10px;
+  border: 1px solid var(--line-2); border-radius: 8px; background: var(--card);
 }
 .mem-merge-txt { flex: 1; min-width: 240px; }
 .mem-merge-claim { color: var(--ink); }
@@ -4960,19 +4962,35 @@ button[data-cost]::after {
 .mem-merge-confirm { color: var(--danger-text); font-size: 12px; }
 .mem-merge-why { color: var(--danger-text); font-size: 12px; }
 
-/* 弱相关 / 疑似复发（2026-12-01 · 记忆巡检） */
+/* 弱相关 / 疑似复发（2026-12-01 · 记忆巡检；2026-12-02 重排）
+   旧版 A↔B 挤同一行、元信息连成一条灰字，8 行就是一面灰墙。
+   现在：两栏对照 + 底部小标签，先读两句话，再看重合度/共同词。 */
 .mem-weak {
-  margin-top: 12px; padding: 8px 12px;
-  border: 1px dashed var(--line-2); border-radius: 8px;
+  margin-top: 12px; padding: 10px 12px;
+  border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--tint-2);
   font-size: 12.5px; color: var(--muted);
 }
-.mem-weak summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
-.mem-weak summary b { color: var(--ink); }
-.mem-weak summary span { font-size: 11.5px; }
-.mem-weak-row { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-2); }
-.mem-weak-claims { display: flex; flex-wrap: wrap; gap: 8px; color: var(--ink); }
-.mem-weak-vs { color: var(--accent); }
-.mem-weak-meta { margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+.mem-weak-head { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.mem-weak-title { color: var(--ink); font-weight: 650; }
+.mem-weak-title b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.mem-weak-sub { font-size: 11.5px; color: var(--muted); }
+.mem-weak-list { margin-top: 9px; display: flex; flex-direction: column; gap: 8px; }
+.mem-weak-row { padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card); }
+.mem-weak-claims { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); gap: 8px; align-items: start; }
+.mem-weak-claim { color: var(--ink); line-height: 1.65; overflow-wrap: anywhere; }
+.mem-weak-vs { color: var(--accent); opacity: .65; font-size: 13px; text-align: center; padding-top: 2px; }
+.mem-weak-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.mem-weak-chip {
+  padding: 1px 6px; border-radius: 5px;
+  background: var(--tint-3); border: 1px solid var(--line-2);
+  font-size: 10.5px; line-height: 1.6; color: var(--muted);
+}
+.mem-weak-chip.subtle { border-color: transparent; background: transparent; padding-left: 0; }
+@media (max-width: 720px) {
+  .mem-weak-claims { grid-template-columns: 1fr; }
+  .mem-weak-vs { text-align: left; }
+}
 .mem-watch {
   display: flex; flex-direction: column; gap: 4px;
   margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--warning); border-radius: 8px;

@@ -264,21 +264,26 @@
       </div>
 
       <!-- 弱相关（2026-12-01）：同类型同作用域、重合 18%–45%。
-           45% 以上是删重候选（上面那两块）；这一段只提示，不自动合并。 -->
+           45% 以上是删重候选（上面那两块）；这一段只提示，不自动合并。
+           2026-12-02：UI 重排 —— 原来 A↔B 挤在一行、元信息连成一条灰字墙；
+           现在按「A / ↔ / B」两栏 + 底部小标签，扫读时先看到两句话，再看重合度。 -->
       <details v-if="weakPairs.length" class="mem-weak">
-        <summary>
-          <b>弱相关 {{ weakPairs.length }} 组</b>
-          <span>只是像，不一定是重复；要合并请勾选两条用下面的「合并选中」。</span>
+        <summary class="mem-weak-head">
+          <span class="mem-weak-title">弱相关 <b>{{ weakPairs.length }}</b> 组</span>
+          <span class="mem-weak-sub">只是相似，不一定是重复；要合并请勾选两条用上面的「合并选中」。</span>
         </summary>
-        <div v-for="(p, i) in weakPairs" :key="'wp' + i" class="mem-weak-row">
-          <div class="mem-weak-claims">
-            <span>{{ p.a.claim }}</span>
-            <span class="mem-weak-vs">↔</span>
-            <span>{{ p.b.claim }}</span>
-          </div>
-          <div class="mem-weak-meta">
-            {{ p.kind }} · 重合 {{ Math.round((p.overlap || 0) * 100) }}%
-            <template v-if="p.shared && p.shared.length"> · 共同词 {{ p.shared.join(' / ') }}</template>
+        <div class="mem-weak-list">
+          <div v-for="(p, i) in weakPairs" :key="'wp' + i" class="mem-weak-row">
+            <div class="mem-weak-claims">
+              <div class="mem-weak-claim">{{ p.a.claim }}</div>
+              <div class="mem-weak-vs" aria-hidden="true">↔</div>
+              <div class="mem-weak-claim">{{ p.b.claim }}</div>
+            </div>
+            <div class="mem-weak-meta">
+              <span class="mem-weak-chip">{{ p.kind }}</span>
+              <span class="mem-weak-chip">重合 {{ Math.round((p.overlap || 0) * 100) }}%</span>
+              <span v-if="p.shared && p.shared.length" class="mem-weak-chip subtle">共同词 {{ p.shared.join(' · ') }}</span>
+            </div>
           </div>
         </div>
       </details>

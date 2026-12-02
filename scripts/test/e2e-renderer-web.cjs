@@ -1312,8 +1312,12 @@ function main() {
   }
 ` : ''}
   ${extra === 'memwatch' ? `
-  // 2026-12-01：弱相关段（列表页）
+  // 2026-12-01：弱相关段（列表页）；2026-12-02：展开拍内部两栏对照
   await sleep(700)
+  {
+    const ws = all('.memory-view .mem-weak summary')[0]
+    if (ws) { ws.click(); await sleep(300) }
+  }
 ` : ''}
   ${extra === 'memrec' ? `
   // 2026-12-01：详情里的“同类旧条 / 疑似复发”
