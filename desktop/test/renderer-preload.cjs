@@ -1237,6 +1237,33 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('memoryRebuild')
     return { count: (store.memory || []).length, path: 'memory/index.jsonl' }
   },
+  // 合并（P16.3）· 2026-12-02 补登记：此前桩里没有这两个口，于是真机
+  // 「合并失败：An object could not be cloned.」没有任何界面测试接得住。
+  // `cloneGuard` 在这里等价于真机的 contextBridge 结构化克隆：Proxy 数组必炸。
+  memoryMergeCandidates: () => {
+    rec('memoryMergeCandidates')
+    return {
+      ok: true,
+      clusters: [{
+        ids: ['mem-dup-a', 'mem-dup-b'],
+        claim: 'AGENTS.md 超过 65536 字节会被系统静默截断',
+        share: 1,
+      }],
+    }
+  },
+  memoryMerge: (input, opts) => {
+    rec('memoryMerge', [input, opts])
+    cloneGuard('memoryMerge', [input, opts].filter((x) => x !== undefined))
+    const ids = Array.isArray(input) ? input.slice()
+      : (input && Array.isArray(input.ids) ? input.ids.slice() : [])
+    if (!ids.length) return { ok: false, error: '没有要合并的条目' }
+    return {
+      ok: true,
+      id: ids[0],
+      claim: 'AGENTS.md 超过 65536 字节会被系统静默截断',
+      merged: ids.slice(1),
+    }
+  },
   // 写入（2026-11-18）· 桩必须**真动 store**，不能只 return ok()：
   // 只返回 ok 的桩会让"写进去了没有"这条断言永远绿（本仓 MEMORY 第十节的老坑）。
   memoryCreate: (input) => {

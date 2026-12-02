@@ -10934,6 +10934,53 @@
         await sleep(300)
       }
 
+      // 2026-12-02：重复候选 → 确认合并。真机曾报 "An object could not be cloned."
+      // 病根是 doMerge 把 c.ids 这个 Vue 响应式数组直接交给 contextBridge；
+      // 桩的 cloneGuard 与真机同款（结构化克隆），裸代理在这里必炸。
+      check('★★ 记忆页列出重复候选（合并入口在）',
+        !!$('.memory-view .mem-merge') && /可能重复/.test((($('.memory-view .mem-merge') || {}).textContent || '')),
+        (($('.memory-view .mem-merge') || {}).textContent || '').slice(0, 80))
+      const mergeRow = $('.memory-view .mem-merge .mem-merge-row')
+      const mergeBtn = mergeRow && Array.from(mergeRow.querySelectorAll('button'))
+        .find((b) => (b.textContent || '').trim() === '合并')
+      check('★ 重复候选行有「合并」按钮', !!mergeBtn)
+      if (mergeBtn) {
+        const origAlert = window.alert
+        let lastAlert = ''
+        window.alert = (m) => { lastAlert = String(m) }
+        try {
+          mergeBtn.click()
+          const hasConfirm = await waitFor(() => {
+            const row = $('.memory-view .mem-merge .mem-merge-row')
+            return row && Array.from(row.querySelectorAll('button'))
+              .some((b) => (b.textContent || '').trim() === '确认合并')
+          }, 2000, 'merge confirm')
+          check('★ 点「合并」先出二次确认（不直接动）', hasConfirm)
+          if (hasConfirm) {
+            const confirmBtn = Array.from($('.memory-view .mem-merge .mem-merge-row').querySelectorAll('button'))
+              .find((b) => (b.textContent || '').trim() === '确认合并')
+            if (confirmBtn) confirmBtn.click()
+            const hit = await waitFor(() => window.__fcTest.callCount('memoryMerge') > 0, 3000, 'memoryMerge')
+            check('★★ 确认合并真的走通道（不是只改界面）', hit)
+            const last = window.__fcTest.calls().filter((c) => c.name === 'memoryMerge').pop()
+            let cloneOk = false
+            try { structuredClone(last && last.args[0]); cloneOk = true } catch { cloneOk = false }
+            check('★★ 合并载荷是普通数组（Vue 代理过 contextBridge 会抛 could not be cloned）',
+              !!last && Array.isArray(last.args[0]) && last.args[0].length === 2 && cloneOk,
+              JSON.stringify(last && last.args))
+            const okShown = await waitFor(() => {
+              const n = $('.memory-view .mem-notice')
+              return !!n && /已合并/.test(n.textContent || '')
+            }, 3000, 'merge notice')
+            const okText = (($('.memory-view .mem-notice') || {}).textContent || '')
+            check('★★ 合并成功后有回执（已合并 N 条）', okShown, String(okText).slice(0, 100))
+          }
+        } finally {
+          window.alert = origAlert
+        }
+        check('★ 合并没有弹错误框（An object could not be cloned. 不再出现）', !lastAlert, lastAlert)
+      }
+
       // 详情（2026-11-30 · 11-29 第 4 条）：不再只有一个只读的「原文」窗口
       const openBtn = $$('.memory-view .mem-item button').find((b) => /详情/.test(b.textContent || ''))
       check('★ 每条有「详情」出口', !!openBtn)

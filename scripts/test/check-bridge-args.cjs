@@ -98,10 +98,10 @@ function topLevelArgs(args) {
  * 不抓箭头函数体里的赋值（`cb((s) => { x.value = s })`）。
  * 为什么紧：第一版宽松规则一跑就 5 条误报 —— **误报会教人忽略这个守卫**，比漏报更糟。
  */
-function run() {
+function run(files = perFile()) {
   const problems = []
   const scanned = []
-  for (const { file, text: src } of perFile()) {
+  for (const { file, text: src } of files) {
     const objectRefs = new Set()
     for (const line of src.split('\n')) {
       const n = isObjectRefDecl(line)
@@ -119,11 +119,33 @@ function run() {
       }
     }
   }
+
+  // 2026-12-02：`memoryMerge` 收 `c.ids` 的坑与 ref 不同 —— 它传的是**响应式数组的属性**，
+  // 不是 `ref.value` 整个。真机表现为「合并失败：An object could not be cloned.」
+  // 只对 MemoryView 这一条已知通道收死：合并入参必须是新数组（.slice() / 展开）。
+  for (const { file, text: src } of files) {
+    if (!/MemoryView\.vue$/.test(file)) continue
+    for (const c of callsIn(src)) {
+      const callText = src.slice(c.at, c.at + 240)
+      if (!/\bmemoryMerge\s*\(/.test(callText)) continue
+      const first = topLevelArgs(c.args)[0] || ''
+      if (/\.slice\s*\(|\.\.\.|toPlain\(|^\[/.test(first)) continue
+      const where = `${file}:${lineOf(src, c.at)}`
+      problems.push({ where, ref: 'memoryMerge', code: first.slice(0, 80) })
+    }
+  }
   return { problems, scanned }
 }
 
 if (require.main === module) {
   const { problems, scanned } = run()
+  // 红测自证：回归样例（裸传响应式数组）必须被抓到，修复样例（.slice()）必须放行。
+  const red = run([{ file: 'views/MemoryView.vue', text: 'async function f(c){ await tegula.memoryMerge(c.ids || []) }' }])
+  const green = run([{ file: 'views/MemoryView.vue', text: 'async function f(c){ await tegula.memoryMerge((c.ids || []).slice()) }' }])
+  if (red.problems.length !== 1 || green.problems.length !== 0) {
+    console.log(`\n守卫自检失败：回归样例应报 1 条（实际 ${red.problems.length}），修复样例应报 0 条（实际 ${green.problems.length}）`)
+    process.exit(1)
+  }
   console.log('== 过桥参数守卫（对象 ref 必须过 toPlain）==')
   console.log(`扫到 ${scanned.length} 处"对象 ref 进 IPC"的调用：`)
   scanned.forEach((s) => console.log('  · ' + s))

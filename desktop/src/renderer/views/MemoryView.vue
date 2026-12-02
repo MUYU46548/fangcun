@@ -1263,7 +1263,10 @@ async function saveEdit(approve = false): Promise<void> {
 async function doMerge(c: any): Promise<void> {
   mergeBusy.value = true
   try {
-    const r: any = await (window as any).tegula.memoryMerge(c.ids || [])
+    // ⚠ 2026-12-02：`c` 来自 `mergeCandidates` ref，`c.ids` 是 **Vue 响应式数组（Proxy）**。
+    // 直接过 contextBridge 会被结构化克隆拒绝 → 界面报「An object could not be cloned.」
+    // （用户真机实测）。过桥前先 slice 成普通数组 —— 数组元素是字符串，克隆没问题。
+    const r: any = await (window as any).tegula.memoryMerge((c.ids || []).slice())
     if (!r?.ok) {
       alert('没合并：' + (r?.error || '未知原因'))
       return
@@ -1283,7 +1286,8 @@ async function doManualMerge(): Promise<void> {
   if (!manualMerge.value.ok) return
   mergeBusy.value = true
   try {
-    const r: any = await (window as any).tegula.memoryMerge(manualMerge.value.ids, { manual: true })
+    // 同上：`manualMerge.value.ids` 也是响应式数组，过桥前先拍平
+    const r: any = await (window as any).tegula.memoryMerge(manualMerge.value.ids.slice(), { manual: true })
     if (!r?.ok) {
       alert('没合并：' + (r?.error || '未知原因'))
       return
