@@ -167,6 +167,22 @@ check('★★ 架构图派单按 delivery 分流（queued 时不许说“已在 
 check('★ 架构图进度把 delivery 带给界面（界面据此选 toast 类型）',
   /delivery:\s*queued0 \? 'queued' : 'will-consume'/.test(archSrc), '')
 
+// 2026-12-03（暮雨：「没开 DSH 居然也给我把日志标进行中，如果再过一个月 DSH 还没开呢？」）：
+// 判据抽成 `shared/dispatchDelivery#shouldMarkLogRunning`，这里逐档钉住，别让它退化成一行肉眼扫不到的 if。
+{
+  const { shouldMarkLogRunning } = require(ART)
+  check('★★ 只有 will-consume 才算开工（queued 不许把日志标「进行中」）',
+    shouldMarkLogRunning('will-consume') === true && shouldMarkLogRunning('queued') === false)
+  check('★ sent（宿主明确回报已开）也算开工', shouldMarkLogRunning('sent') === true)
+  check('★★ 没探测结果 / 脏值一律不算开工（fail-closed，不许乐观）',
+    shouldMarkLogRunning(undefined) === false && shouldMarkLogRunning(null) === false
+      && shouldMarkLogRunning('whatever') === false)
+  const ctxSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'services', 'contextPack.ts'), 'utf8')
+  check('★★ 主进程标「进行中」走这条共享判据（不是自己在那边再写一个 if）',
+    /shouldMarkLogRunning\(delivery\)/.test(ctxSrc)
+      && !/delivery !== 'will-consume' && delivery !== 'sent'/.test(ctxSrc))
+}
+
 console.log(`\nRESULT ${pass} / ${pass + fail}`)
 if (fail) {
   console.log('\n失败明细：')

@@ -32,7 +32,7 @@ import * as notificationsSvc from './notifications'
 import { ensureDispatchSecret, newDispatchNonce, signDispatch } from './dispatchSign'
 import { DISPATCH_SETTINGS_DEFAULTS, checkDispatch, dispatchGateText } from '../../shared/dispatchGate'
 import { appendDispatchAudit, lastDispatchAttemptMs, readDispatchAudit, readDispatchSettings } from './dispatchConfig'
-import { describeDispatchDelivery } from '../../shared/dispatchDelivery'
+import { describeDispatchDelivery, shouldMarkLogRunning } from '../../shared/dispatchDelivery'
 // 开工前安全闸（2026-11-29 · 卡 真实项目开工前安全闸）：派工流程里自动跑，不再靠人记得
 import { preflightProject, preflightDispatchBlockText, type PreflightResult } from './preflightProject'
 // 写前快照（2026-11-29 · 同一张卡判据 #3）：非 git 项目/数据根不能被 agent 空手改
@@ -903,7 +903,8 @@ function markLogRunningAfterDispatch(
   const id = String(logId || '').trim()
   if (!id) return { running: false }
   // 消费方不在场：只排队，不算开工。这里返回原因（UI 会显示在 toast 与日志卡片上）。
-  if (delivery !== 'will-consume' && delivery !== 'sent') {
+  // 判据单点在 `shared/dispatchDelivery#shouldMarkLogRunning`（能被机器判，见 e2e-dispatch-delivery）。
+  if (!shouldMarkLogRunning(delivery)) {
     return {
       running: false,
       error: 'DSH 没开着（或插件没装）—— 这份派单只是排进队列，没人会去取，所以没标「进行中」',

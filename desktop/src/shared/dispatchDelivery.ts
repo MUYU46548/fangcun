@@ -92,3 +92,18 @@ export function describeDispatchDelivery(
     hint: `已排队${size}，但${why} —— 现在不会有人来取。请打开 DSH 桌面端；打开后十几秒内会自动开工（插件每 8 秒看一次，文件已在 .dispatch-dsh/ 里等着）`,
   }
 }
+
+/**
+ * 这次派单算不算“开工了”（2026-12-03 · 暮雨：「没开 DSH 居然也给我把日志标进行中，
+ * 如果再过一个月 DSH 还没开呢？」）。
+ *
+ * 只有**会被消费**（`will-consume`）或已送达（`sent`）才允许把执行日志标「进行中」。
+ * `queued` 的意思是“文件只是排进队里，没人去取”——这时候标「进行中」是拿状态撒谎：
+ * 用户一个月后打开方寸，会看到一条“进行中”的日志，实际上一个字都没动。
+ *
+ * 这条规则单独抽出来，是为了能被机器判（`e2e-dispatch-delivery.cjs`），
+ * 而不是散在主进程的一行 `if` 里靠人记。
+ */
+export function shouldMarkLogRunning(delivery: DispatchDelivery | undefined | null): boolean {
+  return delivery === 'will-consume' || delivery === 'sent'
+}
