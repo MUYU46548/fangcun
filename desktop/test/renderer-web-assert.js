@@ -3299,6 +3299,41 @@
           check('★★ 首屏点名「规划备忘 / 草案」并给一跳（它们不在看板里，不说等于没有）',
             jump.length > 0 && jump.some((t) => /规划备忘|草案/.test(t)), jump.join(' | ').slice(0, 140))
         }
+        // ── 参考区（2026-12-03 第二刀）：三块收成一行 ────────────────────
+        // 用户第三次说"一坨"；判据是**首屏**只留三问 + 阶段卡，而不是把内容删掉。
+        {
+          const ref = $('.plan-view [data-plan-ref]')
+          const body = $('.plan-view [data-plan-ref-body]')
+          check('★★ 草案 / 备忘 / 投入产出账收进「参考」折叠区', !!ref && !!body,
+            'ref=' + !!ref + ' body=' + !!body)
+          check('★★ 参考区默认收起（首屏不再被这三块占满）',
+            !!body && body.offsetParent === null,
+            'offsetParent=' + (body ? String(body.offsetParent) : 'no body'))
+          const head = $('.plan-view [data-plan-ref-head]')
+          check('★ 折叠行写清里面有什么（不是一句"更多"）',
+            !!head && /参考/.test(head.textContent || '') && /(草案|备忘|账)/.test(head.textContent || ''),
+            head ? (head.textContent || '').replace(/\s+/g, ' ').trim() : 'no head')
+          if (head) {
+            head.click()
+            await sleep(300)
+            check('★★ 点折叠行能展开，且三块都在（收起 ≠ 删掉）',
+              body.offsetParent !== null && !!$('.plan-view .plan-drafts')
+              && !!$('.plan-view [data-plan-memos]') && !!$('.plan-view [data-waste-block]'),
+              'visible=' + (body.offsetParent !== null) + ' drafts=' + !!$('.plan-view .plan-drafts')
+              + ' memos=' + !!$('.plan-view [data-plan-memos]') + ' waste=' + !!$('.plan-view [data-waste-block]'))
+            head.click()
+            await sleep(250)
+          }
+          // 首屏那两个跳转要能把它展开（否则"点进去还是看不见"= 假入口）
+          const draftJump = $$('.plan-view .plan-jump').find((b) => /草案/.test(b.textContent || ''))
+          if (draftJump) {
+            draftJump.click()
+            await sleep(400)
+            check('★★ 首屏「N 份草案 →」会把参考区展开（入口不是死的）',
+              body.offsetParent !== null, 'visible=' + (body.offsetParent !== null))
+            if (head) { head.click(); await sleep(250) }
+          }
+        }
       }
       // ── 投入产出账（2026-11-15 改：默认收起成一行）────────────────────
       // 为什么改成"先验收起、再展开验三格"：这一块在首屏占掉近一屏，而它不是这一页的动作

@@ -2461,6 +2461,22 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .plan-jump { padding: 0; border: 0; background: transparent; font: inherit; font-size: 12.5px;
   color: var(--accent); cursor: pointer; text-align: left; min-height: 28px; }
 .plan-jump:hover { text-decoration: underline; }
+/* 参考区（2026-12-03 第二刀）：草案 / 规划备忘 / 投入产出账收成一行。
+   收起态就是**一行**（带计数），展开后才铺开三块 —— 首屏留给"现在哪张 / 下一步点哪"与阶段卡。
+   ⚠ 收起不等于删：正文仍在 DOM 里（v-show），所以断言按元素在不在查不会受影响。 */
+.plan-ref { margin: 0 0 12px; }
+.plan-ref-head { display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px;
+  background: transparent; font: inherit; font-size: 13px; color: var(--ink);
+  text-align: left; cursor: pointer; min-height: 32px; }
+.plan-ref-head:hover { border-color: var(--accent-soft); background: var(--tint); }
+.plan-ref-head.on { border-style: solid; background: var(--tint); }
+.plan-ref .plan-ref-ic { flex: none; width: 12px; color: var(--muted); }
+.plan-ref .plan-ref-t { flex: none; font-weight: 600; }
+.plan-ref .plan-ref-sub { flex: 1 1 auto; min-width: 0; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-ref .plan-ref-act { flex: none; font-size: 12px; color: var(--accent); }
+.plan-ref-body { padding-top: 10px; }
 /* 推进条（2026-12-02）：跨页签常驻的一行只读进度。
    为什么要常驻：用户原话「整个方寸里没有任何一处能让我看做到哪一步」——
    它必须不点开任何页面就能看见，所以放在顶栏下面、任务条上面。

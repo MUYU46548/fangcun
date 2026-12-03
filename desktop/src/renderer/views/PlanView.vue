@@ -87,8 +87,24 @@
       </template>
     </div>
 
-    <!-- 规划草案入口（2026-11-11 · 0.7.0 规划根基）：
-         在此之前 agent 起草的草案只在 `task-data/plans/_drafts/*.md`，界面上看不见 ——
+    <!-- 参考区（2026-12-03 第二刀）：草案 / 规划备忘 / 投入产出账原来**平铺在阶段卡上面**，
+         首屏四五块 —— 用户第三次说"一坨"。现在收成一行「参考」，默认收起；
+         首屏那两个跳转（另有一份草案 / N 条备忘待读）会把它展开并滚过去。
+         ⚠ 收起 ≠ 删掉：里面三块全都还在 DOM 里（v-show），展开就齐。
+         ⚠ 「待裁决清单」**不进来**：那是动作，不是参考，它留在阶段卡前面。 -->
+    <section class="plan-ref" :class="{ folded: !refOpen }" data-plan-ref>
+      <button class="plan-ref-head" data-plan-ref-head :class="{ on: refOpen }"
+        :title="refOpen ? '收起参考区（投入产出账 / 规划备忘 / 草案）' : '展开参考区：投入产出账 / 规划备忘 / 草案'"
+        @click="refOpen = !refOpen">
+        <span class="plan-ref-ic" aria-hidden="true">{{ refOpen ? '▾' : '▸' }}</span>
+        <span class="plan-ref-t">参考</span>
+        <span class="plan-ref-sub">{{ refSummary }}</span>
+        <span class="plan-ref-act">{{ refOpen ? '收起' : '展开' }}</span>
+      </button>
+      <div v-show="refOpen" class="plan-ref-body" data-plan-ref-body>
+
+          <!-- 规划草案入口（2026-11-11 · 0.7.0 规划根基）：
+          在此之前 agent 起草的草案只在 `task-data/plans/_drafts/*.md`，界面上看不见 ——
          “agent 起草 → 人裁决”这条链只通了半截。这里列出来、说清每格缺什么、
          点一下就**走同一条闸**提成「待裁决」阶段卡（缺块的那格不给按钮）。
 
@@ -202,23 +218,6 @@
       </template>
     </div>
 
-    <!-- 待裁决清单（2026-11-02）—— 此前“待裁决”只藏在每张卡的状态胶囊里，
-         而日志页的每日推进面只认“已冻结”，于是 7 张等裁决的卡在界面上等于不存在
-         （暮雨原话：“待裁决的东西在哪里？没看见”）。这里给一个显式出口：
-         几张、哪几张、缺什么，点一下滚过去。 -->
-    <div v-if="pendingStages.length" class="plan-pending" data-plan-pending>
-      <div class="plan-pending-head">
-        <b>{{ pendingStages.length }} 张阶段卡等你裁决</b>
-        <span class="plan-pending-hint">没冻结的格子推不动 —— 点“通过（冻结）”或“打回”；“改一句”会退回重写</span>
-      </div>
-      <div class="plan-pending-list">
-        <button v-for="p in pendingStages" :key="p.key" class="plan-pending-item" @click="scrollToStage(p.key)">
-          <span class="plan-pending-id">{{ p.stageId }}</span>
-          <span class="plan-pending-title">{{ p.title }}</span>
-          <span v-if="p.missing" class="plan-pending-miss">缺 {{ p.missing }}</span>
-        </button>
-      </div>
-    </div>
 
     <!-- 投入产出账（0.6.0 P5）—— 只显示取得到的格子；每个数字旁边都有“它证明不了什么”。
          口径声明**永远在**：ai-trace 只记方寸自己发起的调用，外部 agent 的花销不在这一格。
@@ -262,6 +261,27 @@
     <div v-else-if="wasteError" class="waste-block waste-error">
       投入产出账读取失败：{{ wasteError }}
     </div>
+      </div>
+    </section>
+
+    <!-- 待裁决清单（2026-11-02）—— 此前“待裁决”只藏在每张卡的状态胶囊里，
+         而日志页的每日推进面只认“已冻结”，于是 7 张等裁决的卡在界面上等于不存在
+         （暮雨原话：“待裁决的东西在哪里？没看见”）。这里给一个显式出口：
+         几张、哪几张、缺什么，点一下滚过去。 -->
+    <div v-if="pendingStages.length" class="plan-pending" data-plan-pending>
+      <div class="plan-pending-head">
+        <b>{{ pendingStages.length }} 张阶段卡等你裁决</b>
+        <span class="plan-pending-hint">没冻结的格子推不动 —— 点“通过（冻结）”或“打回”；“改一句”会退回重写</span>
+      </div>
+      <div class="plan-pending-list">
+        <button v-for="p in pendingStages" :key="p.key" class="plan-pending-item" @click="scrollToStage(p.key)">
+          <span class="plan-pending-id">{{ p.stageId }}</span>
+          <span class="plan-pending-title">{{ p.title }}</span>
+          <span v-if="p.missing" class="plan-pending-miss">缺 {{ p.missing }}</span>
+        </button>
+      </div>
+    </div>
+
 
     <!-- 按项目筛（2026-11-05 第 1 条）：默认"全部"（不改旧默认），项目之间是天然隔离单元。
          只列**真有计划卡**的项目 —— 空项目摆一个按钮上去等于点一下什么都看不见。 -->
@@ -710,6 +730,21 @@ const { wasteLedger, wasteError, loadWasteLedger } = useWasteLedger()
  */
 const wasteOpen = ref(false)
 /**
+ * 参考区展开没有（2026-12-03 第二刀）。
+ * 草案 / 规划备忘 / 投入产出账原来三块平铺在阶段卡**上面**，首屏四五块；
+ * 收成一个折叠区，**默认收起** —— 进来第一眼只留"这一页干什么 / 现在哪张 / 下一步点哪" + 阶段卡。
+ * 收起 ≠ 删除：三块仍在 DOM 里（`v-show`），首屏那两个跳转链接会把它展开。
+ */
+const refOpen = ref(false)
+/** 折叠行上的摘要：有就报数，没有就说"没有"（不写"0 份"那种占位） */
+const refSummary = computed(() => {
+  const bits: string[] = []
+  if (drafts.value.length) bits.push(`${drafts.value.length} 份草案`)
+  if (memos.value.length) bits.push(`${memos.value.length} 条备忘${memoPending.value ? `（${memoPending.value} 待读）` : ''}`)
+  bits.push('投入产出账')
+  return bits.join(' · ')
+})
+/**
  * 收起态的读数组：**每条一个元素**，界面自己排（拼成一句话那种会把三条挤成一串）。
  * 只取「标签 值」，并把标签里重复的「（近 30 天）」剥掉 —— 页头已经写了时间窗。
  */
@@ -738,10 +773,13 @@ function scrollToBlock(sel: string): void {
   })
 }
 function openMemos(): void {
+  // 2026-12-03：备忘现在住在「参考」折叠区里 —— 先展开区，再滚（否则滚到一块 display:none）
+  refOpen.value = true
   memosOpen.value = true
   scrollToBlock('[data-plan-memos]')
 }
 function openDrafts(): void {
+  refOpen.value = true
   scrollToBlock('[data-plan-drafts]')
 }
 

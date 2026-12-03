@@ -1093,6 +1093,9 @@ function main() {
   `}
   ${extra === 'plandraft' ? `
   // 有草案待提成的那一态：展开草案块（用户实际的入口就在这上面）
+  // 2026-12-03：草案现在住在「参考」折叠区里 —— 先展开区，再展开草案，否则拍到的是收起态
+  const refHead = document.querySelector('[data-plan-ref-head]')
+  if (refHead) { refHead.click(); await sleep(400) }
   const dtoggle = all('button').find((b) => (b.textContent || '').indexOf('份草案') >= 0)
   if (dtoggle) { dtoggle.click(); await sleep(900) }
   ` : ''}
