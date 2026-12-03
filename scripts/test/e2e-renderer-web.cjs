@@ -555,6 +555,9 @@ function main() {
       // 2026-11-08：使用手册整页重排（暮雨第 1 条：“? 打开的是手册，样式和其他页格格不入”）
       // 走顶栏那个 ? 按钮进（页签名可能被收进「更多」，按文字点不到）。
       ['看板', '列视图', 'help-manual', 'helptab'],
+      // 2026-12-03（第三刀）：问卷**列表**第一次有截图 —— 此前后只有"答题中"那一帧，
+      // 而用户抱怨的正是"找不到卷"。这张要看见：筛选行 + 待答段 + 已答段（答过的不消失）。
+      ['看板', '列视图', 'qn-list', 'qnlist'],
       // 2026-11-15：问卷弹窗**从来没有过任何截图** —— 而这一轮刚给它加了「我的意见」三态。
       // 没被拍过的界面 = 从没被看过的界面（作战计划页就是这么攒出"一坨"的）。
       ['看板', '列视图', 'questionnaire-opinion', 'qnopinion'],
@@ -1036,6 +1039,12 @@ function main() {
   const ubel = document.querySelector('#board.cost-view [data-usage-budget]')
   if (ubel) ubel.scrollIntoView({ block: 'center' })
   await sleep(400)
+` : ''}
+  ${extra === 'qnlist' ? `
+  // 2026-12-03：只打开问卷弹窗（列表态）—— 不点任何卷
+  const qnEntry = Array.prototype.slice.call(document.querySelectorAll('#bar button, #views button'))
+    .find((b) => (b.textContent || '').indexOf('问卷') >= 0)
+  if (qnEntry) { qnEntry.click(); await sleep(900) }
 ` : ''}
   ${extra === 'todoentry' ? `
   // 2026-12-03：展开「待我处理」浮层（simulate 一次真点击）

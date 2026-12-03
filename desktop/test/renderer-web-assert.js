@@ -7000,9 +7000,23 @@
       check('★★ 点开是问卷弹窗（不是跳某个页签）',
         await waitFor(() => !!$('#qn-modal'), 3000, 'qn-modal'))
       const deckRows = $$('#qn-modal .qn-deck')
-      // 2026-11-11 问卷管理：默认只摆**待答**卷（已批准/已作废/被取代/历史卷全收起）。
-      // 这条判据不是“列表少了一行”，是“40 卷时首屏只出现要你处理的那些”。
-      check('★★ 默认只出现待答卷（已批准的不占首屏）', deckRows.length === 1, String(deckRows.length))
+      // 2026-12-03（第三刀）：「已处理」不再收进一行小字 —— 答完的卷**不许消失**（用户「找不到」）。
+      // 判据从"只出现待答"改成"两段同屏、待答在前、已答在后，各自有段头"。
+      check('★★ 待答 / 已答两段同屏（答过的卷不再消失）',
+        deckRows.length === 2
+          && !!$('#qn-modal [data-qn-section="pending"]') && !!$('#qn-modal [data-qn-section="done"]'),
+        'rows=' + deckRows.length + ' sections=' + $$('#qn-modal [data-qn-section]').map((s) => s.getAttribute('data-qn-section')).join(','))
+      {
+        const secs = $$('#qn-modal [data-qn-section]')
+        const first = secs[0] && secs[0].getAttribute('data-qn-section')
+        check('★★ 待答段排在已答段前面（先看要动手的）', first === 'pending', String(first))
+        const doneSec = $('#qn-modal [data-qn-section="done"]')
+        check('★ 已答段写清几卷 + 一句"答过的卷不会消失"',
+          !!doneSec && /已答 · 1 卷/.test(doneSec.textContent || '') && /不会消失/.test(doneSec.textContent || ''),
+          doneSec ? (doneSec.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90) : 'no done section')
+        check('★ 已答的那卷带「已批准」徽章（不是无声无息塞回来）',
+          !!doneSec && /已批准/.test(doneSec.textContent || ''))
+      }
 
       // ── P11（2026-11-11）：题库 ↔ 卷 关系视图 + 多卷批量 ──────────────────
       // 判据不是“有个按钮”，是：① 点开真走主进程、② 每行说清“来自哪卷/引用卡/缺什么”、
@@ -7054,10 +7068,41 @@
           JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'questionnaireBatchAction').map((c) => c.args)))
       }
 
-      check('★★ 已批准的卷没有凭空消失：有「已处理」折叠入口并写明几卷',
-        $$('#qn-modal .qn-hint button').some((b) => (b.textContent || '').indexOf('已处理') >= 0
-          && /1 卷/.test(b.textContent || '')),
-        $$('#qn-modal .qn-hint button').map((b) => (b.textContent || '').replace(/\s+/g, ' ').trim()).join(' | '))
+      check('★★ 已批准的卷没有凭空消失：已答段里就在首屏（不再藏在一行小字后面）',
+        !!$('#qn-modal [data-qn-section="done"]')
+          && /1 卷/.test(($('#qn-modal [data-qn-section="done"]') || {}).textContent || ''),
+        $$('#qn-modal [data-qn-section]').map((s) => s.getAttribute('data-qn-section')).join(' | '))
+
+      // 2026-12-03（第三刀）：筛选（看哪段 + 哪个项目）—— 判据是**真的收窄**，不是按钮长得像
+      {
+        const seg = $$('#qn-modal .qn-seg-sm button')
+        check('★ 有「全部 / 待答 / 已答」三个筛选档，且各自带卷数',
+          seg.length === 3 && seg.every((b) => /\d/.test(b.textContent || '')),
+          seg.map((b) => (b.textContent || '').trim()).join(' | '))
+        const onlyPending = seg.find((b) => (b.textContent || '').indexOf('待答') >= 0)
+        if (onlyPending) {
+          onlyPending.click()
+          await sleep(250)
+          check('★★ 点「待答」→ 只剩待答段（已答段真的收起来了）',
+            !$('#qn-modal [data-qn-section="done"]') && $$('#qn-modal .qn-deck').length === 1,
+            'rows=' + $$('#qn-modal .qn-deck').length + ' done=' + !!$('#qn-modal [data-qn-section="done"]'))
+        }
+        const onlyDone = seg.find((b) => (b.textContent || '').indexOf('已答') >= 0)
+        if (onlyDone) {
+          onlyDone.click()
+          await sleep(250)
+          check('★★ 点「已答」→ 只剩已答段（答过的卷点得到）',
+            !!$('#qn-modal [data-qn-section="done"]') && !$('#qn-modal [data-qn-section="pending"]'),
+            'done=' + !!$('#qn-modal [data-qn-section="done"]') + ' pending=' + !!$('#qn-modal [data-qn-section="pending"]'))
+        }
+        const allBtn = seg.find((b) => (b.textContent || '').indexOf('全部') >= 0)
+        if (allBtn) { allBtn.click(); await sleep(250) }
+        // 项目筛：只列真出现过的项目（夹具两卷：sitian / ronghua）
+        const projSel = $('#qn-modal .qn-proj-sel')
+        check('★ 有项目筛选，且只列真的出现过的项目（不铺一排空项目）',
+          !!projSel && projSel.options.length === 3,
+          projSel ? Array.from(projSel.options).map((o) => o.textContent.trim()).join(' | ') : 'no select')
+      }
 
       // 搜索（2026-11-11）：卷名 / 标题 / 项目 / **题面** 一起搜；输入即搜（防抖 250ms）
       const sIn = $('#qn-modal .qn-search')

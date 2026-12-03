@@ -57,6 +57,19 @@
             <span class="qn-search-tip" v-else-if="q">命中 {{ searchRows.length }} 卷</span>
             <Button variant="ghost" size="tool" v-if="q" @click="q = ''">清空</Button>
           </div>
+          <!-- 筛选（2026-12-03 第三刀）：看哪段 + 哪个项目；改了立刻收窄，不用再靠"扫" -->
+          <div class="qn-filter-row" v-if="decks.length && !q">
+            <span class="qn-filter-label">看</span>
+            <div class="qn-seg qn-seg-sm">
+              <button :class="{ on: listStatus === 'all' }" @click="listStatus = 'all'">全部 {{ pendingDecks.length + doneDecks.length }}</button>
+              <button :class="{ on: listStatus === 'pending' }" @click="listStatus = 'pending'">待答 {{ pendingDecks.length }}</button>
+              <button :class="{ on: listStatus === 'done' }" @click="listStatus = 'done'">已答 {{ doneDecks.length }}</button>
+            </div>
+            <select class="qn-proj-sel" v-model="listProject" title="按项目筛卷（只列真出现过的项目）">
+              <option value="">全部项目</option>
+              <option v-for="p in deckProjects" :key="'qp-' + p" :value="p">{{ p }}</option>
+            </select>
+          </div>
           <!-- 搜索态：平铺结果 + 说清「哪一段命中了」，不用再猜为什么这卷在列表里 -->
           <div v-if="q" class="qn-decks">
             <button v-for="d in searchRows" :key="'s-' + d.deck" class="qn-deck" @click="openDeck(d.deck)">
@@ -128,34 +141,52 @@
             <div v-if="archivableBlocked.length" class="qn-search-tip">
               {{ archivableBlocked.length }} 卷够天数但先不动：{{ archivableBlocked.slice(0, 3).map((b) => b.deck + '（' + b.why + '）').join('；') }}
             </div>
-            <div v-if="doneDecks.length" class="qn-hint">
-              <Button variant="ghost" size="tool" @click="showDone = !showDone">
-                {{ showDone ? '▴ 收起已处理' : '▾ 展开已处理' }}（{{ doneDecks.length }} 卷 · 已批准 / 已作废 / 已被取代）
-              </Button>
+            <!-- 2026-12-03（第三刀 · 暮雨：「问卷 1 份找不到…找不到，筛不出，点不到，看了乱」）：
+                 答过的卷**不许消失**。原来它收在「▾ 展开已处理」一行小字后面 —— 答完就等于找不到。
+                 现在待答 / 已答两段同屏，段头写清各几卷；上面一条筛选（看哪段 + 哪个项目）。 -->
+            <div v-if="!filteredPending.length && !filteredDone.length" class="qn-empty">
+              没有符合当前筛选的卷 —— 把上面「看」切回“全部”、项目切回“全部项目”试试。
             </div>
+            <template v-for="sec in deckSections" :key="sec.key">
+              <div class="qn-decks" :data-qn-section="sec.key">
+                <div class="qn-sec">
+                  <b>{{ sec.label }}</b>
+                  <span class="qn-sec-hint">{{ sec.hint }}</span>
+                </div>
+                <button v-for="d in sec.rows" :key="d.deck" class="qn-deck"
+                  :class="{ picked: batchMode && batchSel.includes(d.deck) }"
+                  @click="batchMode ? toggleBatchSel(d.deck) : openDeck(d.deck)">
+                  <span v-if="batchMode" class="qd-check">{{ batchSel.includes(d.deck) ? '☑' : '☐' }}</span>
+                  <span class="qd-main">
+                    <b>{{ d.title || d.deck }}</b>
+                    <span class="qd-badge" v-if="d.project">{{ d.project }}</span>
+                    <span class="qd-badge" v-if="d.layer">{{ d.layer }}</span>
+                    <span class="qd-badge ok" v-if="d.approved">已批准</span>
+                    <span class="qd-badge bad" v-if="d.voided">已作废</span>
+                    <span class="qd-badge" v-if="d.replacedBy" :title="'已被《' + d.replacedBy + '》取代'">已被取代</span>
+                    <span class="qd-badge" v-if="d.archived">历史卷</span>
+                    <span class="qd-badge bad" v-if="d.error">解析有问题</span>
+                  </span>
+                  <span class="qd-meta">
+                    {{ d.answered }} / {{ d.total }} 题<template v-if="d.delivered"> · {{ d.delivered }} 题已交付</template><template v-if="d.refCount"> · {{ d.refCount }} 张卡引用</template>{{ d.error ? ' · ' + d.error : '' }}
+                  </span>
+                </button>
+              </div>
+            </template>
             <div v-if="archivedDecks.length" class="qn-hint">
               <Button variant="ghost" size="tool" @click="showArchived = !showArchived">
                 {{ showArchived ? '▴ 收起历史卷' : '▾ 历史卷' }}（{{ archivedDecks.length }} 卷 · 不进列表，但仍参与裁决）
               </Button>
             </div>
-            <div v-if="visibleDecks.length || (showArchived && archivedDecks.length)" class="qn-decks">
-              <button v-for="d in (showArchived ? [...visibleDecks, ...archivedDecks] : visibleDecks)" :key="d.deck" class="qn-deck"
-                :class="{ picked: batchMode && batchSel.includes(d.deck) }"
-                @click="batchMode ? toggleBatchSel(d.deck) : openDeck(d.deck)">
-                <span v-if="batchMode" class="qd-check">{{ batchSel.includes(d.deck) ? '☑' : '☐' }}</span>
+            <div v-if="showArchived && archivedDecks.length" class="qn-decks" data-qn-section="archived">
+              <div class="qn-sec"><b>历史卷 · {{ archivedDecks.length }} 卷</b><span class="qn-sec-hint">不进列表，但仍参与裁决</span></div>
+              <button v-for="d in archivedDecks" :key="'ar-' + d.deck" class="qn-deck" @click="openDeck(d.deck)">
                 <span class="qd-main">
                   <b>{{ d.title || d.deck }}</b>
                   <span class="qd-badge" v-if="d.project">{{ d.project }}</span>
-                  <span class="qd-badge" v-if="d.layer">{{ d.layer }}</span>
-                  <span class="qd-badge ok" v-if="d.approved">已批准</span>
-                  <span class="qd-badge bad" v-if="d.voided">已作废</span>
-                  <span class="qd-badge" v-if="d.replacedBy" :title="'已被《' + d.replacedBy + '》取代'">已被取代</span>
                   <span class="qd-badge" v-if="d.archived">历史卷</span>
-                  <span class="qd-badge bad" v-if="d.error">解析有问题</span>
                 </span>
-                <span class="qd-meta">
-                  {{ d.answered }} / {{ d.total }} 题<template v-if="d.delivered"> · {{ d.delivered }} 题已交付</template><template v-if="d.refCount"> · {{ d.refCount }} 张卡引用</template>{{ d.error ? ' · ' + d.error : '' }}
-                </span>
+                <span class="qd-meta">{{ d.answered }} / {{ d.total }} 题</span>
               </button>
             </div>
           </template>
@@ -563,7 +594,6 @@ const decks = ref<QDeckBrief[]>([])
  * ⚠ 2026-11-11 补的**第一条硬判据**：被取代的卷**不许再出现在待答里** ——
  *   哪怕它还有未答题。它的问题已经被 v2 重问过了，把它摆在“待答”就是让人去答一份废卷。
  */
-const showDone = ref(false)
 /**
  * 列表分组（2026-11-10 用户报障：「问卷越堆越多，后续管理问卷本身将成为一大难题」）。
  * 口径在 `shared/deckGroups.ts`（纯函数，可被 e2e 拿 40 个假卷直接断言）——
@@ -572,7 +602,44 @@ const showDone = ref(false)
 const groups = computed(() => groupDecks(decks.value as any))
 const pendingDecks = computed(() => groups.value.pending as QDeckBrief[])
 const doneDecks = computed(() => groups.value.done as QDeckBrief[])
-const visibleDecks = computed(() => (showDone.value ? [...pendingDecks.value, ...doneDecks.value] : pendingDecks.value))
+/**
+ * 2026-12-03（第三刀）：原来「已处理」收在一行小字后面（`showDone`），答完的卷等于消失 ——
+ * 用户原话「问卷 1 份找不到」。现在待答 / 已答**两段同屏**，再加一条筛选（看哪段 + 哪个项目）。
+ * `showDone` / `visibleDecks` 随之退休（保留注释，防止下一个人又加回去）。
+ */
+const listStatus = ref<'all' | 'pending' | 'done'>('all')
+/** 项目筛：只列**真的出现过**的项目（拿 registry 全表去铺一排空项目没意义） */
+const listProject = ref('')
+const deckProjects = computed(() => Array.from(new Set(
+  decks.value.map((d) => String(d.project || '').trim()).filter(Boolean),
+)).sort())
+const matchesProject = (d: QDeckBrief): boolean => !listProject.value || String(d.project || '') === listProject.value
+const filteredPending = computed(() => pendingDecks.value.filter(matchesProject))
+const filteredDone = computed(() => doneDecks.value.filter(matchesProject))
+/**
+ * 渲染用的分段：待答在前、已答在后；按 `listStatus` 收窄。
+ * 空段不渲染（“0 卷”占位会被读成“这里有东西”）。
+ */
+const deckSections = computed(() => {
+  const out: { key: string; label: string; hint: string; rows: QDeckBrief[] }[] = []
+  if (listStatus.value !== 'done' && filteredPending.value.length) {
+    out.push({
+      key: 'pending',
+      label: `待答 · ${filteredPending.value.length} 卷`,
+      hint: '只有这些还在等你答',
+      rows: filteredPending.value,
+    })
+  }
+  if (listStatus.value !== 'pending' && filteredDone.value.length) {
+    out.push({
+      key: 'done',
+      label: `已答 · ${filteredDone.value.length} 卷`,
+      hint: '已批准 / 已作废 / 已被取代 —— 答过的卷不会消失',
+      rows: filteredDone.value,
+    })
+  }
+  return out
+})
 /** 历史卷（已归档）：不占列表，但**仍然参与裁决** —— 只是“翻旧账时再来找” */
 const showArchived = ref(false)
 const archivedDecks = computed(() => groups.value.archived as QDeckBrief[])
@@ -1392,6 +1459,16 @@ onBeforeUnmount(() => {
 .qn-search-row { display: flex; align-items: center; gap: 8px; padding: 0 16px 10px; }
 .qn-search { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12px; }
 .qn-search-tip { font-size: 10.5px; color: var(--muted); }
+/* 2026-12-03（第三刀）：筛选行 + 分段头。字号按 ui-loop 基线（正文 13、元信息 12），
+   不再用 10.5px 那种"看得见但费眼"的档位。 */
+.qn-filter-row { display: flex; align-items: center; gap: 8px; padding: 0 16px 10px; flex-wrap: wrap; }
+.qn-filter-label { font-size: 12px; color: var(--muted); }
+.qn-seg-sm button { font-size: 12px; padding: 4px 10px; }
+.qn-proj-sel { border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px;
+  font: inherit; font-size: 12px; background: #fff; color: var(--ink); max-width: 180px; }
+/* 段头：左边标题、右边一句说明；与卷行同一栏宽 */
+.qn-sec { display: flex; align-items: baseline; gap: 8px; padding: 6px 2px 2px; font-size: 13px; color: var(--ink); }
+.qn-sec-hint { font-size: 12px; color: var(--muted); }
 .qn-empty code { background: var(--tint-3); padding: 1px 5px; border-radius: 4px; }
 .qn-decks { display: flex; flex-direction: column; gap: 8px; }
 /* 多选态的卷行（0.7.0 P11）：勾选靠左侧方块 + 行体加一道强调环，不改按钮本身的几何 */
