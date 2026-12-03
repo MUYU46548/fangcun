@@ -439,7 +439,7 @@ function switchMode(m: ArchMode): void {
 .archd-foot-text b { color: var(--ink); }
 .archd-foot-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .archd-foot-acts button { font-size: 12px; }
-.archd-reject-in { width: 280px; height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; font: inherit; font-size: 12px; background: #fff; color: var(--ink); }
+.archd-reject-in { width: 280px; height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; font: inherit; font-size: 12px; background: var(--card); color: var(--ink); }
 /* 生成中横幅 / 关闭确认（2026-11-05 暮雨第 2 条）——
    前者的唯一职责是"让你知道它还在跑、等了多久"；后者是"关掉要付什么代价"。
    两处都不编进度条：模型不回传进度，画一个 60% 就是假成功。 */

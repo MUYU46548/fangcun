@@ -140,7 +140,7 @@ function send(): void {
   padding: 7px 9px;
   font-size: 12.5px;
   color: var(--ink);
-  background: #fff;
+  background: var(--card);
   outline: none;
   resize: vertical;
 }

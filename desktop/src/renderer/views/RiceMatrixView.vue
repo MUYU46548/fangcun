@@ -1017,7 +1017,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-sub { font-size: 12.5px; color: var(--muted); max-width: 720px; line-height: 1.7; }
 .rice-head-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; align-self: flex-start; }
 .rice-projsel { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-.rice-projsel select { padding: 5px 9px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: #fff; color: var(--ink); outline: none; font-family: inherit; }
+.rice-projsel select { padding: 5px 9px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--card); color: var(--ink); outline: none; font-family: inherit; }
 .rice-refresh { margin-left: 0; align-self: flex-start; }
 
 .rice-stance {
