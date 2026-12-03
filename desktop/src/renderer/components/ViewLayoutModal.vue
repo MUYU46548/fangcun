@@ -18,7 +18,7 @@
 -->
 <template>
   <div class="vl-shell" @mousedown.self="$emit('close')">
-    <div class="vl-box" role="dialog" aria-label="顶部工具栏工作区" :data-custom="isCustom">
+    <div class="vl-box" role="dialog" aria-modal="true" aria-label="顶部工具栏工作区" :data-custom="isCustom">
       <div class="vl-head">
         <h3>顶部工具栏：选个工作区</h3>
         <span class="vl-sub">

@@ -66,7 +66,7 @@
         </div>
 
         <div class="ideas-sec" v-if="ctl.ideasDecided.length">
-          <div class="ideas-sec-h ideas-toggle" @click="ctl.ideasShowDecided = !ctl.ideasShowDecided">
+          <div class="ideas-sec-h ideas-toggle" role="button" tabindex="0" @click="ctl.ideasShowDecided = !ctl.ideasShowDecided" @keydown.enter.prevent="ctl.ideasShowDecided = !ctl.ideasShowDecided" @keydown.space.prevent="ctl.ideasShowDecided = !ctl.ideasShowDecided">
             <span>已经有结论 <em>{{ ctl.ideasDecided.length }}</em></span>
             <span class="ideas-caret">{{ ctl.ideasShowDecided ? '收起' : '展开' }}</span>
           </div>

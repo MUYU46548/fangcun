@@ -124,7 +124,19 @@ try {
   if (r && r.ok) {
     const lines = String(r.text || '').split('\n')
     const warns = lines.filter((l) => l.includes('⚠') && /核实|过时|判断不了/.test(l))
-    check('★★ 真跑时包里确实出现了新鲜度预警', warns.length > 0, 'none')
+    // ⚠ 2026-12-03：原来这条写死"真跑必须有预警"——那是在赌**当天数据恰好过期**。
+    // 契约补上「最后核实」之后数据是新鲜的，预警本来就不该出现；而这条断言会因此变红，
+    // 属于典型的"基线每天过期"。现在改成**和数据新鲜度对齐**：该警告才警告。
+    const freshMod = require(path.join(D, 'dist', 'shared', 'contextFreshness.js'))
+    const contractRaw = (() => { try { return fs.readFileSync(path.join(REPO, '立项契约.md'), 'utf-8') } catch { return '' } })()
+    const policyRaw = (() => { try { return fs.readFileSync(path.join(REPO, 'policies', 'fangcun-base.md'), 'utf-8') } catch { return '' } })()
+    const needsWarn = (txt) => {
+      const v = freshMod.judgeFreshness(txt)
+      return !v.hasAnchor || v.stale
+    }
+    const wantWarn = needsWarn(contractRaw) || needsWarn(policyRaw)
+    check('★★ 真跑的预警与数据新鲜度一致（不拿"今天数据恰好过期"当断言）',
+      (warns.length > 0) === wantWarn, `warns=${warns.length} want=${wantWarn}`)
     // 预警总字数必须很小 —— 它是来省上下文的，不许自己变成新的脂肪
     const warnChars = warns.reduce((n, l) => n + l.length, 0)
     check('★ 预警总字数 < 400（它是来省上下文的）', warnChars < 400, String(warnChars))

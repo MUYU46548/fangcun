@@ -105,6 +105,7 @@
         <input
           type="checkbox"
           class="todo-chk"
+          :aria-label="ctl.todoBatchMode ? '选择这条待办' : (todo.done ? '标记未完成' : '标记完成')"
           :checked="ctl.todoBatchMode ? ctl.selectedTodoBatch.includes(todo.id) : todo.done"
           @click.stop
           @change="ctl.todoBatchMode ? ctl.toggleTodoBatchSelect(todo.id) : ctl.toggleTodo(todo.id)"
@@ -112,7 +113,11 @@
         <div class="todo-body">
           <div class="todo-line">
             <span v-if="todo.pinned" class="todo-pin" title="已置顶">📌</span>
-            <span class="todo-title" @click.stop="ctl.todoBatchMode ? ctl.toggleTodoBatchSelect(todo.id) : ctl.openTodoEditor(todo)" title="点击编辑：内容 / 项目 / 优先级 / 到期日（多选模式下 = 勾选）">{{ todo.title }}</span>
+            <span class="todo-title" role="button" tabindex="0"
+              @click.stop="ctl.todoBatchMode ? ctl.toggleTodoBatchSelect(todo.id) : ctl.openTodoEditor(todo)"
+              @keydown.enter.prevent="ctl.todoBatchMode ? ctl.toggleTodoBatchSelect(todo.id) : ctl.openTodoEditor(todo)"
+              @keydown.space.prevent="ctl.todoBatchMode ? ctl.toggleTodoBatchSelect(todo.id) : ctl.openTodoEditor(todo)"
+              title="点击编辑：内容 / 项目 / 优先级 / 到期日（多选模式下 = 勾选）">{{ todo.title }}</span>
           </div>
           <div class="todo-line metas">
             <span class="todo-prio" :class="'prio-' + ctl.prioClass(todo.priority)">{{ localPriority(todo.priority) }}</span>
@@ -124,6 +129,7 @@
             <span v-if="todo.converted" class="todo-converted"
               :title="'已转成日志 ' + todo.converted + ' —— 折叠只是藏起来，不是删除'">⤴ 已转出</span>
             <button v-if="todo.converted" class="todo-conv-undo" type="button"
+              aria-label="撤销已转出标记"
               title="撤销“已转出”标记，恢复到常规列表" @click.stop="ctl.undoConverted(todo)">↩</button>
             <!-- 到期：日期 + 可选时间（2026-10-12）—— 有时分就显示到分钟，
                  这样“21:39”这种"某刻截止"（如额度重置后抢跑）一眼能读出。 -->

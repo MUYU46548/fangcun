@@ -334,7 +334,7 @@
 
         <!-- 已完成 = 默认只留这一行（2026-11-08 第 8 条）。
              点“展开已完成”才渲染下面整块 —— 几百个做完的阶段不该占满屏。 -->
-        <div v-if="isDone(s) && !showDone" class="plan-fold-hint" @click="showDone = true">
+        <div v-if="isDone(s) && !showDone" class="plan-fold-hint" role="button" tabindex="0" @click="showDone = true" @keydown.enter.prevent="showDone = true" @keydown.space.prevent="showDone = true">
           已完成 · 证据在卡里 · 点开看三块与裁决记录
         </div>
 
@@ -345,13 +345,13 @@
              点一下看三块；**待裁决的卡默认展开**（那正是要人做決定的地方，不该再点一次）。
              ⚠ 用 `foldKey` 记展开状态（`file::id`），与 `showDone` 那套分开 ——
                它们是两个维度（"完成了没" vs "这一张我展开看没看"）。 -->
-        <div v-else-if="!isExpanded(doc, s)" class="plan-fold-hint" @click="toggleStage(doc, s)">
+        <div v-else-if="!isExpanded(doc, s)" class="plan-fold-hint" role="button" tabindex="0" @click="toggleStage(doc, s)" @keydown.enter.prevent="toggleStage(doc, s)" @keydown.space.prevent="toggleStage(doc, s)">
           {{ s.what ? String(s.what).slice(0, 60) + (String(s.what).length > 60 ? '…' : '') : '点开看技术方案 / 照抄点 / 判据' }}
         </div>
 
         <template v-else>
           <!-- 展开态给一个收起按钮 —— 展开之后得能收回去，否则"点了就永远长" -->
-          <div class="plan-fold-hint on" @click="toggleStage(doc, s)">收起</div>
+          <div class="plan-fold-hint on" role="button" tabindex="0" @click="toggleStage(doc, s)" @keydown.enter.prevent="toggleStage(doc, s)" @keydown.space.prevent="toggleStage(doc, s)">收起</div>
           <div class="plan-what" v-if="s.what">{{ s.what }}</div>
 
         <div class="plan-block">
@@ -391,7 +391,7 @@
               <span class="plan-crit-raw" :title="explained(c).basis">{{ c }}</span>
             </li>
           </ul>
-          <div v-if="critMore(doc, s)" class="plan-crit-more" @click="toggleCrit(doc, s)">
+          <div v-if="critMore(doc, s)" class="plan-crit-more" role="button" tabindex="0" @click="toggleCrit(doc, s)" @keydown.enter.prevent="toggleCrit(doc, s)" @keydown.space.prevent="toggleCrit(doc, s)">
             {{ critMore(doc, s) }}
           </div>
         </div>
@@ -437,6 +437,7 @@
 
         <div class="plan-text" v-if="textTarget && textTarget.file === doc.file && textTarget.stageId === s.id">
           <textarea class="plan-ta font-[inherit]" v-model="text" rows="2"
+            :aria-label="textTarget.action === 'reject' ? '打回理由' : '修改内容'"
             :placeholder="textTarget.action === 'reject' ? '打回理由（必填）：哪里不成立、要改成什么样' : '改哪一句、改成什么'"></textarea>
           <div class="plan-text-acts">
             <Button variant="ghost" size="tool" @click="closeText()">取消</Button>

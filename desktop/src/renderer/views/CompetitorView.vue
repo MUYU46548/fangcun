@@ -227,7 +227,7 @@ onMounted(reload)
    不引入新的颜色或尺寸 —— 这是"别再做出一个丑的"最省力的办法。 */
 .cp { padding: 12px 16px 24px; max-width: 1080px; }
 .cp-head { display: flex; align-items: center; gap: 10px; }
-.cp-title { font-weight: 700; font-size: 15px; }
+.cp-title { font-weight: 700; font-size: 16px; }
 .cp-sub { color: var(--muted); font-size: 12px; }
 .cp-refresh { margin-left: auto; }
 
@@ -249,7 +249,7 @@ onMounted(reload)
   border: 1px solid var(--success); color: var(--success);
   background: var(--card); font-size: 12px;
 }
-.cp-stat { font-size: 13px; margin-bottom: 10px; }
+.cp-stat { font-size: 14px; margin-bottom: 10px; }
 .cp-stat b { font-variant-numeric: tabular-nums; }
 .cp-zero { color: var(--muted); font-size: 12px; margin-left: 6px; }
 
@@ -257,7 +257,7 @@ onMounted(reload)
   padding: 14px 16px; border-radius: 8px;
   border: 1px dashed var(--border); background: var(--card);
 }
-.cp-empty-h { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.cp-empty-h { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
 .cp-empty-p { color: var(--muted); font-size: 12px; line-height: 1.7; }
 
 .cp-row {
@@ -265,16 +265,16 @@ onMounted(reload)
   border: 1px solid var(--border); background: var(--card);
 }
 .cp-row-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.cp-proj { font-weight: 700; font-size: 13.5px; }
+.cp-proj { font-weight: 700; font-size: 14px; }
 .cp-badge {
-  font-size: 11px; padding: 1px 7px; border-radius: 5px;
+  font-size: 12px; padding: 1px 7px; border-radius: 5px;
   background: var(--tint); color: var(--muted);
 }
 .cp-badge.on { color: var(--accent); font-weight: 600; }
 .cp-badge.task { color: var(--muted); }
 .cp-act { margin-left: auto; }
 
-.cp-table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+.cp-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
 .cp-table th, .cp-table td {
   padding: 5px 10px; border-bottom: 1px solid var(--border);
   text-align: left; vertical-align: top;
@@ -292,7 +292,7 @@ onMounted(reload)
 }
 .cp-url a:hover { text-decoration: underline; }
 .cp-miss { color: var(--warning); }
-.cp-focus { color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.cp-focus { color: var(--muted); font-size: 14px; line-height: 1.6; }
 
 .cp-reports { margin-top: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cp-reports-h { font-size: 12px; color: var(--muted); }
@@ -316,12 +316,12 @@ onMounted(reload)
 .cp-modal-h {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 14px; border-bottom: 1px solid var(--border);
-  font-weight: 700; font-size: 13.5px;
+  font-weight: 700; font-size: 14px;
 }
 .cp-modal-h span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-modal-body {
   margin: 0; padding: 14px 16px; overflow: auto;
-  font-size: 12.5px; line-height: 1.75; white-space: pre-wrap; word-break: break-word;
+  font-size: 14px; line-height: 1.75; white-space: pre-wrap; word-break: break-word;
   color: var(--ink);
 }
 </style>

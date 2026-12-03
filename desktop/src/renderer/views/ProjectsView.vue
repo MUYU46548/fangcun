@@ -96,7 +96,7 @@
               title="绘制架构图：方寸只读扫源码，节点 = 真实目录、连线 = 真实 import / IPC 计数；先过校验、你点头才允许导出">✎ 绘制架构图</button>
           </div>
         </div>
-        <div class="tile tile-add" @click="ctl.openNewProject">
+        <div class="tile tile-add" role="button" tabindex="0" @click="ctl.openNewProject" @keydown.enter.prevent="ctl.openNewProject" @keydown.space.prevent="ctl.openNewProject">
           <div class="add-icon">+</div>
           <div class="add-text">添加项目</div>
         </div>
@@ -107,7 +107,7 @@
            “状态分布条 + 最近动态 + 阻塞/方针/结构地图缺口”——
            一眼能看出这个项目卡在哪、缺什么、下一步该点哪个按钮。 -->
       <div class="ovgrid" v-else-if="ctl.pvView === 'overview'">
-        <div v-for="p in ctl.projectStats" :key="p.id" class="ocard" @click="ctl.openProject(p)">
+        <div v-for="p in ctl.projectStats" :key="p.id" class="ocard" role="button" tabindex="0" @click="ctl.openProject(p)" @keydown.enter.prevent="ctl.openProject(p)" @keydown.space.prevent="ctl.openProject(p)">
           <div class="ohead">
             <span class="nm">{{ p.name }}</span>
             <span class="rp">{{ p.repo || '未登记工作目录' }}</span>
@@ -141,7 +141,7 @@
                     title="只从 registry.yaml 移除登记；任务卡与项目文件都不动">🗑 移除登记</Button>
           </div>
         </div>
-        <div class="ocard ocard-add" @click="ctl.openNewProject">
+        <div class="ocard ocard-add" role="button" tabindex="0" @click="ctl.openNewProject" @keydown.enter.prevent="ctl.openNewProject" @keydown.space.prevent="ctl.openNewProject">
           <div class="add-icon">+</div>
           <div class="add-text">添加项目</div>
         </div>
@@ -160,7 +160,7 @@
             <span class="ms-mini"><i :style="{ width: ctl.projectPercent(p.id) + '%' }"></i></span>
             <span class="ms-n">{{ p.activeTasks }}</span>
           </div>
-          <div class="ms-add" @click="ctl.openNewProject">＋ 添加项目</div>
+          <div class="ms-add" role="button" tabindex="0" @click="ctl.openNewProject" @keydown.enter.prevent="ctl.openNewProject" @keydown.space.prevent="ctl.openNewProject">＋ 添加项目</div>
         </div>
         <!-- 项目监控台（卡 task-20261009-001）：环形进度 + KPI 大数字 + 阻塞入口 + git 活动。
              健康度=左缘 4px 色条（契约“异常才显示”：stuck/dormant 才有，active/idle 干净白卡）。 -->

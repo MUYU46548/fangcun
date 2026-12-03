@@ -311,7 +311,7 @@ async function submit(): Promise<void> {
  * 右侧「这张卡会是什么样」是**卡片预览**，按看板卡样式（11px 小标签）不在这里抬。
  */
 [data-wo-modal] :deep(.tf-field label) {
-  font-size: 13px;
+  font-size: 14px;
 }
 [data-wo-modal] :deep(.tf-field input),
 [data-wo-modal] :deep(.tf-field select),

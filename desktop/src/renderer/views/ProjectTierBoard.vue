@@ -43,7 +43,7 @@
             @keyup.enter="commitRename(t)"
             @blur="commitRename(t)"
           />
-          <span v-else class="tier-label-txt" title="点一下改名" @click="startRename(t)">{{ t.label }}</span>
+          <span v-else class="tier-label-txt" role="button" tabindex="0" title="点一下改名" @click="startRename(t)" @keydown.enter.prevent="startRename(t)" @keydown.space.prevent="startRename(t)">{{ t.label }}</span>
           <button class="tier-del" title="删掉这一档（档里的项目回到“未分档”）" @click.stop="removeTier(t)">✕</button>
         </div>
         <div class="tier-items">

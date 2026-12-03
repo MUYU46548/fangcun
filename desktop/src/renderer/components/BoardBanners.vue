@@ -83,25 +83,25 @@ const age = (d: unknown) => formatAge(Number(d))
 
 <style scoped>
 .archive-overdue-bar {
-  margin: 8px 16px 0; padding: 8px 12px; background: #f4f8ff; border: 1px solid #d6e4f7;
+  margin: 8px 16px 0; padding: 8px 12px; background:var(--info-soft); border: 1px solid var(--info-soft);
   border-radius: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   font-size: 12px; color: var(--ink); position: relative; z-index: 2;
 }
 .archive-overdue-bar b { color: var(--accent); }
-.archive-overdue-bar .ghost { font-size: 11.5px; padding: 4px 10px; }
+.archive-overdue-bar .ghost { font-size: 12px; padding: 4px 10px; }
 .archive-overdue-bar span { flex: 1 1 320px; }
 
 /* 待验收欠条：青绿 —— 它是待办事项，不是事故 */
 .review-bar {
-  margin: 8px 16px 0; padding: 8px 12px; background: #f2f9f3; border: 1px solid #cfe6d3;
+  margin: 8px 16px 0; padding: 8px 12px; background:var(--success-soft); border: 1px solid var(--success-line);
   border-radius: 10px; display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
   font-size: 12px; color: var(--ink); position: relative; z-index: 2;
 }
 .review-ico { color: var(--success); font-weight: 700; }
 .review-txt { flex: 0 1 auto; }
 .review-bar b { color: var(--success); }
-.review-bar .ghost { font-size: 11.5px; padding: 4px 10px; }
-.review-why { flex: 1 1 260px; text-align: right; font-size: 10.5px; color: var(--muted); }
+.review-bar .ghost { font-size: 12px; padding: 4px 10px; }
+.review-why { flex: 1 1 260px; text-align: right; font-size: 12px; color: var(--muted); }
 .review-panel {
   margin: 6px 16px 0; padding: 6px 10px; background: var(--card); border: 1px solid var(--border);
   border-radius: 10px; position: relative; z-index: 2; max-height: 46vh; overflow: auto;
@@ -109,9 +109,9 @@ const age = (d: unknown) => formatAge(Number(d))
 .review-row { display: flex; align-items: center; gap: 10px; padding: 7px 2px; border-bottom: 1px dashed var(--border); flex-wrap: wrap; }
 .review-row:last-of-type { border-bottom: none; }
 .review-main { flex: 1 1 320px; min-width: 0; }
-.review-title { font-size: 12.5px; font-weight: 600; }
-.review-id { margin-left: 7px; font-size: 10.5px; color: var(--muted); font-weight: 400; }
-.review-sub { margin-top: 2px; font-size: 11.5px; color: var(--muted); }
-.review-row .ok, .review-row .danger { font-size: 11.5px; padding: 3px 9px; flex: 0 0 auto; }
-.review-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-2); font-size: 10.5px; color: var(--muted); }
+.review-title { font-size: 14px; font-weight: 600; }
+.review-id { margin-left: 7px; font-size: 12px; color: var(--muted); font-weight: 400; }
+.review-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.review-row .ok, .review-row .danger { font-size: 12px; padding: 3px 9px; flex: 0 0 auto; }
+.review-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--muted); }
 </style>

@@ -79,5 +79,5 @@ const launchpadCtl = ctl
 
 <style scoped>
 /* 启动方式提示（2026-11-11 卡 564d7ba9）：一行小字，说清哪类会挂在方寸进程树里 */
-.lp-exectip { display: block; margin-top: 4px; font-size: 11px; opacity: .75; line-height: 1.7; }
+.lp-exectip { display: block; margin-top: 4px; font-size: 12px; opacity: .75; line-height: 1.7; }
 </style>

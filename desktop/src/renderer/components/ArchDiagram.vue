@@ -386,22 +386,22 @@ function switchMode(m: ArchMode): void {
 .archd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line-2); padding-right: 26px; }
 .archd-head-main { display: flex; flex-direction: column; gap: 2px; }
 .archd-ttl { font-size: 16px; font-weight: 700; }
-.archd-sub { font-size: 11.5px; color: var(--muted); }
+.archd-sub { font-size: 12px; color: var(--muted); }
 /* 图种选择器（2026-12-02）：四个短名并排，选中的用主色；不占第二行 */
 .archd-modes { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.archd-modes :deep(button) { height: 24px; padding: 0 8px; font-size: 11px; }
-.archd-mode-note { font-size: 10.5px; color: var(--muted); }
-.archd-text { font-size: 11.5px; color: var(--ink); background: var(--tint-3); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; }
-.archd-ver { font-size: 10.5px; font-weight: 700; color: #7a5a12; background: #fbf3df; border: 1px solid #e8d6a6; border-radius: 999px; padding: 2px 8px; }
-.archd-ok { font-size: 11px; font-weight: 700; color: #3f6b3a; background: #e9f3e4; border: 1px solid #bcd4b4; border-radius: 999px; padding: 2px 8px; }
+.archd-modes :deep(button) { height: 24px; padding: 0 8px; font-size: 12px; }
+.archd-mode-note { font-size: 12px; color: var(--muted); }
+.archd-text { font-size: 12px; color: var(--ink); background: var(--tint-3); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; }
+.archd-ver { font-size: 12px; font-weight: 700; color:var(--warn-text); background:var(--warning-soft); border: 1px solid var(--warn-text); border-radius: 999px; padding: 2px 8px; }
+.archd-ok { font-size: 12px; font-weight: 700; color:var(--ok-text); background:var(--success-soft); border: 1px solid var(--ok-text); border-radius: 999px; padding: 2px 8px; }
 .archd-grow { flex: 1; }
 .archd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 12px; padding: 10px 0 6px; }
 /* 缩放容器（2026-12-01）：图太宽时给一条自己的工具栏，100% = 原图像素 */
 .archd-canvas-wrap { position: relative; min-height: 0; display: flex; flex-direction: column; }
 .archd-zoom { position: absolute; top: 8px; right: 12px; z-index: 2; display: flex; align-items: center; gap: 3px;
   padding: 3px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: var(--shadow-card); }
-.archd-zoom-pct { min-width: 38px; text-align: center; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.archd-zoom :deep(button) { height: 24px; padding: 0 7px; font-size: 11.5px; }
+.archd-zoom-pct { min-width: 38px; text-align: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.archd-zoom :deep(button) { height: 24px; padding: 0 7px; font-size: 12px; }
 /* ⚠ 2026-11-23：`scrollbar-gutter: stable` 这条**测试早就要求了、代码里一直没有**。
    `renderer-web-assert.js:9705` 原文：「反例自证过：去掉 scrollbar-gutter 后 ① 会红（2026-11-21）」
    —— 但那次修复从没提交进 0.7.8（0.7.8 的 dist CSS 里也没有），于是 0.7.8 每次跑都红这一条。
@@ -413,29 +413,29 @@ function switchMode(m: ArchMode): void {
 .archd-side-block { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; background: var(--card); }
 .archd-side-h { font-size: 12px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .archd-side-h.miss { color: var(--warning); }
-.archd-side-n { font-size: 10.5px; font-weight: 400; color: var(--muted); }
-.archd-side-note { font-size: 11.5px; color: var(--muted); line-height: 1.65; margin-top: 4px; }
+.archd-side-n { font-size: 12px; font-weight: 400; color: var(--muted); }
+.archd-side-note { font-size: 12px; color: var(--muted); line-height: 1.65; margin-top: 4px; }
 .archd-side-list { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
-.archd-side-item { font-size: 11px; color: var(--ink); line-height: 1.55; word-break: break-all; }
-.archd-side-none { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.archd-side-item { font-size: 12px; color: var(--ink); line-height: 1.55; word-break: break-all; }
+.archd-side-none { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .archd-gen { font-weight: 600; }
-.archd-exclude { margin-top: 8px; width: 100%; font-size: 11.5px; height: 26px; color: #8a4d47; border-color: #e2c4c4; }
-.archd-gate { display: flex; gap: 6px; margin-top: 6px; font-size: 11px; line-height: 1.5; }
-.archd-gate .ag-i { flex: none; width: 12px; font-weight: 700; color: #3f6b3a; }
-.archd-gate.bad .ag-i { color: #b03a2e; }
-.archd-gate.warn .ag-i { color: #a8761a; }
+.archd-exclude { margin-top: 8px; width: 100%; font-size: 12px; height: 26px; color:var(--danger-text); border-color:var(--danger-line); }
+.archd-gate { display: flex; gap: 6px; margin-top: 6px; font-size: 12px; line-height: 1.5; }
+.archd-gate .ag-i { flex: none; width: 12px; font-weight: 700; color:var(--ok-text); }
+.archd-gate.bad .ag-i { color:var(--danger-text); }
+.archd-gate.warn .ag-i { color:var(--warn-text); }
 .archd-gate .ag-b { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .archd-gate .ag-d { color: var(--muted); }
-.archd-gate.bad .ag-d { color: #8a4343; }
-.archd-gate .ag-f { color: #7d7889; font-size: 10.5px; }
-.archd-gate-sum { margin-top: 8px; font-size: 11px; line-height: 1.55; padding: 6px 8px; border-radius: 7px; }
-.archd-gate-sum.bad { color: #8a4343; background: #fbf1f0; border: 1px solid #efd9d6; }
+.archd-gate.bad .ag-d { color:var(--danger-text); }
+.archd-gate .ag-f { color:var(--muted); font-size: 12px; }
+.archd-gate-sum { margin-top: 8px; font-size: 12px; line-height: 1.55; padding: 6px 8px; border-radius: 7px; }
+.archd-gate-sum.bad { color:var(--danger-text); background:var(--danger-soft); border: 1px solid var(--danger-text); }
 .archd-side-item.ex { display: flex; align-items: center; gap: 6px; }
-.archd-reject-why { margin-top: 6px; font-size: 10.5px; line-height: 1.55; color: #8a4343; background: #fbf1f0; border: 1px solid #efd9d6; border-radius: 6px; padding: 4px 7px; }
+.archd-reject-why { margin-top: 6px; font-size: 12px; line-height: 1.55; color:var(--danger-text); background:var(--danger-soft); border: 1px solid var(--danger-text); border-radius: 6px; padding: 4px 7px; }
 .archd-side-item.ex span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ex-back { flex: none; font-size: 10.5px; height: 22px; padding: 0 6px; }
+.ex-back { flex: none; font-size: 12px; height: 22px; padding: 0 6px; }
 .archd-foot { padding-top: 8px; border-top: 1px solid var(--line-2); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.archd-foot-text { flex: 1 1 320px; font-size: 10.5px; color: var(--muted); line-height: 1.6; }
+.archd-foot-text { flex: 1 1 320px; font-size: 12px; color: var(--muted); line-height: 1.6; }
 .archd-foot-text b { color: var(--ink); }
 .archd-foot-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .archd-foot-acts button { font-size: 12px; }
@@ -447,10 +447,10 @@ function switchMode(m: ArchMode): void {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin: 0 14px 8px; padding: 7px 10px; border-radius: 8px;
   background: var(--tint); border: 1px solid var(--border);
-  font-size: 11.5px; line-height: 1.6; color: var(--ink);
+  font-size: 12px; line-height: 1.6; color: var(--ink);
 }
 .archd-busybar b { color: var(--accent); }
-.archd-busybar-note { font-size: 11px; color: var(--muted); }
+.archd-busybar-note { font-size: 12px; color: var(--muted); }
 .archd-busybar-dot {
   flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
   animation: archd-pulse 1.1s ease-in-out infinite;
@@ -463,7 +463,7 @@ function switchMode(m: ArchMode): void {
   .archd-side { max-height: 260px; }
   .archd-reject-in { width: 100%; }
 }
-.archd-last { font-size: 10.5px; color: var(--muted); margin-right: 6px; }
+.archd-last { font-size: 12px; color: var(--muted); margin-right: 6px; }
 .archd-last.bad { color: var(--warning); }
 .archd-cancel { font-weight: 600; }
 </style>

@@ -1011,18 +1011,18 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 /* ── 页头 ─────────────────────────────────────────────── */
 .rice-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
 .rice-head-main { display: flex; flex-direction: column; gap: 4px; }
-.rice-eyebrow { font-size: 11px; letter-spacing: .16em; font-weight: 700; color: var(--accent); text-transform: uppercase; }
-.rice-ttl { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.rice-eyebrow { font-size: 12px; letter-spacing: .16em; font-weight: 700; color: var(--accent); text-transform: uppercase; }
+.rice-ttl { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
 .rice-ttl-dim { color: var(--muted); font-weight: 600; }
-.rice-sub { font-size: 12.5px; color: var(--muted); max-width: 720px; line-height: 1.7; }
+.rice-sub { font-size: 14px; color: var(--muted); max-width: 720px; line-height: 1.7; }
 .rice-head-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; align-self: flex-start; }
-.rice-projsel { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.rice-projsel { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .rice-projsel select { padding: 5px 9px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--card); color: var(--ink); outline: none; font-family: inherit; }
 .rice-refresh { margin-left: 0; align-self: flex-start; }
 
 .rice-stance {
   margin-top: 14px; display: inline-block;
-  font-size: 12.5px; font-weight: 600; color: var(--ink);
+  font-size: 14px; font-weight: 600; color: var(--ink);
   background: var(--tint); border: 1px solid var(--line-2); border-radius: 999px; padding: 7px 14px;
 }
 .rice-where { margin-top: 8px; font-size: 12px; color: var(--muted); }
@@ -1035,13 +1035,13 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-kpi.accent { border-color: var(--accent); background: linear-gradient(178deg, var(--tint) 0%, var(--card) 72%); }
 .rice-kpi.over { border-color: var(--danger); }
 .rice-kpi.tight { border-color: var(--warning); }
-.rice-kpi-label { font-size: 11.5px; color: var(--muted); }
-.rice-kpi-val { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; line-height: 1.15; }
+.rice-kpi-label { font-size: 12px; color: var(--muted); }
+.rice-kpi-val { font-size: 24px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; line-height: 1.15; }
 .rice-kpi.accent .rice-kpi-val { color: var(--accent); }
 .rice-kpi.over .rice-kpi-val { color: var(--danger); }
 .rice-kpi.tight .rice-kpi-val { color: var(--warning); }
-.rice-kpi-u { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
-.rice-kpi-foot { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.rice-kpi-u { font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
+.rice-kpi-foot { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
 /* ── 预算护栏 ─────────────────────────────────────────── */
 .rice-budget {
@@ -1052,7 +1052,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-budget label { font-weight: 600; color: var(--ink); }
 .rice-budget-hint b { color: var(--success); }
 .rice-budget-hint b.over { color: var(--danger); }
-.rice-guard { flex-basis: 100%; font-size: 11.5px; color: var(--muted); }
+.rice-guard { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .rice-guard.tight { color: var(--warning); }
 .rice-guard.over { color: var(--danger); }
 
@@ -1061,16 +1061,16 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-sec-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .rice-sec-h h3 { font-size: 16px; font-weight: 700; }
 .rice-no {
-  font-size: 11px; font-weight: 700; color: var(--card); background: var(--ink);
+  font-size: 12px; font-weight: 700; color: var(--card); background: var(--ink);
   width: 20px; height: 20px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
   flex: 0 0 auto; transform: translateY(1px);
 }
-.rice-hint { margin-left: auto; font-size: 11.5px; color: var(--muted); text-align: right; }
+.rice-hint { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; }
 .rice-panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px 12px; }
 
 /* ── 筛选 chips ───────────────────────────────────────── */
 .rice-chips { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); }
-.rice-chips-label { font-size: 11.5px; color: var(--muted); margin-right: 2px; }
+.rice-chips-label { font-size: 12px; color: var(--muted); margin-right: 2px; }
 .rice-chip {
   display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
   font-family: inherit; font-size: 12px; font-weight: 600; color: var(--ink);
@@ -1085,27 +1085,27 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-chip-dot.lv1 { background: var(--warning); }
 .rice-chip-dot.lv2 { background: var(--muted); }
 .rice-chip-dot.lvx { background: transparent; border: 1.3px dashed var(--danger); }
-.rice-chip-n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rice-chip-n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rice-grow { flex: 1; }
-.rice-size-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.rice-size-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .rice-size { border: 1.3px solid var(--line-2); border-radius: 50%; display: block; }
 
 /* ── 散点 ─────────────────────────────────────────────── */
 .rice-plotwrap { position: relative; padding-top: 6px; min-height: 460px; }
 /* 筛选后没有气泡：图不能塌成一条线，明说原因 */
 .rice-plot-empty { position: absolute; inset: 36px 12px 12px; display: flex; align-items: center; justify-content: center;
-  font-size: 12.5px; color: var(--muted); text-align: center; background: var(--card); pointer-events: none; }
+  font-size: 14px; color: var(--muted); text-align: center; background: var(--card); pointer-events: none; }
 .rice-svg { width: 100%; height: auto; display: block; }
 .rice-quad-fill { fill: var(--tint-3); }
 .rice-quad-fill.q-do { fill: var(--tint); }
 .rice-grid { stroke: var(--line-2); stroke-width: 1; opacity: .55; }
 .rice-split { stroke: var(--accent); stroke-width: 1.1; stroke-dasharray: 5 4; opacity: .45; }
 .rice-threshold { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 2 4; opacity: .8; }
-.rice-threshold-t { font-size: 10px; fill: var(--accent); }
+.rice-threshold-t { font-size: 12px; fill: var(--accent); }
 .rice-axis-line { stroke: var(--border); stroke-width: 1.2; }
-.rice-axis { font-size: 10px; fill: var(--muted); }
-.rice-axis-title { font-size: 11.5px; fill: var(--muted); font-weight: 600; }
-.rice-quad-label { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; }
+.rice-axis { font-size: 12px; fill: var(--muted); }
+.rice-axis-title { font-size: 12px; fill: var(--muted); font-weight: 600; }
+.rice-quad-label { font-size: 12px; font-weight: 700; letter-spacing: .04em; }
 .rice-quad-label.q-do { fill: var(--accent); }
 .rice-quad-label.q-plan { fill: var(--muted); }
 .rice-quad-label.q-fill { fill: var(--muted); opacity: .8; }
@@ -1117,7 +1117,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-bubble.lv2 { fill: var(--muted); stroke: var(--muted); }
 .rice-bubble.lvx { fill: var(--card); stroke: var(--danger); stroke-dasharray: 4 3; fill-opacity: .5; }
 .rice-pt:hover .rice-bubble, .rice-pt.on .rice-bubble { fill-opacity: .32; stroke-width: 2.2; }
-.rice-bubble-n { font-size: 11px; font-weight: 700; pointer-events: none; }
+.rice-bubble-n { font-size: 12px; font-weight: 700; pointer-events: none; }
 .rice-bubble-n.lv0 { fill: var(--accent); }
 .rice-bubble-n.lv1 { fill: var(--warning); }
 .rice-bubble-n.lv2 { fill: var(--muted); }
@@ -1132,32 +1132,32 @@ async function copyKickoff(it: RiceItem): Promise<void> {
   background: var(--tint-3); padding: 10px 12px; font-size: 12px;
   height: 158px; box-sizing: border-box; overflow-y: auto;
 }
-.rice-detail-empty { color: var(--muted); font-size: 11.5px; }
+.rice-detail-empty { color: var(--muted); font-size: 12px; }
 .rice-detail-idle { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 10px; color: var(--muted); line-height: 1.7; }
-.rice-detail-idle-h { font-size: 11.5px; }
-.rice-detail-idle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; font-size: 11px; }
+.rice-detail-idle-h { font-size: 12px; }
+.rice-detail-idle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; font-size: 12px; }
 .rice-detail-idle-grid b { color: var(--ink); font-weight: 600; }
 .rice-detail-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.rice-detail-rank { font-size: 10.5px; font-weight: 700; color: var(--card); background: var(--ink); padding: 1px 6px; border-radius: 5px; }
+.rice-detail-rank { font-size: 12px; font-weight: 700; color: var(--card); background: var(--ink); padding: 1px 6px; border-radius: 5px; }
 .rice-detail-rank.lv0 { background: var(--accent); }
 .rice-detail-title { font-weight: 700; }
 .rice-detail-score { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
-.rice-detail-score span:first-child { font-size: 10.5px; color: var(--muted); letter-spacing: .04em; }
-.rice-detail-score b { font-size: 19px; font-weight: 700; }
-.rice-detail-formula { margin-left: auto; font-size: 11px; color: var(--muted); }
-.rice-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin-top: 6px; color: var(--muted); font-size: 11.5px; }
+.rice-detail-score span:first-child { font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.rice-detail-score b { font-size: 20px; font-weight: 700; }
+.rice-detail-formula { margin-left: auto; font-size: 12px; color: var(--muted); }
+.rice-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .rice-detail-grid b { color: var(--ink); font-weight: 600; }
 .rice-detail-note { margin-top: 6px; color: var(--ink); font-size: 12px; line-height: 1.6; }
-.rice-detail-hint { margin-top: 6px; font-size: 11px; color: var(--muted);
+.rice-detail-hint { margin-top: 6px; font-size: 12px; color: var(--muted);
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.rice-kick { font-size: 11px; padding: 2px 8px; line-height: 1.6; }
-.rice-mx-note { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); font-size: 11.5px; color: var(--muted); line-height: 1.8; }
+.rice-kick { font-size: 12px; padding: 2px 8px; line-height: 1.6; }
+.rice-mx-note { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--muted); line-height: 1.8; }
 .rice-mx-note b { color: var(--ink); font-weight: 600; }
 
 /* ── 表格 ─────────────────────────────────────────────── */
 .rice-tablewrap { overflow: auto; min-height: 220px; }
 .rice-table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 1040px; table-layout: auto; }
-.rice-table th { text-align: left; font-size: 10.5px; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 0 6px 9px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.rice-table th { text-align: left; font-size: 12px; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 0 6px 9px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .rice-table td { padding: 7px 6px; border-bottom: 1px solid var(--line-2); text-align: left; vertical-align: middle; }
 .rice-table tbody tr { transition: background .14s; }
 .rice-table tbody tr:hover { background: var(--tint-2); }
@@ -1169,10 +1169,10 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-rank { font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; width: 34px; }
 .rice-table tbody tr.lv0 .rice-rank { color: var(--accent); }
 .rice-name { min-width: 170px; max-width: 280px; }
-.rice-title { font-weight: 600; font-size: 12.5px; line-height: 1.4; }
-.rice-title-note { font-size: 11px; color: var(--muted); margin-top: 1px; line-height: 1.45; }
-.rice-eid, .rice-origin { font-size: 10.5px; color: var(--muted); }
-.rice-proj { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.rice-title { font-weight: 600; font-size: 14px; line-height: 1.4; }
+.rice-title-note { font-size: 12px; color: var(--muted); margin-top: 1px; line-height: 1.45; }
+.rice-eid, .rice-origin { font-size: 12px; color: var(--muted); }
+.rice-proj { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .rice-num { width: 48px; padding: 3px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--ink); }
 .rice-sel { padding: 3px 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--ink); max-width: 86px; }
 .rice-score-cell { text-align: right; white-space: nowrap; }
@@ -1183,7 +1183,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-table tbody tr.lv1 .rice-bar i { background: var(--warning); }
 .rice-table tbody tr.lvx .rice-bar i { background: var(--danger); }
 .rice-score-v { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
-.rice-badge { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; letter-spacing: .03em; white-space: nowrap; }
+.rice-badge { display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 5px; letter-spacing: .03em; white-space: nowrap; }
 .rice-badge.lv0 { background: var(--accent); color: var(--card); }
 .rice-badge.lv1 { background: var(--tint); color: var(--ink); }
 .rice-badge.lv2 { background: var(--tint-3); color: var(--muted); border: 1px solid var(--border); }
@@ -1191,26 +1191,26 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-verdict { white-space: nowrap; }
 .rice-vd { font-weight: 600; margin-right: 6px; }
 .rice-vd.cut { color: var(--danger); }
-.rice-did { font-size: 10.5px; color: var(--muted); }
-.rice-vbtn { padding: 2px 8px; font-size: 11px; margin-right: 4px; }
+.rice-did { font-size: 12px; color: var(--muted); }
+.rice-vbtn { padding: 2px 8px; font-size: 12px; margin-right: 4px; }
 .rice-vbtn.cut { color: var(--danger); }
 .rice-none { color: var(--muted); text-align: center !important; padding: 16px !important; }
-.rice-tbl-foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); display: flex; gap: 16px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+.rice-tbl-foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 
 /* ── 为什么做，为什么砍 ───────────────────────────────── */
 .rice-why { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); display: grid; grid-template-columns: 210px 1fr; gap: 24px; padding: 20px 22px; }
 .rice-why-sig { border-right: 1px solid var(--line-2); padding-right: 20px; display: flex; flex-direction: column; }
-.rice-why-role { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--accent); }
+.rice-why-role { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--accent); }
 .rice-why-nm { font-size: 16px; font-weight: 700; margin-top: 4px; }
-.rice-why-mt { font-size: 11.5px; color: var(--muted); margin-top: 8px; line-height: 1.75; }
+.rice-why-mt { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.75; }
 .rice-why-stats { margin-top: 14px; display: flex; flex-direction: column; gap: 7px; }
-.rice-why-stat { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; color: var(--muted); }
-.rice-why-stat b { font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.rice-why-stat { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--muted); }
+.rice-why-stat b { font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .rice-why-stat b.over { color: var(--warning); }
-.rice-why-sig-note { margin-top: auto; padding-top: 14px; font-size: 10.5px; color: var(--muted); line-height: 1.75; }
+.rice-why-sig-note { margin-top: auto; padding-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.75; }
 .rice-why-body { min-width: 0; }
 .rice-why-h { font-size: 14px; font-weight: 700; }
-.rice-why-sub { margin-left: 8px; font-weight: 400; font-size: 11.5px; color: var(--muted); }
+.rice-why-sub { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted); }
 .rice-why-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
 .rice-why-t { font-size: 12px; font-weight: 600; color: var(--success); margin-bottom: 6px; }
 .rice-why-t.cut { color: var(--danger); }
@@ -1218,9 +1218,9 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-why-row b { font-weight: 600; }
 .rice-why-reason { color: var(--muted); line-height: 1.6; }
 .rice-why-reason.missing { color: var(--warning); }
-.rice-why-ev { color: var(--muted); font-size: 11px; }
+.rice-why-ev { color: var(--muted); font-size: 12px; }
 .rice-why-act { margin-top: 4px; }
-.rice-why-btn { font-size: 10.5px; padding: 1px 7px; line-height: 1.7; }
+.rice-why-btn { font-size: 12px; padding: 1px 7px; line-height: 1.7; }
 .rice-why-edit { display: flex; flex-direction: column; gap: 4px; }
 .rice-why-edit textarea {
   width: 100%; box-sizing: border-box; min-height: 48px; resize: vertical;
@@ -1228,23 +1228,23 @@ async function copyKickoff(it: RiceItem): Promise<void> {
   font-family: inherit; font-size: 12px; line-height: 1.6; color: var(--ink); background: var(--card); outline: none;
 }
 .rice-why-edit-act { display: flex; gap: 6px; }
-.rice-why-none, .rice-why-empty { font-size: 11.5px; color: var(--muted); }
+.rice-why-none, .rice-why-empty { font-size: 12px; color: var(--muted); }
 .rice-why-empty { margin-top: 10px; }
-.rice-why-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-2); font-size: 11.5px; color: var(--muted); }
+.rice-why-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--muted); }
 .rice-verdicts { margin-top: 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .rice-vd-block { border-left: 3px solid var(--line-2); padding-left: 9px; }
 .rice-vd-block.lv0 { border-color: var(--accent); }
 .rice-vd-block.lv1 { border-color: var(--warning); }
 .rice-vd-block.lvx { border-color: var(--danger); }
-.rice-vd-label { font-size: 11px; color: var(--muted); }
-.rice-vd-v { font-size: 12.5px; font-weight: 700; margin-top: 1px; }
-.rice-vd-d { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+.rice-vd-label { font-size: 12px; color: var(--muted); }
+.rice-vd-v { font-size: 14px; font-weight: 700; margin-top: 1px; }
+.rice-vd-d { font-size: 12px; color: var(--muted); margin-top: 1px; }
 
 /* ── 局限 / 页脚 ──────────────────────────────────────── */
 .rice-limits { margin-top: 22px; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: 12px; background: var(--tint-3); }
 .rice-limits-h { font-size: 12px; font-weight: 700; margin-bottom: 5px; }
-.rice-limit { font-size: 11px; color: var(--muted); line-height: 1.65; }
-.rice-foot { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+.rice-limit { font-size: 12px; color: var(--muted); line-height: 1.65; }
+.rice-foot { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .rice-formula { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--card); border: 1px solid var(--border); border-radius: 7px; padding: 3px 9px; }
 
 .rice-err { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 10px; color: var(--danger); background: var(--card); }
@@ -1253,7 +1253,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
 .rice-empty-sub { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.8; }
 .rice-empty-sub b { color: var(--ink); font-weight: 600; }
 .rice-empty-act { margin-top: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.rice-empty-foot { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-2); font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+.rice-empty-foot { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-2); font-size: 12px; color: var(--muted); line-height: 1.7; }
 
 @media (max-width: 900px) {
   .rice-kpis { grid-template-columns: repeat(2, 1fr); }

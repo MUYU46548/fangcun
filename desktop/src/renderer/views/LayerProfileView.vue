@@ -283,7 +283,7 @@ onMounted(() => { void reload(false) })
 <style scoped>
 .lp { padding: 12px 16px 24px; }
 .lp-head { display: flex; align-items: center; gap: 10px; }
-.lp-title { font-weight: 700; font-size: 15px; }
+.lp-title { font-weight: 700; font-size: 16px; }
 .lp-sub { color: var(--muted); font-size: 12px; }
 .lp-at { color: var(--muted); font-size: 12px; margin-left: auto; }
 .lp-refresh { margin-left: 8px; }
@@ -300,10 +300,10 @@ onMounted(() => { void reload(false) })
 .lp-one { display: block; }
 .lp-tab {
   padding: 4px 12px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--border); background: transparent; color: var(--ink); font-size: 13px;
+  border: 1px solid var(--border); background: transparent; color: var(--ink); font-size: 14px;
 }
-.lp-tab.on { background: var(--accent); color: #fff; border-color: var(--accent); }
-.lp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lp-tab.on { background: var(--accent); color:var(--on-solid); border-color: var(--accent); }
+.lp-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .lp-table th, .lp-table td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; }
 .lp-table th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .lp-table td.num, .lp-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -317,7 +317,7 @@ onMounted(() => { void reload(false) })
   margin-bottom: 12px; padding: 8px 12px; border-radius: 6px;
   border: 1px solid var(--warning); background: var(--card);
 }
-.lp-anom-h { font-weight: 700; font-size: 13px; margin-bottom: 6px; color: var(--warning); }
+.lp-anom-h { font-weight: 700; font-size: 14px; margin-bottom: 6px; color: var(--warning); }
 .lp-anom-row { font-size: 12px; margin: 3px 0; }
 .lp-anom-k {
   display: inline-block; min-width: 90px; color: var(--warning); font-weight: 700;
@@ -325,24 +325,24 @@ onMounted(() => { void reload(false) })
 .lp-one-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .lp-sel {
   padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border);
-  background: var(--card); color: var(--ink); font-size: 13px;
+  background: var(--card); color: var(--ink); font-size: 14px;
 }
 .lp-spec { color: var(--muted); font-size: 12px; }
 .lp-spec.bad { color: var(--danger); }
 .lp-miss {
   padding: 10px 12px; border-radius: 6px; border: 1px solid var(--danger);
-  color: var(--danger); font-size: 13px;
+  color: var(--danger); font-size: 14px;
 }
 .lp-verdict {
   padding: 10px 12px; border-radius: 6px; border: 1px solid var(--accent);
-  background: var(--card); font-size: 13px; line-height: 1.6; margin-bottom: 12px;
+  background: var(--card); font-size: 14px; line-height: 1.6; margin-bottom: 12px;
 }
 .lp-sec { margin-bottom: 16px; }
-.lp-sec-h { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.lp-sec-h { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
 .lp-sec-s { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 8px; }
 .lp-hint { color: var(--muted); font-size: 12px; margin-top: 6px; line-height: 1.6; }
 .lp-skip { font-size: 12px; margin: 2px 0; }
 .lp-skip code { color: var(--muted); }
 .lp-why { color: var(--muted); margin-left: 8px; }
-.lp-empty { color: var(--muted); font-size: 13px; padding: 16px 0; }
+.lp-empty { color: var(--muted); font-size: 14px; padding: 16px 0; }
 </style>

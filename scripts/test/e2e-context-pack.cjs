@@ -271,5 +271,53 @@ check('maxTasks 生效（只列 1 张，且说明还有多少）',
   '')
 check('★ 中文标点 / 表格竖线没被转义或吃掉（原文照搬）', lt.indexOf('| 运行环境 | Windows 11 |') >= 0)
 
+// ── 7. 续作单（2026-12-03 · 暮雨：「派出去本身就是上下文污染」）──────────
+//
+// 判据不是"变短"（乱删都能变短），是**只带这一步要的东西**：
+// ① 开工拷问 + 本卡原文 + 硬约束；② 契约/方针/决策/卡清单/日志一律不出包；
+// ③ 没关联卡要**明说**，不许静默；④ 全量单一点没被改坏（上面的 1~6 就是它）。
+console.log('\n---- 7. 续作单：只带本卡，不再拖项目全史 ----')
+{
+  const cont = cp.buildContextPack('full', { mode: 'continuation', taskIds: ['t-hi'] })
+  const ct = String(cont.text || '')
+  check('续作单生成成功', cont.ok, cont.error)
+  check('★ mode 标成 continuation', cont.mode === 'continuation', String(cont.mode))
+  check('★★ 带开工拷问（硬闸原样保留）', ct.indexOf('开工拷问') >= 0 && ct.indexOf('完成判据') >= 0)
+  check('★★ 本卡在：标题 + id', ct.indexOf('## 本卡') >= 0 && ct.indexOf('高优先级的活') >= 0 && ct.indexOf('t-hi') >= 0)
+  check('★★ 本卡的方案原文在（不摘要）', ct.indexOf('先改 core.py 的解析入口') >= 0)
+  check('★★ 契约节不在', ct.indexOf('## 1. 这个项目的边界') < 0)
+  check('★★ 决策节不在（项目全史不进续作单）', ct.indexOf('## 4. 已经拍板的事') < 0)
+  check('★★ 未完成卡清单不在', ct.indexOf('## 5. 还没做完的卡') < 0)
+  check('★ 日志清单不在', ct.indexOf('## 6. 最近做了什么') < 0)
+  check('★ 硬约束留了"契约原文在哪"的指路（不是删干净让人以为没规矩）',
+    ct.indexOf('立项契约.md') >= 0 && ct.indexOf('别以为没有') >= 0)
+  check('★★ 比全量包短（同项目同数据）', ct.length < t.length, `${ct.length} vs ${t.length}`)
+  check('  没有"另有 N 条"这种截断清单', ct.indexOf('另有') < 0)
+
+  const orphan = cp.buildContextPack('full', { mode: 'continuation', taskIds: [] })
+  const ot = String(orphan.text || '')
+  check('★★ 没关联卡必须明说（不许静默留空）', ot.indexOf('没有关联任务卡') >= 0)
+  check('★★ 没关联卡时指向 fangcun_search，并警告别按旧计划开工',
+    ot.indexOf('fangcun_search') >= 0 && ot.indexOf('旧计划') >= 0)
+  check('★ 没关联卡记进 missing（缺了什么要能一眼看到）',
+    Array.isArray(orphan.missing) && orphan.missing.indexOf('日志关联的任务卡') >= 0)
+
+  // 2026-12-03：实测那条日志 `tasks: []`，但正文里写着「卡：`界面规范（A+C）+ 深色模式前置`」——
+  // 日志没关联任务时按卡名找一次，**只在唯一命中时认**（重名不许替它选）。
+  const byTitle = cp.buildContextPack('full', { mode: 'continuation', cardTitleHint: '高优先级的活' })
+  const bt2 = String(byTitle.text || '')
+  check('★★ 日志没关联任务时，按正文卡名唯一命中 → 把卡带上（否则 agent 还得自己搜）',
+    bt2.indexOf('t-hi') >= 0 && bt2.indexOf('按日志正文里写的卡名') >= 0, bt2.slice(0, 120))
+  check('★ 卡名对不上时不许猜（回落"没关联卡"）',
+    String(cp.buildContextPack('full', { mode: 'continuation', cardTitleHint: '不存在的卡名' }).text || '')
+      .indexOf('没有关联任务卡') >= 0)
+}
+
+console.log('\n---- 8. 登记表：新鲜度写在标题上、别打双标签 ----')
+check('★★ §2 标题写明没有最后核实日期 / 可能过期（实测同一屏有两条互相打架的账）',
+  t.indexOf('没有最后核实日期') >= 0 && t.indexOf('可能过期') >= 0)
+check('★ 「欠着：欠着：」不许双标签（登记表值本身带「欠着：」）',
+  t.indexOf('欠着：欠着') < 0 && t.indexOf('①甲欠账') >= 0)
+
 console.log(`\n==== ${PASS} 通过 / ${FAILS.length} 失败 ====`)
 if (FAILS.length) { FAILS.forEach((f) => console.log('  FAILED: ' + f)); process.exit(1) }

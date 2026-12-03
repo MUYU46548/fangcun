@@ -451,7 +451,7 @@ function main() {
       // 四个必填项都在、正文是大文本框、底部保存/取消在视线内。
       ['记忆', '', 'memory-edit', 'memedit'],
       // 2026-11-20（暮雨：“技能页签又丑又乱，需要美化”/“插件完全可以从技能分立出去单干”）：
-      // 技能页重排 + 插件页单开。这两页**默认都收在「更多」里**（17 个页签、顶栏只放 13 个），
+      // 技能页重排 + 插件页单开。这两页**默认都收在「更多」里**（18 个页签、顶栏默认放 10 个），
       // 所以动线是：开更多 → 点页签 —— 也顺带证明“收起来的东西点得到”。
       ['看板', '列视图', 'skills-page', 'skills'],
       ['看板', '列视图', 'plugins-page', 'plugins'],
@@ -473,7 +473,7 @@ function main() {
       // 要看的是：未读计数 / 类型标签 / 可跳转箭头 / 静音条 / 页脚扫描状态都在。
       ['看板', '列视图', 'notifications', 'nc'],      // 2026-10-22 · 03 控制台：随问页的空态与"问出一屏答案"态各留一张（目检用）
       // 想法（2026-10-22 · 念头没有家）
-      ['想法', '', 'ideas'],
+      ['想法', '', 'ideas', 'ideas'],
       ['问答', '', 'ask'],
       ['问答', '', 'ask-answer', 'askans'],
       // 2026-11-21：token 预算环 + 近 14 天柱（暮雨“自设预算可以图像化”）。
@@ -615,6 +615,11 @@ function main() {
     const THEME_SHOT = process.env.FC_SHOT_THEME || ''
     const driver = (page, view, extra) => `
 ;(async () => {
+  // 截图基线可复现（2026-12-03）：把过渡 / 动画 / 光标闪烁全停掉。
+  // 不这么做，同一份代码连跑两次也会拍到 active 态过渡到一半（before≠after 的假红）。
+  const __freeze = document.createElement('style')
+  __freeze.textContent = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}'
+  document.head.appendChild(__freeze)
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const all = (s) => Array.prototype.slice.call(document.querySelectorAll(s))
   const clickText = (t) => {
@@ -1341,6 +1346,15 @@ function main() {
     const mb = document.querySelector('#views .more-btn')
     if (mb) { mb.click(); await sleep(400) }
     const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('启动台') >= 0)
+    if (opt) { opt.click(); await sleep(800) }
+  }
+` : ''}
+  ${extra === 'ideas' ? `
+  // 2026-12-03：想法收进「更多」—— 先开更多再点页签（否则这张图会拍成看板）
+  {
+    const mb = document.querySelector('#views .more-btn')
+    if (mb) { mb.click(); await sleep(400) }
+    const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('想法') >= 0)
     if (opt) { opt.click(); await sleep(800) }
   }
 ` : ''}

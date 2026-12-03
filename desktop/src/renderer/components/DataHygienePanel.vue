@@ -157,25 +157,25 @@ async function openAttachmentsDir(): Promise<void> {
 <style scoped>
 /* 整理体检：两个数字各一行 + 前几条样例 + 口径一行 */
 .cleanup { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--tint-3); }
-.cleanup-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.cleanup-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .cleanup-row + .cleanup-row { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-2); }
-.cleanup-row b { color: var(--accent); font-size: 15px; }
-.cleanup-sub { font-size: 11.5px; color: var(--muted); }
-.cleanup-warn { font-size: 11px; color: var(--warning); }
+.cleanup-row b { color: var(--accent); font-size: 16px; }
+.cleanup-sub { font-size: 12px; color: var(--muted); }
+.cleanup-warn { font-size: 12px; color: var(--warning); }
 .cleanup-grow { flex: 1; }
 .cleanup-list { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
-.cleanup-item { font-size: 11.5px; color: var(--ink); line-height: 1.6; }
+.cleanup-item { font-size: 12px; color: var(--ink); line-height: 1.6; }
 .cleanup-reason { margin-left: 8px; color: var(--muted); }
-.cleanup-rule { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-2); font-size: 11px; color: var(--muted); line-height: 1.7; }
+.cleanup-rule { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--muted); line-height: 1.7; }
 
 /* 大附件清单 */
 .bigatt { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--tint-3); }
-.bigatt-head { font-size: 12.5px; }
+.bigatt-head { font-size: 14px; }
 .bigatt-head b { color: var(--accent); }
-.bigatt-sub { font-size: 11px; color: var(--muted); margin-left: 6px; }
+.bigatt-sub { font-size: 12px; color: var(--muted); margin-left: 6px; }
 .bigatt-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px dashed var(--line-2); }
 .bigatt-mb { font-size: 12px; font-weight: 700; color: var(--danger); flex: 0 0 72px; }
-.bigatt-rel { flex: 1; min-width: 0; font-size: 11px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bigatt-row .ghost { font-size: 11.5px; padding: 2px 9px; }
-.bigatt-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); font-size: 11px; color: var(--muted); }
+.bigatt-rel { flex: 1; min-width: 0; font-size: 12px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bigatt-row .ghost { font-size: 12px; padding: 2px 9px; }
+.bigatt-foot { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--muted); }
 </style>

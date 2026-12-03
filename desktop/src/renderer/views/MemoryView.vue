@@ -22,6 +22,7 @@
            低频筛选与动作收进「筛选」面板，状态用带计数的胶囊一眼看清。 -->
       <div class="mem-search">
         <input class="mem-q" v-model="q" placeholder="搜一句话或一个词，比如：杀进程、授权、误删"
+          aria-label="搜索记忆"
           @keydown.enter="load()" @input="onType()" />
         <Button size="tool" variant="ghost" :class="{ on: moreOpen }" :title="filterButtonTitle"
           @click="moreOpen = !moreOpen">
@@ -412,7 +413,8 @@
 
     <!-- 新建 / 编辑（2026-11-18 开放写；2026-11-20 改成 claim + 证据） -->
     <div v-if="editing" class="mem-edit-mask" @mousedown.self="cancelEdit">
-      <div class="mem-edit" tabindex="-1"
+      <div class="mem-edit" tabindex="-1" role="dialog" aria-modal="true"
+        :aria-label="formFile ? '改这一条记忆' : '记一条记忆'"
         @keydown.ctrl.enter.prevent="saveEdit(false)" @keydown.esc="cancelEdit">
         <h3>{{ formFile ? '改这一条记忆' : '记一条记忆' }}</h3>
         <div v-if="formFile && formStatus === '待审批'" class="mem-edit-pending">

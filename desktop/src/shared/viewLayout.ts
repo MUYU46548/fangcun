@@ -24,15 +24,19 @@
 export const MIN_VISIBLE = 7
 
 /**
- * 顶栏最多放几个页签在外面（2026-11-18 新增上限：防"按钮太多挤爆页面"）。
+ * 顶栏最多放几个页签在外面（防"按钮太多挤爆页面"）。
  *
- * ⚠ **定 15，不是 12**（两稿都被自己的测试/截图纠正过）：
- *   ① 12 会逼默认布局也改（老默认 13 个在场）→ 等于顺手替用户改了顶栏（本仓教训 #9）；
- *   ② 13（= 默认可见数）虽然不越界，但**默认就顶到上限**——进自定义模式想加一个会被立刻拒绝，
- *      那正是暮雨嫌弃的"打勾太丑太蠢"。上限存在的意义是**留出可加的空间**，不是把默认卡死。
- *   页签总数 16，所以 15 的含义是"至少留 1 个在「更多」里"（「更多」按钮本身不能被清空）。
+ * 2026-12-03 暮雨定：**12**（原 15）。
+ *   ① 默认窗口 1280×800：15 个在场时右侧控件（新建/备份/通知/待我处理/多选/⚙/刷新）
+ *      会被挤到第二行；12 个还留得下一行。
+ *   ② 他本机实际用的就是 12 个 —— 上限对齐真实用法，而不是"理论还能放"。
+ *   ③ 「日常」预设同时收到 **10 个**（见 PRESETS.daily）：上限 12 留 2 个可加的空间，
+ *      既不把默认卡死，也不让默认自己越界。
+ *
+ * ⚠ 从 15 降到 12 的迁移：已保存 13–15 个可见的布局，会在下次启动被 `normalizeLayout`
+ *   从尾部收走 1–3 个（进「更多」）。页签仍可达，这是有意的收口，不是静默丢功能。
  */
-export const MAX_VISIBLE = 15
+export const MAX_VISIBLE = 12
 
 export interface ViewLayout {
   /** 用户在自定义模式里调过的顺序；空数组 = 用源码默认顺序 */
@@ -56,19 +60,20 @@ export interface ViewPreset {
 /**
  * 三套预设 + 当前默认。
  *
- * ⚠ 设计口径（2026-11-18 · 第二稿，被自己的测试纠正过一次）：
- *   第一稿把「日常」写成 8 个并当默认 —— 那等于**顺手改了用户每天看到的那一行**，
- *   与"用户只说要能自己调"是两回事（本仓教训 #9：只修他提的那个症状）。
- *   所以「日常」= **现有观感的原样**（收 启动台/技能/服务 三个），
- *   想更简就点「专注」—— 那才是"收敛"的那一套，由用户自己选。
+ * 2026-12-03 口径（暮雨：「顶部工具栏会不会太挤？……个人常用：看板、待办、记忆、日志、
+ * 项目、日历、决策、归档、回收站」，并拍板「成本留」）：
+ *   「日常」= 上述 9 个 + 成本 = **10 个**，其余 8 个（问答 / 想法 / 阻塞 / 路线图 /
+ *   启动台 / 技能 / 插件 / 服务）收进「更多」。
+ *   ⚠ 2026-11-18 的口径是"日常 = 现有观感原样（14 个）"，已被本轮取代 ——
+ *     默认 14 个在 1280 默认窗口下会把右侧控件挤到第二行，那正是这次要收的。
+ *   「专注」「盘点」两套不动：它们是"更少"的选择，不是默认。
  */
 export const PRESETS: ViewPreset[] = [
   {
     id: 'daily',
     label: '日常',
-    desc: '默认：高频页签在外，启动台 / 技能 / 插件 / 服务收进「更多」',
-    visible: ['active', 'ask', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects', 'blockers',
-      'roadmap', 'calendar', 'archive', 'trash', 'decisions'],
+    desc: '默认：10 个高频页签在外；问答 / 想法 / 阻塞 / 路线图 / 启动台 / 技能 / 插件 / 服务收进「更多」',
+    visible: ['active', 'todos', 'memory', 'logs', 'projects', 'calendar', 'decisions', 'archive', 'trash', 'cost'],
   },
   {
     id: 'focus',
@@ -85,32 +90,35 @@ export const PRESETS: ViewPreset[] = [
 ]
 
 /**
- * 默认收起：2026-10-25 暮雨点名的三个低频（启动台 / 技能 / 服务）+ 2026-11-20 新加的「插件」。
+ * 老键 `fc_views_collapsed` 的兜底：2026-10-25 点名的三个低频（启动台 / 技能 / 服务）
+ * + 2026-11-20 新加的「插件」。
  *
- * 名字里的 LEGACY 是历史（它最初只服务老键 `fc_views_collapsed`），现在**同时**是
- * App.vue 初始化时"没存过布局"的兜底值 —— 所以必须与 `defaultLayout()` 算出的是同一批，
- * 否则"新装的人"看到 13 个页签，"点了恢复默认的人"却看到 14 个（两套默认）。
- * `.e2e-view-layout` 里那条「defaultLayout() 与第一套预设收起的是同一批」守的就是这件事。
+ * ⚠ 它**只**服务"从老键升级上来、还没有新键"的用户（`normalizeLayout` 的 legacy 分支）；
+ *   新默认见 `defaultLayout()`（2026-12-03 起是 10 个，不再是这一批）。
+ *   `.e2e-view-layout` 里「defaultLayout() 与第一套预设收起的是同一批」守的是新默认，
+ *   与这个常量无关 —— 别再拿它当默认值。
  */
 export const LEGACY_DEFAULT_HIDDEN = ['launchpad', 'skills', 'plugins', 'services']
 
 /**
- * 新用户的默认布局 = 第一套预设「日常」那 8 个。
+ * 新用户的默认布局 = 第一套预设「日常」那 10 个。
  *
- * 为什么默认就要"少"（2026-11-18）：暮雨两次说顶栏臃肿，而"折叠"只有他主动点才发生 ——
- * **默认态才是他每天看到的东西**。默认给 8 个高频页，其余收进「更多」，要用时一次点开就有；
- * 反过来默认摊 13 个，等于把"收拾"这件事永远留给他。
+ * 为什么默认就要"少"（2026-11-18 定，2026-12-03 收到 10）：暮雨两次说顶栏臃肿，
+ * 而"折叠"只有他主动点才发生 —— **默认态才是他每天看到的东西**。
+ * 默认给 10 个高频页，其余收进「更多」，要用时一次点开就有；
+ * 反过来默认摊 14 个，1280 默认窗口下右侧控件就会掉到第二行。
  */
 export function defaultLayout(): ViewLayout {
   const p = PRESETS.find((x) => x.id === 'daily') || PRESETS[0]
   if (!p) return { order: [], hidden: [...LEGACY_DEFAULT_HIDDEN], preset: 'daily' }
-  // ⚠ **order 留空**：默认就是"源码顺序"，不是"把预设里那 8 个提到前面"。
-  //   两者在界面上看起来一样（都是 active → ask → todos …），但留空让
-  //   `isDefaultLayout()` 与 `normalizeLayout(空布局)` 得到**同一个对象** ——
-  //   否则"什么也没动过的布局"和"点了恢复默认"会算出两种结果，按钮禁用态永远不对。
-  const visible = new Set(p.visible.filter((id) => ALL_DEFAULT_IDS.includes(id)))
-  const hidden = ALL_DEFAULT_IDS.filter((id) => !visible.has(id))
-  return { order: [], hidden, preset: p.id }
+  // ⚠ **order = 预设自己的可见顺序**（2026-12-03 起，不再是空数组）：
+  //   默认列表里「决策」在「归档 / 回收站」前、「成本」在最后 —— 若留空走源码顺序，
+  //   `canonicalPreset` 会认不出这是「日常」（可见顺序不同 → custom）。
+  //   现在 defaultLayout() 与 applyPreset('daily') 逐项相同，"没动过"和"点恢复默认"是同一个对象。
+  const visible = p.visible.filter((id) => ALL_DEFAULT_IDS.includes(id))
+  const visibleSet = new Set(visible)
+  const hidden = ALL_DEFAULT_IDS.filter((id) => !visibleSet.has(id))
+  return { order: visible.concat(hidden), hidden, preset: p.id }
 }
 
 /**
@@ -129,7 +137,7 @@ export const ALL_DEFAULT_IDS = ['active', 'ask', 'cost', 'todos', 'ideas', 'memo
   // 新页默认落在「更多」里，要用时点一次就有；想常驻也可以自己拖进工作区。
   'plugins', 'services']
 
-/** 老用户从老键迁移时的兜底：把老的三个 + 回收站一起收，保证不越上限 */
+/** 老用户从老键迁移时的兜底：启动台 / 技能 / 插件 / 服务四个（只用于 legacy 分支，不是新默认） */
 export const DEFAULT_HIDDEN = LEGACY_DEFAULT_HIDDEN
 
 /** 去重 + 只认已知 id，保持首次出现的顺序 */
@@ -165,7 +173,11 @@ export function normalizeLayout(raw: unknown, allIds: string[], legacy?: unknown
    */
   if (!src && !hasLegacy) {
     const def = defaultLayout()
-    return { order: [], hidden: def.hidden.filter((id) => known.has(id)), preset: def.preset }
+    return {
+      order: def.order.filter((id) => known.has(id)),
+      hidden: def.hidden.filter((id) => known.has(id)),
+      preset: def.preset,
+    }
   }
 
   // ① 顺序：只保留已知 id，剩下的由调用方按源码顺序补到后面（这里不补，保持"用户动过哪些"可辨）
@@ -310,11 +322,12 @@ export function canonicalLayout(layout: ViewLayout, allIds: string[]): ViewLayou
 
 /** 布局是不是"什么都没动过"（用于「恢复默认」按钮的禁用态） */
 export function isDefaultLayout(layout: ViewLayout): boolean {
-  if (layout.order.length) return false
   if (layout.preset !== 'daily') return false
   // 与 defaultLayout() 逐项比，而不是与某个写死的常量比 ——
   // 否则"改了默认预设却忘了改这里"，按钮会永远显示"已是默认"（或永远不是）。
+  // 2026-12-03 起默认带显式 order（预设顺序），所以 order 也要比。
   const def = defaultLayout()
+  if (!sameSeq(layout.order, def.order)) return false
   const a = [...layout.hidden].sort().join('|')
   const b = [...def.hidden].sort().join('|')
   return a === b

@@ -302,7 +302,8 @@
         {{ v.label }}<span v-if="v.id === 'memory' && memPending" class="vbadge" :title="memPending + ' 条记忆待审批'">{{ memPending }}</span><span v-if="v.id === 'decisions' && decPending" class="vbadge" :title="decPending + ' 条决策待审批 —— 点进去看「待审批」那一列'">{{ decPending }}</span>
       </button>
       <!-- 更多（2026-10-25 暮雨：“帮我搞个更多菜单，该折叠的就折叠”）——
-           默认收起“启动台 / 技能 / 服务”三个低频页签；它们在设置里可自己勾（至少留 7 个在外面）。
+           默认收起 8 个低频页签（问答 / 想法 / 阻塞 / 路线图 / 启动台 / 技能 / 插件 / 服务）；
+           它们在设置里可自己勾（至少留 7 个在外面）。
            ⚠ 停在被收起的页签里时，这个按钮显示**那一页的名字**并高亮 ——
              否则会出现"人在技能页、顶栏却没有任何高亮"的鬼状态。 -->
       <PopoverRoot v-if="moreViews.length" v-model:open="moreOpen">
@@ -378,7 +379,8 @@
           </PopoverPortal>
         </PopoverRoot>
         <Button variant="ghost" size="tool" title="诊断日志（应用日志文件尾部 + 打开目录）" @click="toggleAppLogPanel">📋</Button>
-        <!-- 2026-10-25：页签行已经满了（15 个页签），这三个低频操作打包成一组 ——
+        <!-- 2026-10-25：页签行已经满了（10 个页签 + 新建/备份/通知/日志/多选/⚙/刷新），
+             这三个低频操作打包成一组 ——
              换行时**整组一起下去**，不会出现“刷新”孤零零掉到第三行开头那种样子。 -->
         <span class="views-ops">
         <!-- 任务多选同样只在看板/归档有意义（批量改状态/归档作用于看板列） -->
@@ -387,11 +389,11 @@
           <span v-else>☑ <i style="color:#fff">{{ selectedBatch.length || 0 }}</i></span>
         </button>
         <!-- ⚠ 2026-11-18 实测（截图目检）：**不要**再往这一行右侧加一枚独立按钮。
-             第一稿加过「▦ 日常」，结果这一行已经排满 13 个页签 + 新建/备份/通知/日志/多选/⚙/刷新，
+             第一稿加过「▦ 日常」，结果这一行已经排满 10 个页签 + 新建/备份/通知/日志/多选/⚙/刷新，
              它被挤到视口外（截图里根本看不见）—— 又是"加了个入口等于没加"。
              入口留在「更多 ▾」里（那条菜单永远可见），设置页也有一个。
              ↑ 教训记在这里，别再手滑把 ⚙ 也一起注释掉（本轮已犯过一次，39 条断言全红）。 -->
-        <Button variant="ghost" size="tool" @click="showSettings">⚙</Button>
+        <Button variant="ghost" size="tool" title="设置" aria-label="设置" @click="showSettings">⚙</Button>
         <!-- 重读全部数据（2026-10-25 暮雨：“顶栏加一个真的『重读全部数据』，而且要明确写"刷新"，
              不然用户会以为是第二个同步按钮”）。
              ⚠ 三条硬要求：
@@ -790,7 +792,7 @@
     <div id="arch-overlay" class="overlay" v-if="archOpen && archGraph" @mousedown.self="archOpen = false">
       <!-- 2026-11-29：DSH 交回的草稿卡（窗口关掉也不丢 —— 卡在任务库里，回来一键收） -->
       <div v-if="archInbox.length" data-arch-inbox
-        style="position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:999px;background:var(--ui-card);border:1px solid var(--ui-border);font-size:13px;box-shadow:var(--shadow-card);">
+        style="position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:999px;background:var(--ui-card);border:1px solid var(--ui-border);font-size:14px;box-shadow:var(--shadow-card);">
         <span>有 {{ archInbox.length }} 张 DSH 草稿还没收（关窗口也不丢）</span>
         <Button size="sm" @click.stop="adoptArchDraft(archInbox[0])">收这张草稿</Button>
       </div>
@@ -868,7 +870,7 @@
 
     <!-- ⚠ 2026-11-05 第 5 条：撤销条已挪到**左下角**，不再与 toast 抢顶部中心，
          `has-undo` 那个“下移一格”的开关随之退休。 -->
-    <div id="toast" :class="[toast.type, { show: toast.show }]">{{ toast.msg }}</div>
+    <div id="toast" role="status" aria-live="polite" :class="[toast.type, { show: toast.show }]">{{ toast.msg }}</div>
 
     <!-- 撤销条（2026-10-21 暮雨报障：“点错了日志，把另一个日志点了完成，虽然撤销按钮在，
          但快捷键无用。左上角只有返回，没有撤销按钮”）。
@@ -1430,6 +1432,13 @@ const THEME_LIST = [
   { id: 'green',   name: '青竹',   dot: '#377457' },
   { id: 'orange',  name: '暖橙',   dot: '#975c21' },
   { id: 'gray',    name: '素灰',   dot: '#65687b' },
+  // 2026-12-03：深色一整套（跟六套浅色一一对应，只换令牌值，不加选择器）。
+  { id: 'dark',       name: '深空', dot: '#9b8bf0' },
+  { id: 'nightpink',  name: '深黛', dot: '#f08fa4' },
+  { id: 'nightblue',  name: '深湖', dot: '#7aa7e6' },
+  { id: 'nightgreen', name: '深竹', dot: '#8fd39a' },
+  { id: 'nightorange',name: '深橙', dot: '#e6a76a' },
+  { id: 'nightgray',  name: '深灰', dot: '#c3c6d2' },
 ]
 
 /**
@@ -1445,7 +1454,7 @@ const THEME_LIST = [
  * ⚠ 加之前先做另一件事：把界面里写死的白底换成 `var(--card)`（`app.css` 里 ~125 处），
  *   否则暗色主题下是"白底 + 浅色字"，直接看不见 —— 这是墨坊当年踩过的坑。
  */
-const DARK_THEME_IDS: string[] = []
+const DARK_THEME_IDS: string[] = ['dark', 'nightpink', 'nightblue', 'nightgreen', 'nightorange', 'nightgray']
 const lightThemes = computed(() => THEME_LIST.filter(t => !DARK_THEME_IDS.includes(t.id)))
 const darkThemes = computed(() => THEME_LIST.filter(t => DARK_THEME_IDS.includes(t.id)))
 const theme = ref(readUiPref<string>('fc_theme', 'default'))
@@ -1453,6 +1462,9 @@ function applyTheme(id: string): void {
   theme.value = THEME_LIST.some(t => t.id === id) ? id : 'default'
   if (theme.value === 'default') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = theme.value
+  // 2026-12-03：亮/暗两排各自多套，但「是不是深色」只有一条判据 —— 挂 data-mode，
+  // 深色专属的少数几处（比如背景光斑）只写一条规则，不用把六套 id 全抄一遍。
+  document.documentElement.dataset.mode = DARK_THEME_IDS.includes(theme.value) ? 'dark' : 'light'
 }
 function setTheme(id: string): void {
   applyTheme(id)
@@ -2593,14 +2605,14 @@ const VIEWS_COLLAPSED_KEY = 'fc_views_collapsed'
 const VIEWS_MIN_VISIBLE = MIN_VISIBLE
 /** 顶栏最多几个（2026-11-18 新增上限：再多就挤爆页面） */
 const VIEWS_MAX_VISIBLE = MAX_VISIBLE
-/** 默认收起：他点名的三个低频功能（页签 16 个、上限 13 —— 收 3 个正好 13） */
+/** 默认收起：2026-12-03 起「日常」= 10 个在外，其余 8 个（问答/想法/阻塞/路线图/启动台/技能/插件/服务）收起 */
 
 const viewLayout = ref<ViewLayout>(canonicalLayout(normalizeLayout(
   readUiPref<unknown>(VIEW_LAYOUT_KEY, null),
   views.map(v => v.id),
   // 2026-11-27：老键只在**真的存在**时当 legacy；没存过就交给 normalizeLayout 走 defaultLayout()。
-  // 以前这里塞 DEFAULT_HIDDEN 当兜底 → 新用户也走"老键迁移"分支，初始只收 3 个，
-  // 与「日常」预设（收 4–5 个）不是同一套 —— 这就是"日常不太固定"的真因。
+  // 以前这里塞 DEFAULT_HIDDEN 当兜底 → 新用户也走"老键迁移"分支，初始只收 4 个，
+  // 与「日常」预设不是同一套 —— 这就是"日常不太固定"的真因。
   readUiPref<unknown>(VIEWS_COLLAPSED_KEY, null),
 ), views.map(v => v.id)))
 const moreOpen = ref(false)
@@ -2681,6 +2693,12 @@ function onViewVisibleChange(id: string, ev: Event): void {
     showToast(r.error, 'error')
     return
   }
+  commitViewLayout(r.layout)
+}
+
+function onViewVisibleToggle(id: string): void {
+  const r = toggleVisible(viewLayout.value, id, views.map(v => v.id))
+  if (!r.ok) { showToast(r.error, 'error'); return }
   commitViewLayout(r.layout)
 }
 
@@ -5048,6 +5066,12 @@ async function dispatchLogToDsh(log: any): Promise<void> {
         || '（这条日志没写“下一步”——请先读正文，自己判断最小可交付的一步，并在开工前先用一句话说清你要做什么。）',
       '',
       '## 日志正文（节选）',
+      // 2026-12-03（上下文污染）：日志正文里常留着上一棒自己写的「下一轮 / 下一步」计划，
+      // 它与上面的「下一步」是**两份不同的指令**（实测：上一条是"字号 24 档位"，正文里是"换令牌"）。
+      // 不标出来，agent 会照着更具体的那份干，正好干偏。
+      '（正文里若还有「下一轮 / 下一步」之类的计划，是**上一棒自己的记录** —— '
+        + '已被上面的「下一步」取代；两者冲突时，以下一步为准。）',
+      '',
       String(log.content || '').trim().slice(0, 4000) || '（无正文）',
       '',
       '## 边界',
@@ -8952,7 +8976,7 @@ provide('fc-settings', {
   APPEARANCE_LIST, appearance, setAppearance,
   IDEA_TEXT_DEFAULT, IDEA_TEXT_HARD_MAX, IDEA_TEXT_MIN, ideaMaxChars, onIdeaMaxChange,
   views, viewLayout, VIEW_PRESETS, VIEWS_MIN_VISIBLE, VIEWS_MAX_VISIBLE, curLayoutName,
-  onViewVisibleChange, resetCollapsedViews, openViewLayout, applyViewPreset,
+  onViewVisibleChange, onViewVisibleToggle, resetCollapsedViews, openViewLayout, applyViewPreset,
   appLogFile, openAppLogDir, copyAppLogPath, showAppLogFromSettings, purgeLogs, openDisclaimer,
   diagSelf, diagSkills, diagActivity, diagBusy, runSelfCheck, checkSkillsCopies, loadDiagActivity, relativeTime,
   addAgentPreset, addPriceRow, agentPresets, fmtShort, idleCfg, idleSave, idleSaving, loadUsageStats, newAgentName, priceMsg, priceRows, priceSaving, removeAgentPreset, savePrices, usageStats_,

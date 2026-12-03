@@ -130,7 +130,7 @@ const {
 </template>
 
 <style scoped>
-.mode-sig { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; }
+.mode-sig { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
 .mode-sig td { padding: 3px 6px; border-bottom: 1px solid rgba(127,127,127,.14); vertical-align: top; }
 .mode-sig .k { white-space: nowrap; opacity: .7; }
 .mode-sig .v { word-break: break-all; }

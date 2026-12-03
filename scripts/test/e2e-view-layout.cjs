@@ -56,8 +56,8 @@ const ALL = ['active', 'ask', 'cost', 'todos', 'ideas', 'memory', 'logs', 'proje
 
 console.log('=== 一、常量口径 ===')
 check('★ 下限是 7（2026-10-25 暮雨定的那条，不许悄悄改）', V.MIN_VISIBLE === 7, String(V.MIN_VISIBLE))
-check('★ 上限是 15（2026-11-18；15 = 页签 18 个里至少留 3 个在「更多」里）',
-  V.MAX_VISIBLE === 15, String(V.MAX_VISIBLE))
+check('★ 上限是 12（2026-12-03 暮雨拍板；12 = 页签 18 个里至少留 6 个在「更多」里）',
+  V.MAX_VISIBLE === 12, String(V.MAX_VISIBLE))
 check('★ 上限 > 下限（写反了就是"怎么配都不合法"）', V.MAX_VISIBLE > V.MIN_VISIBLE)
 check('★★ 上限不许低于默认布局的可见数 —— 否则默认值自己就越界（第一稿就是这样被抓出来的）',
   ALL.length - V.defaultLayout().hidden.length <= V.MAX_VISIBLE,
@@ -88,8 +88,11 @@ console.log('\n=== 三、normalizeLayout：坏数据不许毁掉用户成果 ===
   check('★★ 默认收起的一定包含暮雨 10-25 点名的那三个低频（启动台/技能/服务）+ 2026-11-20 新加的插件页',
     ['launchpad', 'skills', 'plugins', 'services'].every((x) => d.hidden.includes(x)),
     JSON.stringify(d.hidden))
-  check('★★ 默认布局里「回收站」仍在外面 —— 2026-11-18 只在页签涨到 16 时多收了「归档」，不动别的高频页',
-    !d.hidden.includes('trash') && !d.hidden.includes('decisions') && !d.hidden.includes('roadmap'),
+  // 2026-12-03 暮雨定：日常 = 看板/待办/记忆/日志/项目/日历/决策/归档/回收站 + 成本（10 个）。
+  const DAILY_VISIBLE = ['active', 'todos', 'memory', 'logs', 'projects', 'calendar', 'decisions', 'archive', 'trash', 'cost']
+  check('★★ 默认布局 = 用户 2026-12-03 点名的 10 个（9 个常用 + 成本留）',
+    DAILY_VISIBLE.every((id) => !d.hidden.includes(id))
+      && d.hidden.length === ALL.length - DAILY_VISIBLE.length,
     JSON.stringify(d.hidden))
   check('★ defaultLayout() 与"第一套预设"收起的是同一批（不许两处各定义一份默认）',
     (() => {
@@ -172,8 +175,8 @@ console.log('\n=== 四、toggleVisible：越界给人话，不是默默不改 ==
 
   const unknown = V.toggleVisible(base, 'nope', ALL)
   check('★ 操作一个不存在的页签 → 明确拒绝', unknown.ok === false && !!unknown.error, unknown.error)
-  // ⚠ 用「收起决策页」做"动一下"的样本：默认已经 12 个可见（顶到上限），
-  //   所以只能收、不能再放 —— 拿一个**当前可见**的 id 去 toggle 才走得通。
+  // ⚠ 用「收起决策页」做"动一下"的样本：默认 10 个可见（离上限 12 还有 2 个空位），
+  //   拿一个**当前可见**的 id 去 toggle 才走得通（放一个已收起的会变成"加"，也合法）。
   const touched = V.toggleVisible(base, 'decisions', ALL)
   check('★ 动过一次之后 preset 变 custom（否则界面会假装还在"日常"）',
     touched.ok && touched.layout.preset === 'custom', touched.ok ? touched.layout.preset : touched.error)

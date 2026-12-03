@@ -225,5 +225,5 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
 .mcp-writes { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
 .mcp-writes th { text-align: left; font-weight: 600; opacity: .7; padding: 3px 6px; border-bottom: 1px solid rgba(127,127,127,.3); }
 .mcp-writes td { padding: 3px 6px; border-bottom: 1px solid rgba(127,127,127,.14); vertical-align: top; }
-.mcp-writes tr.bad td { color: #b91c1c; }
+.mcp-writes tr.bad td { color:var(--danger-text); }
 </style>

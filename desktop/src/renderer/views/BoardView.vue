@@ -59,9 +59,13 @@
               dragging: draggingId === t.id
             }"
             :data-id="t.id"
+            role="button"
+            :tabindex="0"
             draggable="true"
             @dragstart="onDragStart($event, t.id)"
             @click="batchMode ? toggleBatchSelect(t.id) : openCard(t)"
+            @keydown.enter.prevent="batchMode ? toggleBatchSelect(t.id) : openCard(t)"
+            @keydown.space.prevent="batchMode ? toggleBatchSelect(t.id) : openCard(t)"
             @mouseenter="onCardEnter($event, t)"
             @mouseleave="onCardLeave()"
           >
@@ -196,7 +200,7 @@
       @drop="onDrop($event, col.key)"
       @contextmenu="openColumnMenu($event, col.key)"
     >
-      <h3 @click="toggleGroup(col.key)" :title="groupCollapsed(col.key) ? '点击展开' : '点击折叠'">
+      <h3 role="button" tabindex="0" @click="toggleGroup(col.key)" @keydown.enter.prevent="toggleGroup(col.key)" @keydown.space.prevent="toggleGroup(col.key)" :title="groupCollapsed(col.key) ? '点击展开' : '点击折叠'">
         <span class="chev" :class="{ open: !groupCollapsed(col.key) }"></span>
         <span class="status-label">
           <span class="status-dot"></span>
@@ -226,10 +230,14 @@
             dragging: draggingId === t.id
           }"
           :data-id="t.id"
+          role="button"
+          :tabindex="0"
           draggable="true"
           @dragstart="onDragStart($event, t.id)"
           @dragend=""
           @click="batchMode ? toggleBatchSelect(t.id) : openCard(t)"
+          @keydown.enter.prevent="batchMode ? toggleBatchSelect(t.id) : openCard(t)"
+          @keydown.space.prevent="batchMode ? toggleBatchSelect(t.id) : openCard(t)"
           @mouseenter="onCardEnter($event, t)"
           @mouseleave="onCardLeave()"
         >

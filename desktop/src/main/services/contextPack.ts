@@ -60,7 +60,21 @@ export interface ContextPack {
   missing?: string[]
   /** 每节各收了多少条，便于"这包是不是空的"一眼判断 */
   counts?: { tasks: number; decisions: number; logs: number }
+  /** 这一包是给谁用的（2026-12-03）：full = 项目页/规划派单；continuation = 日志续作单 */
+  mode?: ContextPackMode
 }
+
+/**
+ * 上下文包的两种用途（2026-12-03 · 暮雨：「派出去本身就是上下文污染」）。
+ *
+ * `full`：项目页派单 / 规划派单 —— 项目全局现状（契约/方针/决策/卡清单/日志）。
+ * `continuation`：**日志续作单** —— 这次只做那条日志的下一步，项目全局现状一律不出包。
+ *
+ * 为什么必须分：实测一份续作单 9278 字，其中 6321 字（68%）是契约/方针/决策/卡清单，
+ * 与"字号 24 个档位，接着做"这一步毫无关系；真正承重的卡（带机器判据）反而一个字没进包。
+ */
+export type ContextPackMode = 'full' | 'continuation'
+
 
 const PRIO_RANK: Record<string, number> = { 高: 0, 中: 1, 低: 2 }
 const prioRank = (p: unknown) => (String(p ?? '') in PRIO_RANK ? PRIO_RANK[String(p)] : 3)
@@ -106,7 +120,154 @@ function fmtDay(v: unknown): string {
   return s.slice(0, 10)
 }
 
-export function buildContextPack(projectId: string, opts: { maxTasks?: number; maxLogs?: number } = {}): ContextPack {
+/** 生成时间戳（本地时区，不经过 toISOString —— 那会把东八区 13:40 写成 05:40） */
+function stampNow(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+}
+
+/** 卡正文按 `## 小节` 切开（按出现顺序；同名小节各占一条，调用方自己取最后一条） */
+function sectionsOf(body: string): { name: string; text: string }[] {
+  const src = String(body || '').replace(/\r\n?/g, '\n')
+  const heads: { name: string; start: number; end: number }[] = []
+  const re = /^##\s+(.+)$/gm
+  let m: RegExpExecArray | null
+  while ((m = re.exec(src))) heads.push({ name: m[1].trim(), start: m.index, end: m.index + m[0].length })
+  return heads.map((h, i) => ({
+    name: h.name,
+    text: src.slice(h.end, i + 1 < heads.length ? heads[i + 1].start : src.length).trim(),
+  }))
+}
+
+/**
+ * 原文截断。**不能用 `clipAtPunct`**：它会把换行压成空格，卡里的表格/代码块会被揉成一行 ——
+ * 那对 agent 是语法残缺，比截断更坏。
+ */
+function cutBlock(text: string, cap: number): { text: string; cut: boolean } {
+  const s = String(text || '').trim()
+  if (s.length <= cap) return { text: s, cut: false }
+  const head = s.slice(0, cap)
+  // 尽量断在行尾：表格/代码块被切在半个字符或半行上，对模型是语法残缺
+  const at = head.lastIndexOf('\n')
+  const body = at > cap * 0.5 ? head.slice(0, at) : head
+  return { text: body.trimEnd(), cut: true }
+}
+
+/** 按 id 取卡（同顺序返回；取不到的跳过 —— 调用方要明说"没关联卡"） */
+function findCardsByIds(ids: unknown): any[] {
+  const want = (Array.isArray(ids) ? ids : []).map((x) => String(x || '').trim()).filter(Boolean)
+  if (!want.length) return []
+  let all: any[] = []
+  try { all = loadAllTasksRaw('all') } catch { return [] }
+  const byId = new Map<string, any>(all.map((t: any) => [String(t?.id || ''), t]))
+  return want.map((id) => byId.get(id)).filter(Boolean)
+}
+
+/**
+ * 按日志正文里写的卡名找卡（**只在唯一命中时返回**，模糊就不猜）。
+ *
+ * 为什么需要：日志的关联任务是手工填的，实测那条日志 `tasks: []` ——
+ * 但正文里明明写着「卡：`界面规范（A+C）+ 深色模式前置` 进行中」。
+ * 不认它，续作单就会变成"没关联卡，自己找"，agent 只好去搜，或者干脆按正文旧计划干。
+ *
+ * 三条边界：
+ *   · 只按**标题**比，不读内容（读内容就成了猜）；
+ *   · 命中 0 张或 ≥2 张 → 返回 null（重名时让 agent 自己核，不替它选）；
+ *   · 只在**本项目**的卡里找（跨项目同名卡很常见）。
+ */
+function resolveCardByTitle(pid: string, hint: string): any | null {
+  const h = String(hint || '').trim()
+  if (h.length < 4) return null
+  let all: any[] = []
+  try { all = loadAllTasksRaw('active') } catch { return null }
+  const norm = (s: unknown) => String(s || '').replace(/[\s　]/g, '')
+  const nh = norm(h)
+  if (!nh) return null
+  const hits = all.filter((t: any) => {
+    if (!asList(t?.fm?.project).includes(pid)) return false
+    const nt = norm(t?.fm?.title)
+    if (!nt) return false
+    return nt === nh || nt.startsWith(nh + '：') || nt.startsWith(nh + ':') || nh.startsWith(nt)
+  })
+  return hits.length === 1 ? hits[0] : null
+}
+
+const CARD_BLOCK_CAPS: Record<string, number> = { 方案: 500, 验收线: 500, 范围外: 300, 开工拷问: 1100 }
+
+/**
+ * 「本卡」节（续作单的核心）。
+ *
+ * ⚠ 只摘**原文**，不摘要、不改写。卡上常有多轮修订（实测那张界面卡有两份开工拷问，
+ * 第一份写着"不改字号"、第二份才是这轮的字号归并）—— 所以「开工拷问」取**最后一份**，
+ * 并在节内明写"以最后一轮为准"；不这么做，agent 会照着第一轮的范围声明把真任务判成越界。
+ */
+function renderCardBlock(t: any): string[] {
+  const fm: any = t?.fm || {}
+  const id = String(t?.id || '')
+  const title = String(fm.title || id)
+  const meta = [
+    id,
+    String(fm.status || '未填状态'),
+    fm.priority ? `优先级 ${String(fm.priority)}` : '',
+  ].filter(Boolean).join(' · ')
+  const out = [`- **${clipAtPunct(title, 60)}**（${meta}）`]
+  const secs = sectionsOf(String(t?.body || ''))
+  const lastNamed = (name: string): string => {
+    for (let i = secs.length - 1; i >= 0; i--) {
+      if (secs[i].name.replace(/\s+/g, '') === name) return secs[i].text
+    }
+    return ''
+  }
+  let iq = ''
+  for (let i = secs.length - 1; i >= 0; i--) {
+    if (secs[i].name.startsWith('开工拷问')) { iq = secs[i].text; break }
+  }
+  const plan = lastNamed('方案')
+  const accept = lastNamed('验收线')
+  const scope = lastNamed('范围外')
+  // 卡上有两份开工拷问时（实测那张界面卡：第一份写着"不改字号"，第二份才是这轮的字号归并），
+  // 前面的「范围外」很可能已经作废 —— 必须在标题下就交代清楚，否则 agent 先读到旧范围就停了。
+  if (iq) {
+    out.push('', '- ⚠ 卡上可能有多轮修订：下面各节**按原文顺序**排；最后一节「开工拷问」是最新的，'
+      + '与前面各节冲突时以它为准。')
+  }
+  const blocks: [string, string][] = [
+    ['方案', plan],
+    ['验收线', accept],
+    ['范围外', scope],
+    ['开工拷问（卡上最后一轮 · 原文）', iq],
+  ]
+  let any = false
+  for (const [label, text] of blocks) {
+    if (!text) continue
+    any = true
+    const c = cutBlock(text, CARD_BLOCK_CAPS[label.startsWith('开工拷问') ? '开工拷问' : label] || 500)
+    out.push('', `### ${label}`, '', c.text)
+    if (c.cut) out.push('', `（截断 —— 全文用 \`fangcun_card id="${id}"\` 取）`)
+  }
+  if (!any) {
+    out.push('', `- ⚠ 这张卡没有「方案 / 验收线 / 范围外 / 开工拷问」原文可摘（正文 ${String(t?.body || '').length} 字）`
+      + ` —— 用 \`fangcun_card id="${id}"\` 读全文，**别按日志正文的旧计划开工**。`)
+  } else if (iq && !plan && !accept && !scope) {
+    out.push('', '- 这张卡没有「方案 / 验收线 / 范围外」三节 —— 这次的范围与判据看上面的开工拷问。')
+  }
+  out.push('', `- 全文：\`fangcun_card id="${id}"\``)
+  return out
+}
+
+
+export function buildContextPack(
+  projectId: string,
+  opts: {
+    maxTasks?: number
+    maxLogs?: number
+    mode?: ContextPackMode
+    /** 续作单：日志关联的任务卡 id（`tasks: [id]`） */
+    taskIds?: unknown
+    /** 续作单：日志正文里写的卡名（「卡：`…`」），用于日志没关联任务时的唯一命中 */
+    cardTitleHint?: unknown
+  } = {},
+): ContextPack {
   const pid = String(projectId || '').trim()
   if (!pid) return { ok: false, error: '要说清给哪个项目出上下文包' }
 
@@ -115,9 +276,10 @@ export function buildContextPack(projectId: string, opts: { maxTasks?: number; m
   const name = String(reg.name || pid)
   const missing: string[] = []
 
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+  // 2026-12-03：日志续作单只带"这次要交的东西"；项目全量现状不出包（见 ContextPackMode 注释）。
+  if (opts.mode === 'continuation') return buildContinuationPack(pid, reg, opts)
+
+  const stamp = stampNow()
 
   const out: string[] = []
   out.push(`# ${name} · agent 上下文包`, '')
@@ -144,7 +306,7 @@ export function buildContextPack(projectId: string, opts: { maxTasks?: number; m
       ['选型定死', contract.choice],
     ] as const) out.push(...fieldBlock(label, dropStruckBlocks(v).text))
     if (contract.placeholderFields.length) out.push(`- ⚠ 仍是模板占位（不是内容）：${contract.placeholderFields.join('、')}`)
-    if (contract.unmatched.length) out.push(`- ⚠ 这些小节名对不上标准六节：${contract.unmatched.join('、')}`)
+    if (contract.unmatched.length) out.push(`- 另有标准附录：${contract.unmatched.join('、')}`)
     // 2026-11-24（暮雨第 2 条）：**契约原文逐字照搬，但它里面的"当前断点"早就不成立了**。
     // 实测这份契约写着「一屏视图不存在」「6 个项目在方寸零任务卡」—— 两件都做完了。
     // 模型不会怀疑上下文包，所以要么标出过期、要么它就会去建一个已经存在的东西。
@@ -159,10 +321,21 @@ export function buildContextPack(projectId: string, opts: { maxTasks?: number; m
   out.push('')
 
   // ── ② 登记表三字段 ────────────────────────────────────────────
-  out.push('## 2. 现在的状态（项目登记表 · 手写）')
+  // 2026-12-03：这一节是**手写**的，没有日期就等于没有保质期 —— 实测同一屏里
+  // 「路线图：AI 规划跑通第一单」与「欠着：①AI 规划还是零单」同时出现，agent 照哪个都行。
+  // 契约节有 freshnessNote、这一节零警告，是同一个包纪律只盖了一半；现在标题就写清新鲜度。
   const st = String(reg['状态'] || '').trim()
   const rm = String(reg['路线图'] || '').trim()
-  const owe = String(reg['说明'] || '').trim()
+  const oweRaw = String(reg['说明'] || '').trim()
+  // 「欠着」这个标签由拼包加，登记表里的值本身也常以「欠着：」开头 —— 不去掉就打成「欠着：欠着：」。
+  const owe = oweRaw.replace(/^欠着[：:]\s*/, '')
+  const regFresh = judgeFreshness([st, rm, owe].join('\n'))
+  const regStamp = regFresh.hasAnchor
+    ? (regFresh.stale
+      ? `最后核实 ${regFresh.anchor}（${regFresh.ageDays} 天前，可能过期）`
+      : `最后核实 ${regFresh.anchor}`)
+    : '**没有最后核实日期，可能过期**'
+  out.push(`## 2. 现在的状态（项目登记表 · 手写 · ${regStamp}）`)
   out.push(st ? `- **状态**：${st}` : '- **状态**：（未填）')
   out.push(rm ? `- **路线图**：${rm}` : '- **路线图**：（未填）')
   out.push(owe ? `- **欠着**：${owe}` : '- **欠着**：（未填）')
@@ -249,7 +422,23 @@ export function buildContextPack(projectId: string, opts: { maxTasks?: number; m
     // 只有题号没有内容（"N2：全部默认开" 这种仍算半自足，但排在自足之后）
     return false
   }
+  /**
+   * 硬规矩（2026-12-03 · 修 e2e-pack-slim 的真红）。
+   *
+   * 实测：`D-152 全走DSH，方寸无任何理由留自带模型调用` 明明写着"无任何理由"，
+   * 却因为形态是 `D4：…`（题号 + 答案）被排进"不自足"那一档，
+   * 再被 12-02 的成本页问卷答案（S1/S2/S3…）挤出 12 条上限 ——
+   * 于是包里给了 12 条"选哪个选项"，**独独漏掉"模型走哪"这条硬口径**。
+   *
+   * 判据只认**带禁令/强制词**的那几条（"不许 / 禁止 / 只许 / 不得 / 一律 / 无任何理由"），
+   * 不认"必须"（太多"必须做 X"的清单条目会再次淹没决策节）。硬规矩排在自足/日期之前。
+   */
+  const HARD_RULE_RE = /无任何理由|不许|禁止|只许|不得|一律|不要再/
+  const isHardRule = (d: any): boolean => HARD_RULE_RE.test(String(d?.内容 || ''))
   decs.sort((a, b) => {
+    const ha = isHardRule(a) ? 0 : 1
+    const hb = isHardRule(b) ? 0 : 1
+    if (ha !== hb) return ha - hb             // 硬规矩最先
     const sa = isAnswerShaped(a) ? 1 : 0
     const sb = isAnswerShaped(b) ? 1 : 0
     if (sa !== sb) return sa - sb                  // 自足的在前
@@ -314,7 +503,9 @@ export function buildContextPack(projectId: string, opts: { maxTasks?: number; m
   if (shownDecs.length) {
     // 2026-11-24：**「最新」不等于「最要紧」** —— 这一行必须说清楚，
     // 否则 agent 会以为列出来的就是全部现行规矩，而没列的那些可以不管。
-    out.push('- 下面是**最近**拍板的一部分（不是全部，也不等于最要紧的都在这里）：')
+    // 2026-12-03：排序改成「硬规矩 → 自足 → 日期」之后，这一行不能再写"最近"——
+    // 否则 agent 会以为列出来的就是最新的，而实际是"硬规矩在前"。
+    out.push('- 下面是**部分**现行决策（硬规矩在前，其余按新到旧；**不是全部**，也不等于最要紧的都在这里）：')
     for (const d of shownDecs) {
       const src = String(d.出处 || '').trim()
       // 生效范围只在这条**不是**"本卷"时标出来：满屏都是「本卷」等于没有信息。
@@ -330,7 +521,7 @@ export function buildContextPack(projectId: string, opts: { maxTasks?: number; m
     if (kept.length > shownDecs.length || decs.length > kept.length) {
       const more = decs.length - shownDecs.length
       out.push(`- …… 另有 ${more} 条，去“决策”页看`
-        + (decs.length > kept.length ? `（同一份问卷最多列 ${PER_SOURCE_CAP} 条 —— 其余的条目脱离原题就读不懂）` : ''))
+        + (decs.length > kept.length ? `（同一份问卷最多列 ${PER_SOURCE_CAP} 条）` : ''))
     }
   } else {
     out.push('- （没有记过有效决策 —— 这不等于"没有约定"，可能是没人记）')
@@ -481,12 +672,98 @@ export function buildContextPack(projectId: string, opts: { maxTasks?: number; m
   const text = fixNestedLabelLines(out.join('\n'))
   return {
     ok: true,
+    mode: 'full',
     projectId: pid,
     projectName: name,
     text,
     chars: text.length,
     missing,
     counts: { tasks: open.length, decisions: decs.length, logs: recent.length },
+  }
+}
+
+/**
+ * 续作单（2026-12-03 · 暮雨：「派出去本身就是上下文污染」）。
+ *
+ * 触发条件：这次派单是从**一条执行日志**发出去的（`logId` 非空）。
+ * 这种派单的任务已经写死在日志的「下一步」里，agent 不需要（也不该）先读一遍项目全史再判断该干什么。
+ *
+ * 带什么：
+ *   ① 开工拷问（硬闸，原样）；
+ *   ② 本卡 —— 日志关联的卡（`tasks: [id]`），原文摘「方案 / 验收线 / 范围外 / 最后一轮开工拷问」；
+ *      没有关联卡就**明说没有**，并指路（正文里的「卡：…」+ `fangcun_search`），绝不静默；
+ *   ③ 硬约束（通用两条 + 契约/方针原文的路径）。
+ * 不带什么：
+ *   契约全文、方针全文、决策清单、未完成卡清单、日志标题 —— 那 6000 多字与"这一步"无关，
+ *   而且它们会稀释真正的判据（实测 9278 字里 68% 是这些）。
+ *
+ * 为什么不摘要契约/方针：本模块的铁律是「不总结、不评价」——摘要本身就是新的失真源；
+ * 所以只给**原文路径**，让 agent 自己读。
+ */
+function buildContinuationPack(
+  pid: string,
+  reg: any,
+  opts: { taskIds?: unknown; cardTitleHint?: unknown },
+): ContextPack {
+  const name = String(reg?.name || pid)
+  const missing: string[] = []
+  const out: string[] = []
+
+  out.push(`# ${name} · agent 上下文包（续作单）`, '')
+  out.push(`> 生成：${stampNow()}　项目 id：\`${pid}\``)
+  out.push('> **续作单**：只带这次要交的东西。项目全量现状（契约 / 方针 / 决策 / 未完成卡 / 日志）'
+    + '**不在本包** —— 需要时自己读，别猜。')
+  out.push('')
+  out.push(INTERROGATION_BRIEF, '')
+
+  out.push('## 本卡（这次要交的东西）')
+  const ids = (Array.isArray(opts.taskIds) ? opts.taskIds : [])
+    .map((x) => String(x || '').trim()).filter(Boolean)
+  const cards = findCardsByIds(ids)
+  // 日志没填关联任务时，按正文里的「卡：`…`」找一次；只在**唯一命中**时认（见 resolveCardByTitle）。
+  let byTitle = false
+  if (!cards.length) {
+    const guess = resolveCardByTitle(pid, String(opts.cardTitleHint || ''))
+    if (guess) { cards.push(guess); byTitle = true }
+  }
+  if (cards.length) {
+    if (ids.length > cards.length) {
+      out.push(`- ⚠ 日志关联了 ${ids.length} 张卡，其中 ${ids.length - cards.length} 张按 id 找不到（可能已归档/删除）`
+        + ' —— 别猜，用 `fangcun_card` 核。')
+    }
+    if (byTitle) {
+      out.push('- 这张卡是**按日志正文里写的卡名**找到的（日志本身没关联任务）—— 标题/状态对不上就停下问，别硬做。')
+    }
+    for (const c of cards) out.push(...renderCardBlock(c))
+  } else {
+    out.push('- ⚠ **这条日志没有关联任务卡**（日志可以关联任务，关联了派单才会把卡带上）。')
+    out.push('- 日志正文里若写了「卡：…」，用 `fangcun_search` 按卡名找它（可能重名，找不准就问用户）；')
+    out.push('  **别按日志正文里的旧计划开工** —— 那是上一棒自己的记录，不是这次的任务。')
+    missing.push('日志关联的任务卡')
+  }
+  out.push('')
+
+  out.push('## 干活时的硬约束')
+  for (const h of HARD_RULES_UNIVERSAL) out.push(h)
+  const repo = repoOfProject(pid)
+  out.push(`- 本项目的具体边界（不要什么 / 方针边界）原文在 `
+    + `\`${repo ? `${repo}/立项契约.md` : '立项契约.md'}\`、\`policies/${pid}.md\` —— **这里不重复，别以为没有**。`)
+  out.push('')
+
+  if (missing.length) {
+    out.push('---', `⚠ 这一包缺了：${missing.join('、')}。**缺不等于没有**，别拿空白当结论 —— 要么去补，要么问人。`)
+  }
+
+  const text = fixNestedLabelLines(out.join('\n'))
+  return {
+    ok: true,
+    mode: 'continuation',
+    projectId: pid,
+    projectName: name,
+    text,
+    chars: text.length,
+    missing,
+    counts: { tasks: cards.length, decisions: 0, logs: 0 },
   }
 }
 
@@ -1027,7 +1304,26 @@ export function dispatchMessageToDsh(
     }
   }
 
-  const r = buildContextPack(pid)
+  // 2026-12-03（暮雨：「派出去本身就是上下文污染」）：从执行日志派出的单子 = 续作单。
+  // 只带本卡 + 硬约束；项目全史（契约/方针/决策/卡清单）不再拖进来。
+  // 日志的关联任务（`tasks: [id]`）是"本卡"的唯一来源 —— 没有就由包自己明说"没关联卡"，不猜。
+  let logEntry: any = null
+  if (logId) {
+    try { logEntry = logs.getLog(String(logId)) } catch { logEntry = null }
+  }
+  // 日志正文里常写着「卡：`名字` 进行中」—— 日志没填关联任务时，这是唯一的卡名线索。
+  // 只认反引号包起来的名字（那是有意写的引用），不吃自由散文。
+  const titleHint = (() => {
+    const m = /卡[：:]\s*`([^`\n]{2,80})`/.exec(String((logEntry && logEntry.content) || ''))
+    return m ? m[1].trim() : ''
+  })()
+  const r = buildContextPack(pid, logId
+    ? {
+      mode: 'continuation',
+      taskIds: (logEntry && logEntry.taskIds) || [],
+      cardTitleHint: titleHint,
+    }
+    : { mode: 'full' })
   if (!r.ok) return { ok: false, error: r.error || '上下文包没生成出来' }
 
   try {

@@ -8,7 +8,7 @@ import Button from '../ui/Button.vue'
 defineProps<{ active: boolean }>()
 const ctx: any = inject('fc-settings')
 const {
-  appVersion, updateState, checkUpdate, downloadUpdate, installUpdate, disableGpu, onDisableGpuChange, THEME_LIST, lightThemes, darkThemes, theme, setTheme, APPEARANCE_LIST, appearance, setAppearance, IDEA_TEXT_DEFAULT, IDEA_TEXT_HARD_MAX, IDEA_TEXT_MIN, ideaMaxChars, onIdeaMaxChange, views, viewLayout, VIEW_PRESETS, VIEWS_MIN_VISIBLE, VIEWS_MAX_VISIBLE, curLayoutName, onViewVisibleChange, resetCollapsedViews, openViewLayout, applyViewPreset,
+  appVersion, updateState, checkUpdate, downloadUpdate, installUpdate, disableGpu, onDisableGpuChange, THEME_LIST, lightThemes, darkThemes, theme, setTheme, APPEARANCE_LIST, appearance, setAppearance, IDEA_TEXT_DEFAULT, IDEA_TEXT_HARD_MAX, IDEA_TEXT_MIN, ideaMaxChars, onIdeaMaxChange, views, viewLayout, VIEW_PRESETS, VIEWS_MIN_VISIBLE, VIEWS_MAX_VISIBLE, curLayoutName, onViewVisibleChange, onViewVisibleToggle, resetCollapsedViews, openViewLayout, applyViewPreset,
 } = ctx
 
 // ── 记忆开关（2026-11-20）────────────────────────────────────────────
@@ -281,8 +281,8 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
           <div class="sect" v-show="active">
             <h4>顶栏页签</h4>
             <div class="hint">
-              现在有三套工作区预设，还能自己拖。勾上 = 顶栏直接显示；取消 = 收进顶栏的“更多 ▾”。
-              <b>下限 {{ VIEWS_MIN_VISIBLE }} 个、上限 {{ VIEWS_MAX_VISIBLE }} 个</b> —— 收光了找不到工具，放满了页面被挤爆。
+              现在有三套工作区预设，还能自己拖。<b>点亮 = 顶栏直接显示；点灭 = 收进「更多 ▾」</b>。
+              下限 {{ VIEWS_MIN_VISIBLE }} 个、上限 {{ VIEWS_MAX_VISIBLE }} 个 —— 收光了找不到工具，放满了页面被挤爆。
             </div>
             <div class="views-presets">
               <Button v-for="p in VIEW_PRESETS" :key="'vpres-' + p.id" size="tool"
@@ -292,13 +292,15 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
                 @click="openViewLayout">▦ 自定义（拖拽）…</Button>
               <span class="views-cur">当前：{{ curLayoutName }}</span>
             </div>
-            <div class="views-pick">
-              <label v-for="v in views" :key="'vp-' + v.id" class="views-pick-item"
-                :class="{ off: viewLayout.hidden.includes(v.id) }">
-                <input type="checkbox" :checked="!viewLayout.hidden.includes(v.id)"
-                  @change="onViewVisibleChange(v.id, $event)" />
-                <span>{{ v.label }}</span>
-              </label>
+            <div class="views-pick" role="group" aria-label="顶栏页签显示">
+              <button v-for="v in views" :key="'vp-' + v.id" type="button"
+                class="views-chip font-[inherit]"
+                :class="{ off: viewLayout.hidden.includes(v.id) }"
+                :aria-pressed="!viewLayout.hidden.includes(v.id)"
+                :title="viewLayout.hidden.includes(v.id) ? '已收进「更多 ▾」——点一下放回顶栏' : '正在顶栏显示——点一下收进「更多 ▾」'"
+                @click="onViewVisibleToggle(v.id)">
+                <span class="vc-dot" aria-hidden="true"></span>{{ v.label }}
+              </button>
             </div>
             <div class="sect-btns">
               <Button variant="ghost" size="tool" @click="resetCollapsedViews">恢复默认（日常工作区）</Button>

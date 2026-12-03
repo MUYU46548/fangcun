@@ -113,8 +113,8 @@ export function judgeFreshness(text: string, today: number | Date = Date.now()):
  */
 export function freshnessNote(label: string, v: FreshnessVerdict): string {
   if (!v.hasAnchor) {
-    return `- ⚠ ${label}**没有"最后核实"日期** —— 我判断不了它还算不算数；`
-      + '里面的"当前断点/计划"可能是早就做完的事。**别把这段当今天的现状**，先核。'
+    return `- ⚠ ${label}**没有"最后核实"日期** —— 判断不了还算不算数；`
+      + '**别把这段当今天的现状**，先核。'
   }
   if (v.stale) {
     return `- ⚠ ${label}最后核实是 **${v.anchor}**（${v.ageDays} 天前，超过 ${STALE_DAYS} 天）`

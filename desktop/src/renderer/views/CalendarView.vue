@@ -105,7 +105,7 @@
       <template v-if="calOtherMonths.length">
         <h4 class="cal-other-head">其它月份（{{ calOtherTotal }} 个）—— 点一下跳过去</h4>
         <div class="items">
-          <span v-for="g in calOtherMonths" :key="g.key" class="cev chip other" @click="calGoto(g.year, g.month)">
+          <span v-for="g in calOtherMonths" :key="g.key" class="cev chip other" role="button" tabindex="0" @click="calGoto(g.year, g.month)" @keydown.enter.prevent="calGoto(g.year, g.month)" @keydown.space.prevent="calGoto(g.year, g.month)">
             {{ g.label }} · {{ g.count }} 个 →
           </span>
         </div>

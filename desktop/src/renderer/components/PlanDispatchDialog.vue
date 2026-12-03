@@ -114,8 +114,8 @@ function send(): void {
   box-shadow: 0 18px 50px rgba(0, 0, 0, .18);
 }
 .ps-hd { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
-.ps-hd b { font-size: 14.5px; }
-.ps-sub { font-size: 11.5px; color: var(--muted); line-height: 1.65; }
+.ps-hd b { font-size: 14px; }
+.ps-sub { font-size: 12px; color: var(--muted); line-height: 1.65; }
 .ps-modes { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
 .ps-mode {
   display: grid;
@@ -128,9 +128,9 @@ function send(): void {
 }
 .ps-mode.on { border-color: var(--accent); background: var(--tint-2); }
 .ps-mode input { margin-top: 2px; }
-.ps-mode-t { font-size: 12.5px; font-weight: 600; }
-.ps-mode-t em { font-style: normal; font-size: 10.5px; font-weight: 500; color: var(--accent); margin-left: 6px; }
-.ps-mode-d { grid-column: 2; font-size: 11px; color: var(--muted); line-height: 1.6; }
+.ps-mode-t { font-size: 14px; font-weight: 600; }
+.ps-mode-t em { font-style: normal; font-size: 12px; font-weight: 500; color: var(--accent); margin-left: 6px; }
+.ps-mode-d { grid-column: 2; font-size: 12px; color: var(--muted); line-height: 1.6; }
 .ps-focus { margin-bottom: 10px; }
 .ps-lb { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; }
 .ps-ta {
@@ -138,16 +138,16 @@ function send(): void {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 7px 9px;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--ink);
   background: var(--card);
   outline: none;
   resize: vertical;
 }
-.ps-deck { margin: 2px 0 10px; font-size: 11.5px; line-height: 1.65; }
-.ps-hint { color: var(--muted); font-size: 11.5px; line-height: 1.65; }
+.ps-deck { margin: 2px 0 10px; font-size: 12px; line-height: 1.65; }
+.ps-hint { color: var(--muted); font-size: 12px; line-height: 1.65; }
 .ps-ok { color: var(--success); }
 .ps-warn { color: var(--warning); }
-.ps-bad { color: var(--danger); font-size: 11.5px; line-height: 1.65; margin-top: 4px; }
+.ps-bad { color: var(--danger); font-size: 12px; line-height: 1.65; margin-top: 4px; }
 .ps-ft { display: flex; justify-content: flex-end; gap: 7px; border-top: 1px solid var(--border); padding-top: 10px; }
 </style>

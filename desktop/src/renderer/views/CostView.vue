@@ -106,6 +106,7 @@
             <em>自己设上限，只做可视化，不是供应商配额</em>
             <span class="ub-grow"></span>
             <input class="ub-in" type="number" min="0" step="1000" v-model="budgetInput"
+                   aria-label="本月 token 预算"
                    placeholder="例：5000000" @keyup.enter="saveBudget()" />
             <Button variant="outline" size="tool" @click="saveBudget()">保存</Button>
             <Button v-if="budgetTokens > 0" variant="outline" size="tool" @click="clearBudget()">清除</Button>

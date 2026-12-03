@@ -146,8 +146,8 @@ watch(filtered, (list) => {
   display: flex; align-items: baseline; gap: 10px;
   padding: 12px 18px 10px; border-bottom: 1px solid var(--border);
 }
-.help-head h3 { margin: 0; font-size: 15px; color: var(--ink); }
-.help-ver { font-size: 11px; color: var(--muted); }
+.help-head h3 { margin: 0; font-size: 16px; color: var(--ink); }
+.help-ver { font-size: 12px; color: var(--muted); }
 .help-sub { font-size: 12px; color: var(--muted); }
 .views-grow { flex: 1; }
 
@@ -176,7 +176,7 @@ watch(filtered, (list) => {
 .help-search {
   width: 100%; box-sizing: border-box;
   padding: 6px 9px; margin-bottom: 8px;
-  font-size: 12.5px; color: var(--ink);
+  font-size: 14px; color: var(--ink);
   background: var(--card);
   border: 1px solid var(--border); border-radius: 7px;
 }
@@ -186,7 +186,7 @@ watch(filtered, (list) => {
 .help-toc-item {
   display: block; width: 100%; text-align: left;
   padding: 7px 9px; margin-bottom: 3px;
-  font-size: 12.5px; color: var(--ink);
+  font-size: 14px; color: var(--ink);
   background: transparent; border: 1px solid transparent;
   border-radius: 7px; cursor: pointer;
 }
@@ -218,22 +218,22 @@ watch(filtered, (list) => {
 /* 正文内容块限行宽：卡可以宽，字不必跟着排满 */
 .help-content > * { max-width: 68ch; }
 .help-content h4 {
-  margin: 0 0 12px; font-size: 15px; font-weight: 700; color: var(--accent);
+  margin: 0 0 12px; font-size: 16px; font-weight: 700; color: var(--accent);
   padding-bottom: 0; border-bottom: none;
 }
-.h-p { margin: 0 0 10px; font-size: 12.5px; line-height: 1.8; color: var(--ink); }
+.h-p { margin: 0 0 10px; font-size: 14px; line-height: 1.8; color: var(--ink); }
 .h-steps, .h-list {
   margin: 0 0 12px; padding-left: 22px;
-  font-size: 12.5px; line-height: 1.8; color: var(--ink);
+  font-size: 14px; line-height: 1.8; color: var(--ink);
 }
 .h-steps { list-style: decimal; }
 .h-list { list-style: disc; }
 .h-steps li, .h-list li { margin-bottom: 5px; }
 .h-keys { margin: 4px 0 12px; display: flex; flex-direction: column; gap: 5px; }
-.h-key-row { display: flex; align-items: baseline; gap: 10px; font-size: 12.5px; color: var(--ink); }
+.h-key-row { display: flex; align-items: baseline; gap: 10px; font-size: 14px; color: var(--ink); }
 .h-key-row kbd {
   min-width: 96px; text-align: center; padding: 2px 7px;
-  font-family: inherit; font-size: 11.5px; color: var(--ink);
+  font-family: inherit; font-size: 12px; color: var(--ink);
   background: var(--tint); border: 1px solid var(--border);
   border-bottom-width: 2px; border-radius: 5px;
 }
@@ -242,14 +242,14 @@ watch(filtered, (list) => {
   font-size: 12px; line-height: 1.75; border-radius: 7px;
 }
 .h-warn {
-  color: var(--danger, #c96a6a); background: var(--tint);
-  border-left: 3px solid var(--danger, #c96a6a);
+  color: var(--danger, var(--danger-text)); background: var(--tint);
+  border-left: 3px solid var(--danger, var(--danger-text));
 }
 .h-tip {
   color: var(--ink); background: var(--tint);
   border-left: 3px solid var(--accent);
 }
-.h-cite { margin: 20px 0 0; font-size: 11px; color: var(--muted); }
+.h-cite { margin: 20px 0 0; font-size: 12px; color: var(--muted); }
 
 /* ── 右留空 ──
    ⚠ 2026-11-16 第二版：第一版给了 `border-left`，截图一看是**一大块带边框的空白**，
@@ -265,7 +265,7 @@ watch(filtered, (list) => {
    暮雨说的「底下加个白底衬托」就是指这里。现在：满宽 + 白底 + 上边一条分隔线。 */
 .help-foot {
   display: flex; justify-content: space-between;
-  padding: 10px 20px; font-size: 11px; color: var(--muted);
+  padding: 10px 20px; font-size: 12px; color: var(--muted);
   border-top: 1px solid var(--border); background: var(--card);
 }
 </style>

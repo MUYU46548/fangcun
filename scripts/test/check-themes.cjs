@@ -88,10 +88,14 @@ check('CSS 的 data-theme 块 与 THEME_LIST 一一对应（多一块没入口 /
   `css=[${cssIds}] list=[${listNonDefault}]`)
 
 // ── 逐主题量对比度 ────────────────────────────────────────────────────
-// 这几个色是**所有主题共用的语义色**（成功/警告/危险 + 徽章字），
-// 它们压白字 / 压 --accent-soft 的表现与主题无关，但仍要量一遍。
-const SEMANTIC = base
-const BADGE_TEXT = '#4a4368'   // .lpill .gn / .batch 压 --accent-soft 的字色
+// 2026-12-03（深色链）：实底上的字不再写死 '#ffffff'，而是读 `--on-solid`
+// —— 浅色实底是深色 → 白字；深色实底是浅色 → 深字。量的是真配对，不是假配对。
+// 徽章字同理读 `--badge-ink`（原来写死 #4a4368，深色下会糊在深底上）。
+const DARK_IDS = (() => {
+  const m = src.match(/const DARK_THEME_IDS: string\[\] = \[([^\]]*)\]/)
+  return m ? [...m[1].matchAll(/'([a-z]+)'/g)].map(x => x[1]) : []
+})()
+const onSolid = (t) => t['on-solid'] || '#ffffff'
 
 for (const id of ['default', ...listNonDefault]) {
   const t = Object.assign({}, base, id === 'default' ? {} : themeBlocks[id])
@@ -101,19 +105,19 @@ for (const id of ['default', ...listNonDefault]) {
     ['次要文字压底 --muted/--bg', t.muted, t.bg],
     ['次要文字压卡 --muted/--card', t.muted, t.card || '#ffffff'],
     ['强调色压底 --accent/--bg', t.accent, t.bg],
-    ['按钮白字压强调色 #fff/--accent', '#ffffff', t.accent],
+    ['实底上的字 --on-solid/--accent', onSolid(t), t.accent],
     ['正文压选中染 --ink/--tint', t.ink, t.tint],
     ['正文压面板底 --ink/--tint-3', t.ink, t['tint-3']],
     ['正文压次级描边上的字 --ink/--line-2', t.ink, t['line-2']],
-    ['徽章字压 --accent-soft', BADGE_TEXT, t['accent-soft']],
+    ['徽章字压 --accent-soft', t['badge-ink'] || '#4a4368', t['accent-soft']],
     // 决策三态徽章（2026-10-14 第 ④ 步第一单）：组件里的文字色，值来自 App.vue 的令牌 ——
     // 就是因为“色值散在组件里就没人量”才把它们提成令牌（同 2026-10-13 SVG 整体变黑那次教训）。
     ['决策徽章 有效（字/底）', t['badge-ok-fg'], t['badge-ok-bg']],
     ['决策徽章 已撤销（字/底）', t['badge-revoked-fg'], t['badge-revoked-bg']],
     ['决策徽章 已合并（字/底）', t['badge-merged-fg'], t['badge-merged-bg']],
-    ['按钮白字压 成功 #fff/--success', '#ffffff', SEMANTIC.success],
-    ['按钮白字压 警告 #fff/--warning', '#ffffff', SEMANTIC.warning],
-    ['按钮白字压 危险 #fff/--danger', '#ffffff', SEMANTIC.danger],
+    ['实底上的字 成功 --on-solid/--success', onSolid(t), t.success],
+    ['实底上的字 警告 --on-solid/--warning', onSolid(t), t.warning],
+    ['实底上的字 危险 --on-solid/--danger', onSolid(t), t.danger],
   ]
   const bad = []
   for (const [label, fg, bg] of pairs) {
@@ -134,12 +138,23 @@ for (const id of ['default', ...listNonDefault]) {
 // 它是写死色，主题循环覆盖不到；这里单独钉「白字 vs 徽标底色」。
 {
   const block = (src.match(/\.mem-top-badge\s*\{([\s\S]*?)\}/) || [])[1] || ''
-  const fg = (block.match(/\bcolor\s*:\s*(#[0-9a-fA-F]{3,8})/) || [])[1]
-  const bg = (block.match(/\bbackground\s*:\s*(#[0-9a-fA-F]{3,8})/) || [])[1]
-  const c = contrast(fg, bg)
-  check('★★ 记忆待审批徽标：白字/底 ≥ 4.5（11px 小字，硬编码色，主题循环覆盖不到）',
-    !!fg && !!bg && c != null && c >= AA,
-    c == null ? `解析失败 fg=${fg} bg=${bg}` : `${c.toFixed(2)}（fg=${fg} bg=${bg}）`)
+  const pick = (prop) => {
+    const m = block.match(new RegExp('\\b' + prop + '\\s*:\\s*([^;]+)'))
+    return m ? m[1].trim() : null
+  }
+  const fgRaw = pick('color')
+  const bgRaw = pick('background')
+  const dark = Object.assign({}, base, themeBlocks.dark || {})
+  const bad = []
+  for (const [name, t] of [['浅色', base], ['深色', dark]]) {
+    const fg = resolveColor(fgRaw, t)
+    const bg = resolveColor(bgRaw, t)
+    const c = contrast(fg, bg)
+    if (c == null) bad.push(`${name}：解析失败 fg=${fg} bg=${bg}`)
+    else if (c < AA) bad.push(`${name}=${c.toFixed(2)}`)
+  }
+  check('★★ 记忆待审批徽标：实底上的字 ≥ 4.5（浅色 / 深色各量一次；2026-12-03 已令牌化）',
+    !!fgRaw && !!bgRaw && bad.length === 0, bad.join('；') || `fg=${fgRaw} bg=${bgRaw}`)
 }
 
 // ── 散落在组件里的文字颜色（2026-10-06 卡 007）────────────────────────
@@ -214,11 +229,17 @@ for (const blk of THEMED_BLOCKS) {
   check(`★★ ${blk.label}不写死颜色（切主题必须跟着变）`, hard.length === 0, hard.join(','))
 }
 
-// ── 主题只许是浅色（半吊子暗色 = 文字看不见，墨坊同款硬规矩） ──────────
+// ── 主题底色：浅色归浅色、深色归深色（2026-12-03 起两排都要，但**不许半吊子**：
+//    浅色主题挂个深底 = 文字看不见，墨坊同款硬规矩；深色主题挂个浅底 = 白斑打回原形）──
 for (const id of listNonDefault) {
   const t = Object.assign({}, base, themeBlocks[id])
-  check(`主题“${id}”是浅色（bg 亮度 > 卡面亮度的 0.5）`,
-    lum(t.bg) > 0.5, `bg=${t.bg} lum=${(lum(t.bg) || 0).toFixed(3)}`)
+  if (DARK_IDS.includes(id)) {
+    check(`主题“${id}”是深色（bg 亮度 < 0.2）`,
+      lum(t.bg) < 0.2, `bg=${t.bg} lum=${(lum(t.bg) || 0).toFixed(3)}`)
+  } else {
+    check(`主题“${id}”是浅色（bg 亮度 > 卡面亮度的 0.5）`,
+      lum(t.bg) > 0.5, `bg=${t.bg} lum=${(lum(t.bg) || 0).toFixed(3)}`)
+  }
 }
 
 console.log('')

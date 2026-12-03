@@ -1924,8 +1924,9 @@
       !cardLayout.err && String(cardLayout.clamp) === '3' && cardLayout.whiteSpace !== 'nowrap'
       && cardLayout.ttl.y > cardLayout.chk.y && cardLayout.ttl.w > cardLayout.card.w * 0.7,
       JSON.stringify({ clamp: cardLayout.clamp, ws: cardLayout.whiteSpace, ttl: cardLayout.ttl, chk: cardLayout.chk }))
+    // 2026-12-03 字号归并：标题档 12.5 → 14（全站五档制），上限按 14px × 1.45 行高 = 3 行。
     check('★ 长标题真的占了多行（高度 > 单行，仍 ≤ 3 行）',
-      !cardLayout.err && cardLayout.ttlH > 20 && cardLayout.ttlH <= 3 * 1.45 * 12.5 + 2,
+      !cardLayout.err && cardLayout.ttlH > 20 && cardLayout.ttlH <= 3 * 1.45 * 14 + 2,
       'ttlH=' + cardLayout.ttlH + ' cardH=' + cardLayout.cardH)
     check('  优先级在标题**下方**那一行（两行卡布局：上行标题、下行元信息）',
       !cardLayout.err && !!cardLayout.pri
@@ -2085,11 +2086,7 @@
     // 这条功能的价值不在"能记"，而在**边界**：它不许影响待办/任务/逾期/阻塞。
     // 所以断言分两半 —— 前半：能记、能决定；后半：点“做”之后**待办里真多了一条**
     // （只改状态不算，那正是主进程刻意拦掉的那条假账路）。
-    check('★ 页签行里有“想法”（念头有地方去）',
-      $$('#views .vbtn').some((b) => (b.textContent || '').trim() === '想法'),
-      JSON.stringify($$('#views .vbtn').map((b) => (b.textContent || '').trim())))
-    clickText('想法')
-    await sleep(400)
+    check('★ “想法”页签可到达（顶栏或「更多」里；念头有地方去）', await openViewTab('想法'))
 
     check('★★ 页面是**纵向单栏**（几何门禁：标题 / 输入区 / 待定区左边缘齐、上下依次排）', (() => {
       // 与问答页同一个坑：`#board` 是 flex 横排，不显式 display:block 会排成三列挤在左边
@@ -2417,7 +2414,10 @@
     // ⚠ `questionnaireDispatchContext` 虽然名字里有 dispatch，但它**只读**：
     //   返回 {gate, rulings} 两个纯数据（2026-11-09 的澄清闸查询），不派发、不拉起任何东西。
     //   2026-11-11 加闸之后它必然出现在调用表里 —— 按名字一刀切会把“闸查询”误判成“派活”。
-    const copiedCalls = window.__fcTest.calls().map((c) => c.name).filter((n) => n !== 'questionnaireDispatchContext')
+    // ⚠ `dispatchPending` 同理：它是顶栏「待我处理」角标的**只读轮询**（2026-12-03 打开
+    //   「更多」切页签时会顺带刷新一次），不派发、不执行。按名字连带排除。
+    const copiedCalls = window.__fcTest.calls().map((c) => c.name)
+      .filter((n) => n !== 'questionnaireDispatchContext' && n !== 'dispatchPending')
     check('★ 零智能不派发：这一步只写了剪贴板，没碰任何执行/派发通道',
       copiedCalls.indexOf('clipboardWriteText') >= 0
       && !copiedCalls.some((n) => /dispatch|execute|spawn|run|launch/i.test(n)),
@@ -3235,10 +3235,10 @@
         const dist = Array.from(counts.entries())
           .sort((a, b) => parseFloat(b[0]) - parseFloat(a[0]))
           .map(([k, v]) => `${k}×${v.n}（${v.samples.join(' / ')}）`)
-        // 三档：16 = 页标题 / 12.5 = 正文 / 11 = 次要信息。多出任何一档都红。
-        const ALLOWED = new Set(['16px', '12.5px', '11px'])
+        // 三档：16 = 页标题 / 14 = 正文 / 12 = 次要信息（2026-12-03 字号归并后的五档制子集）。
+        const ALLOWED = new Set(['16px', '14px', '12px'])
         const sizes = Array.from(counts.keys())
-        check('★★ 作战计划首屏字号 ≤3 档（16 标题 / 12.5 正文 / 11 次要）',
+        check('★★ 作战计划首屏字号 ≤3 档（16 标题 / 14 正文 / 12 次要）',
           sizes.every((s) => ALLOWED.has(s)) && sizes.length <= 3,
           dist.join(' | '))
       }
@@ -4264,15 +4264,15 @@
       })())
     // 批 4 第二刀（2026-11-11）：附属行那三枚（`.lk-btn`）**迁了**，但密度靠字号与内距保住 ——
     // 它们本来就带着 `.ghost`（`:where(button.ghost)` 给了 28 高），所以"看着小"不等于"矮"。
-    // 这条同时钉住：高度 = 28（与主日志动作钮同档）、字号仍 10.5（密度没被基座的 12 号字吃掉）。
+    // 这条同时钉住：高度 = 28（与主日志动作钮同档）、字号 = 12（2026-12-03 字号归并后的 meta 档，密度没被吃掉）。
     {
       const row = groupCard() && groupCard().querySelector('.log-kid-row')
       const kid = row ? row.querySelector('.lk-btn') : null
       const run = groupCard() && groupCard().querySelector('.log-run-btn')
       const h = (e) => (e ? Math.round(e.getBoundingClientRect().height) : -1)
       const kfs = kid ? getComputedStyle(kid).fontSize : ''
-      check('★★ 附属行小钮与主日志动作钮同高 28，且小钮字号仍 10.5（迁移没把密度吃掉）',
-        h(kid) === 28 && Math.abs(h(run) - 28) <= 1 && kfs === '10.5px',
+      check('★★ 附属行小钮与主日志动作钮同高 28，且小钮字号 = 12（密度没被吃掉）',
+        h(kid) === 28 && Math.abs(h(run) - 28) <= 1 && kfs === '12px',
         JSON.stringify({ 附属行: h(kid), 主日志动作: h(run), 字号: kfs }))
     }
     check('  几何：附属框不溢出主卡、每行高度在可点范围内（不是挤成一条线）',
@@ -7179,9 +7179,9 @@
         check('★ 「← 全部问卷」换基座后 = 28（工具行档，不是 24/34）',
           Math.abs(h(back) - 28) <= 1, json({ back: h(back) }))
         const mts = $$('#qn-modal .meta-t')
-        check('★ 「▸ 出处 / ▸ 验收线」这两枚折叠钮 = 24（密集档，字号仍 11）',
+        check('★ 「▸ 出处 / ▸ 验收线」这两枚折叠钮 = 24（密集档，字号 = 12）',
           mts.length >= 1 && mts.every((b) => Math.abs(h(b) - 24) <= 1
-            && getComputedStyle(b).fontSize === '11px'),
+            && getComputedStyle(b).fontSize === '12px'),
           json({ 个数: mts.length, 高度: mts.map(h), 字号: mts.map((b) => getComputedStyle(b).fontSize) }))
       }
 
@@ -7801,20 +7801,40 @@
       && GENERAL_SECTS.every((t, i) => sectTitles()[i] === t),
       JSON.stringify(sectTitles()))
 
-    // 2026-11-22 · 主题按明暗分两排（用户：「亮暗两排，方寸也可以做」）——
-    // 方寸现在只有浅色主题，暗色排必须**如实写还没做**，不许摆一排空圈冒充"已分组"。
+    // 2026-12-03：方寸有深色主题了（`深空`）。两排的判据从"暗色排如实写还没做"
+    // 改成"两排各自有货，且点暗色真能切到 html[data-theme=dark]" —— 判据跟着功能走，
+    // 不是把断言删掉。
     {
       const titles = $$('#smodal .theme-group-title').map((t) => (t.textContent || '').trim())
       check('★★ 外观主题分「亮色主题 / 暗色主题」两排，各带文字标题（不再只看颜色圆圈）',
         titles.length === 2 && titles[0] === '亮色主题' && titles[1] === '暗色主题',
         JSON.stringify(titles))
-      const sw = $$('#smodal .theme-swatch')
-      check('★ 亮色排就是现有 6 套主题（一套不少、没混进暗色）', sw.length === 6, String(sw.length))
-      const empty = $$('#smodal .theme-group-empty')[0]
-      check('★ 暗色排如实标“还没做”（不摆空圈）',
-        !!empty && /还没做/.test(empty.textContent || ''),
-        empty ? (empty.textContent || '').slice(0, 70) : 'none')
-      const pink = sw.find((b) => (b.textContent || '').indexOf('黛粉') >= 0)
+      const groups = $$('#smodal .theme-group')
+      const swOf = (g) => (g ? [...g.querySelectorAll('.theme-swatch')] : [])
+      const lightSw = swOf(groups[0])
+      const darkSw = swOf(groups[1])
+      check('★ 亮色排就是现有 6 套主题（一套不少、没混进暗色）', lightSw.length === 6, String(lightSw.length))
+      check('★ 暗色排是**一整套**，跟浅色的六套一一对应（不是只做了一套）',
+        darkSw.length === 6 && /深空/.test(darkSw[0].textContent || ''),
+        darkSw.map((b) => (b.textContent || '').trim()).join('|') || 'none')
+      if (darkSw.length) {
+        darkSw[0].click()
+        await sleep(260)
+        check('★★ 点暗色主题真切到 html[data-theme=dark]（换的是令牌值，不是只亮选中态）',
+          document.documentElement.getAttribute('data-theme') === 'dark',
+          String(document.documentElement.getAttribute('data-theme')))
+        check('★ 深色下底色真的是深色（--bg 亮度 < 0.2，不是"半吊子暗色"）', (() => {
+          const v = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+          const h = v.replace('#', '')
+          if (!/^[0-9a-fA-F]{6}$/.test(h)) return false
+          const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
+          const l = 0.2126 * f(parseInt(h.slice(0, 2), 16)) + 0.7152 * f(parseInt(h.slice(2, 4), 16)) + 0.0722 * f(parseInt(h.slice(4, 6), 16))
+          return l < 0.2
+        })(), getComputedStyle(document.documentElement).getPropertyValue('--bg'))
+        const backDef = $$('#smodal .theme-swatch').find((b) => (b.textContent || '').indexOf('雾灰紫') >= 0)
+        if (backDef) { backDef.click(); await sleep(220) }
+      }
+      const pink = lightSw.find((b) => (b.textContent || '').indexOf('黛粉') >= 0)
       check('★ 亮色排里能找到“黛粉”', !!pink)
       if (pink) {
         pink.click()
@@ -7826,8 +7846,29 @@
           $$('#smodal .theme-swatch.on').some((b) => (b.textContent || '').indexOf('黛粉') >= 0),
           $$('#smodal .theme-swatch.on').map((b) => (b.textContent || '').trim()).join('|'))
         // 复原默认主题，别把后面的视觉断言留在粉色下
-        const def = sw.find((b) => (b.textContent || '').indexOf('雾灰紫') >= 0)
+        const def = lightSw.find((b) => (b.textContent || '').indexOf('雾灰紫') >= 0)
         if (def) { def.click(); await sleep(150) }
+      }
+    }
+    // 2026-12-03（用户批注：「一堆打勾留给用户=丑=前端地狱=看不懂也不会点」）：
+    // 顶栏页签从一排复选框换成胶囊。判据：① 一个复选框都不许剩；② 点胶囊真走落盘口。
+    {
+      const chips = $$('#smodal .views-chip')
+      const boxes = $$('#smodal .views-pick input[type="checkbox"]')
+      check('★★ 顶栏页签是一排胶囊、不再是一排复选框',
+        chips.length >= 7 && boxes.length === 0,
+        `chips=${chips.length} boxes=${boxes.length}`)
+      const onChip = chips.find((b) => !b.classList.contains('off'))
+      if (onChip) {
+        const before = window.__fcTest.callCount('prefsSet')
+        onChip.click()
+        await sleep(300)
+        check('★★ 点胶囊真收进「更多」（走 prefs 落盘，不是只变灰）',
+          window.__fcTest.callCount('prefsSet') > before,
+          `prefsSet ${before} → ${window.__fcTest.callCount('prefsSet')}`)
+        const offNow = $$('#smodal .views-chip.off')
+        check('★ 收起的胶囊变成虚线幽灵态（一眼能看出没在顶栏）', offNow.length >= 1, String(offNow.length))
+        if (offNow.length) { offNow[0].click(); await sleep(260) }
       }
     }
     // DSH 派单与花钱确认都在 Agent 分类（用户报过：找了五分钟才找到）。
@@ -8066,7 +8107,7 @@
       String((($('.cross-suggest .cs-item') || {}).textContent || '')))
 
     // ③ 阶段里程碑（suggestMilestones）
-    check('能切到“路线图”页签', clickText('路线图'))
+    check('能切到“路线图”页签', await openViewTab('路线图'))
     await sleep(800)
     check('★ 路线图页渲染出阶段里程碑（suggestMilestones 通道接回）',
       await waitFor(() => !!$('.rms-strip'), 4000, '里程碑条'),
@@ -8827,10 +8868,9 @@
     //      ⑤ needsLlm=false 时**不给**“交给 AI”按钮（结构化能答就别把成本口子敞着）；
     //      ⑥ needsLlm=true 才有，且**点了才**真调模型、花销当场印出来。
     {
-      const askTab = $$('#views .vbtn').find((b) => (b.textContent || '').trim() === '问答')
-      check('★ 页签行里有“问答”（两个字的说法才看得懂；一个“问”字会被当成"问号/帮助"）', !!askTab)
-      if (askTab) {
-        askTab.click()
+      const askOk = await openViewTab('问答')
+      check('★ “问答”页签可到达（两个字的说法才看得懂；一个“问”字会被当成"问号/帮助"）', askOk)
+      if (askOk) {
         check('★ 点进“问答”→ 查询面渲染（输入框 + 常用问题）',
           await waitFor(() => !!$('#board.ask-view .ask-in') && $$('#board.ask-view .ask-chip').length > 0, 4000, 'ask view'))
         check('★★ 问答页是**纵向单栏**（几何门禁：标题/输入框区左边缘对齐、上下依次排）', (() => {
