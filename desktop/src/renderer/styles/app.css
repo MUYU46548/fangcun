@@ -5349,6 +5349,36 @@ button[data-cost]::after {
   border-radius: 999px; background: #c0392b; color: #fff;
   font-size: 10px; font-weight: 700; line-height: 16px; vertical-align: middle;
 }
+/* ── 待我处理（2026-12-03）：四类“等你动手”的汇成一个数字 ─────────────────
+   口径：只做汇总与一跳，四类各自仍由自己那一页算（这里不另算一套）。
+   0 条时入口整个不出现；这里只管有数时的样子。 */
+.todo-chip { display: inline-flex; align-items: center; gap: 6px; }
+.todo-chip .todo-total {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--warning); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px;
+}
+/* ⚠ z-index 必须留在这：reka-ui 会 getComputedStyle(内容).zIndex 读走它、写到外层 wrapper。
+   第一版没写 → 浮层被看板列压住（截图里只剩半行字），与 `.more-pop` / `.fpop` 同一个坑。 */
+.todo-pop { min-width: 260px; padding: 6px; z-index: 62;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--el-3); }
+.todo-pop .todo-head {
+  padding: 6px 8px 8px; font-size: 12px; color: var(--muted);
+}
+.todo-pop .todo-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 14px; color: var(--ink); text-align: left; cursor: pointer;
+}
+.todo-pop .todo-row:hover { background: var(--tint); }
+.todo-pop .todo-n {
+  flex: none; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+  background: var(--tint-3); border: 1px solid var(--border);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: var(--ink);
+}
+.todo-pop .todo-t { flex: 1 1 auto; }
+.todo-pop .todo-go { flex: none; font-size: 12px; color: var(--accent); }
 .mem-pick { display: inline-flex; align-items: center; margin-right: 2px; cursor: pointer; }
 .mem-edit-pending {
   padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.6;

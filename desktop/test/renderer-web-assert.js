@@ -319,6 +319,53 @@
         !!homeBtn && !!helpBtn && !!syncBtn,
         `home=${!!homeBtn} help=${!!helpBtn} sync=${!!syncBtn}`)
 
+    // ── 待我处理（2026-12-03 · 暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」
+    //    「决策待批…永远不会通知我去看，我根本不知道里面已经攒了三条」）──────────
+    // 判据三件：① 有数时才出现；② 入口数字 = 各行数字之和（口径不许分叉）；③ 点一行真的到那一处。
+    {
+      const chip = $('[data-todo-chip]')
+      check('★★ 顶栏有「待我处理」入口（四类待办汇成一个数字，不再靠人记）', !!chip,
+        chip ? (chip.textContent || '').replace(/\s+/g, ' ').trim() : '没有 [data-todo-chip]')
+      const totalEl = $('.todo-total')
+      const totalTxt = totalEl ? Number(String(totalEl.textContent || '').trim()) : NaN
+      check('★ 入口上的数字是正数（有东西等你处理时才出现）',
+        Number.isFinite(totalTxt) && totalTxt > 0, String(totalTxt))
+      if (chip) {
+        chip.click()
+        await sleep(400)
+        const rows = $$('.todo-pop .todo-row')
+        check('★★ 点开列出有数的那几类（不含 0 条占位）', rows.length >= 1,
+          rows.map((r) => (r.getAttribute('data-todo-row') || '') + '=' + (r.textContent || '').replace(/\s+/g, ' ').trim()).join(' | ').slice(0, 200))
+        const nums = rows.map((r) => Number(((r.querySelector('.todo-n') || {}).textContent) || 0))
+        check('★★ 入口数字 = 各行数字之和（口径不许各算一套）',
+          nums.reduce((a, b) => a + b, 0) === totalTxt,
+          JSON.stringify({ totalTxt, nums }))
+        check('★ 每行都写清是哪类 + 给「处理 →」',
+          rows.length > 0 && rows.every((r) => /处理/.test(r.textContent || '')))
+        check('★★ 「规划备忘」那一行在（它就是"看板里没有"的那张）',
+          rows.some((r) => r.getAttribute('data-todo-row') === 'memo'),
+          rows.map((r) => r.getAttribute('data-todo-row')).join(','))
+        const memoRow = rows.find((r) => r.getAttribute('data-todo-row') === 'memo')
+        if (memoRow) {
+          memoRow.click()
+          await sleep(900)
+          check('★★ 点「规划备忘」直达项目 → 作战计划那一段（不是丢进某个列表让人再找）',
+            !!$('.plan-view'), 'plan-view=' + !!$('.plan-view'))
+          check('★ 作战计划首屏同时点名「规划备忘待读」并给一跳',
+            $$('.plan-view .plan-jump').length > 0,
+            $$('.plan-view .plan-jump').map((b) => (b.textContent || '').trim()).join(' | ').slice(0, 120))
+          // ⚠ 必须把视图状态还原：否则后面「默认仍是旧的项目墙」这类断言会被这一跳污染成假红
+          // ⚠ 页签文字带前缀字形（「▦ 项目墙」），只能 indexOf，不能全等
+          const tilesTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('项目墙') >= 0)
+          if (tilesTab) tilesTab.click()
+          await sleep(500)
+        }
+        clickText('看板')
+        await sleep(400)
+      }
+    }
+
+
       // ── 同步状态胶囊：阶段 + 耗时（2026-10-25 卡 004）────────────────────────
       // 暮雨原话：“Git 同步转圈依然很抽象，能不能搞个进度条或者额外的转圈动画？
       //           全世界那么多软件没见过这样整个按钮拿去旋转的，太傻了。”

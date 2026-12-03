@@ -405,6 +405,9 @@ function main() {
     fs.mkdirSync(outDir, { recursive: true })
     const CASES_ALL = [
       ['看板', '列视图', 'board-cols'],
+      // 2026-12-03（暮雨：「待审批 1 张备忘是什么？根本不知道在哪里」「决策待批…永远不会通知我去看」）：
+      // 顶栏「待我处理」入口展开态 —— 四类待办一张脸，点一行直达。
+      ['看板', '列视图', 'todo-entry', 'todoentry'],
       // 2026-11-18：顶部工具栏工作区（三套预设 + 拖拽画布）。暮雨这次的原话是
       // “依然很臃肿……做个可视化拖拽排序……单独弄个小画布” —— 新界面必须留图，
       // 否则就是"改了界面但没人看过"（施工纪律 R1，也是他反复说"你经常不知道界面长什么样就乱改"）。
@@ -1033,6 +1036,12 @@ function main() {
   const ubel = document.querySelector('#board.cost-view [data-usage-budget]')
   if (ubel) ubel.scrollIntoView({ block: 'center' })
   await sleep(400)
+` : ''}
+  ${extra === 'todoentry' ? `
+  // 2026-12-03：展开「待我处理」浮层（simulate 一次真点击）
+  for (let i = 0; i < 20 && !document.querySelector('[data-todo-chip]'); i++) await sleep(250)
+  const tchip = document.querySelector('[data-todo-chip]')
+  if (tchip) { tchip.click(); await sleep(600) }
 ` : ''}
   ${extra === 'costov' || extra === 'costled' || extra === 'costdiff' ? `
   // 2026-12-03：成本页三个子页签各拍一张。先开 usageRecent 让"逐日明细"真有几天数据。

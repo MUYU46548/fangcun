@@ -356,6 +356,27 @@
           <span>🔔</span>
           <span v-if="ncUnread > 0" class="nc-badge">{{ ncUnread > 99 ? '99+' : ncUnread }}</span>
         </button>
+        <!-- 待我处理（2026-12-03）：四类“还等你动手”的东西汇成一个数字。
+             0 条时整个入口不出现 —— 不拿“0”占位，那会被读成“这里有东西要看”。 -->
+        <PopoverRoot v-if="todoTotal > 0" v-model:open="todoOpen">
+          <PopoverTrigger as-child>
+            <Button variant="ghost" size="tool" class="todo-chip" data-todo-chip
+              :title="'还有 ' + todoTotal + ' 件等你处理：' + todoRows.map((r) => r.label + ' ' + r.n).join(' / ')">
+              待我处理 <span class="todo-total">{{ todoTotal }}</span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent class="todo-pop" align="end" :side-offset="6" :collision-padding="8">
+              <div class="todo-head">这些都在等你动手</div>
+              <button v-for="row in todoRows" :key="row.id" class="todo-row" :data-todo-row="row.id"
+                @click="goTodo(row.id)">
+                <span class="todo-n">{{ row.n }}</span>
+                <span class="todo-t">{{ row.label }}</span>
+                <span class="todo-go">处理 →</span>
+              </button>
+            </PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
         <Button variant="ghost" size="tool" title="诊断日志（应用日志文件尾部 + 打开目录）" @click="toggleAppLogPanel">📋</Button>
         <!-- 2026-10-25：页签行已经满了（15 个页签），这三个低频操作打包成一组 ——
              换行时**整组一起下去**，不会出现“刷新”孤零零掉到第三行开头那种样子。 -->
@@ -6828,6 +6849,46 @@ async function refreshDecPending(): Promise<void> {
     decPending.value = list.filter((d: any) => String(d?.状态 || d?.status || '') === '待审批').length
   } catch { decPending.value = 0 }
 }
+// ── 待我处理（2026-12-03 · 暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」
+//    「决策待批…永远不会通知我去看，我根本不知道里面已经攒了三条」）──────────────
+// 四类“还等你动手”的东西，各自的数据源都现成；这里只做**汇总 + 一跳**，不另算口径：
+//   记忆待批 = memoryOverview().pending（与记忆页签角标同一个数）
+//   决策待批 = decisionList 里 状态==='待审批'（与决策页「待审批」列同一份）
+//   问卷待答 = questionnaireList 里待答卷（与问卷按钮角标同一个数）
+//   规划备忘 = plansMemos 里 memoStatus==='待读'（与作战计划页「N 条待读」同一个数）
+const todoOpen = ref(false)
+const memoPending = ref(0)
+const memoFirstProject = ref('')
+async function refreshMemoPending(): Promise<void> {
+  try {
+    const r: any = await (window as any).tegula.plansMemos?.()
+    const list = Array.isArray(r?.memos) ? r.memos : []
+    const pending = list.filter((m: any) => String(m?.memoStatus || '') === '待读')
+    memoPending.value = pending.length
+    memoFirstProject.value = String(pending[0]?.project || '')
+  } catch { memoPending.value = 0; memoFirstProject.value = '' }
+}
+const todoTotal = computed(() =>
+  Number(memPending.value || 0) + Number(decPending.value || 0)
+  + Number(qnPending.value || 0) + Number(memoPending.value || 0))
+/** 只列还有数的；为 0 的那类不出现（不拿“0 条”占位，那会被读成“这里有东西”） */
+const todoRows = computed(() => ([
+  { id: 'memory', label: '记忆待审批', n: Number(memPending.value || 0) },
+  { id: 'decisions', label: '决策待审批', n: Number(decPending.value || 0) },
+  { id: 'questionnaire', label: '问卷待答', n: Number(qnPending.value || 0) },
+  { id: 'memo', label: '规划备忘待读', n: Number(memoPending.value || 0) },
+]).filter((r) => r.n > 0))
+function goTodo(id: string): void {
+  todoOpen.value = false
+  if (id === 'memory') { memFocusNonce.value++; switchView('memory'); return }
+  if (id === 'decisions') { switchView('decisions'); return }
+  if (id === 'questionnaire') { qnOpen.value = true; return }
+  if (id === 'memo') {
+    // 备忘住在「项目 → 作战计划」；有项目就直达那一页，没有就回项目页（不猜一个项目）
+    if (memoFirstProject.value) openPlans({ id: memoFirstProject.value })
+    else navigateTo('projects')
+  }
+}
 /** 问卷「去开施工单」：把这一卷的名字带给决策页做过滤，别让用户在全量决策里找 */
 function onOpenWorkOrders(deck: string): void {
   qnOpen.value = false
@@ -8950,6 +9011,9 @@ onMounted(() => {
   // 「有派单躺在队里没人取」这件事必须自己冒出来，不能等用户想起来去点刷新。
   void refreshPendingDispatches()
   pendingDispatchTimer = setInterval(() => { void refreshPendingDispatches() }, 20000)
+  // 待我处理（2026-12-03）：规划备忘数进应用先读一次；它变得最少（agent 写备忘才变），60 秒一次够
+  void refreshMemoPending()
+  setInterval(() => { void refreshMemoPending() }, 60000)
   // 测试专用（假 preload 才有 __fcTest）：清空撤销栈。多级栈之后，
   // “撤一步 → 条子消失”不再天然成立，e2e 需要一个"从零开始"的按钮。
   const fcTest = (window as any).__fcTest
