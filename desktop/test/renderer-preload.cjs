@@ -42,6 +42,12 @@ const store = {
   // 2026-11-21：截图/断言要看到“近 14 天有柱”时先 setUsageRecent(true)；
   // 默认 false，旧的“每天 3 根柱”断言不受影响。
   usageRecent: false,
+  /**
+   * 队列里还没被取走的派单（2026-12-03）。
+   * 默认空 —— "没有排队"才是常态；要拍/断言这条带与卡面角标时用
+   * `__fcTest.setPendingDispatches([...])` 造一条。
+   */
+  pendingDispatches: [],
   /** 诊断页“生成派单密钥”测试用：true = 插件状态里密钥还没生成 */
   dshSecretMissing: false,
   // 记忆层（2026-11-17）· 夹具默认给**真形状的三条**：
@@ -977,6 +983,15 @@ contextBridge.exposeInMainWorld('tegula', {
       concurrency: p.concurrency === undefined ? store.dispatchSettings.concurrency : num(p.concurrency, store.dispatchSettings.concurrency),
     }
     return { ok: true, changed: true, settings: { ...store.dispatchSettings } }
+  },
+  /**
+   * 队列里还没被取走的派单（2026-12-03 · 暮雨：「日志本身也没有任何标记」）。
+   * 真身是 `.dispatch-dsh/` 里读文件；这里用 `store.pendingDispatches` 代替，
+   * 断言用 `__fcTest.setPendingDispatches()` 造/清，测的仍是界面拿到 items 之后的行为。
+   */
+  dispatchPending: () => {
+    rec('dispatchPending', [])
+    return { ok: true, items: Array.isArray(store.pendingDispatches) ? store.pendingDispatches.slice() : [] }
   },
   /**
    * 同步阶段流（2026-10-25 卡 004）：与真 preload 同名同形状，返回退订函数。
@@ -3426,6 +3441,11 @@ contextBridge.exposeInMainWorld('__fcTest', {
   },
   /** 2026-11-21：给“近 14 天柱”补两根今天的柱（截图/目检用；默认关，旧断言不受影响） */
   setUsageRecent: (v) => { store.usageRecent = v !== false; return store.usageRecent },
+  /** 造/清「队列里还躺着的派单」（2026-12-03）：传数组 = 覆盖，零参 = 清空 */
+  setPendingDispatches: (list) => {
+    store.pendingDispatches = Array.isArray(list) ? list.slice() : []
+    return store.pendingDispatches.length
+  },
   /** 2026-11-21：把“派单密钥还没生成”这个形态造出来，验主动修复按钮 */
   setDshSecretMissing: (v) => { store.dshSecretMissing = v !== false; return store.dshSecretMissing },
   resetPlanDocs: () => {

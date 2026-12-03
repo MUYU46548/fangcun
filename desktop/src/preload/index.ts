@@ -136,6 +136,12 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   dispatchSettingsGet: () => ipcRenderer.invoke('dispatch:settings'),
   /** 改四项：enabled / cooldownSec / dailyCap / concurrency（局部 patch，原子落盘） */
   dispatchSettingsSet: (patch: Record<string, unknown>) => ipcRenderer.invoke('dispatch:settingsSet', patch),
+  /**
+   * 还在队列里、没人取走的派单（2026-12-03 · 暮雨：「日志本身也没有任何标记，
+   * 鬼知道到底派出去没有？」）。
+   * 状态源是 `.dispatch-dsh/` 里的文件本身：消费方取走即删除，文件在 = 还没人接。
+   */
+  dispatchPending: () => ipcRenderer.invoke('dispatch:pending'),
   /** 开工简报（2026-11-16 · 治病①）：上次做到哪 / 这次先做什么 / 有哪些规矩别犯。只读 */
   brief: (projectId: string) => ipcRenderer.invoke('brief:get', projectId),
   briefFile: (projectId: string) => ipcRenderer.invoke('brief:write', projectId),

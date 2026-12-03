@@ -493,6 +493,10 @@ function main() {
       ['看板', '列视图', 'settings-llm', 'llmui'],
       // 2026-09-29：日志（ID 芯片）与设置（主题色板 / 日志清理）各留一张证据
       ['日志', '', 'logs'],
+      // 2026-12-03（暮雨：「不开 DSH 派单…日志本身也没有任何标记，鬼知道到底派出去没有？」）：
+      // 队列里躺着一份没人取的派单时，页顶常驻条 + 卡面角标长什么样 —— 这张图必须留，
+      // 否则下次又只能靠"我觉得应该能看见"。
+      ['日志', '', 'log-dispatch-pending', 'logpending'],
       // 2026-10-31：日志清理归档框 / 日志只读预览此前没有截图证据（浮层刀搬出后补目检）
       ['日志', '', 'log-purge', 'logpurge'],
       ['日志', '', 'log-preview', 'logpreview'],
@@ -1040,6 +1044,16 @@ function main() {
   const sc = document.querySelector('#board.cost-view')
   if (sc) sc.scrollTo(0, 0)
   await sleep(400)
+` : ''}
+  ${extra === 'logpending' ? `
+  // 2026-12-03：造一份"躺在队列里没人取"的派单（默认夹具 log-demo-1 是 demo 项目的进行中日志）
+  if (window.__fcTest && window.__fcTest.setPendingDispatches) {
+    window.__fcTest.setPendingDispatches([{
+      file: 'dispatch-demo-20261203100000.md', project: 'demo', logId: 'log-demo-1', kind: 'work',
+      at: new Date(Date.now() - 25 * 60000).toISOString(), chars: 2048, ageMs: 25 * 60000,
+    }])
+  }
+  clickText('看板'); await sleep(250); clickText('日志'); await sleep(1000)
 ` : ''}
   ${extra === 'askacc' ? `
   // 滚到页面底部：账户口径块在月报表下面

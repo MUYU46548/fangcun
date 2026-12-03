@@ -3617,6 +3617,23 @@ button[data-cost]::after {
 .daily-band .db-line-3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .daily-band.db-error { color: var(--danger); font-size: 12px; }
 .daily-band .db-go { flex: none; height: 26px; padding: 0 10px; font-size: 11.5px; }
+/* 派单排队条（2026-12-03 · 暮雨：「横幅冒一下就没了，以为能免责？日志本身也没有任何标记」）。
+   与 toast 的区别就是这一条：**只在这件事真的还没解决时存在**（队列文件在 = 没人取），
+   消费方取走文件后它自己消失。用警示色而不是主色 —— 它是"卡住了，需要你动手"。
+   颜色走主题令牌（check-themes 会逐套量）。 */
+.dispatch-pending-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 10px; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid var(--warning); border-left-width: 3px; background: var(--tint); }
+.dispatch-pending-strip .dps-ic { flex: none; font-size: 13px; line-height: 1.6; color: var(--warning); }
+.dispatch-pending-strip .dps-txt { font-size: 13px; line-height: 1.5; color: var(--ink); }
+.dispatch-pending-strip .dps-txt b { font-weight: 700; }
+.dispatch-pending-strip .dps-hint { font-size: 12px; color: var(--muted); }
+.dispatch-pending-strip .dps-hint { margin-left: auto; }
+/* 卡面上的排队角标：与"进行中"同一行，但用警示色点明"还没人接"。
+   ⚠ 不能用 .log-status-badge 的形状（那是状态徽章，会让人以为这是第四种日志状态）。 */
+.log-dispatch-pending { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px;
+  border-radius: 999px; font-size: 11.5px; line-height: 18px;
+  color: var(--warning); border: 1px solid var(--warning); background: transparent; }
 .log-search { width: 240px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--card); color: var(--ink); outline: none; font-family: inherit; }
 .log-search::placeholder { color: var(--muted); font-size: 10.5px; }
 .log-filter { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--card); color: var(--ink); outline: none; font-family: inherit; }
@@ -5320,6 +5337,17 @@ button[data-cost]::after {
   min-width: 16px; height: 16px; margin-left: 5px; padding: 0 4px;
   border-radius: 999px; background: #c0392b; color: #fff;
   font-size: 10px; font-weight: 700; line-height: 16px;
+}
+/* 2026-12-03：日志页签上的"派单排队"角标。
+   ⚠ **必须用伪元素**，不能在按钮里塞 <span>：按钮的 textContent 会变成「日志1」，
+   于是所有"按文本点这个页签"的断言（clickText('日志')）当场失配 ——
+   一小时的断言会因此整片假红（上一版就这么红的）。伪元素不参与 textContent。 */
+#views .vbtn[data-log-badge]::after {
+  content: attr(data-log-badge);
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 16px; height: 16px; margin-left: 5px; padding: 0 4px;
+  border-radius: 999px; background: #c0392b; color: #fff;
+  font-size: 10px; font-weight: 700; line-height: 16px; vertical-align: middle;
 }
 .mem-pick { display: inline-flex; align-items: center; margin-right: 2px; cursor: pointer; }
 .mem-edit-pending {

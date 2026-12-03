@@ -890,10 +890,25 @@ export function dispatchToDsh(
  *
  * ⚠ **绝不影响派单结果**：派单文件已经落盘了，那件事已经发生了。
  *   为了"标个状态"去报派单失败，会让用户以为没派出去 —— 那是更大的谎。
+ *
+ * 2026-12-03 追加（暮雨：「没开 DSH 居然也给我把日志标进行中，如果再过一个月 DSH 还没开呢？」）：
+ * **没人会去取的时候不标「进行中」**。`delivery!=='will-consume'/'sent'` = DSH（或插件）不在场，
+ * 这份文件只会躺在队列里；此时把日志标成"在跑"是拿状态撒谎 ——
+ * 日志页会给它挂一枚「排队中 · 等 DSH」的角标（状态源是队列文件本身，取走即消失）。
  */
-function markLogRunningAfterDispatch(logId?: string): { running: boolean; error?: string } {
+function markLogRunningAfterDispatch(
+  logId?: string,
+  delivery?: DispatchDelivery,
+): { running: boolean; error?: string } {
   const id = String(logId || '').trim()
   if (!id) return { running: false }
+  // 消费方不在场：只排队，不算开工。这里返回原因（UI 会显示在 toast 与日志卡片上）。
+  if (delivery !== 'will-consume' && delivery !== 'sent') {
+    return {
+      running: false,
+      error: 'DSH 没开着（或插件没装）—— 这份派单只是排进队列，没人会去取，所以没标「进行中」',
+    }
+  }
   try {
     const cur = logs.getLog(id)
     if (!cur) return { running: false, error: `日志不存在（${id}），没标进行中` }
@@ -1063,6 +1078,10 @@ export function dispatchMessageToDsh(
       `at: ${at}`,
       `kind: ${kind}`,
       `source: ${source}`,
+      // 2026-12-03（暮雨：「日志本身也没有任何标记，鬼知道到底派出去没有？」）：
+      // 把发起它的日志 id 写进队列文件 —— 日志页据此把「这张日志的派单还躺在队里」对上号。
+      // 消费方拿走文件时删除它，所以"文件在 = 还没人接"是唯一不会撒谎的状态源。
+      `logId: ${String(logId || '')}`,
       `nonce: ${nonce}`,
       `sig: ${sig}`,
       `chars: ${bodyText.length}`,
@@ -1080,7 +1099,8 @@ export function dispatchMessageToDsh(
     const verdict = describeDispatchDelivery(consumer, bodyText.length)
     // 2026-11-24（暮雨第 1 条）：从日志派出去的活，成功后自动把**这条**日志标进行中。
     // ⚠ 只动自己，不动 attached 全组；失败不影响派单结果，但要如实回传。
-    const logStatus = markLogRunningAfterDispatch(logId)
+    // 2026-12-03：**没人会去取的时候不标**（见 markLogRunningAfterDispatch 头注释）。
+    const logStatus = markLogRunningAfterDispatch(logId, verdict.delivery)
     return {
       ok: true,
       path: p,

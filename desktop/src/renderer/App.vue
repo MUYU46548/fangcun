@@ -293,6 +293,10 @@
         :key="v.id"
         class="vbtn"
         :class="{ on: curView === v.id || (v.id === 'active' && curView === 'cancelled') }"
+        :data-log-badge="v.id === 'logs' && pendingDispatches.length ? String(pendingDispatches.length) : null"
+        :title="v.id === 'logs' && pendingDispatches.length
+          ? pendingDispatches.length + ' 份派单还在队列里（DSH 没开，没人取）—— 点进来看看'
+          : null"
         @click="switchView(v.id)"
       >
         {{ v.label }}<span v-if="v.id === 'memory' && memPending" class="vbadge" :title="memPending + ' 条记忆待审批'">{{ memPending }}</span><span v-if="v.id === 'decisions' && decPending" class="vbadge" :title="decPending + ' 条决策待审批 —— 点进去看「待审批」那一列'">{{ decPending }}</span>
@@ -4604,8 +4608,45 @@ const dispatchCooldownUntil = reactive<Record<string, number>>({})
 const dispatchSending = reactive<Record<string, boolean>>({})
 /** 日志「发送给 DSH」的在途标记（按日志 id；防连点） */
 const logDispatchSending = reactive<Record<string, boolean>>({})
+/** 派单排队计时用的"现在"（与冷却共用同一个时钟，30 秒一跳就够） */
 const dispatchClock = ref(Date.now())
 let dispatchClockTimer: ReturnType<typeof setInterval> | null = null
+
+/**
+ * 队列里**还躺着、没人取走**的派单（2026-12-03 · 暮雨：
+ * 「不开 DSH 派单…日志本身也没有任何标记，鬼知道到底派出去没有？」）。
+ *
+ * 状态源是主进程读 `.dispatch-dsh/` 里的文件本身（消费方取走即删），
+ * 所以它不会过期、也没有第二份状态可以对不上。
+ * 20 秒轮询 + 进日志页/派完单立刻刷 —— 宁可多读一次目录，也不要让界面说"没事发生"。
+ */
+const pendingDispatches = ref<any[]>([])
+let pendingDispatchTimer: ReturnType<typeof setInterval> | null = null
+async function refreshPendingDispatches(): Promise<void> {
+  const tegula = (window as any).tegula
+  if (typeof tegula?.dispatchPending !== 'function') { pendingDispatches.value = []; return }
+  try {
+    const r: any = await tegula.dispatchPending()
+    pendingDispatches.value = r && r.ok !== false && Array.isArray(r.items) ? r.items : []
+  } catch { /* 读不到就保留上一次的（宁可不更新，也不要假装队列空了） */ }
+}
+/** 这条日志有没有一份还在排队的派单（按 logId 对；旧文件没 logId → 挂不上，不猜） */
+function pendingByLog(log: any): any {
+  const id = String(log?.id || '')
+  if (!id) return null
+  return (pendingDispatches.value || []).find((p: any) => String(p?.logId || '') === id) || null
+}
+/** 已等多久（人话）；认不出时间 → 空串（绝不编 0） */
+function pendingAgeText(item: any): string {
+  const ms = Number(item && item.ageMs)
+  if (!Number.isFinite(ms) || ms < 0) return ''
+  const min = Math.floor(ms / 60000)
+  if (min < 1) return '不到 1 分钟'
+  if (min < 60) return min + ' 分钟'
+  const h = Math.floor(min / 60)
+  if (h < 24) return h + ' 小时'
+  return Math.floor(h / 24) + ' 天'
+}
 
 /**
  * 派单总闸（2026-11-21 · 卡 `…闸要下在-e4264e6c`）。
@@ -4822,6 +4863,8 @@ async function dispatchToDsh(
     }
     showToast(bits.join('；'), queuedOnly ? 'info' : (hasMissing || overlap.length ? 'error' : 'ok'))
     void refreshDispatchGate()
+    // 2026-12-03：队列里现在多了一份（或已被取走）—— 立刻重读，让日志页/卡面马上有数
+    void refreshPendingDispatches()
     return true
   } catch (e: any) {
     showToast('发送异常：' + (e?.message || e), 'error')
@@ -5042,6 +5085,8 @@ async function dispatchLogToDsh(log: any): Promise<void> {
         + `${overlap.length > 6 ? ` 等 ${overlap.length} 个` : ''} —— 先确认分工，别一起提交`)
     }
     showToast(bits.join('；'), logQueued ? 'info' : (hasMissing || overlap.length ? 'error' : 'ok'))
+    // 2026-12-03：排队/被取走都立刻反映到卡面（toast 会消失，卡面不会）
+    await refreshPendingDispatches()
   } catch (e: any) {
     showToast('发送异常：' + (e?.message || e), 'error')
   } finally {
@@ -6758,6 +6803,8 @@ watch(curView, (v) => {
   if (v !== 'decisions') decisionFocusDeck.value = ''
   // 2026-12-03：切页签时补刷一次决策角标 —— 在决策页批完/新提议后，别的页签上的数字要跟着变
   if (v !== 'decisions') void refreshDecPending()
+  // 2026-12-03：进日志页立刻读队列（别的页签上不需要实时，但一进门必须是最新的）
+  if (v === 'logs') void refreshPendingDispatches()
 })
 async function refreshQnPending(): Promise<void> {
   try {
@@ -8564,6 +8611,8 @@ const logsViewCtl = reactive({
   dispatchLogToDsh, logDispatchSending,
   // 总闸默认关 + 日志页冷却（2026-11-21 · b71e7c6b）：与项目页共用同一套显示
   dispatchEnabled, dispatchDisabledHint, logDispatchButtonText, dispatchCoolLeft,
+  // 派单排队（2026-12-03）：队列里没人取的派单要在卡面与页顶都看得见
+  pendingDispatches, pendingByLog, pendingAgeText, refreshPendingDispatches,
   toggleLogRunning, completeLogItem, reopenLogItem, archiveLogItem, destroyLogItem,
   executeLogCleanup, importLogFile,
   // 主日志 + 附属日志（2026-10-30 第 4 条）
@@ -8897,6 +8946,10 @@ onMounted(() => {
   // 决策待审批（2026-12-03 · 暮雨：「决策待批…永远不会通知我去看，我根本不知道里面已经攒了三条」）：
   // 原来只有决策页自己那一列，**别的页面完全看不到**。顶栏给个角标，与记忆/问卷同一套形状。
   void refreshDecPending()
+  // 派单排队（2026-12-03）：进应用先读一次队列，之后 20 秒一次 ——
+  // 「有派单躺在队里没人取」这件事必须自己冒出来，不能等用户想起来去点刷新。
+  void refreshPendingDispatches()
+  pendingDispatchTimer = setInterval(() => { void refreshPendingDispatches() }, 20000)
   // 测试专用（假 preload 才有 __fcTest）：清空撤销栈。多级栈之后，
   // “撤一步 → 条子消失”不再天然成立，e2e 需要一个"从零开始"的按钮。
   const fcTest = (window as any).__fcTest

@@ -35,6 +35,7 @@ import * as tripBoard from './services/tripBoard'
 import * as ask from './services/ask'
 import * as correct from './services/correct'
 import * as contextPack from './services/contextPack'
+import { listPendingDispatches } from './services/dispatchPending'
 import { configureDispatchSecretDir, ensureDispatchSecret, resolveDispatchSecretPath } from './services/dispatchSign'
 import { buildDispatchHealth, writeDispatchSettings } from './services/dispatchConfig'
 import * as brief from './services/brief'
@@ -970,6 +971,22 @@ export function registerIpcHandlers(): void {
   // 真源 = `<数据根>/.dispatch-dsh/dispatch-settings.json`。设置页四项、写侧闸门、
   // 插件消费端、health.dispatch 全读这一份 —— 不许任何一处再自己算一个数。
   // 默认 `enabled:false`：没被用户显式打开之前，三个入口全置灰，任何路径都开不出会话。
+
+  /**
+   * 还在队列里、**没人取走**的派单（2026-12-03 · 暮雨：「日志本身也没有任何标记，
+   * 鬼知道到底派出去没有？」）。
+   *
+   * 状态源 = `.dispatch-dsh/` 里的文件本身（消费方取走即删除），所以它不会过期、
+   * 不需要另存一份 pending 表。读失败返回 ok:false + 空数组 —— 不假装"没有排队"。
+   */
+  guardedHandle('dispatch:pending', () => {
+    try {
+      return { ok: true, items: listPendingDispatches() }
+    } catch (e: any) {
+      return { ok: false, error: String(e?.message || e), items: [] }
+    }
+  })
+
   guardedHandle('dispatch:settings', () => {
     try {
       return { ok: true, ...buildDispatchHealth() }

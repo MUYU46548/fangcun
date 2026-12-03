@@ -4398,6 +4398,36 @@
         window.__fcTest.callCount('dispatchMessageDsh') === n0,
         `before=${n0} after=${window.__fcTest.callCount('dispatchMessageDsh')}`)
     }
+    // 2026-12-03（暮雨：「不开 DSH 派单…日志本身也没有任何标记，鬼知道到底派出去没有？
+    //   你但凡给日志卡片加个标记提示用户去开 DSH 并检查呢？」）：
+    // 判据三件 —— ① 队列里有东西时页顶**常驻**一条；② 那条日志的卡面挂角标并报已等多久；
+    // ③ 队列清空后两处都消失（标记不许永久挂着骗人）。
+    {
+      window.__fcTest.setPendingDispatches([
+        { file: 'dispatch-demo-20261203100000.md', project: 'demo', logId: 'log-dsh-1', kind: 'work',
+          at: new Date(Date.now() - 25 * 60000).toISOString(), chars: 2048, ageMs: 25 * 60000 },
+      ])
+      clickText('看板'); await sleep(200); clickText('日志'); await sleep(900)
+      const strip = $('[data-dispatch-pending]')
+      check('★★ 队列里有人没取的派单 → 日志页顶部常驻一条（不是一闪而过的 toast）', !!strip,
+        strip ? (strip.textContent || '').replace(/\s+/g, ' ').slice(0, 120) : '没有 .dispatch-pending-strip')
+      check('★ 这条常驻条说清"没人去取（DSH 没开）"+ 最早已等多久',
+        !!strip && /没人去取/.test(strip.textContent || '') && /DSH/.test(strip.textContent || '')
+          && /已等/.test(strip.textContent || ''),
+        (strip && strip.textContent || '').replace(/\s+/g, ' ').slice(0, 160))
+      const card = $('.log-card[data-log-id="log-dsh-1"]')
+      const badge = card ? card.querySelector('[data-log-dispatch-pending]') : null
+      check('★★ 派出去的那条日志卡面上有「派单排队中」角标（不再靠用户记）', !!badge,
+        card ? (card.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : 'no card')
+      check('★ 角标写了已等多久（25 分钟——时间对不上就是编的）',
+        !!badge && /25 分钟/.test(badge.textContent || ''), badge ? (badge.textContent || '').trim() : '')
+      // 清空队列（= 消费方把文件取走了）→ 两处都必须消失
+      window.__fcTest.setPendingDispatches([])
+      clickText('看板'); await sleep(200); clickText('日志'); await sleep(900)
+      check('★★ 队列空了（被取走）→ 常驻条与角标都消失（不许永久挂着骗人）',
+        !$('[data-dispatch-pending]') && !$('[data-log-dispatch-pending]'),
+        'strip=' + !!$('[data-dispatch-pending]') + ' badge=' + !!$('[data-log-dispatch-pending]'))
+    }
     const logNoprojCard = $('.log-card[data-log-id="log-dsh-noproj"]')
     const logNoprojBtn = logNoprojCard && logNoprojCard.querySelector('.log-dsh-btn')
     check('★★ 没项目的日志：按钮禁用，并说明先选项目（不许瞎猜一个项目发出去）',

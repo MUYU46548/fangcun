@@ -116,6 +116,21 @@
         @click="gotoPlan">{{ goPlanLabel }}</Button>
     </div>
     <div v-else-if="dailyBandError" class="daily-band db-error" role="status">{{ dailyBandError }}</div>
+    <!-- 派单排队（2026-12-03 · 暮雨：「不开 DSH 派单…横幅冒一下就没了，以为能免责？
+         日志本身也没有任何标记，鬼知道到底派出去没有？」）——
+         这不是 toast：只要队列里还有没人取走的派单，这一条就一直在；
+         DSH 里的插件取走文件后它自己消失，所以**它不会撒谎，也不会永久挂着**。 -->
+    <div v-if="pendingList.length" class="dispatch-pending-strip" role="status" data-dispatch-pending
+      :title="'这些派单只是写进了 .dispatch-dsh 队列，消费方（DSH 里的插件）没取 —— 打开 DSH 后 8 秒内会被取走并开工'">
+      <span class="dps-ic" aria-hidden="true">⏳</span>
+      <span class="dps-txt">
+        有 <b>{{ pendingList.length }}</b> 份派单还躺在队列里，<b>没人去取</b>（DSH 没开 / 插件没装）
+        <template v-if="pendingOldestText"> · 最早已等 {{ pendingOldestText }}</template>
+      </span>
+      <span class="dps-hint">打开 DSH 后会自动开工；在那之前它不会自己跑（也不会自己消失）</span>
+      <Button variant="ghost" size="tool" title="重新读一次队列（自己也会每 20 秒刷一次）"
+        @click="ctl.refreshPendingDispatches()">⟳ 重读</Button>
+    </div>
     <div v-if="logBatchMode" class="batch-bar">
       <span class="batch-count">已选 {{ selectedLogBatch.length }}</span>
       <Button variant="ghost" size="tool" @click="toggleSelectAllLogs">{{ selectedLogBatch.length === visibleLogs.length ? '取消全选' : '全选' }}</Button>
@@ -273,6 +288,14 @@
               v-if="logTaskIdsOf(log).length > 2"> 等 {{ logTaskIdsOf(log).length }} 张</template>
           </span>
           <span v-if="log.agentName" class="log-agent" title="本次执行 Agent">🤖 {{ log.agentName }}</span>
+          <!-- 2026-12-03（暮雨：「没开 DSH 居然也给我把日志标进行中…日志本身也没有任何标记」）：
+               队列文件还在 = 这份派单**没有任何人接**。标在卡面上，不靠一闪而过的 toast。
+               文件被 DSH 插件取走 → 角标自己消失，所以它不会一直挂着骗人。 -->
+          <span v-if="ctl.pendingByLog(log)" class="log-dispatch-pending" data-log-dispatch-pending
+            :title="'这份派单还躺在 .dispatch-dsh 队列里，没人去取（DSH 没开 / 插件没装）。' +
+              '打开 DSH 后 8 秒内会被取走并开工；在那之前它不会自己跑。文件：' + ctl.pendingByLog(log).file">
+            ⏳ 派单排队中 · 已等 {{ ctl.pendingAgeText(ctl.pendingByLog(log)) }} · DSH 没开
+          </span>
           <!-- 2026-10-03 用户反馈1（卡 task-20261003-001）：上次的执行 Agent 单独标出 ——
                找上一段的会话就去这个 Agent 里找，不再和“本次”混在一个字段里 -->
           <span v-if="log.prevAgentName" class="log-prev-agent"
@@ -417,6 +440,21 @@ function gotoPlan(): void {
 // 主日志 / 附属日志（2026-10-30 第 4 条）：两张映射由父组件算好，模板只查表
 const logGroupChildren = toRef(ctl, 'logGroupChildren')
 const logGroupParent = toRef(ctl, 'logGroupParent')
+
+// ── 派单排队（2026-12-03）：状态源是 `.dispatch-dsh/` 里的文件本身 ────────────
+/** 队列里还没被取走的派单（父组件按 20 秒轮询 + 每次进本页刷新一次） */
+const pendingList = toRef(ctl, 'pendingDispatches')
+/** 最久等了多久（人话）；队列空 → 空串，不编 "0 秒" */
+const pendingOldestText = computed(() => {
+  const list = pendingList.value || []
+  if (!list.length) return ''
+  let max = -1
+  for (const it of list) {
+    const age = Number(it && it.ageMs)
+    if (Number.isFinite(age) && age > max) max = age
+  }
+  return max < 0 ? '' : ctl.pendingAgeText({ ageMs: max })
+})
 
 /**
  * 卡面摘要：日志正文是 Markdown，卡面却是纯文本 —— 直接把 `##` / `**` 印出来

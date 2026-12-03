@@ -81,6 +81,10 @@ function skipped(name, why) {
  */
 const HEADER_ALLOWED = [
   'project', 'projectName', 'at', 'kind', 'source', 'nonce', 'sig', 'chars', 'missing',
+  // 2026-12-03（暮雨：「日志本身也没有任何标记，鬼知道到底派出去没有？」）：
+  // 记发起它的执行日志 id —— 日志页据此把"这张日志的派单还躺在队里"对上号。
+  // 它只是**归属标记**，不预测这一单能干什么，所以不违反下面那条"不许裁剪工具面"。
+  'logId',
 ]
 
 /**
