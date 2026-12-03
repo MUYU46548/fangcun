@@ -1717,9 +1717,20 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
 
   // ── 16. 回收站页签（2026-09-26 卡 034：数据一直在 .trash，缺的只是界面入口）──
   //     真点：页签 → 列表 → “还原”→ “彻底删除”，并核对传出去的参数是**文件名**。
-  const trashNavOk = await waitFor(`[...document.querySelectorAll('.vbtn')].some(b => b.textContent.trim() === '回收站')`, 4000, '回收站页签出现')
-  check('★ 有“回收站”页签', trashNavOk)
-  check('★ 能点到“回收站”页签', await js(CLICK_BY_TEXT('回收站')))
+  // 2026-12-03：顶栏上限收到 12（MAX_VISIBLE），低频页签会被收进「更多 ▾」——
+  //   判据从“必须钉在顶栏”改成“**必须可达**”：在顶栏就点顶栏，不在就从「更多」进，
+  //   进去之后的数据断言一条不少（回收站本身的功能才是这条要保的东西）。
+  const enterTrash = async () => {
+    const onBar = await js(`[...document.querySelectorAll('.vbtn')].some(b => b.textContent.trim() === '回收站')`)
+    if (onBar) {
+      return await js(`(() => { const b=[...document.querySelectorAll('.vbtn')].find(x=>x.textContent.trim()==='回收站'); if (b) b.click(); return !!b })()`)
+    }
+    const opened = await js(`(() => { const m=document.querySelector('#views .more-btn'); if (m) m.click(); return !!m })()`)
+    if (!opened) return false
+    await sleep(300)
+    return await js(`(() => { const it=[...document.querySelectorAll('.more-pop .more-opt')].find(b => (b.textContent||'').includes('回收站')); if (it) { it.click(); return true } return false })()`)
+  }
+  check('★ 能进“回收站”（顶栏有就点顶栏，没有从「更多」进，都必须可达）', await enterTrash())
   const trashViewOk = await waitFor(`document.querySelector('main.trash-view')`, 6000, '回收站视图渲染')
   check('★ 回收站视图已渲染（不是白屏/占位）', trashViewOk)
   check('列表渲染出回收站条目（数据源 = trashList）',
@@ -2181,6 +2192,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     { name: 'task-demo-902.2.md', id: 'task-demo-902', title: '同名副本（历史遗留）', status: '完成', project: 'demo', bytes: 640, mtime: '2026-09-25T08:00:00.000Z' },
   ])`)
   await js(`(() => { const b = [...document.querySelectorAll('.vbtn')].find(x => x.textContent.trim() === '回收站'); if (b) b.click(); return !!b })()`)
+  await enterTrash()   // 2026-12-03：页签可能在「更多」里，统一走可达性入口
   check('能切到回收站视图', await waitFor(`document.querySelector('main.trash-view')`, 6000, '回收站视图'))
   check('回收站条目读出来了', await waitFor(`document.querySelectorAll('main.trash-view .trash-item').length === 2`, 6000, '回收站条目'),
     String(await js(`document.querySelectorAll('main.trash-view .trash-item').length`)))
@@ -2670,12 +2682,16 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     off: (() => { for (const sh of document.styleSheets) { try { for (const r of sh.cssRules || []) if (r.selectorText === '.vbtn') return { bg: r.style.getPropertyValue('background') || r.style.backgroundColor, fg: r.style.getPropertyValue('color') } } catch (e) { /* 跨域表跳过 */ } } return null })(),
     accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
     muted: getComputedStyle(document.documentElement).getPropertyValue('--muted').trim(),
+    ink: getComputedStyle(document.documentElement).getPropertyValue('--ink').trim(),
+    onSolid: getComputedStyle(document.documentElement).getPropertyValue('--on-solid').trim(),
+    card: getComputedStyle(document.documentElement).getPropertyValue('--card').trim(),
+    bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
   })`)
   const tabContrast = (() => {
     let tv
     try { tv = JSON.parse(tabVars) } catch { return { err: String(tabVars) } }
     if (!tv || !tv.on || !tv.off) return { err: '缺 .vbtn / .vbtn.on 规则', tv }
-    const vars = { '--accent': tv.accent, '--muted': tv.muted }
+    const vars = { '--accent': tv.accent, '--muted': tv.muted, '--ink': tv.ink, '--on-solid': tv.onSolid, '--card': tv.card, '--bg': tv.bg }
     const resolve = (v) => {
       const m = /^var\(\s*(--[\w-]+)\s*\)$/.exec(String(v || '').trim())
       return m ? String(vars[m[1]] || '').trim() : String(v || '').trim()

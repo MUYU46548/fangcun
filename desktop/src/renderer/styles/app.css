@@ -47,8 +47,8 @@
   /* 语义色的“当文字”档（2026-10-31）：--success/--warning/--danger 是按**白字压深底**调的，
      反过来当浅底上的小字时，--warning 压 --tint 只有 4.12（低于 AA）。这三个更深一档，
      专用于浅底文字；语义色本身仍保持不变。 */
-  --ok-text: #3f6b3a;
-  --warn-text: #8a5a00;
+  --ok-text: #365c31;
+  --warn-text: #7a4e00;
   --danger-text: #b3261e;
   /* 主题令牌（2026-09-29 用户第 4 条）：下面五个此前**散落在各处的写死十六进制**
      （hover 染色、面板底、次级描边、装饰光斑），主题只是把它们换成随主题变的令牌。
@@ -79,7 +79,7 @@
   --warning-soft: #fff8e6;
   --warning-line: #e8d9a8;
   --info: #3f6fb5;
-  --info-text: #2f5f9e;
+  --info-text: #2b5793;
   --info-soft: #eef4fd;
   --info-line: #c5d8ef;
   --bar-bg: rgba(255,255,255,.92);
