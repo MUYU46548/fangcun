@@ -250,8 +250,10 @@ function switchMode(m: ArchMode): void {
         {{ busy ? '导出中…' : '导出 HTML…' }}
       </button>
       <!-- 2026-11-30：回放的图可能已经比代码旧 —— 给一条不花 token 的重扫出口，
-           但**不许静默覆盖**回放图（按钮名与 title 都说清它会替换）。 -->
-      <Button class="archd-refresh font-[inherit]" variant="ghost" size="tool" :disabled="busy"
+           但**不许静默覆盖**回放图（按钮名与 title 都说清它会替换）。
+           ⚠ 2026-12-03：原来挂着 `.archd-refresh`，但 app.css 里从来没有这条规则 ——
+           死类（`e2e-dispatch-click-only` 的死类守卫抓到的）。基座 Button 本来就有样式，直接去掉。 -->
+      <Button class="font-[inherit]" variant="ghost" size="tool" :disabled="busy"
         title="按当前代码重新扫描（不花 token；会替换面板上回放的图）" @click="emit('refresh')">⟳ 重扫</Button>
     </div>
 

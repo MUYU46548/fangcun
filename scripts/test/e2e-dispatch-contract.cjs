@@ -275,26 +275,31 @@ if (pluginKindsMatch) {
     check('★★ 带任务书的派单同样受 10 秒冷却闸（不是绕过冷却的后门）',
       rm2 && rm2.ok === false && rm2.cooling === true, JSON.stringify(rm2))
 
-    // ── ⑥ 日志派活后自动「进行中」（2026-11-24 暮雨第 1 条）───────────────
-    // 「建议方寸日志派活成功后日志自动标进行中（未测试过绑定日志全组派活）。」
-    // 判据：① 传了 logId 且派单成功 → 那条日志 running=true；
-    //       ② **只动这一条**，它的附属日志一条都不许被顺手拉起来；
-    //       ③ 已完成 / 已归档的日志不许被一次派单改写生命周期；
+    // ── ⑥ 日志派活后自动「进行中」（2026-11-24 暮雨第 1 条；2026-12-03 改口径）────────
+    // 原话：「建议方寸日志派活成功后日志自动标进行中（未测试过绑定日志全组派活）。」
+    // 2026-12-03 追加（暮雨：「没开 DSH 居然也给我把日志标进行中，如果再过一个月 DSH 还没开呢？」）：
+    //   **没人接就不算开工** —— 判据从"派单成功就标"改成"会被消费才标"。
+    // 判据：① 消费方在场（will-consume）→ 那条日志 running=true，且只动这一条；
+    //       ② 消费方不在场（queued）→ **不标**，并说清为什么；
+    //       ③ 已完成 / 已归档的日志永远不许被一次派单改写生命周期；
     //       ④ 不传 logId（项目页派的单）时行为与之前逐字一致。
     const logsMod = require(path.join(DIST, 'services', 'logs.js'))
     const mkLog = (title) => {
       const r = logsMod.createLog({ title, content: 'x', project: 'fc-dispatch-demo-b' })
       return (r && (r.data ? r.data.id : r.id)) || ''
     }
+    // ① 会有人取：日志才标「进行中」
     const mainLogId = mkLog('派单自动进行中的主日志')
     const subLogId = mkLog('它的附属日志')
     if (mainLogId && subLogId) {
       logsMod.setLogAttached(mainLogId, [subLogId])
       const rawBefore = logsMod.getLog(mainLogId)
       check('前置：主日志原本不是进行中（判据得能看出变化）', rawBefore && rawBefore.running !== true)
-      const rl = cp.dispatchMessageToDsh('fc-dispatch-demo-c', 'work', '从日志派活', T1 + 30_000, null, mainLogId)
+      const probe = { checked: true, running: true, pluginInstalled: true }
+      const rl = cp.dispatchMessageToDsh('fc-dispatch-demo-a', 'work', '从日志派活', T1 + 30_000, probe, mainLogId)
       check('★★ 从日志派单成功', rl && rl.ok === true, JSON.stringify(rl))
-      check('★★ 派单成功后那条日志自动变「进行中」', rl && rl.logRunning === true, JSON.stringify(rl))
+      check('★★ 消费方在场（will-consume）→ 那条日志自动变「进行中」',
+        rl && rl.delivery === 'will-consume' && rl.logRunning === true, JSON.stringify(rl))
       const after = logsMod.getLog(mainLogId)
       check('★ 日志文件里真的落了 running（不是只回传在返回值里）', after && after.running === true)
       check('★★ 只动这一条：附属日志没有被一起拉起来（暮雨特意点了"未测试过全组派活"）',
@@ -302,6 +307,19 @@ if (pluginKindsMatch) {
         JSON.stringify(logsMod.getLog(subLogId)))
       // 它仍然是「待处理」那一格（running 是正交标记，不是 status 取值）
       check('★ status 仍是 active（进行中是独立开关，不是第六种状态）', after && after.status === 'active')
+    }
+    // ② 没人取（queued）：**不许**标「进行中」，且必须说清为什么
+    const queuedLogId = mkLog('没人接的队列日志')
+    if (queuedLogId) {
+      const rq = cp.dispatchMessageToDsh('fc-dispatch-demo-c', 'work', '从日志派活（DSH 没开）',
+        T1 + 45_000, null, queuedLogId)
+      check('★★ DSH 没开（queued）→ 派单文件照样落盘，但日志**不标**「进行中」',
+        rq && rq.ok === true && rq.delivery === 'queued' && rq.logRunning === false, JSON.stringify(rq))
+      check('★★ 而且说清"没人会去取，所以没标"（不许静默不标）',
+        rq && typeof rq.logRunningError === 'string' && /没人会去取|没标/.test(rq.logRunningError),
+        String(rq && rq.logRunningError))
+      check('★★ 日志文件里 running 仍然是 false（不是只在返回值里说没标）',
+        logsMod.getLog(queuedLogId).running !== true)
     }
 
     // 已完成 / 已归档的不许被一次派单悄悄改写生命周期
