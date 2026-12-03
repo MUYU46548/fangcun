@@ -479,6 +479,12 @@ function main() {
       // 2026-10-25 卡 005：账户口径（余额差值）—— 截图要同时看见“月报表(token)”和
       // “账户口径(真钱)”两块，并且能读到“归不到具体某一次调用”那句。
       ['问答', '', 'ask-account', 'askacc'],
+      // 2026-12-03（暮雨第 1 条：成本页「字号等问题一堆」）——
+      // 成本页此前**一张截图都没有**（askbudget 只是路过它去设预算），
+      // 也就是 0.9.1 改的两个页面里有一个从没被任何人看过一眼。三个子页签各补一张。
+      ['待办', '', 'cost-overview', 'costov'],
+      ['待办', '', 'cost-ledger', 'costled'],
+      ['待办', '', 'cost-diff', 'costdiff'],
       // 2026-10-25 卡 005 B 档：设置 → Agent → 模型单价（可选）。截图要看得出
       // “元 / 百万 tokens”“不填就是未折算”与一行真实单价。
       ['看板', '列视图', 'settings-price', 'priceui'],
@@ -1024,6 +1030,17 @@ function main() {
   if (ubel) ubel.scrollIntoView({ block: 'center' })
   await sleep(400)
 ` : ''}
+  ${extra === 'costov' || extra === 'costled' || extra === 'costdiff' ? `
+  // 2026-12-03：成本页三个子页签各拍一张。先开 usageRecent 让"逐日明细"真有几天数据。
+  if (window.__fcTest && window.__fcTest.setUsageRecent) window.__fcTest.setUsageRecent(true)
+  clickText('待办'); await sleep(300); clickText('成本'); await sleep(1200)
+  const tabKey = ${JSON.stringify(extra === 'costled' ? 'ledger' : extra === 'costdiff' ? 'diff' : 'overview')}
+  const costTab = document.querySelector('#board.cost-view [data-cost-tab="' + tabKey + '"]')
+  if (costTab) { costTab.click(); await sleep(600) }
+  const sc = document.querySelector('#board.cost-view')
+  if (sc) sc.scrollTo(0, 0)
+  await sleep(400)
+` : ''}
   ${extra === 'askacc' ? `
   // 滚到页面底部：账户口径块在月报表下面
   const accEl = document.querySelector('#board.ask-view .ask-acc')
@@ -1427,6 +1444,22 @@ function main() {
     // 源码守卫结果（hover 抖动）：拼进 seed，断言里读 window.__fcHoverNoLayout
     + HOVER_GUARD_SEED
     + LOAD_RACE_GUARD_SEED
+  /**
+   * 2026-12-03：断言脚本先过一遍语法检查。
+   *
+   * 为什么加这一道：断言脚本里少一个 `}` 时，注入 HTML 后浏览器**一行都不执行**，
+   * 于是 CDP 侧只看到「dom 不变、title 停在 FC harness」，傻等 300 秒才报「兜底超时」——
+   * 报错完全指不到真正的原因（本机今天就这么烧了 10 分钟）。语法错误 1 秒就能判。
+   */
+  {
+    const chk = require('child_process').spawnSync(process.execPath, ['--check', ASSERT], { encoding: 'utf-8' })
+    if (chk.status !== 0) {
+      console.error('FAIL  断言脚本有语法错误（浏览器里会一行都不跑，别去查渲染层）：')
+      console.error(String(chk.stderr || '').split('\n').slice(0, 6).join('\n'))
+      console.error('      文件：' + ASSERT)
+      process.exit(1)
+    }
+  }
   fs.writeFileSync(harnessPath, harness(fs.readFileSync(ASSERT, 'utf-8'), seedVer), 'utf-8')
   console.log('== 渲染层 DOM 断言（无头浏览器）==')
   console.log('browser:', browser)

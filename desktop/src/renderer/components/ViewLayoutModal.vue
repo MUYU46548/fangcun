@@ -25,6 +25,14 @@
           预设是出厂定死的；点「自定义」后才能拖顺序 / 决定折叠。
           自定义里：上下两区之间拖 = 显示还是收起，同一个区里拖 = 改顺序；也可以直接点一块来回搬。
         </span>
+        <!-- 2026-12-03（暮雨：「工具栏自定义有时候显示 7 有时候显示 14，唯独不老老实实显示
+             自定义状态下的真实样子」）：画布画的是**改完会变成的样子**，而顶栏上现在跑的是
+             **已经保存的那一套** —— 两个数不一样时，人只会觉得"它在乱报"。
+             所以这里把两个数分开放、各写清是谁。 -->
+        <span class="vl-now" data-vl-now>
+          现在生效：<b>{{ savedLabel }}</b> · 顶栏 {{ savedVisible.length }} 个 / 收起 {{ savedHidden.length }} 个
+          <em>（下面画布是「改完后的样子」，按保存才生效）</em>
+        </span>
       </div>
 
       <!-- 预设：三套 + 自定义。点一下立刻把画布换成那套，但**还没落盘**（要按保存） -->
@@ -153,6 +161,14 @@ const draft = ref<ViewLayout>({
 const split = computed(() => splitVisible(draft.value, allIds.value))
 const onIds = computed(() => split.value.visible)
 const offIds = computed(() => split.value.hidden)
+/** 已经保存、**现在真在顶栏上跑**的那一套（与画布里的草稿分开报，别让人以为两个数在打架） */
+const savedSplit = computed(() => splitVisible(props.layout, allIds.value))
+const savedVisible = computed(() => savedSplit.value.visible)
+const savedHidden = computed(() => savedSplit.value.hidden)
+const savedLabel = computed(() => {
+  const p = props.presets.find((x) => x.id === props.layout.preset)
+  return p ? p.label : '自定义'
+})
 /** 预设是出厂定死的；只有自定义能拖顺序/改折叠。 */
 const isCustom = computed(() => draft.value.preset === 'custom')
 

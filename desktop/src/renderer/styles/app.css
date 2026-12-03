@@ -1649,27 +1649,32 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
    与问答页同一套单栏节奏（#board 是 flex 横排，不显式 block 会把块排成三列）；
    宽度比问答页大一点：月度表 / 跨渠道表要横着放得下。 */
 #board.cost-view { display: block; overflow-x: hidden; }
-.cost-view { max-width: 900px; margin: 0 auto; padding: 22px 4px 48px; }
-.cost-head { margin-bottom: 18px; }
+.cost-view { max-width: 900px; margin: 0 auto; padding: 24px 4px 48px; }
+.cost-head { margin-bottom: 16px; }
+/* 2026-12-03（暮雨：「成本页只能说勉强可用，字号等问题一堆」）：
+   这一页原来混着 10 / 10.5 / 11 / 11.5 / 12 / 12.5 / 13 / 13.5 八种字号，
+   正文只有 11–12px —— 低于 ui-loop 基线（正文 ≥13、全局 ≤4 档）。
+   现在收紧成四档：12（元信息）/ 14（正文）/ 20（页标题）/ 24（大数）；
+   间距一并收到 4 的倍数。 */
 .cost-lead { font-size: 20px; font-weight: 650; color: var(--ink); letter-spacing: .01em; }
-.cost-lead-sub { margin-top: 6px; font-size: 12.5px; color: var(--muted); line-height: 1.75; }
+.cost-lead-sub { margin-top: 8px; font-size: 14px; color: var(--muted); line-height: 1.7; }
 /* 首块不再需要“与上面的问答框分隔”的那条上边线（这页上面只有标题） */
 .cost-view .cost-block { margin-top: 0; padding-top: 0; border-top: 0; }
-.cost-empty-sub { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+.cost-empty-sub { margin-top: 4px; font-size: 12px; color: var(--muted); }
 /* 成本页三个子页签 + 月度曲线（2026-12-02） */
-.cost-tabs { display: flex; gap: 6px; margin: 4px 0 14px; flex-wrap: wrap; }
-.usage-dedup-note { margin: 0 0 10px; padding: 7px 10px; border-radius: 8px; font-size: 11.5px;
+.cost-tabs { display: flex; gap: 8px; margin: 4px 0 16px; flex-wrap: wrap; }
+.usage-dedup-note { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; font-size: 14px;
   line-height: 1.7; color: #7a4a12; background: #fdf6e8; border: 1px solid #ecd4ae; }
-.cost-tabs .ct { font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: 999px;
+.cost-tabs .ct { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 999px;
   border: 1px solid var(--border); background: #fff; color: var(--muted); cursor: pointer; }
 .cost-tabs .ct:hover { color: var(--ink); border-color: var(--accent-soft); }
 .cost-tabs .ct.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .cost-forecast { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  padding: 14px 16px; margin: 0 0 14px; }
-.cf-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-.cf-head b { font-size: 13.5px; }
+  padding: 16px; margin: 0 0 16px; }
+.cf-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.cf-head b { font-size: 14px; }
 .cf-sub { font-size: 12px; color: var(--muted); }
-.cf-state { margin-left: auto; font-size: 11.5px; padding: 1px 8px; border-radius: 999px;
+.cf-state { margin-left: auto; font-size: 12px; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--border); color: var(--muted); }
 .cf-state.cs-ok { color: var(--success); border-color: #c9e3d2; background: #f1f8f4; }
 .cf-state.cs-tight { color: var(--warning); border-color: #eddcb9; background: #fdf8ee; }
@@ -1681,41 +1686,41 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .cf-forecast-line { fill: none; stroke: var(--warning); stroke-width: 2; stroke-dasharray: 5 4; }
 .cf-area { fill: var(--success); opacity: .08; }
 .cf-dot { fill: #fff; stroke: var(--success); stroke-width: 2; }
-.cf-lab { font-size: 10.5px; fill: var(--warning); }
-.cf-tick { font-size: 10px; fill: var(--muted); }
-.cf-over { font-size: 11px; color: var(--warning); }
-.cf-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 2px; }
-.cf-note { margin-top: 8px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
-.cf-unset { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted);
+.cf-lab { font-size: 12px; fill: var(--warning); }
+.cf-tick { font-size: 12px; fill: var(--muted); }
+.cf-over { font-size: 12px; color: var(--warning); }
+.cf-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.cf-note { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+.cf-unset { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted);
   border-style: dashed; }
-.cf-unset b { color: var(--ink); font-size: 13px; }
+.cf-unset b { color: var(--ink); font-size: 14px; }
 .ub-reset { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.ub-reset-in { width: 66px; padding: 3px 7px; font: inherit; font-size: 12px; border-radius: 6px;
+.ub-reset-in { width: 66px; padding: 4px 8px; font: inherit; font-size: 12px; border-radius: 6px;
   border: 1px solid var(--border); background: #fff; color: var(--ink); }
 /* 台账 */
-.cost-ledger { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
-.cl-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-.cl-head b { font-size: 13.5px; }
-.cl-sub { font-size: 11.5px; color: var(--muted); }
-.cl-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.cl-table th, .cl-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line-2); }
-.cl-table th { font-size: 11px; color: var(--muted); font-weight: 600; }
+.cost-ledger { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.cl-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.cl-head b { font-size: 14px; }
+.cl-sub { font-size: 12px; color: var(--muted); }
+.cl-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cl-table th, .cl-table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line-2); }
+.cl-table th { font-size: 12px; color: var(--muted); font-weight: 600; }
 .cl-table td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .cl-date { font-family: ui-monospace, Consolas, monospace; color: var(--muted); }
-.cl-pct { color: var(--muted); font-size: 11.5px; }
-.cl-empty { color: var(--muted); text-align: center; padding: 18px 0; }
+.cl-pct { color: var(--muted); font-size: 12px; }
+.cl-empty { color: var(--muted); text-align: center; padding: 24px 0; }
 /* 差异 */
 .cost-diff { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
-.cd-row { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: end;
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
-.cd-t { font-size: 13.5px; font-weight: 600; }
-.cd-m { grid-column: 1; font-size: 11.5px; color: var(--muted); }
-.cd-v { grid-row: 1 / span 2; grid-column: 2; font-size: 22px; font-weight: 700;
+.cd-row { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: end;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.cd-t { font-size: 14px; font-weight: 600; }
+.cd-m { grid-column: 1; font-size: 12px; color: var(--muted); }
+.cd-v { grid-row: 1 / span 2; grid-column: 2; font-size: 24px; font-weight: 700;
   font-variant-numeric: tabular-nums; }
-.cd-v small { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+.cd-v small { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 4px; }
 .cd-row.warn .cd-v { color: var(--warning); }
 .cd-row.bad .cd-v { color: var(--danger); }
-.cd-foot { font-size: 11.5px; color: var(--muted); line-height: 1.8; }
+.cd-foot { font-size: 12px; color: var(--muted); line-height: 1.8; }
 /* 2026-12-02（守卫 check-undefined-classes 抓到：写了类名但没有样式）：
    空态本身由 `.empty-text` 管排版，这里只补它作为**空态块**该有的呼吸。 */
 .cost-empty { padding: 28px 0; text-align: center; }
@@ -1743,69 +1748,69 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .lb-add { height: 28px; padding: 0 12px; font-size: 11.5px; }
 .lb-msg { margin-top: 6px; font-size: 11.5px; color: var(--ok-text); }
 .lb-msg.bad { color: var(--danger-text); }
-.chan-report { margin-top: 12px; padding: 12px 14px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
-.chan-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; }
-.chan-src { font-size: 11px; color: var(--muted); }
+.chan-report { margin-top: 12px; padding: 16px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
+.chan-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.chan-src { font-size: 12px; color: var(--muted); }
 .chan-grow { flex: 1 1 auto; }
-.chan-sel { height: 26px; padding: 0 8px; font-size: 11.5px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
-.chan-note { margin-top: 6px; font-size: 11px; line-height: 1.7; color: var(--muted); }
-.chan-err { margin-top: 6px; font-size: 11.5px; color: var(--danger-text); }
+.chan-sel { height: 28px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.chan-note { margin-top: 8px; font-size: 12px; line-height: 1.7; color: var(--muted); }
+.chan-err { margin-top: 8px; font-size: 12px; color: var(--danger-text); }
 .chan-grid { margin-top: 8px; }
-.chan-row { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; font-size: 12px; border-top: 1px dashed var(--border); }
-.chan-row-head { border-top: 0; font-size: 11px; color: var(--muted); font-weight: 700; }
+.chan-row { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; font-size: 14px; border-top: 1px dashed var(--border); }
+.chan-row-head { border-top: 0; font-size: 12px; color: var(--muted); font-weight: 700; }
 .chan-row-total { border-top: 1px solid var(--border); font-weight: 700; }
 .chan-name { flex: 1 1 30%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chan-num { flex: 0 0 14%; text-align: right; font-variant-numeric: tabular-nums; }
-.chan-money { flex: 0 0 22%; text-align: right; font-size: 11.5px; color: var(--ink); }
+.chan-money { flex: 0 0 22%; text-align: right; font-size: 12px; color: var(--ink); }
 .chan-money.none { color: var(--muted); }
-.chan-noTok { margin-left: 4px; font-style: normal; font-size: 10.5px; color: var(--muted); }
-.chan-empty { margin-top: 8px; font-size: 12px; color: var(--muted); }
-.ask-report-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 12px;
+.chan-noTok { margin-left: 4px; font-style: normal; font-size: 12px; color: var(--muted); }
+.chan-empty { margin-top: 8px; font-size: 14px; color: var(--muted); }
+.ask-report-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 14px;
   font-weight: 600; color: var(--muted); }
-.ask-report-src { font-style: normal; font-weight: 400; font-size: 11px; color: var(--muted); }
+.ask-report-src { font-style: normal; font-weight: 400; font-size: 12px; color: var(--muted); }
 /* 账户口径那一块（2026-10-25 卡 005）：与月报表同壳，但内容不同 —— 它是"账户扣款"，
    不是"按 token 估算"，所以标题里直接把来源写死。 */
 .ask-acc-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  font-size: 11.5px; color: var(--muted); line-height: 1.7; padding-top: 2px; }
+  font-size: 12px; color: var(--muted); line-height: 1.7; padding-top: 4px; }
 .ask-acc-note b { color: var(--ink); font-weight: 600; }
-.ask-acc-btn { height: 22px; padding: 0 8px; font-size: 11px; flex: none; }
+.ask-acc-btn { height: 24px; padding: 0 8px; font-size: 12px; flex: none; }
 /* ⚠ 行样式做成共用；但类名必须分开 —— 月报表断言按 `.ask-report-row` 数"两个月两行"，
    账户口径套同一个类会数到 3 行（与上面 `.ask-report` 同一个坑，今天第二次）。 */
-.ask-report-row, .ask-acc-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; margin-top: 5px; font-size: 12px; }
+.ask-report-row, .ask-acc-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; margin-top: 8px; font-size: 14px; }
 .arr-m { flex: 0 0 68px; font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
 .arr-c { flex: 0 0 auto; color: var(--ink); }
 .arr-t { flex: 1 1 auto; color: var(--muted); font-variant-numeric: tabular-nums; }
-.arr-c em, .arr-t em { margin-left: 5px; font-style: normal; font-size: 11px; color: var(--muted); }
-.ask-report-empty { font-size: 12px; color: var(--muted); }
+.arr-c em, .arr-t em { margin-left: 5px; font-style: normal; font-size: 12px; color: var(--muted); }
+.ask-report-empty { font-size: 14px; color: var(--muted); }
 /* 成本用量概览（2026-11-19）：参考 11-17 两张图 —— 大数 + 每日柱 + 外推；
    只画本机实测，不编订阅限额、不按 token 估钱。类名独立，避开旧报表断言。 */
-.usage-dash { margin: 10px 0 8px; padding: 10px 12px; border: 1px solid var(--border);
+.usage-dash { margin: 12px 0 8px; padding: 12px 16px; border: 1px solid var(--border);
   border-radius: 8px; background: var(--card); }
-.usage-dash-h { font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 8px; }
-.usage-dash-h em { font-style: normal; font-weight: 400; font-size: 11px; color: var(--muted); margin-left: 8px; }
+.usage-dash-h { font-size: 14px; font-weight: 600; color: var(--ink); margin-bottom: 8px; }
+.usage-dash-h em { font-style: normal; font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 8px; }
 .usage-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 900px) { .usage-cards { grid-template-columns: 1fr; } }
-.usage-card { min-width: 0; padding: 9px 10px; border: 1px solid var(--border);
-  border-radius: 6px; background: var(--bg); }
-.uc-label { font-size: 11px; color: var(--muted); }
-.uc-big { margin: 3px 0 2px; font-size: 24px; line-height: 1.15; font-weight: 700;
+.usage-card { min-width: 0; padding: 12px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--bg); }
+.uc-label { font-size: 12px; color: var(--muted); }
+.uc-big { margin: 4px 0; font-size: 24px; line-height: 1.15; font-weight: 700;
   color: var(--ink); font-variant-numeric: tabular-nums; }
-.uc-sub { font-size: 11px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+.uc-sub { font-size: 12px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
 .uc-sub em { display: block; font-style: normal; color: var(--muted); }
-.uc-note { margin-top: 6px; font-size: 10.5px; line-height: 1.55; color: var(--muted); }
-.uc-spark { display: flex; align-items: flex-end; gap: 2px; height: 34px; margin-top: 7px; }
+.uc-note { margin-top: 8px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.uc-spark { display: flex; align-items: flex-end; gap: 2px; height: 32px; margin-top: 8px; }
 .uc-spark i { flex: 1 1 0; min-width: 2px; max-width: 12px; border-radius: 2px 2px 0 0;
   background: var(--accent); opacity: .82; }
 .uc-spark.calls i { background: var(--warning); }
 /* Token 预算（2026-11-21）：环图 + 近 14 天柱。类名独立（ub-*），不碰旧断言。 */
-.usage-budget { margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border); }
-.ub-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.usage-budget { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.ub-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .ub-head b { color: var(--ink); font-weight: 600; }
-.ub-head em { font-style: normal; font-size: 10.5px; color: var(--muted); }
+.ub-head em { font-style: normal; font-size: 12px; color: var(--muted); }
 .ub-grow { flex: 1 1 auto; }
-.ub-in { width: 130px; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--bg); color: var(--ink); font-family: inherit; font-size: 12px; }
-.ub-body { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 8px; }
+.ub-in { width: 130px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--ink); font-family: inherit; font-size: 14px; }
+.ub-body { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
 .ub-ring-wrap { position: relative; width: 92px; height: 92px; flex: none; }
 .ub-ring { width: 92px; height: 92px; transform: rotate(-90deg); }
 .ub-ring-bg { fill: none; stroke: var(--border); stroke-width: 3.2; }
@@ -1814,21 +1819,21 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .ub-ring[data-budget-state="over"] .ub-ring-fg { stroke: var(--danger); }
 .ub-ring-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 1px; text-align: center; }
-.ub-ring-text b { font-size: 17px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
-.ub-ring-text span { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ub-ring-text b { font-size: 20px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ub-ring-text span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ub-ring[data-budget-state="over"] + .ub-ring-text b { color: var(--danger); }
 .ub-ring[data-budget-state="tight"] + .ub-ring-text b { color: var(--warning); }
-.ub-unset { flex: 1 1 260px; min-width: 0; font-size: 11.5px; line-height: 1.65; color: var(--muted); }
+.ub-unset { flex: 1 1 260px; min-width: 0; font-size: 14px; line-height: 1.65; color: var(--muted); }
 .ub-unset b { color: var(--ink); font-weight: 600; }
 .ub-trend { flex: 1 1 300px; min-width: 0; }
-.ub-trend-h { font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+.ub-trend-h { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .ub-bars { display: block; width: 100%; height: 80px; }
 .ub-bar { fill: var(--accent); opacity: .78; }
 .ub-bar.empty { fill: var(--border); opacity: .9; }
-.ub-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ub-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* 月报表里的金额（2026-10-25 卡 005）：没有金额时写“未折算”而不是 0 元 */
 .arr-cost { flex: 0 0 auto; color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
-.arr-cost em { margin-left: 5px; font-style: normal; font-size: 11px; font-weight: 400; color: var(--muted); }
+.arr-cost em { margin-left: 5px; font-style: normal; font-size: 12px; font-weight: 400; color: var(--muted); }
 .arr-cost.none { color: var(--muted); font-weight: 400; }
 /* 外部上报单列（2026-10-25 卡 005）：它既没法复验也不含本机上下文，颜色上与本地实测区分开 */
 .arr-ext { color: var(--warning) !important; }
@@ -2346,6 +2351,11 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
   flex-direction: column; gap: 12px; }
 .vl-head h3 { margin: 0 0 4px; font-size: 15px; }
 .vl-sub { font-size: 12px; color: var(--muted); line-height: 1.6; }
+/* 2026-12-03：把「现在生效的」与「画布里的草稿」分开报 —— 两个数不一样时人只会觉得它在乱报 */
+.vl-now { display: block; margin-top: 8px; padding: 6px 10px; border-radius: 8px;
+  background: var(--tint); border: 1px solid var(--border); font-size: 12.5px; color: var(--ink); }
+.vl-now b { color: var(--accent); }
+.vl-now em { font-style: normal; color: var(--muted); }
 .vl-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .vl-cur { font-size: 11.5px; color: var(--muted); flex: 1 1 200px; }
 .vl-zones { display: flex; flex-direction: column; gap: 10px; }
@@ -2446,6 +2456,11 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
 .plan-now-k { font-size: 11px; color: var(--muted); }
 .plan-now-next { color: var(--ink); }
 .plan-now-none { color: var(--muted); font-size: 12.5px; }
+/* 2026-12-03：首屏「另有 N 条规划备忘待读 / N 份草案」—— 它们不在看板里，
+   所以必须在第一屏点名，并且点一下就滚到那一块（原来只在页面最底下，等于没有入口）。 */
+.plan-jump { padding: 0; border: 0; background: transparent; font: inherit; font-size: 12.5px;
+  color: var(--accent); cursor: pointer; text-align: left; min-height: 28px; }
+.plan-jump:hover { text-decoration: underline; }
 /* 推进条（2026-12-02）：跨页签常驻的一行只读进度。
    为什么要常驻：用户原话「整个方寸里没有任何一处能让我看做到哪一步」——
    它必须不点开任何页面就能看见，所以放在顶栏下面、任务条上面。
@@ -2459,7 +2474,13 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 12.5p
   border: 1px solid var(--accent-soft); border-radius: 999px; padding: 0 7px; }
 .progress-strip .ps-text { color: var(--ink); }
 .progress-strip .ps-next { color: var(--muted); }
-.progress-strip .ps-go { margin-left: auto; color: var(--accent); font-size: 11px; }
+.progress-strip .ps-go { margin-left: auto; color: var(--accent); font-size: 12px; }
+/* 2026-12-03：常驻条必须能收（用户：「永远消不掉，纯烦人」）。
+   28×28 触达，hover 才显形 —— 平时不抢"去计划页处理 →"的注意力。 */
+.progress-strip .ps-x { flex: none; width: 28px; height: 28px; padding: 0; margin-left: 4px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.progress-strip .ps-x:hover { color: var(--ink); background: var(--card); border-color: var(--border); }
 /* 缺数据时**不装作正常**：左侧标签变警示色，title 里写清缺什么 */
 .progress-strip.ps-missing .ps-label { color: var(--warning); border-color: var(--warning); }
 .plan-how { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;

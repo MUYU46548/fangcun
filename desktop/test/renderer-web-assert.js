@@ -3220,6 +3220,38 @@
           txt.replace(/\s+/g, ' ').trim().slice(0, 140))
         check('★ 条末写着「去计划页处理 / 看计划」（点它就去那一页）',
           /去计划页处理|看计划/.test(txt), txt.replace(/\s+/g, ' ').trim().slice(-30))
+        // 2026-12-03（暮雨：「顶上紫色横幅一直叫我推进，我也不知道点哪里，永远消不掉，纯烦人」）：
+        // 常驻条**必须能收**，而且收起后必须留一条路找回来 —— 否则不是"关掉噪音"而是"删了功能"。
+        {
+          const x = $('.progress-strip .ps-x')
+          check('★★ 推进条有关闭按钮（常驻条不许关不掉）', !!x, x ? (x.textContent || '').trim() : '没有 .ps-x')
+          const r = x ? x.getBoundingClientRect() : { width: 0, height: 0 }
+          check('★ 关闭按钮触达 ≥ 28×28（不是个 12px 的小叉）', r.width >= 28 && r.height >= 28,
+            Math.round(r.width) + '×' + Math.round(r.height))
+          if (x) x.click()
+          await sleep(350)
+          check('★★ 点 ✕ 后推进条真的消失（不是点了没反应）', !$('[data-progress-strip]'),
+            'strip=' + !!$('[data-progress-strip]'))
+          check('★ 收起是偏好：写进了 prefs（刷新/重启还在）',
+            window.__fcTest.prefs().fc_progress_strip_hidden === true,
+            String(window.__fcTest.prefs().fc_progress_strip_hidden))
+          const moreBtn = $$('#views .more-btn')[0]
+          if (moreBtn) moreBtn.click()
+          await sleep(300)
+          const showBtn = $$('.more-pop .more-opt').find((b) => /显示推进条/.test(b.textContent || ''))
+          check('★★ 收起来的推进条能从「更多 ▾ → 显示推进条」找回来', !!showBtn,
+            $$('.more-pop .more-opt').map((b) => (b.textContent || '').trim()).join(' / ').slice(0, 120))
+          if (showBtn) showBtn.click()
+          await sleep(350)
+          check('★ 点回来后推进条恢复显示', !!$('[data-progress-strip]'), '')
+        }
+        // 2026-12-03（暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」）：
+        // plan-memo 刻意不进任务列表，所以首屏必须点名 + 给一跳（原来入口只在页面最底下）。
+        {
+          const jump = $$('.plan-view .plan-jump').map((b) => (b.textContent || '').trim())
+          check('★★ 首屏点名「规划备忘 / 草案」并给一跳（它们不在看板里，不说等于没有）',
+            jump.length > 0 && jump.some((t) => /规划备忘|草案/.test(t)), jump.join(' | ').slice(0, 140))
+        }
       }
       // ── 投入产出账（2026-11-15 改：默认收起成一行）────────────────────
       // 为什么改成"先验收起、再展开验三格"：这一块在首屏占掉近一屏，而它不是这一页的动作
@@ -8859,6 +8891,28 @@
       check('★★ 顶栏有独立「成本」页签（不再藏在问答页最底下）', await openViewTab('成本'))
       check('★★ 成本页真渲染（.cost-view）', await waitFor(() => !!$('#board.cost-view'), 4000, 'cost view'))
       if ($('#board.cost-view')) {
+        // ── 字号与密度（2026-12-03 · 暮雨：「成本页只能说勉强可用，字号等问题一堆」）──
+        // 为什么这条要机器判：这一页原来混着 10 / 10.5 / 11 / 11.5 / 12 / 12.5 / 13 / 13.5
+        // 八种字号、正文只有 11–12px。肉眼只能说"看着小"，说不出"违反哪条"——
+        // ui-loop 基线是**全局 ≤4 档、正文 ≥13**，那就按这条钉住，别再靠眼睛感觉。
+        {
+          const sizeOf = (sel) => {
+            const el = $(sel)
+            return el ? parseFloat(getComputedStyle(el).fontSize) : null
+          }
+          const picks = ['#board.cost-view .cost-lead', '#board.cost-view .cost-lead-sub',
+            '#board.cost-view .cost-tabs .ct', '#board.cost-view .usage-dash-h',
+            '#board.cost-view .uc-label', '#board.cost-view .uc-sub',
+            '#board.cost-view .ub-head', '#board.cost-view .ask-report-row']
+          const sizes = picks.map(sizeOf).filter((v) => v !== null)
+          const uniq = Array.from(new Set(sizes)).sort((a, b) => a - b)
+          check('★★ 成本页字号 ≤ 4 档（原来 8 种 10/10.5/11/11.5/12/12.5/13/13.5）',
+            uniq.length <= 4, '档位=' + JSON.stringify(uniq))
+          const bodySizes = ['#board.cost-view .cost-lead-sub', '#board.cost-view .ub-head',
+            '#board.cost-view .ask-report-row'].map(sizeOf).filter((v) => v !== null)
+          check('★★ 成本页正文 ≥ 13px（ui-loop 基线：正文 13 / 界面 14）',
+            bodySizes.length > 0 && bodySizes.every((v) => v >= 13), JSON.stringify(bodySizes))
+        }
         // ── 月度花销报表 ──
         check('★ 月度花销报表在成本页',
           await waitFor(() => $$('#board.cost-view .ask-report-row').length === 2, 4000, 'report rows'),

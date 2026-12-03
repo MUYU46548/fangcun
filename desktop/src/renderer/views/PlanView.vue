@@ -15,7 +15,7 @@
   <div class="plan-view">
     <div class="plan-head">
       <h3>作战计划</h3>
-      <span class="plan-sub">决定下一段做什么：通过（冻结）→ 跑判据 → 推进成「完成」</span>
+      <span class="plan-sub">决定下一段做什么：通过（冻结）→ 跑验收 → 确认这一段做完</span>
       <span v-if="totalStages" class="plan-count" data-plan-count
         title="已冻结 = 已裁决通过、还没推进；待做 = 未完成 / 待裁决 / 未填状态">
         已完成 {{ counts.done }} · 已冻结 {{ counts.frozen }} · 待做 {{ counts.open }}
@@ -40,12 +40,24 @@
         <span class="plan-now-next">{{ nowStage.next }}</span>
       </div>
       <div v-else class="plan-now-row plan-now-none">没有等你推进的阶段 —— 所有卡都已完成，或还没有计划卡。</div>
+      <!-- 2026-12-03（暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」）：
+           规划备忘用 type=plan-memo，**刻意不进任务列表**（它不是任务），所以看板上永远看不到它。
+           原来入口只在页面最底下那段，等于没有。这里在首屏直接点名 + 一跳到那段。 -->
+      <div v-if="memoPending || draftRows.length" class="plan-now-row">
+        <span class="plan-now-k">另有</span>
+        <button v-if="memoPending" class="plan-jump" @click="openMemos">
+          {{ memoPending }} 条规划备忘待读（规划产物，不是任务卡，所以看板里看不到）→
+        </button>
+        <button v-if="draftRows.length" class="plan-jump" @click="openDrafts">
+          {{ draftRows.length }} 份草案等你提成阶段卡 →
+        </button>
+      </div>
     </div>
-    <!-- 2026-11-03：这一页只回答“这张卡能不能冻结”，但用户还得知道**冻了之后去哪推**。
+          <!-- 2026-11-03：这一页只回答“这张卡能不能冻结”，但用户还得知道**冻了之后去哪推**。
          把整条回路写在这里（不新增页面、不改动作）：裁决 → 冻结 → 日志页看今天推哪格 →
-         回来跑判据 → 推进这一格。
-         ⚠ 2026-11-12 暮雨：「项目页一坨文字还是没修」——这段大字说明每次进门都占三行，
-            而它是**读一次就够**的东西。默认收成一行，点开才看全文。 -->
+         回来点「⚙ 跑验收」→ 全过后点「✓ 确认这一段做完」。
+         ⚠ 2026-12-03：上面这句原来是「跑判据 / 推进这一格」—— **那是旧按钮名**，界面上早就改成
+            「跑验收 / 确认这一段做完」了。用户说"我也不知道点哪里"，一半就是这种"文案指着一个不存在的按钮"。 -->
     <div class="plan-how" :class="{ folded: !howOpen }">
       <button v-if="!howOpen" class="plan-how-toggle" @click="howOpen = true">
         怎么用 · 网页怎么推一格 + agent 怎么起草<span class="plan-how-more">展开</span>
@@ -53,7 +65,7 @@
       <template v-else>
         <div class="plan-how-body">
           <b>推定一格：</b>没冻结的格子推不动 —— 通过 = 冻结，打回必须写理由（三块不齐不给通过）。
-          冻结后到日志页顶部看“今天推哪一格”，回这里点“⚙ 跑判据”，全过后点“▶ 推进这一格”。
+          冻结后到日志页顶部看“今天推哪一格”，回这里点「⚙ 跑验收」，全过后点「✓ 确认这一段做完」。
           <br>
           <b>让 agent 起草：</b>它调 <code>stage_plan_propose</code> 写进来的卡一定是「待裁决」，
           仍要你点「通过（冻结）」才算数；缺块会被直接拒收。
@@ -422,7 +434,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { renderBody } from '../markdown'
 import { useWasteLedger } from '../composables/useWasteLedger'
@@ -661,9 +673,9 @@ const nowStage = computed(() => {
   }
   if (!best) return null
   const next = best.status === '未完成'
-    ? '点「▶ 推进这一格」重跑判据；全过就写成「完成」。'
+    ? '点「✓ 确认这一段做完」重跑验收；全过就写成「完成」。'
     : best.status === '已冻结'
-      ? '点「⚙ 跑判据」看结果；全过后点「▶ 推进这一格」。'
+      ? '点「⚙ 跑验收」看结果；全过后点「✓ 确认这一段做完」。'
       : '点「✓ 通过（冻结）」或「↩ 打回」（打回要写理由）。'
   const title = String(best.stage.title || '').trim()
   const short = title.length > 22 ? title.slice(0, 22) + '…' : title
@@ -718,6 +730,20 @@ const memosOpen = ref(false)
 const memoOpen = ref<Record<string, boolean>>({})
 const memoBusy = ref(false)
 const memoPending = computed(() => memos.value.filter((m) => m.memoStatus === '待读').length)
+/** 首屏那两个「另有…」入口：展开对应段落并滚过去（不新增页面，只把人送到已有那块） */
+function scrollToBlock(sel: string): void {
+  void nextTick(() => {
+    const el = document.querySelector(sel)
+    if (el && typeof (el as any).scrollIntoView === 'function') (el as any).scrollIntoView({ block: 'start' })
+  })
+}
+function openMemos(): void {
+  memosOpen.value = true
+  scrollToBlock('[data-plan-memos]')
+}
+function openDrafts(): void {
+  scrollToBlock('[data-plan-drafts]')
+}
 
 function memoStatusKey(s: string): string {
   if (s === '已采纳') return 'ok'
@@ -1093,7 +1119,7 @@ async function runChecks(doc: Doc, s: Stage): Promise<void> {
       },
     }
     msg.value = gate && gate.canAdvance
-      ? s.id + ' 判据全过 —— 可以点“推进这一格”'
+      ? s.id + ' 判据全过 —— 可以点「✓ 确认这一段做完」'
       : s.id + ' 判据没过 —— 看下面逐条实际值'
     msgType.value = gate && gate.canAdvance ? 'ok' : 'bad'
   } catch (e: any) {
@@ -1108,8 +1134,8 @@ async function advance(doc: Doc, s: Stage): Promise<void> {
   // 2026-11-03：拦“闭眼点推进”。判据不过时推进不是只读 —— 它会写“未完成 + 打回理由”，
   // 这也是用户“狂点一遍、有些通过有些没过”的现场来源。先跑判据看过结果再推进。
   if (!runOf(doc, s) && !confirm(
-    '还没跑判据。若判据不过，推进会把这格写成“未完成 + 打回理由”。\n\n' +
-    '确定 = 现在就跑并推进；取消 = 先点“⚙ 跑判据”看一眼'
+    '还没跑验收。若判据不过，推进会把这格写成“未完成 + 打回理由”。\n\n' +
+    '确定 = 现在就跑并推进；取消 = 先点「⚙ 跑验收」看一眼'
   )) return
   const key = runKey(doc, s)
   runBusy.value = true

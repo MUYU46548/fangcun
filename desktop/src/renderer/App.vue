@@ -258,13 +258,17 @@
 
     <!-- 推进条（2026-12-02）—— 用户原话：「事实上整个方寸里现在没有任何一处能让我看做到哪一步了」。
          只读一行：现在卡在哪一段 / 阶段账 / 未完成卡 / 最久多久没动。点它去「项目 → 作战计划」。
-         ⚠ 缺数据就说「读不到」，绝不报 0（`shared/progressStrip.ts` 里那三条口径）。 -->
-    <div v-if="progressStrip" class="progress-strip" :class="{ 'ps-missing': progressStrip.missing.length }"
+         ⚠ 缺数据就说「读不到」，绝不报 0（`shared/progressStrip.ts` 里那三条口径）。
+         2026-12-03：加了 ✕ —— 常驻条必须能收；收起存 prefs，`更多 ▾` 里能重新打开。 -->
+    <div v-if="progressStrip && !progressStripHidden" class="progress-strip" :class="{ 'ps-missing': progressStrip.missing.length }"
       data-progress-strip role="status" :title="progressStripTitle" @click="openProgressTarget">
       <span class="ps-label">推进</span>
       <span class="ps-text">{{ progressStrip.text }}</span>
       <span v-if="stripNext" class="ps-next">{{ stripNext }}</span>
       <span class="ps-go">{{ progressStrip.stage ? '去计划页处理 →' : '看计划 →' }}</span>
+      <button class="ps-x" type="button"
+        title="收起这一条（不再自动出现；想再看到：点「更多 ▾ → 显示推进条」）"
+        @click.stop="dismissProgressStrip">✕</button>
     </div>
 
     <!-- 记忆待审批 · 置顶高亮（2026-11-20）：
@@ -291,7 +295,7 @@
         :class="{ on: curView === v.id || (v.id === 'active' && curView === 'cancelled') }"
         @click="switchView(v.id)"
       >
-        {{ v.label }}<span v-if="v.id === 'memory' && memPending" class="vbadge" :title="memPending + ' 条记忆待审批'">{{ memPending }}</span>
+        {{ v.label }}<span v-if="v.id === 'memory' && memPending" class="vbadge" :title="memPending + ' 条记忆待审批'">{{ memPending }}</span><span v-if="v.id === 'decisions' && decPending" class="vbadge" :title="decPending + ' 条决策待审批 —— 点进去看「待审批」那一列'">{{ decPending }}</span>
       </button>
       <!-- 更多（2026-10-25 暮雨：“帮我搞个更多菜单，该折叠的就折叠”）——
            默认收起“启动台 / 技能 / 服务”三个低频页签；它们在设置里可自己勾（至少留 7 个在外面）。
@@ -323,6 +327,13 @@
             <button class="more-opt more-set" @click="openViewsSetting">
               <span class="more-tick">▦</span>
               <span class="more-txt">顶栏工作区…</span>
+            </button>
+            <!-- 2026-12-03：推进条收起后**唯一**能把它找回来的入口（否则等于删了功能）。
+                 ⚠ 只在“已收起”时出现：常驻时这条菜单必须保持原样 ——
+                   另有一条守卫按「页签 + 一条工作区入口，不多不少」数这个菜单的行数。 -->
+            <button v-if="progressStripHidden" class="more-opt more-set" @click="showProgressStrip">
+              <span class="more-tick">▤</span>
+              <span class="more-txt">显示推进条</span>
             </button>
           </PopoverContent>
         </PopoverPortal>
@@ -1156,6 +1167,25 @@ function openProgressTarget(): void {
   const st = progressStrip.value?.stage
   if (st && st.projectId) { openPlans({ id: st.projectId }); return }
   if (curView.value !== 'projects') navigateTo('projects')
+}
+/**
+ * 推进条能不能收起（2026-12-03 · 暮雨：「顶上紫色横幅一直叫我推进，我也不知道点哪里，
+ * 永远消不掉，纯烦人。我一心只想把那些烦人的提示消掉而已」）。
+ *
+ * 口径三条：
+ *   ① 它是**常驻只读条**，所以必须能收 —— 常驻又关不掉的东西只会变成噪音；
+ *   ② 收起是**偏好**，存 prefs（刷新/重启都还在），不是关一次这次会话；
+ *   ③ 收起来了必须留一条路找回来：`更多 ▾ → 显示推进条`（否则等于删掉了功能）。
+ */
+const progressStripHidden = ref(readUiPref<boolean>('fc_progress_strip_hidden', false) === true)
+function dismissProgressStrip(): void {
+  progressStripHidden.value = true
+  saveUiPref('fc_progress_strip_hidden', true)
+}
+function showProgressStrip(): void {
+  progressStripHidden.value = false
+  saveUiPref('fc_progress_strip_hidden', false)
+  moreOpen.value = false
 }
 
 // ── State ───────────────────────────────────────────────────────────────
@@ -6724,7 +6754,11 @@ const qnPending = ref(0)
 /** 从问卷「去开施工单」跳过来时，决策页只看这一卷的决策（2026-11-28 暮雨：跳过去直接被淹没） */
 const decisionFocusDeck = ref('')
 // 离开决策页就清掉卷过滤；否则下次从导航回决策页，会莫名其妙只剩一卷
-watch(curView, (v) => { if (v !== 'decisions') decisionFocusDeck.value = '' })
+watch(curView, (v) => {
+  if (v !== 'decisions') decisionFocusDeck.value = ''
+  // 2026-12-03：切页签时补刷一次决策角标 —— 在决策页批完/新提议后，别的页签上的数字要跟着变
+  if (v !== 'decisions') void refreshDecPending()
+})
 async function refreshQnPending(): Promise<void> {
   try {
     const r: any = await (window as any).tegula.questionnaireList()
@@ -6733,6 +6767,19 @@ async function refreshQnPending(): Promise<void> {
     // `total > 0` 额外排除解析不出题的坏卷 —— 那种卷点开也是空的，不该顶个角标。
     qnPending.value = list.filter((d: any) => Number(d?.total) > 0 && isPendingDeck(d)).length
   } catch { qnPending.value = 0 }
+}
+/**
+ * 决策待审批条数（2026-12-03 · 暮雨第 5 条）。
+ * 口径与决策页「待审批」那一列**同一份数据**（`decision:list` 的 `items`），
+ * 只数 `状态 === '待审批'`；读失败置 0 —— 不编一个数出来（缺数据 ≠ 没有，但角标只能显示数）。
+ */
+const decPending = ref(0)
+async function refreshDecPending(): Promise<void> {
+  try {
+    const r: any = await (window as any).tegula.decisionList()
+    const list = Array.isArray(r?.items) ? r.items : (Array.isArray(r) ? r : [])
+    decPending.value = list.filter((d: any) => String(d?.状态 || d?.status || '') === '待审批').length
+  } catch { decPending.value = 0 }
 }
 /** 问卷「去开施工单」：把这一卷的名字带给决策页做过滤，别让用户在全量决策里找 */
 function onOpenWorkOrders(deck: string): void {
@@ -8847,6 +8894,9 @@ onMounted(() => {
   // 记忆待审批（2026-11-20）：启动拉一次，之后每 10 秒看有没有新的；有新才通知
   void loadMemoryPending()
   memPollTimer = setInterval(() => { void loadMemoryPending() }, 10000)
+  // 决策待审批（2026-12-03 · 暮雨：「决策待批…永远不会通知我去看，我根本不知道里面已经攒了三条」）：
+  // 原来只有决策页自己那一列，**别的页面完全看不到**。顶栏给个角标，与记忆/问卷同一套形状。
+  void refreshDecPending()
   // 测试专用（假 preload 才有 __fcTest）：清空撤销栈。多级栈之后，
   // “撤一步 → 条子消失”不再天然成立，e2e 需要一个"从零开始"的按钮。
   const fcTest = (window as any).__fcTest
