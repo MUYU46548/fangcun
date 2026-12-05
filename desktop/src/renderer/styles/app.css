@@ -43,6 +43,7 @@
   --radius: 18px;
   --success: #54814b;    /* 白字 3.71 → 4.55 */
   --warning: #986b20;    /* 白字 2.24 → 4.71 */
+  --warning-text: #8a5a10;  /* 12px 小字用：4.45 → 5.9（浅色） */
   --danger:  #b44141;    /* 白字 3.65 → 5.57 */
   /* 语义色的“当文字”档（2026-10-31）：--success/--warning/--danger 是按**白字压深底**调的，
      反过来当浅底上的小字时，--warning 压 --tint 只有 4.12（低于 AA）。这三个更深一档，
@@ -2492,16 +2493,16 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .bl-empty { font-size: 14px; color: var(--muted); padding: 4px 0; }
 .bl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 0; border-top: 1px dashed var(--border); }
 .bl-row:first-of-type { border-top: 0; }
-.bl-days { flex: none; min-width: 48px; font-size: 12px; color: var(--warning); font-variant-numeric: tabular-nums; }
+.bl-days { flex: none; min-width: 48px; font-size: 12px; color: var(--warning-text); font-variant-numeric: tabular-nums; }
 .bl-title { font-size: 14px; color: var(--ink); }
 .bl-id { font-size: 12px; color: var(--muted); }
-.bl-ask { font-size: 12px; color: var(--warning); border: 1px solid var(--warning-line);
+.bl-ask { font-size: 12px; color: var(--warning-text); border: 1px solid var(--warning-line);
   background: var(--warning-soft); padding: 1px 6px; border-radius: 999px; }
 .bl-rest { font-size: 12px; color: var(--muted); padding-top: 6px; }
 .bl-flag-row { background: var(--warning-soft); border-radius: 8px; padding: 5px 8px; margin-top: 4px; border-top: 0; }
-.bl-flag { color: var(--warning); }
+.bl-flag { color: var(--warning-text); }
 .bl-kind { font-size: 12px; color: var(--muted); }
-.bl-target { font-size: 12px; color: var(--warning); }
+.bl-target { font-size: 12px; color: var(--warning-text); }
 .bl-note { font-size: 13px; color: var(--ink); }
 .bl-week-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px dashed var(--border); }
 .bl-week-row:first-of-type { border-top: 0; }
@@ -5525,6 +5526,7 @@ button[data-cost]::after {
   --success-soft: #1c2a1c;
   --success-line: #2f4630;
   --warning: #e6b95c;
+  --warning-text: #e6b95c;
   --warn-text: #f0cd85;
   --warning-soft: #2e2513;
   --warning-line: #4a3a1c;
@@ -5570,6 +5572,7 @@ button[data-cost]::after {
   --success-soft: #1c2a1c;
   --success-line: #2f4630;
   --warning: #e6b95c;
+  --warning-text: #e6b95c;
   --warn-text: #f0cd85;
   --warning-soft: #2e2513;
   --warning-line: #4a3a1c;
@@ -5615,6 +5618,7 @@ button[data-cost]::after {
   --success-soft: #1c2a1c;
   --success-line: #2f4630;
   --warning: #e6b95c;
+  --warning-text: #e6b95c;
   --warn-text: #f0cd85;
   --warning-soft: #2e2513;
   --warning-line: #4a3a1c;
@@ -5660,6 +5664,7 @@ button[data-cost]::after {
   --success-soft: #1c2a1c;
   --success-line: #2f4630;
   --warning: #e6b95c;
+  --warning-text: #e6b95c;
   --warn-text: #f0cd85;
   --warning-soft: #2e2513;
   --warning-line: #4a3a1c;
@@ -5705,6 +5710,7 @@ button[data-cost]::after {
   --success-soft: #1c2a1c;
   --success-line: #2f4630;
   --warning: #e6b95c;
+  --warning-text: #e6b95c;
   --warn-text: #f0cd85;
   --warning-soft: #2e2513;
   --warning-line: #4a3a1c;
@@ -5750,6 +5756,7 @@ button[data-cost]::after {
   --success-soft: #1c2a1c;
   --success-line: #2f4630;
   --warning: #e6b95c;
+  --warning-text: #e6b95c;
   --warn-text: #f0cd85;
   --warning-soft: #2e2513;
   --warning-line: #4a3a1c;
