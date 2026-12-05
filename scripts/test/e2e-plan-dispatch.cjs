@@ -76,6 +76,9 @@ check('定向产物是规划备忘卡', /规划备忘/.test(targeted) && /plan-m
 check('定向不建阶段卡', /不要建阶段卡/.test(targeted))
 check('定向标题格式含模式前缀与焦点', /\[规划·定向\] 方寸 · 只规划记忆系统：检索质量、合并、审批体验 · 2026-11-26/.test(targeted))
 check('定向不要求澄清卷（更轻的那条路）', !/先查澄清卷/.test(targeted))
+// 2026-12-05（卡 `方案拷问闸…d3b4dd11`）：任务书里不带六问，agent 每轮都会先撞闸再回头补。
+check('★★ 两份规划任务书都带「方案拷问」六问',
+  ['## 方案拷问', '会错条件', '更小替代', '失效条件', '谁用', '可逆'].every((k) => full.includes(k) && targeted.includes(k)))
 
 // ── ③ 引导词校验（marker 注入 / 换行 / 超长 / 空）────────────────────────
 check('引导词禁止 -->（会把注释提前闭合）', D.normalizePlanFocus('a --> b').ok === false)

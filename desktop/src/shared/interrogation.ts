@@ -47,27 +47,38 @@ export const INTERROGATION_BRIEF = `## 开工拷问（先答再动手 —— 方
 
 const PLACEHOLDER = /^(无|没有|暂无|待补|待定|todo|tbd|n\/a|不知道|随便|看情况|按要求做|按需)[。.!！?？\s]*$/i
 
-/** 把 `替代` / `判据` 这两种简写归到正式键 */
-function canonicalKey(raw: string): InterrogationKey | null {
+/**
+ * 把 `替代` / `判据` 这两种简写归到正式键。
+ *
+ * 2026-12-05：增补「方案拷问」六个键（卡 `方案拷问闸…d3b4dd11`）——
+ * 两节共用同一份行解析器，但各自只认自己那套键，所以这里多认几个别名不会串味。
+ */
+function canonicalKey(raw: string): string | null {
   const k = String(raw || '').trim()
   if (k === '证据') return '证据'
   if (k === '最小改动') return '最小改动'
   if (k === '完成判据' || k === '判据' || k === '验收判据') return '完成判据'
   if (k === '反例' || k === '失败条件') return '反例'
   if (k === '替代方案' || k === '替代') return '替代方案'
+  // ── 方案拷问的六个键（只在 `## 方案拷问` 那一节读）──
+  if (k === '会错条件' || k === '什么情况下会错' || k === '什么情况下这套会错' || k === '何时会错') return '会错条件'
+  if (k === '更小替代' || k === '更小方案' || k === '更小的替代方案' || k === '更小替代方案') return '更小替代'
+  if (k === '失效条件' || k === '什么时候该删' || k === '什么时候删') return '失效条件'
+  if (k === '谁用' || k === '使用者' || k === '给谁用') return '谁用'
+  if (k === '可逆' || k === '可逆性') return '可逆'
   return null
 }
 
-/** 抽卡片正文里的 `## 开工拷问` 一节；没有这一节返回空对象 */
-export function parseInterrogation(body: string): Partial<Record<InterrogationKey, string>> {
+/** 抽某一节（`## 开工拷问` / `## 方案拷问`）的 `- 键：值` 行；没有这一节返回空对象 */
+function parseKeyedSection(body: string, heading: '开工拷问' | '方案拷问'): Record<string, string> {
   const text = String(body || '').replace(/\r\n?/g, '\n')
-  const head = /^##\s*开工拷问(?:\s*[（(][^\n）)]*[）)])?\s*$/m.exec(text)
+  const head = new RegExp(`^##\\s*${heading}(?:\\s*[（(][^\\n）)]*[）)])?\\s*$`, 'm').exec(text)
   if (!head) return {}
   const start = head.index + head[0].length
   const rest = text.slice(start)
   const next = /^##\s+/m.exec(rest)
   const section = next ? rest.slice(0, next.index) : rest
-  const out: Partial<Record<InterrogationKey, string>> = {}
+  const out: Record<string, string> = {}
   for (const line of section.split('\n')) {
     const m = /^\s*[-*]\s*([^：:]{1,12})\s*[：:]\s*(.*)$/.exec(line)
     if (!m) continue
@@ -76,6 +87,11 @@ export function parseInterrogation(body: string): Partial<Record<InterrogationKe
     out[key] = String(m[2] || '').trim()
   }
   return out
+}
+
+/** 抽卡片正文里的 `## 开工拷问` 一节；没有这一节返回空对象 */
+export function parseInterrogation(body: string): Record<string, string> {
+  return parseKeyedSection(body, '开工拷问')
 }
 
 function evidenceOk(s: string): boolean {
@@ -131,6 +147,112 @@ export function interrogationGate(status: string, body: string): InterrogationGa
     missing: c.missing,
     weak: c.weak,
     error: c.ok ? '' : `开工拷问未通过：${c.error}。先在卡正文写「## 开工拷问」5 行（证据/最小改动/完成判据/反例/替代方案），再改状态。`,
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 方案拷问（2026-12-05 · 卡 `方案拷问闸plan-memo-进待审批前-d3b4dd11`）
+ *
+ * 由来：暮雨「连『确定没问题吗？』本来都不该我问，你应该自己问自己，或者方寸代替我拷问。」
+ *
+ * 开工拷问管的是"卡开工 / 交差"，但 `plan-memo` 是**方案**：它可以零拷问直接送进
+ * 「待审批」端到用户面前 —— 于是每一版方案都要用户自己当拷问者。这一节给规划备忘
+ * 单独一套六问，**只拦送审**（→ 待审批），不动开工五问、不拦界面。
+ * 只判格式与最低证据，不评分（质量裁决会死循环，签字权在用户）。
+ * ───────────────────────────────────────────────────────────────────────── */
+
+export const PLAN_INTERROGATION_HEADING = '## 方案拷问'
+
+export const PLAN_INTERROGATION_KEYS = ['证据', '会错条件', '更小替代', '失效条件', '谁用', '可逆'] as const
+export type PlanInterrogationKey = typeof PLAN_INTERROGATION_KEYS[number]
+
+export interface PlanInterrogationCheck {
+  ok: boolean
+  missing: string[]
+  weak: InterrogationIssue[]
+  error: string
+}
+
+/** 缺项时给 agent 的补法（一行一条，与解析器同一套键） */
+export const PLAN_INTERROGATION_BRIEF = `## 方案拷问（进「待审批」前必须答 —— 方寸硬闸）
+
+规划备忘（\`type: plan-memo\`）送「待审批」之前，正文必须有这一节，6 行缺一不可：
+
+- 证据：<哪几条是硬数据、哪几条是猜的；指回文件路径 / 卡 id / 日志>
+- 会错条件：<至少两个具体条件，用「；」分开>
+- 更小替代：<有 / 没有 + 为什么；没有也要说清为什么非这个规模不可>
+- 失效条件：<什么时候该删/该改，必须可机检：次数 / 日期 / 条数>
+- 谁用：<用户 / AI；并说明哪部分是给 AI 执行的>
+- 可逆：<数据在哪、删了怎么退回>
+
+没写 / 写空 / 只有「无」这类空话 → 方寸拒绝送审，并点名缺哪条。`
+
+/** 抽 `## 方案拷问` 一节；没有这一节返回空对象 */
+export function parsePlanInterrogation(body: string): Record<string, string> {
+  return parseKeyedSection(body, '方案拷问')
+}
+
+/** 「至少两个具体条件」：按分号/顿号切，至少两段各自够长（防止一句车轱辘话过关） */
+function twoConditionsOk(s: string): boolean {
+  const segs = String(s || '').split(/[；;、\n]+/).map((x) => x.trim()).filter((x) => x.length >= 4)
+  return segs.length >= 2
+}
+
+/** 检查一段规划备忘的正文是否写全六答；`ok=false` 时 `error` 可直接回给 agent */
+export function checkPlanInterrogation(body: string): PlanInterrogationCheck {
+  const answers = parsePlanInterrogation(body)
+  const missing: string[] = []
+  const weak: InterrogationIssue[] = []
+  for (const key of PLAN_INTERROGATION_KEYS) {
+    const raw = String(answers[key] || '').trim()
+    if (!raw) { missing.push(key); continue }
+    if (PLACEHOLDER.test(raw)) { weak.push({ key, why: '空话/占位' }); continue }
+    if (key === '证据' && (raw.length < 6 || !evidenceOk(raw))) {
+      weak.push({ key, why: '要给出文件路径 / 卡 id / 引用原话' })
+    } else if (key === '会错条件' && !twoConditionsOk(raw)) {
+      weak.push({ key, why: '要写清两个具体条件（用「；」分开）' })
+    } else if (key === '更小替代' && (raw.length < 8 || !/[有没]/.test(raw))) {
+      weak.push({ key, why: '要写「有 / 没有 + 为什么」' })
+    } else if (key === '失效条件' && (raw.length < 6 || !/(\d+\s*(次|天|日|条|张|周|月|年|%))|20\d\d-\d\d-\d\d/.test(raw))) {
+      weak.push({ key, why: '要能机检：次数 / 日期 / 条数' })
+    } else if (key === '谁用' && (raw.length < 4 || !/AI|ai|agent|模型|用户|人/.test(raw))) {
+      weak.push({ key, why: '要写清用户还是 AI，以及哪部分给 AI' })
+    } else if (key === '可逆' && (raw.length < 8
+      || !/(数据|文件|落盘|存储|存在|写到)/.test(raw)
+      || !/(退|回滚|恢复|删掉|删除|撤回|还原)/.test(raw))) {
+      weak.push({ key, why: '要写数据在哪、怎么退回' })
+    }
+  }
+  const parts: string[] = []
+  if (missing.length) parts.push(`缺「${missing.join('、')}」`)
+  if (weak.length) parts.push(`太虚：${weak.map((w) => `${w.key}（${w.why}）`).join('；')}`)
+  return { ok: !missing.length && !weak.length, missing, weak, error: parts.join('；') }
+}
+
+export interface PlanInterrogationGateResult {
+  /** 这次状态变化是不是归它管（只有 plan-memo 进「待审批」才管） */
+  required: boolean
+  ok: boolean
+  error: string
+  missing: string[]
+  weak: InterrogationIssue[]
+}
+
+/**
+ * 送审闸：规划备忘进「待审批」必须有完整的六答。
+ * `isPlanMemoCard` 由调用方用 `shared/planMemo` 的同一口径判（不要在别处再写一遍）。
+ */
+export function planInterrogationGate(status: string, body: string, isPlanMemoCard: boolean): PlanInterrogationGateResult {
+  const s = String(status || '').trim()
+  const required = s === '待审批' && !!isPlanMemoCard
+  if (!required) return { required: false, ok: true, error: '', missing: [], weak: [] }
+  const c = checkPlanInterrogation(body)
+  return {
+    required: true,
+    ok: c.ok,
+    missing: c.missing,
+    weak: c.weak,
+    error: c.ok ? '' : `方案拷问未通过：${c.error}。先在正文写「## 方案拷问」6 行（证据/会错条件/更小替代/失效条件/谁用/可逆），再送「待审批」。`,
   }
 }
 

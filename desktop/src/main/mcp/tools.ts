@@ -11,7 +11,8 @@ import { buildExternalUsageRecord, isUsageReportOk } from '../../shared/usageRep
 // 开工拷问（2026-11-28）：进「进行中」/「待验收」前必须写全 5 答。判法只有一份，在 shared。
 // 收工闸（2026-11-29）：待验收要有结果记录。同一份判法。
 // ⚠ 「在制上限」那道闸 2026-11-29 暮雨否掉并撤回 —— 进行中几张是工作习惯，产品不该硬拦。
-import { interrogationGate, closureGate } from '../../shared/interrogation'
+import { interrogationGate, closureGate, planInterrogationGate, PLAN_INTERROGATION_BRIEF } from '../../shared/interrogation'
+import { isPlanMemo, planMemoStatusOf } from '../../shared/planMemo'
 import { recordRead, readStats } from './usage'
 // 行为审计（2026-11-14 · 卡「拷问 AI」）：纯逻辑在 shared，持久层在 services
 import { auditRound, auditReportText, observedFromReadStats } from '../../shared/behaviorAudit'
@@ -157,6 +158,7 @@ export const MCP_TOOLS: MCPTool[] = [
         view: { type: 'string', description: 'Filter: active, archive, trash, all', default: 'active' },
         project: { type: 'string', description: 'Filter by project ID' },
         status: { type: 'string', description: 'Filter by status' },
+        include_memos: { type: 'boolean', description: 'Also include plan-memos (type=plan-memo). Default false — they are not tasks; their task status is historical. When included they carry memo_status.' },
       },
     },
   },
@@ -1124,6 +1126,11 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       // schema 写着 trash 返回的却不是回收站（2026-10-01 P0-3 对外契约偏差）。
       // 真回收站条目在 tasks.listTrash()，条目形状是扁平的（status/project 在顶层）。
       let result: any[] = view === 'trash' ? (tasks.listTrash() as any[]) : (loadTasks(view) as any[])
+      // 2026-12-05（卡 `等你从证据算…bb7230c8`）：规划备忘**不是任务** —— 默认不进任务列表。
+      // 它的「任务状态」停在待审批（历史遗留），混进来就会冒充待办；要看它请显式传 include_memos。
+      if (view !== 'trash' && args.include_memos !== true) {
+        result = result.filter((t: any) => !isPlanMemo(t))
+      }
       // 取字段：任务有 fm 包裹，回收站条目是扁平的 —— 两种形状一起认
       const val = (t: any, k: string) => (t && t.fm && t.fm[k] !== undefined) ? t.fm[k] : t[k]
       if (args.project) {
@@ -1142,10 +1149,14 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       recordRead('list_tasks', result.map((t: any) => t.id))
       return { content: [{ type: 'text', text: JSON.stringify(result.map((t: any) => {
         const rw = reworkOf(t.fm || t)
+        const memo = isPlanMemo(t)
         return {
           id: t.id, title: val(t, 'title'), status: val(t, 'status'), project: val(t, 'project'),
           // 返工卡：列表里就标出来，agent 不用先 get_task 才知道它是被打回的
           rework: rw.is_rework, reject_reason: rw.reason,
+          // 2026-12-05：规划备忘带出真正的阅读状态（任务状态对它没意义）
+          is_memo: memo,
+          ...(memo ? { memo_status: planMemoStatusOf(t.fm || t) } : {}),
         }
       }), null, 2) }] }
     }
@@ -1166,6 +1177,10 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         reject_reason: rw.reason,
         reject_at: task.fm.reject_at || '',
         rework: rw.is_rework,
+        // 2026-12-05（卡 `等你从证据算…bb7230c8`）：plan-memo 的**任务状态**是旧字段，
+        // 真正该看的是 memo_status。两个都给出来，agent 才不会把「已采纳」读成「待审批」。
+        is_memo: isPlanMemo(task),
+        ...(isPlanMemo(task) ? { memo_status: planMemoStatusOf(task.fm) } : {}),
         body: task.body,
       }, null, 2) }] }
     }
@@ -1181,6 +1196,25 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           error: `不能直接建一张「${wantStatus}」的卡：先建在「待办」，再用 move_status 过闸`
             + '（进行中要 5 答；待验收要 5 答 + 「## 结果记录」带证据）。',
         }) }], isError: true }
+      }
+      // 方案拷问（2026-12-05 · 卡 `方案拷问闸…d3b4dd11`）：plan-memo 直接建在「待审批」
+      // 就是把方案端到用户面前 —— 不先自己拷问六问，用户又得自己当拷问者。
+      if (wantStatus === '待审批') {
+        const tags = Array.isArray(args.tags) ? args.tags.map((t: any) => String(t)) : []
+        const memo = String(args.type || '').trim().toLowerCase() === 'plan-memo' || tags.includes('规划备忘')
+        if (memo) {
+          const pg = planInterrogationGate('待审批', String(args.body || ''), true)
+          if (pg.required && !pg.ok) {
+            return { content: [{ type: 'text', text: JSON.stringify({
+              ok: false,
+              code: 'plan-interrogation-required',
+              error: pg.error,
+              missing: pg.missing,
+              weak: pg.weak,
+              hint: PLAN_INTERROGATION_BRIEF,
+            }) }], isError: true }
+          }
+        }
       }
       try {
         const task = tasks.createTask({
@@ -1456,6 +1490,31 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           }
         }
       }
+      // 方案拷问（2026-12-05）：规划备忘被**改成**「待审批」也要过六问闸。
+      // 只拦 agent 面；已经是「待审批」的旧备忘不回头补作业（改正文不受影响，只要不重复送审）。
+      if (nextFields.status === '待审批') {
+        const cur = tasks.readTask(args.id)
+        const curStatus = String((cur?.fm as any)?.status || '')
+        if (cur && curStatus !== '待审批') {
+          const nextType = String(nextFields.type ?? '').trim().toLowerCase()
+          const nextTags = Array.isArray(nextFields.tags) ? nextFields.tags.map((t: any) => String(t)) : []
+          const memo = isPlanMemo(cur) || nextType === 'plan-memo' || nextTags.includes('规划备忘')
+          if (memo) {
+            const nextMemoBody = nextFields.body !== undefined ? String(nextFields.body) : String(cur.body || '')
+            const pg = planInterrogationGate('待审批', nextMemoBody, true)
+            if (pg.required && !pg.ok) {
+              return { content: [{ type: 'text', text: JSON.stringify({
+                ok: false,
+                code: 'plan-interrogation-required',
+                error: pg.error,
+                missing: pg.missing,
+                weak: pg.weak,
+                hint: PLAN_INTERROGATION_BRIEF,
+              }) }], isError: true }
+            }
+          }
+        }
+      }
       // 进队列闸（2026-11-11）：状态要变「待办」时数据层会抛 —— 必须原样回给 agent，
       // 不能让它只看到一句 "内部错误"（那样它只会换个工具再试一次）。
       try {
@@ -1502,6 +1561,25 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
                 error: cg.error,
               }) }], isError: true }
             }
+          }
+        }
+      }
+      // 方案拷问（2026-12-05）：plan-memo 送「待审批」之前必须答全六问。
+      // 已经是「待审批」的不重复拦（旧备忘不回头补作业）；用户界面不走这条。
+      if (want === '待审批') {
+        const cur = tasks.readTask(args.id)
+        const curStatus = String((cur?.fm as any)?.status || '')
+        if (cur && curStatus !== '待审批' && isPlanMemo(cur)) {
+          const pg = planInterrogationGate('待审批', cur.body, true)
+          if (pg.required && !pg.ok) {
+            return { content: [{ type: 'text', text: JSON.stringify({
+              ok: false,
+              code: 'plan-interrogation-required',
+              error: pg.error,
+              missing: pg.missing,
+              weak: pg.weak,
+              hint: PLAN_INTERROGATION_BRIEF,
+            }) }], isError: true }
           }
         }
       }
@@ -1702,7 +1780,10 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       })
       recordRead('search_tasks', results.map((t: any) => t && t.id))
       return { content: [{ type: 'text', text: JSON.stringify(results.map((t: any) => ({
-        id: t.id, title: t.fm.title, status: t.fm.status, project: t.fm.project
+        id: t.id, title: t.fm.title, status: t.fm.status, project: t.fm.project,
+        // 2026-12-05：搜到规划备忘时也别让它拿任务状态冒充待办
+        is_memo: isPlanMemo(t),
+        ...(isPlanMemo(t) ? { memo_status: planMemoStatusOf(t.fm) } : {}),
       })), null, 2) }] }
     }
 
@@ -1938,6 +2019,8 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         project: String(args.project || '').trim() || undefined,
         includeRevoked,
         includePending: args.includePending === true,
+        // 2026-12-05：过期条目（旧版本结论）默认不返回，显式要才给 —— 与 includeRevoked 同口径
+        includeExpired: args.include_expired === true || args.includeExpired === true,
         limit: Number(args.limit) || undefined,
       })
       const ov = memoryOverview()

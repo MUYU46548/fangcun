@@ -2481,8 +2481,40 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .blockers-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .blockers-header h3 { font-size: 16px; font-weight: 700; }
 .blockers-count { font-size: 12px; color: var(--muted); }
+/* 阻塞 v8（2026-12-05 · 规划备忘 …a7a73999）：三层 —— 停摆 / 挂旗 / 项目本周。
+   旧版「先解这张 / 收益排队」按规划第六节不再上界面；完整阻塞链降级为折叠证据。 */
+.bl-error { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+  color: var(--warning); background: var(--warning-soft); border: 1px solid var(--warning-line); }
+.bl-layer { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--card); box-shadow: var(--shadow-card); }
+.bl-layer-head { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.bl-layer-head em { font-style: normal; font-weight: 400; font-size: 12px; color: var(--muted); }
+.bl-empty { font-size: 14px; color: var(--muted); padding: 4px 0; }
+.bl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 0; border-top: 1px dashed var(--border); }
+.bl-row:first-of-type { border-top: 0; }
+.bl-days { flex: none; min-width: 48px; font-size: 12px; color: var(--warning); font-variant-numeric: tabular-nums; }
+.bl-title { font-size: 14px; color: var(--ink); }
+.bl-id { font-size: 12px; color: var(--muted); }
+.bl-ask { font-size: 12px; color: var(--warning); border: 1px solid var(--warning-line);
+  background: var(--warning-soft); padding: 1px 6px; border-radius: 999px; }
+.bl-rest { font-size: 12px; color: var(--muted); padding-top: 6px; }
+.bl-flag-row { background: var(--warning-soft); border-radius: 8px; padding: 5px 8px; margin-top: 4px; border-top: 0; }
+.bl-flag { color: var(--warning); }
+.bl-kind { font-size: 12px; color: var(--muted); }
+.bl-target { font-size: 12px; color: var(--warning); }
+.bl-note { font-size: 13px; color: var(--ink); }
+.bl-week-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px dashed var(--border); }
+.bl-week-row:first-of-type { border-top: 0; }
+.bl-week-row .bl-title { flex: 0 0 120px; }
+.bl-input { flex: 1; min-width: 160px; height: 30px; padding: 0 8px; font: inherit; font-size: 14px;
+  color: var(--ink); background: var(--tint-2); border: 1px solid var(--border); border-radius: 6px; }
+.bl-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* 作战计划（0.6.0 P1）：三块缺一即红；三个动作恰好三个 */
-.plan-view { width: 100%; max-width: 1080px; margin: 0 auto; padding: 14px 4px 40px; }
+/* 2026-12-05（版式）：作战计划原来 max-width:1080 + 居中，左右各留 ~170 空白，
+   与上方「阻塞依赖 / 新建项目」全宽条对不齐；改成与其他视图一致的全宽 + 14 边距。 */
+.plan-view { width: 100%; max-width: none; margin: 0; padding: 12px 14px 40px; }
+/* 全宽后长文一行 ~140 字读不动：文字块限 1100，仍左对齐（不再整页居中留白） */
+.plan-now, .plan-how, .plan-ref, .plan-pending { max-width: 1100px; }
 .plan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }.plan-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
 .plan-sub { font-size: 14px; color: var(--muted); }
 /* 2026-12-02：首屏三问 —— 这页干什么 / 现在是哪张 / 下一步点哪。
@@ -2590,8 +2622,11 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
    列表只占一行；正文要点开才看（长文进去等于又造一坨）。 */
 .plan-memos { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
   padding: 10px 14px; margin-bottom: 14px; box-shadow: var(--shadow-card); }
-.pm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-top: 1px dashed var(--border); }
+.pm-row { padding: 8px 0; border-top: 1px dashed var(--border); }
 .pm-row:first-of-type { border-top: 0; }
+.pm-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.pm-sub { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; min-width: 0; }
+.pm-acts { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 .pm-status { flex: none; font-size: 12px; padding: 1px 7px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--tint); color: var(--muted); }
 .pm-status.pms-new { color: var(--warning); border-color: var(--warning-line); background: var(--warning-soft); }
@@ -2599,25 +2634,50 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .pm-status.pms-old { color: var(--muted); opacity: .8; }
 .pm-title { flex: 1 1 260px; font-size: 14px; font-weight: 600; color: var(--ink); }
 .pm-meta { flex: none; font-size: 12px; color: var(--muted); }
+/* 2026-12-05（规划第 2 刀）：一屏裁决的摘要行 —— 独立成条、单行省略，不再把按钮挤下去 */
+.pm-sum { flex: 1 1 auto; display: flex; align-items: baseline; gap: 8px; min-width: 0;
+  padding: 0 0 0 8px; border-left: 2px solid var(--line-2);
+  font-size: 13px; color: var(--ink); }
+.pm-sum-k { flex: none; font-size: 12px; color: var(--muted); }
+.pm-sum-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-sum-n { flex: none; font-size: 12px; color: var(--muted); border: 1px solid var(--border);
+  background: transparent; padding: 0 6px; border-radius: 999px; }
+/* 方案拷问（2026-12-05）：缺几问一眼看见 —— 只标红，不弹框（闸在 agent 入口） */
+.pm-iq { flex: none; font-size: 12px; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); }
+.pm-iq.ok { color: var(--success); }
+.pm-iq.warn { color: var(--warning); border-color: var(--warning-line); background: var(--warning-soft); }
+.pm-iq-detail { font-size: 13px; color: var(--warning); line-height: 1.6; margin: 2px 0 6px; }
 .pm-body { margin: 4px 0 8px; padding: 8px 10px; border: 1px solid var(--border);
   border-radius: 8px; background: var(--tint-2); }
 .pm-focus { font-size: 14px; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
-.pm-text { font-size: 14px; color: var(--ink); line-height: 1.75; white-space: pre-wrap;
+.pm-text { font-size: 14px; color: var(--ink); line-height: 1.65; white-space: normal;
   max-height: 320px; overflow: auto; }
+/* 2026-12-05（版式）：备忘正文是 markdown 渲染，之前没给 h1–h4 / p 定尺度 ——
+   浏览器默认 h2=1.5em（21px）+ 上下 0.83em 外边距，看起来"字太大 + 大空隙"。
+   统一到界面尺度：标题 15、正文 14、段距 4、行高 1.65。 */
+.pm-text h1, .pm-text h2, .pm-text h3, .pm-text h4 { font-size: 15px; font-weight: 700; line-height: 1.45; margin: 10px 0 4px; }
+.pm-text h1:first-child, .pm-text h2:first-child, .pm-text h3:first-child, .pm-text h4:first-child { margin-top: 0; }
+.pm-text p { margin: 4px 0; }
+.pm-text ul, .pm-text ol { margin: 4px 0; padding-left: 18px; }
+.pm-text li { margin: 2px 0; }
+.pm-text blockquote { margin: 6px 0; padding: 2px 10px; border-left: 2px solid var(--line-2); color: var(--muted); }
 .plan-code { font-family: ui-monospace, Consolas, monospace; font-size: 14px; background: var(--tint-3); padding: 1px 5px; border-radius: 4px; }
 /* 投入产出账（0.6.0 P5）：三格各自带“它证明不了什么”；取不到就整格不渲染 */
 .waste-block { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
   padding: 10px 14px; margin-bottom: 14px; box-shadow: var(--shadow-card); }
 /* 收起态（2026-11-15，暮雨第三次"界面依然很不美观"）：一行说完三条读数。
    做成浅底无阴影 —— 收起的块不该还带着"我是个重要卡片"的重量。 */
-.waste-block.folded { padding: 8px 14px; background: var(--tint-2); box-shadow: none; }
-.waste-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.waste-block.folded { padding: 6px 12px; background: var(--tint-2); box-shadow: none; }
+.waste-head { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
 .waste-head b { font-size: 14px; }
 .waste-span { font-size: 12px; color: var(--muted); }
-.waste-brief-i { display: inline-flex; align-items: baseline; gap: 4px; margin-right: 14px;
-  font-size: 14px; color: var(--ink); white-space: nowrap; }
+/* 2026-12-05（版式）：收起态挤成**一行**（数字 13 / 口径 12 跟在后面），不再占一百多像素高 */
+.waste-brief-i { display: inline-flex; align-items: baseline; gap: 5px; margin-right: 0;
+  font-size: 13px; color: var(--ink); white-space: nowrap; }
+.waste-brief-i em { font-style: normal; font-size: 12px; color: var(--muted); }
 .waste-brief-i + .waste-brief-i::before { content: ''; }
-.waste-brief-bound { flex: 1 1 100%; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.waste-brief-bound { flex: 0 1 300px; margin-top: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 /* 2026-11-15：这枚改成基座 Button(ghost, sm) 之后，**宽高内距全由基座给**，
    这里只留"靠右" —— 再写字号/边框就跟基座打架（而且那正是手搓的定义）。 */
 .waste-toggle { margin-left: auto; }
@@ -5710,3 +5770,16 @@ button[data-cost]::after {
   --blob-a: #2c2e36;
   --blob-b: #262930;
 }
+
+/* ── 详情弹窗「卡在谁」（2026-12-03 · 卡 阻塞链看不出卡在谁…ab848e07）────────
+   直接挡着这张卡的阻塞源做成可点的胶囊；没被挡就写「没被挡」。
+   数据源是 blockerChains（getBlockerChains），不另算一套。 */
+.blk-row { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 2px; font-size: 12px; }
+.blk-row .k { color: var(--muted); flex: none; min-width: 52px; }
+.blk-row .v { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.blk-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--warning-line); background: var(--warning-soft); color: var(--warn-text);
+  font-size: 12px; font-family: inherit; cursor: pointer; }
+.blk-chip:hover { border-color: var(--warning); }
+.blk-chip .blk-st { font-style: normal; color: var(--muted); font-size: 12px; }
+.blk-none { color: var(--muted); }

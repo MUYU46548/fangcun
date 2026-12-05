@@ -1016,6 +1016,28 @@ contextBridge.exposeInMainWorld('tegula', {
       blockedTasks: [{ id: 'task-demo-001', title: '被挡住的演示任务', status: '待办' }],
     }]
   },
+  // 阻塞 v8（2026-12-05 · 规划备忘 …a7a73999）：三层夹具 —— 停摆 2/5、挂着 1 面旗、本周一条
+  blockersOverview: () => {
+    rec('blockersOverview')
+    return {
+      ok: true,
+      flags: [{ id: 'flag-1', subject: 'task-demo-002', kind: 'waiting', note: '等接口', target: 'demo2', since: '2026-11-25T00:00:00.000Z', by: 'human', closed: '' }],
+      flagCount: 2,
+      closedCount: 1,
+      weekly: { demo: { text: '修阻塞页', at: '2026-12-01T00:00:00.000Z' } },
+      stale: {
+        visible: [
+          { id: 'task-demo-003', title: '30 天没动的卡', status: '待办', project: 'demo', days: 30, ask: true },
+          { id: 'task-demo-004', title: '9 天没动的卡', status: '待办', project: 'demo', days: 9, ask: false },
+        ],
+        rest: 3,
+        total: 5,
+      },
+    }
+  },
+  flagAdd: (input) => { rec('flagAdd', [input]); return { ok: true, flag: { id: 'flag-new', ...input } } },
+  flagClose: (id) => { rec('flagClose', [id]); return { ok: true } },
+  setWeekly: (input) => { rec('setWeekly', [input]); return { ok: true } },
   // 路线图夹具（2026-10-23 补）：此前一律 `{ projects: [] }` —— 于是路线图页在测试里
   // 永远停在“暂无路线图数据”，项目/批次/任务/下一步**四种渲染逻辑一条都没被验过**。
   // 拆组件时把它搬丢了，测试照样全绿。现在按 main/data/tasks.ts 的 RoadmapProject 真实形状给。

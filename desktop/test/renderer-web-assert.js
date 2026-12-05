@@ -2986,54 +2986,64 @@
       b.click()
       return waitFor(() => !!$('main.blockers-view'), 4000, '跳到阻塞页签')
     })())
-    // 2026-10-22 拆成 views/BlockersView.vue 之后补内容断言：
-    // 只验"页面出现"是不够的 —— 组件拆坏了（props 没接上）页照样出现，只是里面空的。
-    check('★★ 阻塞页内容还是真的（拆组件后）：链卡片 / 计数 / 关键路径建议',
-      await (async () => {
-        const cards = $$('main.blockers-view .chain-card')
-        const head = ($('main.blockers-view .blockers-count') || {}).textContent || ''
-        const advice = $('main.blockers-view .blocker-advice')
-        return cards.length === 1
-          && ((cards[0].textContent || '').indexOf('演示任务') >= 0 || cards[0].querySelector('.chain-title'))
-          && /个阻塞源/.test(head) && /影响/.test(head)
-          && !!advice
-      })(), (($('main.blockers-view') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 90))
-    check('  传递效应算进建议里（unlock 数字来自 shared/blockers，不是拍脑袋）', await (async () => {
-      const note = ($('main.blockers-view .ba-note') || {}).textContent || ''
-      return /\d+\s*个任务就不再被卡/.test(note)
-    })(), (($('main.blockers-view .ba-note') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 60))
-    // 2026-11-12（卡《缺 bare/success/xl》变体二）：阻塞页两枚“✓ 标完成”从 `.ok` 手搓迁到
-    // 基座 success 变体。这两枚的**几何是各自量过的**（30 / 26 高），不是统一档位 ——
-    // 所以判据分开写：颜色必须来自 --ui-success，高度必须还是原来那个数。
-    check('★★ 阻塞页“✓ 标完成”是 success 变体，且高度还是原来那个 30', (() => {
-      const probe = document.createElement('div')
-      probe.style.background = getComputedStyle(document.documentElement).getPropertyValue('--ui-success').trim() || 'transparent'
-      document.body.appendChild(probe)
-      const want = getComputedStyle(probe).backgroundColor
-      probe.remove()
-      const ba = $('main.blockers-view .ba-done')
-      return !!ba && getComputedStyle(ba).backgroundColor === want
-        && Math.abs(ba.getBoundingClientRect().height - 30) < 0.6
-    })(), (() => {
-      const e = $('main.blockers-view .ba-done')
-      return e ? JSON.stringify({ 高: Math.round(e.getBoundingClientRect().height * 10) / 10, 底: getComputedStyle(e).backgroundColor }) : '(没有 .ba-done)'
+    // 2026-12-05（阻塞 v8 · 规划备忘 …a7a73999）：页面改成三层 —— 停摆 / 挂旗 / 项目本周。
+    // 旧「先解这张 + 收益排队」按规划第六节不再上界面；完整阻塞链降级为折叠证据。
+    check('★★ 阻塞页三层都在：停摆 / 挂旗 / 项目本周',
+      (() => {
+        const layers = $$('main.blockers-view .bl-layer').map((e) => e.getAttribute('data-bl-layer'))
+        return layers.includes('stale') && layers.includes('flags') && layers.includes('weekly')
+      })(), $$('main.blockers-view .bl-layer').map((e) => e.getAttribute('data-bl-layer')).join(','))
+    check('★★ 停摆：最多 5 行 + 「还有 N 条」+ >21 天标「该问」', (() => {
+      const rows = $$('main.blockers-view [data-bl-stale]')
+      const rest = ($('main.blockers-view .bl-rest') || {}).textContent || ''
+      const ask = $('main.blockers-view .bl-ask')
+      return rows.length === 2 && /还有\s*3\s*条/.test(rest) && !!ask
+    })(), JSON.stringify({
+      行: $$('main.blockers-view [data-bl-stale]').length,
+      余: (($('main.blockers-view .bl-rest') || {}).textContent || '').trim(),
+    }))
+    check('★★ 挂旗层：一面挂着的旗 + 解旗按钮', (() => {
+      const rows = $$('main.blockers-view [data-bl-flag]')
+      const close = rows[0] && Array.from(rows[0].querySelectorAll('button')).some((b) => /解旗/.test(b.textContent || ''))
+      return rows.length === 1 && !!close
+    })(), String($$('main.blockers-view [data-bl-flag]').length))
+    check('★★ 项目本周：没写的那项占位是「本周未更新」（不是 0）', (() => {
+      const inputs = $$('main.blockers-view .bl-input')
+      const ph = inputs.map((i) => i.getAttribute('placeholder') || '')
+      return inputs.length >= 2 && ph.some((x) => x.includes('本周未更新'))
+    })(), $$('main.blockers-view .bl-input').map((i) => i.getAttribute('placeholder')).join(' | '))
+    check('★ 完整阻塞链降级为折叠证据（还能核对「谁挡谁」）',
+      $$('main.blockers-view .chain-card').length === 1, '')
+    // 动作不是死按钮：点一下真走通道
+    check('★★ 点「挂旗」真调 flagAdd', await (async () => {
+      window.__fcTest.reset()
+      const btn = $$('main.blockers-view button').find((b) => /挂旗/.test(b.textContent || ''))
+      if (!btn) return false
+      btn.click()
+      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'flagAdd'), 3000, 'flagAdd')
     })())
-    // 排队建议（`.bq-done`）**只在有排队项时才渲染**，夹具里通常没有。
-    // 它不在浏览器里判（读不到源码，也不该拿夹具的偶然性当回归）——
-    // 写法由 Node 侧 check-ui-base ⑦ 的第 ③ 条兜住。
-    {
-      const bq = $('main.blockers-view .bq-done')
-      if (bq) {
-        const probe = document.createElement('div')
-        probe.style.background = getComputedStyle(document.documentElement).getPropertyValue('--ui-success').trim() || 'transparent'
-        document.body.appendChild(probe)
-        const want = getComputedStyle(probe).backgroundColor
-        probe.remove()
-        check('★ 排队建议里的“✓”同样是 success 变体且 26 高（本夹具渲染了它就量一次）',
-          getComputedStyle(bq).backgroundColor === want && Math.abs(bq.getBoundingClientRect().height - 26) < 0.6,
-          JSON.stringify({ 高: Math.round(bq.getBoundingClientRect().height * 10) / 10, 底: getComputedStyle(bq).backgroundColor }))
-      }
-    }
+    check('★★ 点「解旗」真调 flagClose', await (async () => {
+      window.__fcTest.reset()
+      const ready = await waitFor(() => !!$$('main.blockers-view [data-bl-flag] button')
+        .find((x) => /解旗/.test(x.textContent || '') && !x.disabled), 3000, '解旗按钮可点')
+      if (!ready) return false
+      const btn = $$('main.blockers-view [data-bl-flag] button').find((b) => /解旗/.test(b.textContent || ''))
+      btn.click()
+      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'flagClose'), 3000, 'flagClose')
+    })())
+    check('★★ 保存本周真调 setWeekly', await (async () => {
+      window.__fcTest.reset()
+      const ready = await waitFor(() => !!$('main.blockers-view .bl-week-row'), 3000, '本周行')
+      if (!ready) return false
+      const row = $('main.blockers-view .bl-week-row')
+      const input = row.querySelector('.bl-input')
+      const btn = Array.from(row.querySelectorAll('button')).find((b) => /保存/.test(b.textContent || '') && !b.disabled)
+      if (!input || !btn) return false
+      input.value = '本周修阻塞页'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      btn.click()
+      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'setWeekly'), 3000, 'setWeekly')
+    })())
     check('  回到项目页签（主从摆法还在）', await (async () => {
       if (!clickText('项目')) return false
       return waitFor(() => $$('#board.pv .pv-ms .ms-li').length >= 2, 4000, '回到主从')
@@ -4432,7 +4442,9 @@
     await sleep(300)
 
     // ══ 日志 → DSH（2026-11-21 暮雨：「后续在日志里加个按钮我顺手测就行」）══════
-    // 目的：测派单不用等一张任务卡；任务书必须真带这条日志的“下一步”+ 正文节选。
+    // 目的：测派单不用等一张任务卡。
+    // 2026-12-05（卡 `续作单上下文再精简…703cee59`）：有「下一步」时正文**不再整段贴**，
+    // 改成 `fangcun_log` 指针 —— 正文是过程记录，实测占一单 43%。
     window.__fcTest.setLogs([
       { id: 'log-dsh-1', title: '把日志发给 DSH 的测试', content: '正文里的关键现场：服务起不来。',
         nextSteps: '先做 A，再做 B。', status: 'active', project: 'demo',
@@ -4453,10 +4465,11 @@
     {
       const call = window.__fcTest.calls().find(c => c.name === 'dispatchMessageDsh')
       const msg = String((call && call.args && call.args[2]) || '')
-      check('★★ 任务书带这条日志的「下一步」和正文节选，项目取日志归属',
+      check('★★ 任务书带「下一步」+ 正文指针（正文不整段贴），项目取日志归属',
         !!call && call.args[0] === 'demo' && call.args[1] === 'work'
-          && /先做 A，再做 B/.test(msg) && /服务起不来/.test(msg) && /把日志发给 DSH 的测试/.test(msg),
-        msg.slice(0, 160))
+          && /先做 A，再做 B/.test(msg) && /把日志发给 DSH 的测试/.test(msg)
+          && /fangcun_log/.test(msg) && !/服务起不来/.test(msg),
+        msg.slice(0, 200))
     }
     // 2026-11-21（卡 b71e7c6b）：日志页此前没有冷却反馈 —— 点完没有倒计时，
     // 用户以为没生效还会再点。现在与项目页共用同一套「冷却中 Ns」+ disabled。

@@ -27,12 +27,16 @@ import { buildProjectAlias, decisionMatchesProject } from '../../shared/decision
 import { getPolicy } from './policies'
 import { readContractFile, repoOfProject } from './tripBoard'
 import * as logs from './logs'
+// 2026-12-05（抄 WorkBuddy 规划入口第 2 刀）：规划派单自动带硬证据包
+import { buildPlanEvidence } from './planEvidence'
 // 2026-11-24：把「该 AI 干的活」从用户通知面板搬进派单任务书（见 §6b）
 import * as notificationsSvc from './notifications'
 import { ensureDispatchSecret, newDispatchNonce, signDispatch } from './dispatchSign'
 import { DISPATCH_SETTINGS_DEFAULTS, checkDispatch, dispatchGateText } from '../../shared/dispatchGate'
 import { appendDispatchAudit, lastDispatchAttemptMs, readDispatchAudit, readDispatchSettings } from './dispatchConfig'
 import { describeDispatchDelivery, shouldMarkLogRunning } from '../../shared/dispatchDelivery'
+// 2026-12-05：方寸自己清掉旧派单时要登记 —— 不然观察器会把它当成"被取走"（见 dispatchTakeover.ts）
+import { notePrunedDispatch } from './dispatchTakeover'
 // 开工前安全闸（2026-11-29 · 卡 真实项目开工前安全闸）：派工流程里自动跑，不再靠人记得
 import { preflightProject, preflightDispatchBlockText, type PreflightResult } from './preflightProject'
 // 写前快照（2026-11-29 · 同一张卡判据 #3）：非 git 项目/数据根不能被 agent 空手改
@@ -923,7 +927,12 @@ function pruneStaleDispatches(dir: string, projectId: string, keepName: string):
     // 文件名：dispatch-<项目 id>-<14 位时间戳>.md。用"剩余部分正好是时间戳"判定，
     // 不用正则抓 `.+-(\d{14})` —— 那会把 `a` 项目的文件当成 `a-b` 项目的（前缀包含）。
     if (!/^\d{14}\.md$/.test(name.slice(prefix.length))) continue
-    try { fs.unlinkSync(path.join(dir, name)) } catch { /* 正被插件读着就下次再说 */ }
+    try {
+      fs.unlinkSync(path.join(dir, name))
+      // 2026-12-05：这是**方寸自己**清掉的，不是 DSH 取走的 —— 登记一下，
+      // 免得观察器把它当成"被取走"而把日志错标「进行中」（见 dispatchTakeover.ts）。
+      notePrunedDispatch(name)
+    } catch { /* 正被插件读着就下次再说 */ }
   }
 }
 
@@ -1334,7 +1343,10 @@ export function dispatchMessageToDsh(
     // kind 不进文件名 —— 文件名要短；用途在头部，人和插件都读得到。
     const stamp = at.replace(/[-:T]/g, '').slice(0, 14)
     const p = path.join(dir, `dispatch-${String(r.projectId)}-${stamp}.md`)
-    const baseText = pre ? `${pre}\n\n---\n\n${String(r.text)}` : String(r.text)
+    // 2026-12-05：规划派单 = 任务书 + 硬证据包 + 上下文包。证据包只在 plan 上，work 不塞。
+    const evidence = kind === 'plan' ? buildPlanEvidence(String(r.projectId)) : ''
+    const head = [pre, evidence].filter(Boolean).join('\n\n')
+    const baseText = head ? `${head}\n\n---\n\n${String(r.text)}` : String(r.text)
     // 2026-11-29：任务书里要改的文件，如果工作区里已有未提交改动（通常是另一个 agent 的活），
     // 在任务书开头点名，别让第二个人 `git add -A` 把别人的改动一起带走。
     const fileOverlap = gateResult.dirty && gateResult.dirty.length

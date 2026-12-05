@@ -7,6 +7,8 @@ import * as fs from 'fs'
 import * as path from 'path'
 import * as yaml from 'js-yaml'
 import { getDataDir, atomicWrite, loadTasks } from '../data'
+// 2026-12-05（卡 `日志写入口守不住第四条路…e50f0a18`）：每次日志写入留一行审计
+import { withLogAudit } from './logsAudit'
 
 export interface LogEntry {
   id: string
@@ -382,7 +384,7 @@ function renderLog(log: LogEntry): string {
 // 本地只留一层薄壳：写前备份 + 原子写统一走共享 helper（2026-10-03 族2 写盘收敛），
 // 12 处调用点不动，避免第二条手写 tmp+rename 写路径回潮。
 function atomicallyWrite(filePath: string, content: string): void {
-  atomicWrite(filePath, content)
+  withLogAudit(filePath, () => atomicWrite(filePath, content))
 }
 
 function genId(): string {
@@ -664,7 +666,7 @@ export function updateLog(id: string, updates: {
   if (updates.prevAgentName !== undefined) entry.prevAgentName = updates.prevAgentName ? String(updates.prevAgentName).trim() : undefined
   if (updates.logDate !== undefined) entry.logDate = updates.logDate ? String(updates.logDate).trim() : undefined
   if (updates.priority !== undefined) entry.priority = updates.priority ? String(updates.priority).trim() : undefined
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 
@@ -830,7 +832,7 @@ export function setLogPinned(id: string, pinned: boolean): { ok: boolean; data?:
   const entry = parseLogFile(filePath)
   if (!entry) return { ok: false, error: '日志不存在' }
   entry.pinned = !!pinned
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 
@@ -844,7 +846,7 @@ export function setLogProject(id: string, project: string): { ok: boolean; data?
   const entry = parseLogFile(filePath)
   if (!entry) return { ok: false, error: '日志不存在' }
   entry.project = String(project || '').trim()
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 
@@ -867,7 +869,7 @@ export function completeLog(id: string, retainDays: number | null, note?: string
     entry.retainUntil = until.toISOString()
   }
   if (note) entry.note = note
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 
@@ -886,7 +888,7 @@ export function archiveLog(id: string, note?: string): { ok: boolean; data?: Log
   // 归档备注落 archiveNote（## 归档备注），不再借道 note —— 两者是不同节，
   // 借道会让“完成确认”被归档动作覆盖掉。
   if (note) entry.archiveNote = note
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 
@@ -919,7 +921,7 @@ export function reopenLog(id: string): { ok: boolean; data?: LogEntry; error?: s
   // 确认尾巴随撤销一起清（此前 parse 不读它们，行为上就是"重建即消失"，现显式清）
   entry.note = undefined
   entry.archiveNote = undefined
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 
@@ -960,7 +962,7 @@ export function setLogRunning(id: string, running: boolean): { ok: boolean; data
     entry.retainUntil = null
   }
   entry.running = on
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 
@@ -1148,7 +1150,7 @@ export function restoreLogState(id: string, snap: LogStateSnapshot): { ok: boole
   entry.retainUntil = s.retainUntil ? String(s.retainUntil) : null
   entry.note = s.note ? String(s.note) : undefined
   entry.archiveNote = s.archiveNote ? String(s.archiveNote) : undefined
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 
@@ -1422,7 +1424,7 @@ export function addAttachments(logId: string, sources: string[]): { ok: boolean;
   if (!added.length) return { ok: false, error: '没有成功添加任何文件' }
 
   entry.attachments = Array.from(new Set([...(entry.attachments || []), ...added]))
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 
@@ -1528,7 +1530,7 @@ export function addAttachmentsFromData(
         dest = path.join(destDir, name)
         n++
       }
-      fs.writeFileSync(dest, buf)
+      withLogAudit(dest, () => fs.writeFileSync(dest, buf))
       added.push(toRelPosix(dest))
     } catch (e: any) {
       skipped.push(`${label}：写入失败（${e?.message || e}）`)
@@ -1539,7 +1541,7 @@ export function addAttachmentsFromData(
     return { ok: false, error: `一张都没加上：${skipped.join('；') || '未知原因'}`, skipped }
   }
   entry.attachments = Array.from(new Set([...(entry.attachments || []), ...added]))
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry, added: added.length, skipped }
 }
 
@@ -1550,7 +1552,7 @@ export function detachAttachment(logId: string, relPath: string): { ok: boolean;
   if (!entry) return { ok: false, error: '日志不存在' }
   const rel = String(relPath || '')
   entry.attachments = (entry.attachments || []).filter(x => x !== rel)
-  atomicallyWrite(filePath, renderLog(entry))
+  withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }
 

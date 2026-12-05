@@ -92,8 +92,20 @@ check('queued 文案里带字节数（人要知道派了多大一份）',
 // 2026-12-02：这段话进的是**纯文本 toast**，Markdown 星号会原样显示（用户实测「**不会**」）
 check('★★ queued 文案不许带 Markdown 星号（toast 不解析）',
   queuedTexts.every((t) => !/\*\*/.test(t)), queuedTexts.join(' || '))
-check('★★ queued 文案明确告诉用户“去打开 DSH 桌面端”',
-  queuedTexts.every((t) => /打开 DSH/.test(t)), queuedTexts.join(' || '))
+check('★★ queued 文案明确告诉用户去哪儿处理（DSH 没开就打开；插件没装就去装）',
+  queuedTexts[0].includes('打开 DSH') && queuedTexts[1].includes('打开 DSH')
+  && queuedTexts[3].includes('打开 DSH') && /装好插件|装插件/.test(queuedTexts[2]),
+  queuedTexts.join(' || '))
+// 2026-12-05（卡 `派单反馈两处收口…9193a800`）：toast 瘦身 —— 一句话一个意思
+check('★★ queued 文案不再带开发者信息（目录名 / 轮询秒数）',
+  queuedTexts.every((t) => !/\.dispatch-dsh|每 8 秒|插件每/.test(t)), queuedTexts.join(' || '))
+check('★★ queued 文案不重复「已排队」（界面那一段已经说了）',
+  queuedTexts.every((t) => !t.includes('已排队')), queuedTexts.join(' || '))
+check('★ queued 文案每条 ≤ 80 字', queuedTexts.every((t) => t.length <= 80),
+  queuedTexts.map((t) => t.length).join('/'))
+check('★★ will-consume 文案不重复「已排队」（界面那一段说「已发送」）',
+  !describeDispatchDelivery(probe(true, true, true), 999).hint.includes('已排队'),
+  describeDispatchDelivery(probe(true, true, true), 999).hint)
 
 // ── ④ will-consume 才可以说会有人取走 ──────────────────────────────────
 console.log('\n-- 有人接的时候才说会有人接 --')
@@ -156,6 +168,13 @@ check('★ 项目页派单不再无条件说"DSH 那边会冒出一个新会话"
   !/已发送给 DSH：「\$\{p\.name \|\| p\.id\}」的\$\{what\}（\$\{r\.chars \|\| 0\} 字）—— DSH 那边会冒出一个新会话/.test(appSrc))
 check('★ 日志页派单同样按 delivery 分流',
   /logQueued/.test(appSrc) && /r\.delivery !== 'will-consume'/.test(appSrc))
+// 2026-12-05（卡 `派单反馈两处收口…9193a800`）：toast 里只留用户能行动的信息。
+check('★★ toast 不再弹「这包缺… agent 会以为…」（那是给 agent 的自检信息）',
+  !/bits\.push\(`这包缺/.test(appSrc))
+check('★★ queued 时不再重复长句「日志没自动标进行中：DSH 没开着…」',
+  !/日志没自动标进行中：/.test(appSrc))
+check('★ queued 的日志状态只补一句「等真开工再标」',
+  /日志等真开工再标/.test(appSrc))
 // 2026-12-02：toast 只有一条 —— "DSH 没开"必须和别的提示合成一条，不能被绿字顶掉
 check('★★ 日志页成功提示合成一条（不再单独弹“日志已标进行中”把排队提示冲掉）',
   /bits\.join\('；'\)/.test(appSrc) && !/showToast\('这条日志已自动标为「进行中」/.test(appSrc))

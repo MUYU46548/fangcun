@@ -588,6 +588,15 @@ function main() {
       // 而那正是他截图里最挤的那一屏。补一张不滚的：拍的必须是"刚进这一页看到的东西"。
       ['项目', '', 'plan-top', 'planviewtop'],
       ['项目', '', 'plan-drafts', 'plandraft'],
+      // 2026-12-05（卡 `方案拷问闸…d3b4dd11`）：规划备忘列表上的「方案拷问缺几问」标记。
+      // 只标红、不弹框；这张图要看得出：缺 N 问的警告与已答全的对照，以及展开后的缺项清单。
+      ['项目', '', 'plan-memos', 'planmemo'],
+      // 2026-12-05（卡 阻塞 v8）：阻塞页三层（停摆 / 挂旗 / 项目本周）
+      ['看板', '列视图', 'blockers', 'blockers'],
+      // 2026-12-05（抄 WorkBuddy 规划入口）：规划弹窗的「靶子两问」
+      ['项目', '主从', 'plan-dialog', 'plandlg'],
+      // 2026-12-05：规划备忘卡详情里的「方案拷问」条（与列表同一判定，卡面只读标红）。
+      ['看板', '列视图', 'plan-memo-card', 'planmemocard'],
       // 2026-11-12：核心判词输入框 —— 已于 2026-11-14 **整块拆除**
       //（暮雨：「判词未通过，从来意义不大，根本看不懂」）。这条用例随之删掉，
       // 不要再加回来；拆除理由与守卫见 scripts/test/e2e-verdict-gap.cjs。
@@ -1114,6 +1123,54 @@ function main() {
   if (dtoggle) { dtoggle.click(); await sleep(900) }
   ` : ''}
   ` : ''}
+  ${extra === 'planmemo' ? `
+  // 2026-12-05：规划备忘列表 + 方案拷问缺项标记（只标红，不弹框）。
+  // 先进「作战计划」页签，再展开「参考」折叠区（备忘住在里面），最后滚到备忘块。
+  const planTabPm = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('作战计划') >= 0)
+  if (planTabPm) planTabPm.click()
+  await sleep(1200)
+  const refHeadPm = document.querySelector('[data-plan-ref-head]')
+  if (refHeadPm) { refHeadPm.click(); await sleep(450) }
+  const memoBlock = document.querySelector('[data-plan-memos]')
+  if (memoBlock) memoBlock.scrollIntoView({ block: 'start' })
+  const memoViewBtn = all('[data-plan-memo] button').find((b) => /看正文/.test(b.textContent || ''))
+  if (memoViewBtn) { memoViewBtn.click(); await sleep(400) }
+  await sleep(400)
+` : ''}
+  ${extra === 'planmemocard' ? `
+  // 2026-12-05：规划备忘卡详情里的「方案拷问」条。桩的 getTask 只认 store.tasks，
+  // 所以这里直接种一张带 fm.type 的备忘卡，再看详情弹窗里的只读标红。
+  const MC = {
+    id: 'memo-card-1',
+    title: '[规划·定向] 方寸 · 只规划阻塞功能 · 2026-12-05',
+    status: '待审批', priority: '中', project: 'demo', tags: ['规划', '定向', '规划备忘'],
+    type: 'plan-memo',
+    body: '## 现状\\n- 448 张卡没填过阻塞\\n\\n## 推荐\\n先补输入，再谈算法。',
+    created: '2026-12-05T00:00:00.000Z', updated: '2026-12-05T00:00:00.000Z',
+    fm: { id: 'memo-card-1', title: '[规划·定向] 方寸 · 只规划阻塞功能 · 2026-12-05', status: '待审批', type: 'plan-memo', project: 'demo' },
+    path: 'C:/mock/task-data/memo-card-1.md',
+  }
+  window.__fcTest.setTasks([MC])
+  clickText('待办'); await sleep(400); clickText('看板'); await sleep(800)
+  const mcCard = all('#board .col > .card')[0]
+  if (mcCard) mcCard.click()
+  await sleep(800)
+` : ''}
+  ${extra === 'blockers' ? `
+  // 2026-12-05：阻塞页三层（停摆 / 挂旗 / 项目本周）。它在「更多」里，先展开菜单。
+  const moreBtn = all('#views .more-btn')[0]
+  if (moreBtn) { moreBtn.click(); await sleep(450) }
+  clickText('阻塞'); await sleep(900)
+` : ''}
+  ${extra === 'plandlg' ? `
+  // 2026-12-05：规划弹窗（靶子两问）。项目页 → 「让 DSH 做规划…」→ 弹窗。
+  const planBtn = all('button').find((b) => /让 DSH 做规划/.test(b.textContent || ''))
+  if (planBtn) planBtn.click()
+  await sleep(800)
+  const dlg = document.querySelector('[data-plan-send]')
+  if (dlg) dlg.scrollTo(0, 0)
+  await sleep(300)
+` : ''}
   ${extra === 'smapview' ? `
   // 造两条真数据：一条“结构大改已过期”（要看到橙字理由），一条“待签字的提议”
   if (window.__fcTest && window.__fcTest.setPolicies) {

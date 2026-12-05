@@ -11,6 +11,8 @@ import * as tasks from './data/tasks'
 import * as todosService from './services/todos'
 import * as ideasService from './services/ideas'
 import * as logsService from './services/logs'
+// 2026-12-05（卡 阻塞 v8）：挂旗 / 停摆 / 项目本周 —— 数据层在 services/blockFlags
+import * as blockFlags from './services/blockFlags'
 // 记忆层（2026-11-17）：界面读口。写口暂不开 —— 原文逐字录入靠 agent 落盘，
 // 界面上「新建记忆」会诱导随手写摘要，那正好破坏这条记忆的价值。
 import * as memoryService from './services/memory'
@@ -36,6 +38,8 @@ import * as ask from './services/ask'
 import * as correct from './services/correct'
 import * as contextPack from './services/contextPack'
 import { listPendingDispatches } from './services/dispatchPending'
+// 2026-12-05（卡 `派单反馈两处收口…9193a800`）：队列文件消失 = 被取走 → 把那条日志标「进行中」。
+import { observePendingTakeover, rejectedNames } from './services/dispatchTakeover'
 import { configureDispatchSecretDir, ensureDispatchSecret, resolveDispatchSecretPath } from './services/dispatchSign'
 import { buildDispatchHealth, writeDispatchSettings } from './services/dispatchConfig'
 import * as brief from './services/brief'
@@ -381,6 +385,17 @@ export function registerIpcHandlers(): void {
     // 2026-09-23：getBlockerChains() 现在返回 BlockerSource[]，用 blockedTasks 替代旧 blockers
     return tasks.getBlockerChains().map(c => ({ id: c.id, title: c.title, blockers: (c as any).blockedTasks?.map((t: any) => t.id) || [] }))
   })
+
+  // ── 阻塞 v8：挂旗 / 停摆 / 项目本周（2026-12-05 · 规划备忘 …a7a73999）──
+  // 旗与「本周」落 task-data/flags.yaml；停摆是确定性扫描（不调模型、不自动改状态）。
+  guardedHandle('blockers:overview', () => {
+    try { return { ok: true, ...blockFlags.blockersOverview() } } catch (e: any) {
+      return { ok: false, error: String(e?.message || e), flags: [], stale: { visible: [], rest: 0, total: 0 } }
+    }
+  })
+  guardedHandle('flags:add', (_e, input?: any) => blockFlags.addFlag(input || {}))
+  guardedHandle('flags:close', (_e, id?: string) => blockFlags.closeFlag(String(id || '')))
+  guardedHandle('flags:setWeekly', (_e, input?: any) => blockFlags.setWeekly(String(input?.project || ''), String(input?.text || '')))
 
   // ── Plan System ─────────────────────────────────────────────────────
   guardedHandle('createPlan', (_event, fields: any) => {
@@ -981,7 +996,20 @@ export function registerIpcHandlers(): void {
    */
   guardedHandle('dispatch:pending', () => {
     try {
-      return { ok: true, items: listPendingDispatches() }
+      const items = listPendingDispatches()
+      // 2026-12-05（卡 `派单反馈两处收口…9193a800`）：每次读队列时对比上一次快照 ——
+      // 上次还在、这次没了、且不是被拒收（rejected/）的派单 = 被 DSH 插件取走建会话了。
+      // 这时才把对应日志从「待处理」标成「进行中」（12-03 定的"没人取不许标"仍然成立：
+      // queued 那一刻不标，真被取走才标）。
+      // ⚠ 这是唯一每隔几秒就在跑、又正好能看到队列变化的位置；首次调用只建快照、不标记。
+      const taken = observePendingTakeover(
+        items.map((i) => ({ file: i.file, logId: i.logId })),
+        rejectedNames(contextPack.dispatchDir()),
+      )
+      for (const logId of taken) {
+        try { logsService.setLogRunning(logId, true) } catch { /* 标不上不许影响读队列 */ }
+      }
+      return { ok: true, items }
     } catch (e: any) {
       return { ok: false, error: String(e?.message || e), items: [] }
     }

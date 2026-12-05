@@ -75,6 +75,12 @@ contextBridge.exposeInMainWorld('tegula', {
   // `scanProjectStatus` 死通道已删（2026-10-11，卡 20261006-002 E 组）：
   // 渲染层从不调（项目进度走 allProjectProgress），MCP 侧直接调 `tasks.scanProjectStatus()` 函数、不走 IPC。
   findBlockers: () => ipcRenderer.invoke('findBlockers'),
+  // 阻塞 v8（2026-12-05 · 规划备忘 …a7a73999）：挂旗 / 停摆 / 项目本周
+  blockersOverview: () => ipcRenderer.invoke('blockers:overview'),
+  flagAdd: (input: { subject: string; kind?: 'waiting' | 'parked'; note?: string; target?: string; by?: string }) =>
+    ipcRenderer.invoke('flags:add', input),
+  flagClose: (id: string) => ipcRenderer.invoke('flags:close', id),
+  setWeekly: (input: { project: string; text: string }) => ipcRenderer.invoke('flags:setWeekly', input),
   batchEdit: (ids: string[], fields: any) => ipcRenderer.invoke('batchEdit', ids, fields),
   batchArchive: (ids: string[]) => ipcRenderer.invoke('batchArchive', ids),
   batchDelete: (ids: string[]) => ipcRenderer.invoke('batchDelete', ids),

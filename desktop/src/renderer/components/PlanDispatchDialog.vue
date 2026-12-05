@@ -31,6 +31,19 @@
         </label>
       </div>
 
+      <!-- 2026-12-05（抄 WorkBuddy 规划入口）：没有靶子的规划只会泛泛而谈。两问必填。 -->
+      <div class="ps-focus">
+        <label class="ps-lb" for="ps-decision">这次规划替哪个决定服务？</label>
+        <textarea id="ps-decision" v-model="decision" rows="2" class="ps-ta font-[inherit]"
+          placeholder="例：阻塞功能是重做还是先补输入；这版地图要不要保留老项目兼容"></textarea>
+        <label class="ps-lb" for="ps-better" style="margin-top:8px">什么算更好？（基线 / 指标 / 判据）</label>
+        <textarea id="ps-better" v-model="better" rows="2" class="ps-ta font-[inherit]"
+          placeholder="例：比 v20261203a 的图更清楚（退化就红）；导出 Word 一次成功；回归 0 红"></textarea>
+        <div v-if="!decision.trim() || !better.trim()" class="ps-hint">
+          两问都填才能发 —— 没有靶子的规划只会泛泛而谈。
+        </div>
+      </div>
+
       <div v-if="mode === 'targeted'" class="ps-focus">
         <label class="ps-lb" for="ps-focus-input">只规划哪一块？</label>
         <textarea id="ps-focus-input" v-model="focus" rows="3" class="ps-ta font-[inherit]"
@@ -77,17 +90,21 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'send', payload: { mode: PlanMode; focus: string }): void
+  (e: 'send', payload: { mode: PlanMode; focus: string; decision: string; better: string }): void
 }>()
 
 const mode = ref<PlanMode>('targeted')
 const focus = ref('')
+// 2026-12-05（抄 WorkBuddy 规划入口）：靶子两问 —— 替哪个决定 / 什么算更好
+const decision = ref('')
+const better = ref('')
 const focusResult = computed(() => normalizePlanFocus(focus.value))
 const focusError = computed(() => (mode.value === 'targeted' && focusResult.value.focus && !focusResult.value.ok
   ? focusResult.value.error || '引导词不合法'
   : ''))
 const canSend = computed(() => {
   if (props.sending || props.blockedReason) return false
+  if (!decision.value.trim() || !better.value.trim()) return false
   if (mode.value === 'full') return true
   return focusResult.value.ok && !!focusResult.value.focus
 })
@@ -98,7 +115,12 @@ const canSend = computed(() => {
 
 function send(): void {
   if (!canSend.value) return
-  emit('send', { mode: mode.value, focus: focusResult.value.focus })
+  emit('send', {
+    mode: mode.value,
+    focus: focusResult.value.focus,
+    decision: decision.value.trim(),
+    better: better.value.trim(),
+  })
 }
 </script>
 

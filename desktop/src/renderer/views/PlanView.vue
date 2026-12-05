@@ -199,21 +199,46 @@
       </div>
       <template v-if="memosOpen">
         <div v-for="m in memos" :key="'pm-' + m.id" class="pm-row" :data-plan-memo="m.id">
-          <span class="pm-status" :class="'pms-' + memoStatusKey(m.memoStatus)">{{ m.memoStatus }}</span>
-          <span class="pm-title">{{ m.title }}</span>
-          <span class="pm-meta">{{ m.mode || '规划' }} · {{ m.project || '未归属' }} · {{ memoDay(m.updated || m.created) }}</span>
-          <Button variant="ghost" size="tool" @click="toggleMemo(m.id)">{{ memoOpen[m.id] ? '收起正文' : '看正文' }}</Button>
-          <Button v-if="m.memoStatus !== '已采纳'" variant="ghost" size="tool" :disabled="memoBusy"
-            @click="setMemoStatus(m.id, '已采纳')">采纳</Button>
-          <Button v-if="m.memoStatus !== '已过期'" variant="ghost" size="tool" :disabled="memoBusy"
-            @click="setMemoStatus(m.id, '已过期')">过期</Button>
-          <Button v-if="m.memoStatus !== '待读'" variant="ghost" size="tool" :disabled="memoBusy"
-            @click="setMemoStatus(m.id, '待读')">标回待读</Button>
-          <Button variant="ghost" size="tool" @click="emit('open-task', m.id)">打开卡</Button>
-        </div>
-        <div v-for="m in memos" v-show="memoOpen[m.id]" :key="'pmb-' + m.id" class="pm-body" :data-plan-memo-body="m.id">
-          <div v-if="m.focus" class="pm-focus">焦点：{{ m.focus }}</div>
-          <div class="pm-text markdown" v-html="renderBody(m.body || '（正文为空）')"></div>
+          <div class="pm-main">
+            <span class="pm-status" :class="'pms-' + memoStatusKey(m.memoStatus)">{{ m.memoStatus }}</span>
+            <!-- 方案拷问（2026-12-05）：规划备忘是方案，送审前要答六问。这里**只标红、不弹框** ——
+                 闸在 agent 入口（MCP），人不需要写作业。 -->
+            <span class="pm-iq" :class="memoIq(m).ok ? 'ok' : 'warn'" data-plan-memo-iq
+              :title="memoIq(m).ok ? '方案拷问：六答齐全' : '方案拷问缺：' + memoIq(m).missing.join('、')">
+              {{ memoIq(m).ok ? '拷问 6/6' : '缺 ' + memoIq(m).missing.length + ' 问' }}
+            </span>
+            <span class="pm-title">{{ m.title }}</span>
+            <span class="pm-meta">{{ m.mode || '规划' }} · {{ m.project || '未归属' }} · {{ memoDay(m.updated || m.created) }}</span>
+          </div>
+          <!-- 第二行（2026-12-05 版式重做）：结论占左边、计数与操作占右边。
+               结论不再当"注脚条"夹在标题和按钮之间；按钮也不再和标题抢一行。 -->
+          <div class="pm-sub">
+            <div v-if="summaryOf(m).conclusion" class="pm-sum" data-plan-memo-sum :title="summaryOf(m).excluded.join('\n')">
+              <span class="pm-sum-k">结论</span>
+              <span class="pm-sum-t">{{ summaryOf(m).conclusion }}</span>
+              <span v-if="summaryOf(m).excluded.length" class="pm-sum-n">排除 {{ summaryOf(m).excluded.length }}</span>
+              <span v-if="summaryOf(m).questions.length" class="pm-sum-n">待拍板 {{ summaryOf(m).questions.length }}</span>
+            </div>
+            <div class="pm-acts">
+              <Button variant="ghost" size="tool" @click="toggleMemo(m.id)">{{ memoOpen[m.id] ? '收起正文' : '看正文' }}</Button>
+              <Button v-if="m.memoStatus !== '已采纳'" variant="ghost" size="tool" :disabled="memoBusy"
+                @click="setMemoStatus(m.id, '已采纳')">采纳</Button>
+              <Button v-if="m.memoStatus !== '已过期'" variant="ghost" size="tool" :disabled="memoBusy"
+                @click="setMemoStatus(m.id, '已过期')">过期</Button>
+              <Button v-if="m.memoStatus !== '待读'" variant="ghost" size="tool" :disabled="memoBusy"
+                @click="setMemoStatus(m.id, '待读')">标回待读</Button>
+              <Button variant="ghost" size="tool" @click="emit('open-task', m.id)">打开卡</Button>
+            </div>
+          </div>
+          <!-- 正文跟着自己的卡片（2026-12-05）：原来是一串 body 排在所有行后面，展开后看起来像挂错了地方 -->
+          <div v-show="memoOpen[m.id]" class="pm-body" :data-plan-memo-body="m.id">
+            <div v-if="!memoIq(m).ok" class="pm-iq-detail" data-plan-memo-iq-detail>
+              方案拷问缺：{{ memoIq(m).missing.join('、') || '（六条都在）' }}<template
+                v-if="memoIq(m).weak.length">；太虚：{{ memoIq(m).weak.map((w) => w.key).join('、') }}</template>
+            </div>
+            <div v-if="m.focus" class="pm-focus">焦点：{{ m.focus }}</div>
+            <div class="pm-text markdown" v-html="renderBody(m.body || '（正文为空）')"></div>
+          </div>
         </div>
       </template>
     </div>
@@ -233,8 +258,8 @@
         <span class="waste-span">近 {{ wasteLedger.days || '全部' }} 天</span>
         <template v-if="!wasteOpen">
           <template v-if="wasteBrief.length">
-            <span v-for="(b, i) in wasteBrief" :key="'wb' + i" class="waste-brief-i">{{ b }}</span>
-            <span class="waste-brief-bound">只算 ai-trace 里方寸自己发起的调用；外部 agent 的花销不在这里</span>
+            <span v-for="(b, i) in wasteBrief" :key="'wb' + i" class="waste-brief-i"><em>{{ b.label }}</em>{{ b.value }}</span>
+            <span class="waste-brief-bound">只算 ai-trace 的方寸调用；外部 agent 不在内</span>
           </template>
           <span v-else class="waste-brief-i">{{ wasteLedger.emptyText }}</span>
           <!-- 用基座 ghost/sm 而不是手搓文字链接：它是一枚**动作**（展开），
@@ -465,6 +490,10 @@ import { readUiPref, saveUiPref } from '../prefs'
 import { formatEvidence, planSummary } from '../../shared/evidenceText'
 import { toPlain } from '../../shared/plain'
 import { describeProposeFailures } from '../../shared/planFailures'
+// 2026-12-05（规划第 2 刀）：备忘正文抽「结论 / 排除 / 待拍板」做一屏裁决
+import { summarizePlanMemo } from '../../shared/planMemoSummary'
+// 方案拷问（2026-12-05）：规划备忘送审前要答六问；这里只在列表上标出缺项，不弹框、不拦人。
+import { checkPlanInterrogation } from '../../shared/interrogation'
 
 interface Stage {
   id: string; title: string; status: string; what: string
@@ -747,11 +776,18 @@ const refSummary = computed(() => {
 })
 /**
  * 收起态的读数组：**每条一个元素**，界面自己排（拼成一句话那种会把三条挤成一串）。
- * 只取「标签 值」，并把标签里重复的「（近 30 天）」剥掉 —— 页头已经写了时间窗。
+ * 2026-12-05（版式）：拆成 {标签, 值} —— 标签 muted 12、值 13 ink，扫读先看数字。
  */
-const wasteBrief = computed<string[]>(() => {
+const wasteBrief = computed<Array<{ label: string; value: string }>>(() => {
   const cells = wasteLedger.value?.cells || []
-  return cells.map((c: any) => `${String(c.label).replace(/（[^）]*天）$/, '')} ${c.value}`)
+  // 收起态只留 2–3 个字：花费 / 产出 / 被否；展开的四格里仍是完整问句
+  const short = (label: string): string => {
+    if (/花了多少/.test(label)) return '花费'
+    if (/产出了什么/.test(label)) return '产出'
+    if (/被否/.test(label)) return '被否'
+    return String(label).replace(/（[^）]*天）$/, '')
+  }
+  return cells.map((c: any) => ({ label: short(String(c.label)), value: String(c.value) }))
 })
 
 // ── 规划备忘（2026-11-26）────────────────────────────────────────────────
@@ -766,6 +802,20 @@ const memosOpen = ref(false)
 const memoOpen = ref<Record<string, boolean>>({})
 const memoBusy = ref(false)
 const memoPending = computed(() => memos.value.filter((m) => m.memoStatus === '待读').length)
+/** 每条备忘的六问判定（body 已随列表返回，前端直接算，不新增 IPC） */
+const memoIqMap = computed<Record<string, ReturnType<typeof checkPlanInterrogation>>>(() => {
+  const out: Record<string, ReturnType<typeof checkPlanInterrogation>> = {}
+  for (const m of memos.value) out[m.id] = checkPlanInterrogation(m.body || '')
+  return out
+})
+const memoIq = (m: MemoRow) => memoIqMap.value[m.id] || checkPlanInterrogation(m.body || '')
+// 2026-12-05（规划第 2 刀）：一屏裁决的摘要（纯函数在 shared/planMemoSummary）
+const memoSumMap = computed<Record<string, ReturnType<typeof summarizePlanMemo>>>(() => {
+  const out: Record<string, ReturnType<typeof summarizePlanMemo>> = {}
+  for (const m of memos.value) out[m.id] = summarizePlanMemo(m.body || '')
+  return out
+})
+const summaryOf = (m: MemoRow) => memoSumMap.value[m.id] || summarizePlanMemo(m.body || '')
 /** 首屏那两个「另有…」入口：展开对应段落并滚过去（不新增页面，只把人送到已有那块） */
 function scrollToBlock(sel: string): void {
   void nextTick(() => {

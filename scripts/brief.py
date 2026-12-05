@@ -231,8 +231,24 @@ def next_stage(project):
 # ③ 有谁在等你
 # ══════════════════════════════════════════════════════════════════════
 
+def _is_plan_memo(fm):
+    """plan-memo 不是任务：它的「任务状态」停在待审批（历史遗留），要看 plan_memo_status。"""
+    if (fm_get(fm, "type") or "").strip().lower() == "plan-memo":
+        return True
+    return "规划备忘" in fm_list(fm, "标签")
+
+
+def _memo_status(fm):
+    return (fm_get(fm, "plan_memo_status") or fm_get(fm, "备忘状态") or "待读").strip()
+
+
 def waiting_cards(project):
-    """只列**人才能动**的卡（待验收 / 待审批 / 驳回）。"""
+    """只列**人才能动**的卡（待验收 / 待审批 / 驳回 / 备忘待读）。
+
+    2026-12-05（卡 `等你从证据算…bb7230c8`）：plan-memo 的**任务状态**永远「待审批」，
+    而备忘状态可能早就「已采纳」——以前这里把已采纳的备忘报成待审批，用户白点。
+    现在备忘只看 `plan_memo_status`，已采纳/已过期的一律不进。
+    """
     out = []
     for p in glob.glob(os.path.join(ROOT, "task-data", "*.md")):
         base = os.path.splitext(os.path.basename(p))[0]
@@ -246,6 +262,14 @@ def waiting_cards(project):
         fm = frontmatter(t)
         if not fm_project(project, fm):
             continue
+        if _is_plan_memo(fm):
+            if _memo_status(fm) != "待读":
+                continue
+            out.append({"id": fm_get(fm, "id") or base,
+                        "title": fm_get(fm, "标题") or base,
+                        "status": "备忘待读",
+                        "updated": fm_get(fm, "更新") or ""})
+            continue
         st = fm_get(fm, "状态") or ""
         if st not in WAIT_HUMAN:
             continue
@@ -253,7 +277,7 @@ def waiting_cards(project):
                     "title": fm_get(fm, "标题") or base,
                     "status": st,
                     "updated": fm_get(fm, "更新") or ""})
-    order = {s: i for i, s in enumerate(WAIT_HUMAN)}
+    order = {s: i for i, s in enumerate(WAIT_HUMAN + ("备忘待读",))}
     out.sort(key=lambda x: (order.get(x["status"], 9), x["updated"]))
     return out
 
@@ -282,6 +306,11 @@ def pitfalls(limit=6):
     if nxt:
         seg = seg[:nxt.start() + 3]
     items = re.findall(r"^### (.+)$", seg, re.M)
+    if not items:
+        # 2026-12-05：11-24 迁移后这节已改成**指针表**（`| # | 一句话 | 记忆 |`），
+        # 旧解析只认 `###` 小标题 → 开工简报 ④ 一直空着（显示「算不出：」），没人发现。
+        rows = re.findall(r"^\|\s*\d+\s*\|\s*(.+?)\s*\|\s*([^|\n]*?)\s*\|\s*$", seg, re.M)
+        items = [f"{a}（{b.strip()}）" if b.strip() else a for a, b in rows]
     return items[:limit], ""
 
 
@@ -438,7 +467,7 @@ def render(d):
         by = {}
         for c in w:
             by.setdefault(c["status"], []).append(c)
-        for st in WAIT_HUMAN:
+        for st in WAIT_HUMAN + ("备忘待读",):
             if st not in by:
                 continue
             L.append("- **%s（%d）**" % (st, len(by[st])))

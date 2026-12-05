@@ -260,7 +260,7 @@
           <span class="cl-sub">只列有记录的日子；「—」= 那天没有调用，不是 0 次。</span>
         </div>
         <table class="cl-table" data-cost-ledger>
-          <thead><tr><th>日期</th><th class="n">调用</th><th class="n">新输入</th><th class="n">输出</th><th class="n">合计</th><th class="n">累计</th><th>占预算</th></tr></thead>
+          <thead><tr><th>日期</th><th class="n">调用</th><th class="n">新输入</th><th class="n">输出</th><th class="n">合计</th><th class="n">累计</th><th v-if="budgetTokens > 0">占预算</th></tr></thead>
           <tbody>
             <tr v-for="row in ledgerRows" :key="row.date" :data-cl-day="row.date">
               <td class="cl-date">{{ row.date.slice(5) }}</td>
@@ -269,9 +269,9 @@
               <td class="n">{{ row.completion ? fmtTok(row.completion) : '—' }}</td>
               <td class="n"><b>{{ row.tokens ? fmtTok(row.tokens) : '—' }}</b></td>
               <td class="n">{{ row.cum ? fmtTok(row.cum) : '—' }}</td>
-              <td class="cl-pct">{{ pctText(row.pct) }}</td>
+              <td v-if="budgetTokens > 0" class="cl-pct">{{ pctText(row.pct) }}</td>
             </tr>
-            <tr v-if="!ledgerRows.length"><td colspan="7" class="cl-empty">本月还没有调用记录</td></tr>
+            <tr v-if="!ledgerRows.length"><td :colspan="budgetTokens > 0 ? 7 : 6" class="cl-empty">本月还没有调用记录</td></tr>
           </tbody>
         </table>
       </div>

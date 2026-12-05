@@ -132,7 +132,21 @@ check('★★ 日志读口仍在（list_logs / search_logs / get_log / inject_lo
 
 // ══ ④ 任务侧的正确出口还在（写口没了，总得有地方写）═════════════════════
 {
-  const nt = call('create_task', { title: '收口权限测试卡', project: 'fm-demo', status: '待办' })
+  // 2026-12-05：待验收闸要求「开工拷问 + 结果记录」，夹具必须按真实卡写全，否则测的是闸不是权限
+  const nt = call('create_task', {
+    title: '收口权限测试卡', project: 'fm-demo', status: '待办',
+    body: [
+      '## 开工拷问',
+      '- 证据：scripts/test/e2e-mcp-logs.cjs 的 create_task 夹具',
+      '- 最小改动：只建这张卡，不改任何源码',
+      '- 完成判据：cmd: true',
+      '- 反例：不写拷问就送待验收 → 闸会拒',
+      '- 替代方案：不建卡直接测 move_status → 没有卡可移，不行',
+      '',
+      '## 结果记录',
+      '- 结果：夹具卡；cmd: node -e 0；文件 scripts/test/e2e-mcp-logs.cjs',
+    ].join(String.fromCharCode(10)),
+  })
   const tid = String(nt.id || '')
   check('  前置：任务建得出来（写口关了，写卡这条路必须通）', !!tid, JSON.stringify(nt).slice(0, 160))
   const mvDone = call('move_status', { id: tid, status: '完成' })

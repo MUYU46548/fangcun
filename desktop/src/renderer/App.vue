@@ -936,6 +936,8 @@ import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick, provi
 //   （`[ \t]` 不跨行），多行花括号写法它抓不到名字 → 把 parseCalDate 判成“调用了但未定义”。
 import { parseCalDate, calISO, dayStart, addDays, rangeLabel, shiftRange } from './calendar'
 import { toPlain } from '../shared/plain'
+// 2026-12-05（卡 `续作单上下文再精简…703cee59`）：日志续作单的正文规则（纯函数，可机判）
+import { buildLogDispatchMessage } from '../shared/logDispatchMessage'
 // UI 基座 Button（2026-11-17 A1）：老 .ghost 的默认档 = size "tool"（28/8/12px/内距 14）
 import Button from './components/ui/Button.vue'
 // Ctrl+Z 的归属判定（2026-11-12 第 3 条）：可编辑文本里撤字、其它地方撤数据动作。
@@ -1661,6 +1663,11 @@ async function syncBoardPrefs(): Promise<void> {
     } else {
       saveUiPref(CARD_WALL_OPEN_ONLY_KEY, cardWallOpenOnly.value)
     }
+    // 2026-12-05（用户：「烦人的卡人东西，永远消不掉」）：推进条的「收起」要以主进程 prefs 为准。
+    // localStorage 会随 dev host / file:// origin 变化被清空，只看它就会"这次收了、下次又回来"。
+    if (typeof p?.fc_progress_strip_hidden === 'boolean') {
+      progressStripHidden.value = p.fc_progress_strip_hidden
+    }
     // 看板排序方式（2026-09-29：它此前是个**死控件**，顺手接上后同样要进真身）
     if (p?.fc_board_sort === 'active' || p?.fc_board_sort === 'updated' || p?.fc_board_sort === 'created') {
       sortMode.value = p.fc_board_sort
@@ -1892,7 +1899,7 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
     // 2026-10-28：需求矩阵（RICE）—— 散点 + 表格；分数只存四个原始分，总分现算
     { v: 'rice', label: '▦ 需求优先级矩阵', hint: '只排先后，不替你做决定：横轴“要做几天”、纵轴“优先级分”，气泡越大用得越多；改一格立即重排，“采纳 / 砍掉”你点。' },
     // 2026-10-31（0.6.0 P1）：作战计划 —— 第 8 种摆法，裁决第一次有地方发生
-    { v: 'plan', label: '◫ 作战计划', hint: '阶段卡三块（技术方案 / 照抄点 / 判据）缺一块就报红且不能通过；通过=冻结、打回=写理由、改一句=留痕' },
+    { v: 'plan', label: '◫ 作战计划', hint: '每格三块：方案 / 照抄点 / 判据。点「通过」冻结这一格；点「打回」要写理由' },
     // 2026-11-16（骨架继承试点第一批）：层厚度 —— 第 9 种摆法。
     // 暮雨：「横比表和单项目报告都要，因为用户根本没空去数目录半小时」。
     { v: 'layer', label: '▤ 层厚度', hint: '只读扫盘：十几个项目横着比（谁在写业务、谁在堆测试），单项目看「层 → 文件数 → 行数 → 占比」，并回答「号称是 A 但 88% 在 B」；排除了什么全部摊开写' },
@@ -2391,6 +2398,8 @@ const todoCtl = reactive({
 })
 const launchpadConfigPath = ref('')
 const blockerChains = ref<any[]>([])
+/** 阻塞链是否真的读到过 —— 没读到不许显示成「没被挡」 */
+const blockersLoaded = ref(false)
 // 阻塞链的派生量（totalBlockedTasks / blockerImpact / blockerAdvice / blockerImpactById）
 // 已于 2026-10-23 随“阻塞源”搬进 views/BlockersView.vue —— 这四个在这里**零引用**，
 // 是第 2 块搬完留下的死代码（守卫只查模板引用，查不到这种脚本内自循环的死簇）。
@@ -3111,6 +3120,7 @@ async function loadLaunchpad() {
 async function loadBlockerChains() {
   try {
     blockerChains.value = await window.tegula.getBlockerChains()
+  blockersLoaded.value = true
   } catch {
     blockerChains.value = []
   }
@@ -4518,6 +4528,7 @@ function applySortMode(list: Task[]): Task[] {
 }
 
 function openCard(t: Task) {
+  if (!blockersLoaded.value) void loadBlockerChains()
   previewTask.value = t
   loadLogsForTask(t.id)
   void loadTaskCommits(t.id)
@@ -4883,8 +4894,9 @@ async function dispatchToDsh(
     // 2026-11-24（暮雨第 8 条：「DSH 未启动时会不会卡着骗用户已成功？」）：
     // 措辞以主进程的 `deliveryHint` 为准（它基于真探测：DSH 进程 + 插件），
     // 拿不到就退回"已排队"，**绝不**再说"会冒出一个新会话"。
-    // 2026-12-02：toast 只有一条、后到的会顶掉前面的 —— 所以这里**合成一条**：
-    // 排队状态 + 缺项 + 文件交集全在一句里，不再让“DSH 没开”被后面的提示冲掉。
+    // 2026-12-02：toast 只有一条、后到的会顶掉前面的 —— 所以这里**合成一条**。
+    // 2026-12-05：只留用户此刻能行动的信息；缺项由任务书包尾负责（agent 看得到），
+    // 不再往用户脸上弹「这包缺… agent 会以为…」。
     const hint = String(r.deliveryHint || '').trim()
     const queuedOnly = r.delivery !== 'will-consume' && r.delivery !== 'sent'
     const head = queuedOnly
@@ -4892,15 +4904,13 @@ async function dispatchToDsh(
       : `已发给 DSH：${p.name || p.id} · ${what}（${r.chars || 0} 字）`
     const bits = [head]
     if (hint) bits.push(hint)
-    if (r.preflightSnapshot) bits.push('已做写前快照（改坏可找回）')
-    const hasMissing = Array.isArray(r.missing) && r.missing.length > 0
-    if (hasMissing) bits.push(`这包缺：${r.missing.join('、')} —— agent 会以为这项目没这些规矩`)
+    if (r.preflightSnapshot) bits.push('已做写前快照')
     const overlap = Array.isArray(r.fileOverlap) ? r.fileOverlap : []
     if (overlap.length) {
       bits.push(`⚠ 这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
         + `${overlap.length > 6 ? ` 等 ${overlap.length} 个` : ''} —— 先确认分工，别一起提交`)
     }
-    showToast(bits.join('；'), queuedOnly ? 'info' : (hasMissing || overlap.length ? 'error' : 'ok'))
+    showToast(bits.join('；'), queuedOnly ? 'info' : (overlap.length ? 'error' : 'ok'))
     void refreshDispatchGate()
     // 2026-12-03：队列里现在多了一份（或已被取走）—— 立刻重读，让日志页/卡面马上有数
     void refreshPendingDispatches()
@@ -4965,12 +4975,16 @@ async function loadPlanDialogDecks(pid: string): Promise<void> {
 }
 
 /** 弹窗里的发送：任务书生成失败（引导词不合法等）当场说，不静默发一份坏派单 */
-async function sendPlanDispatch(payload: { mode: PlanMode; focus: string }): Promise<void> {
+async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decision: string; better: string }): Promise<void> {
   const d = planDlg.value
   if (!d) return
   let taskBook = ''
   try {
-    taskBook = buildPlanTaskBook({ project: d.project, projectName: d.name, mode: payload.mode, focus: payload.focus })
+    taskBook = buildPlanTaskBook({
+      project: d.project, projectName: d.name, mode: payload.mode, focus: payload.focus,
+      // 2026-12-05（抄 WorkBuddy 规划入口）：两问进任务书，不再让 agent 自己猜"这次为什么规划"
+      decision: payload.decision, better: payload.better,
+    })
   } catch (e: any) {
     showToast('没生成任务书：' + (e?.message || e), 'error')
     return
@@ -5054,32 +5068,17 @@ async function dispatchLogToDsh(log: any): Promise<void> {
       confirmText: '继续（会开 DSH 会话）',
     })
     if (!go) return
-    const parts = [
-      `这是方寸执行日志「${log.title || id}」的续作任务。请从它的「下一步」接着做；日志正文是过程记录，不是任务卡。`,
-      `- 日志 id：${id}`,
-      `- 项目：${pid}`,
-      log.agentName ? `- 上次执行：${log.agentName}` : '',
-      Array.isArray(log.taskIds) && log.taskIds.length ? `- 关联任务：${log.taskIds.join(' / ')}` : '',
-      '',
-      '## 下一步（优先按这个）',
-      String(log.nextSteps || '').trim()
-        || '（这条日志没写“下一步”——请先读正文，自己判断最小可交付的一步，并在开工前先用一句话说清你要做什么。）',
-      '',
-      '## 日志正文（节选）',
-      // 2026-12-03（上下文污染）：日志正文里常留着上一棒自己写的「下一轮 / 下一步」计划，
-      // 它与上面的「下一步」是**两份不同的指令**（实测：上一条是"字号 24 档位"，正文里是"换令牌"）。
-      // 不标出来，agent 会照着更具体的那份干，正好干偏。
-      '（正文里若还有「下一轮 / 下一步」之类的计划，是**上一棒自己的记录** —— '
-        + '已被上面的「下一步」取代；两者冲突时，以下一步为准。）',
-      '',
-      String(log.content || '').trim().slice(0, 4000) || '（无正文）',
-      '',
-      '## 边界',
-      '- 只改这次任务涉及的文件；改前先备份。',
-      '- 不要通过 MCP / 插件 / CLI 写方寸执行日志（agent 没有写口）；结果回写到任务卡，日志由用户在界面维护。',
-      '- 做完把「改了什么 / 验证结果 / 还差什么」写清楚，交回方寸。',
-    ].filter(Boolean)
-    const msg = parts.join('\n')
+    // 2026-12-05（卡 `续作单上下文再精简…703cee59`）：正文规则抽到 shared ——
+    // 有「下一步」时正文不进包（实测占一单 43%），只有在没有下一步时才带 ≤800 字节选。
+    const msg = buildLogDispatchMessage({
+      id,
+      title: log.title,
+      project: pid,
+      agentName: log.agentName,
+      taskIds: log.taskIds,
+      nextSteps: log.nextSteps,
+      content: log.content,
+    })
     // 2026-11-24（暮雨第 1 条）：带上 logId —— 派单成功后主进程会把**这一条**日志标进行中。
     // 2026-12-02：脏工作区不再拦，直接发；allowDirty 不再需要界面确认。
     const sendLog = () => tegula.dispatchMessageDsh(pid, 'work', msg, id)
@@ -5111,25 +5110,27 @@ async function dispatchLogToDsh(log: any): Promise<void> {
     if (r.logRunning) await loadLogs()
     void refreshDispatchGate()
     // 2026-12-02：toast 只有一条、后到的会顶掉前面的 —— 原来这里先弹“DSH 没开”
-    // 再弹“日志已标进行中”，绿字把最重要的话冲掉了。现在合成一条：
-    // 排队状态 + DSH 在不在 + 日志状态 + 缺项 + 文件交集，一次说完。
+    // 再弹“日志已标进行中”，绿字把最重要的话冲掉了。现在合成一条。
+    // 2026-12-05（卡 `派单反馈两处收口…9193a800`）：只留**用户此刻能行动**的三类 ——
+    // 发没发出去 / DSH 会不会取 / 日志状态；`missing`（缺关联卡）是给 agent 的自检信息
+    // （任务书包尾已经写了），用户在这一刻改不了，不再弹。
     const logHint = String(r.deliveryHint || '').trim()
     const logQueued = r.delivery !== 'will-consume' && r.delivery !== 'sent'
     const bits = [logQueued
       ? `已排队：日志「${log.title || id}」的下一步`
       : `已发送给 DSH：日志「${log.title || id}」的下一步（${r.chars || msg.length} 字）`]
     if (logHint) bits.push(logHint)
-    if (r.preflightSnapshot) bits.push('已做写前快照（改坏可找回）')
+    if (r.preflightSnapshot) bits.push('已做写前快照')
     if (r.logRunning) bits.push('这条日志已标「进行中」')
-    else if (r.logRunningError) bits.push(`日志没自动标进行中：${r.logRunningError}`)
-    const hasMissing = Array.isArray(r.missing) && r.missing.length > 0
-    if (hasMissing) bits.push(`这包缺：${r.missing.join('、')} —— agent 会以为这项目没这些规矩`)
+    // queued 时不再重复「DSH 没开」—— 上面那句 hint 已经说清；只补一句“等真开工再标”。
+    else if (logQueued) bits.push('日志等真开工再标')
+    else if (r.logRunningError) bits.push('日志没标上')
     const overlap = Array.isArray(r.fileOverlap) ? r.fileOverlap : []
     if (overlap.length) {
       bits.push(`⚠ 这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
         + `${overlap.length > 6 ? ` 等 ${overlap.length} 个` : ''} —— 先确认分工，别一起提交`)
     }
-    showToast(bits.join('；'), logQueued ? 'info' : (hasMissing || overlap.length ? 'error' : 'ok'))
+    showToast(bits.join('；'), logQueued ? 'info' : (overlap.length ? 'error' : 'ok'))
     // 2026-12-03：排队/被取走都立刻反映到卡面（toast 会消失，卡面不会）
     await refreshPendingDispatches()
   } catch (e: any) {
@@ -8617,6 +8618,26 @@ const logEditCtl = reactive({
  * ⚠ 必须放在文件末尾：`previewArch` / `taskLogs` / `taskCommits` 都是 `const`，
  *   在前面构建会撞 TDZ。弹窗本身由父组件的 `v-if="previewTask"` 决定挂不挂。
  */
+/**
+ * 详情弹窗「卡在谁」：直接挡着这张卡的**未终态**阻塞源。
+ * 数据源就是 `blockerChains`（getBlockerChains），不另算一套；终态源不算"挡着"。
+ */
+const previewBlockers = computed(() => {
+  const id = previewTask.value?.id
+  const list: { id: string; title: string; status: string }[] = []
+  if (!id) return { known: blockersLoaded.value, list }
+  const closed = ['完成', '驳回', '已取消']
+  for (const s of (blockerChains.value || []) as any[]) {
+    if (!s || !s.id) continue
+    if (closed.includes(String(s.status || ''))) continue
+    const blocked = Array.isArray(s.blockedTasks) ? s.blockedTasks : []
+    if (blocked.some((t: any) => t && t.id === id)) {
+      list.push({ id: String(s.id), title: String(s.title || s.id), status: String(s.status || '') })
+    }
+  }
+  return { known: blockersLoaded.value, list }
+})
+
 const taskPreviewCtl = reactive({
   previewTask, previewArch, rejectEdit, rejectEditText, rejectSaving,
   taskLogs, taskCommits, taskCommitsLoading,
@@ -8625,6 +8646,9 @@ const taskPreviewCtl = reactive({
   logStatusClass, logStatusLabel,
   restoreTask, openReview, forceCloseTask, openDirectReject, archiveTask, signAndApplySmap,
   openEdit, openCalAssignTask, copyId, openTaskFile, copyTaskClick, deleteTask,
+  // 2026-12-03（卡 `阻塞链看不出卡在谁…ab848e07`）：详情里要能直接看到「卡在谁」，
+  // 点一下跳到那张源卡 —— 用户两次原话都是"全靠我自己记"。
+  previewBlockers, openTaskById,
   // 2026-11-15：详情弹窗「操作」行也放一枚「📐 派工单」——
   // 它原来只在右键菜单里，而右键没有任何视觉提示，等于藏起来了。
   copyTaskAsDispatch,
@@ -9034,7 +9058,9 @@ onMounted(() => {
   // 派单排队（2026-12-03）：进应用先读一次队列，之后 20 秒一次 ——
   // 「有派单躺在队里没人取」这件事必须自己冒出来，不能等用户想起来去点刷新。
   void refreshPendingDispatches()
-  pendingDispatchTimer = setInterval(() => { void refreshPendingDispatches() }, 20000)
+  // 2026-12-05：8 秒一拍，与插件取件的节拍一致 —— 被取走后最多一拍就把日志标「进行中」，
+  // 用户不用等 20 秒才看见状态变。
+  pendingDispatchTimer = setInterval(() => { void refreshPendingDispatches() }, 8000)
   // 待我处理（2026-12-03）：规划备忘数进应用先读一次；它变得最少（agent 写备忘才变），60 秒一次够
   void refreshMemoPending()
   setInterval(() => { void refreshMemoPending() }, 60000)

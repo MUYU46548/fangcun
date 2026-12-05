@@ -70,26 +70,38 @@ export function describeDispatchDelivery(
   probe: DispatchConsumerProbe | undefined | null,
   chars = 0,
 ): DispatchDeliveryVerdict {
-  const size = chars > 0 ? `（${chars} 字）` : ''
   if (consumerPresent(probe)) {
     return {
       delivery: 'will-consume',
       consumerPresent: true,
-      hint: `已排队${size}，DSH 那边几秒内会取走并开一个新会话`,
+      // 2026-12-05（卡 `派单反馈两处收口…9193a800`）：字数在界面那一段已经说了，
+      // 这里不再重复「已排队（N 字）」—— 一句话只有一个意思。
+      hint: 'DSH 正在运行，几秒内会取走',
     }
   }
   // ⚠ 这里是本文件存在的理由：没有证据表明有人来接，就**不能说已经发出去了**。
-  const why = !probe || !probe.checked
-    ? '没核实到 DSH 是否在运行'
-    : (!probe.running
-      ? 'DSH 现在没在运行'
-      : 'DSH 在运行，但没检测到方寸插件')
+  // 2026-12-05：toast 瘦身 —— 一句话说清「谁不在 / 现在没人取 / 接下来怎么办」，
+  // 不写 `.dispatch-dsh/`、不写「每 8 秒」，那些是开发者的信息，用户看的是"要不要开 DSH"。
+  const sizePart = chars > 0 ? `（${chars} 字）` : ''
+  if (!probe || !probe.checked) {
+    return {
+      delivery: 'queued',
+      consumerPresent: false,
+      hint: `没核实到 DSH 在不在运行，现在不会有人来取${sizePart} —— 打开 DSH 后约 10 秒自动开工`,
+    }
+  }
+  if (!probe.running) {
+    return {
+      delivery: 'queued',
+      consumerPresent: false,
+      hint: `DSH 没在运行，现在不会有人来取${sizePart} —— 打开 DSH 后约 10 秒自动开工`,
+    }
+  }
   return {
     delivery: 'queued',
     consumerPresent: false,
-    // 2026-12-02：这段话会进**纯文本 toast**，所以不许带 Markdown（`**` 会原样显示）；
-    // 并且要明确告诉用户“去哪儿把它开起来、大概多久会被取走”，不是只说“没人取”。
-    hint: `已排队${size}，但${why} —— 现在不会有人来取。请打开 DSH 桌面端；打开后十几秒内会自动开工（插件每 8 秒看一次，文件已在 .dispatch-dsh/ 里等着）`,
+    // 插件没装时**不许**叫他「打开 DSH」—— DSH 明明在跑，那句是错的指路。
+    hint: `DSH 在跑，但没检测到方寸插件，现在不会有人来取${sizePart} —— 在 DSH 里装好插件后自动开工`,
   }
 }
 

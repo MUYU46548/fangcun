@@ -31,6 +31,21 @@
         <div><span class="k">创建</span><span class="v">{{ formatDate(previewTask.created) }}</span></div>
         <div><span class="k">更新</span><span class="v">{{ formatDate(previewTask.updated) }}</span></div>
       </div>
+      <!-- 2026-12-03（卡 `阻塞链看不出卡在谁…ab848e07`）：直接挡着这张卡的阻塞源，
+           点一下跳到那张卡；没被挡就明说「没被挡」，不空着让人猜。 -->
+      <div class="blk-row" data-task-blockers>
+        <span class="k">卡在谁</span>
+        <span class="v">
+          <button v-for="b in previewBlockers.list" :key="b.id" type="button" class="blk-chip"
+            :title="'跳到挡着它的那张卡：' + b.id"
+            @click="openTaskById(b.id)">
+            <span class="blk-t">{{ b.title }}</span>
+            <i v-if="b.status" class="blk-st">{{ b.status }}</i>
+          </button>
+          <span v-if="!previewBlockers.known" class="blk-none" title="阻塞链还没读到，不写「没被挡」">读不到</span>
+          <span v-else-if="!previewBlockers.list.length" class="blk-none">没被挡</span>
+        </span>
+      </div>
       <!-- 上次驳回（2026-10-30 暮雨第 2 条）：理由可选、可改、退回返工后仍在卡上。
            没有理由也如实说“当时没写理由”—— 那不是"没问题"。 -->
       <div class="reject-block" v-if="rejectReasonOf(previewTask) || previewTask.reject_at || previewTask.status === '驳回'">
@@ -57,6 +72,12 @@
       <div class="iq-badge" :class="iqCheck.ok ? 'ok' : 'warn'" v-if="iqVisible">
         <template v-if="iqCheck.ok">✓ 开工拷问：5 答齐全</template>
         <template v-else>⚠ 开工拷问：{{ iqCheck.error }}</template>
+      </div>
+      <!-- 方案拷问（2026-12-05 · 卡 `方案拷问闸…d3b4dd11`）：规划备忘是**方案**，送审前要有六答。
+           界面只标红，不弹框、不拦人改卡 —— 闸下在 agent 入口（MCP）。 -->
+      <div class="iq-badge" :class="planIqCheck.ok ? 'ok' : 'warn'" v-if="planIqVisible" data-plan-iq>
+        <template v-if="planIqCheck.ok">✓ 方案拷问：6 答齐全</template>
+        <template v-else>⚠ 方案拷问：{{ planIqCheck.error }}</template>
       </div>
       <div class="body" v-if="previewTask.body">
         <label>正文</label>
@@ -262,7 +283,8 @@ import { statusClass } from '../../shared/status'
 import { extractMirror, LEN_CAVEAT } from '../../shared/planMirror'
 import { extractSmapProposal } from '../../shared/smapProposal'
 // 开工拷问（2026-11-28）：详情里显示 5 答状态；闸本身在 agent 入口，不在这里。
-import { checkInterrogation } from '../../shared/interrogation'
+import { checkInterrogation, checkPlanInterrogation } from '../../shared/interrogation'
+import { isPlanMemo } from '../../shared/planMemo'
 import { priorityLabel } from '../../shared/priority'
 import { formatDate, formatDateTime } from '../../shared/time'
 import { renderBody } from '../markdown'
@@ -279,11 +301,17 @@ const ctl = props.ctl
 // ── 状态 ──────────────────────────────────────────────────────────────
 const previewTask = toRef(ctl, 'previewTask')
 const previewArch = toRef(ctl, 'previewArch')
+/** 卡在谁（2026-12-03）：直接挡着这张卡的阻塞源；点击跳过去由父组件开卡 */
+const previewBlockers = toRef(ctl, 'previewBlockers')
+const openTaskById = ctl.openTaskById
 /** 对照镜：body 已经在预览对象里，直接算 —— 不新增 IPC，也不多读一次盘。 */
 const mirror = computed(() => extractMirror(previewTask.value?.body || ''))
 /** 开工拷问状态（只给界面看；不拦用户改卡） */
 const iqVisible = computed(() => ['待办', '进行中', '待验收'].includes(String(previewTask.value?.status || '')))
 const iqCheck = computed(() => checkInterrogation(String(previewTask.value?.body || '')))
+/** 方案拷问（2026-12-05）：只给规划备忘卡显示；同样只标红，不拦用户改卡 */
+const planIqVisible = computed(() => isPlanMemo(previewTask.value as any))
+const planIqCheck = computed(() => checkPlanInterrogation(String(previewTask.value?.body || '')))
 /** 结构地图提议（2026-11-21）：body 里有「## 结构地图」且格式合格才露「签字并应用」 */
 const smapProposal = computed(() => extractSmapProposal(previewTask.value?.body || ''))
 const rejectEdit = toRef(ctl, 'rejectEdit')

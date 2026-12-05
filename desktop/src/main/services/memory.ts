@@ -169,6 +169,8 @@ export interface MemoryEntry extends RankableMemory {
   time: string
   status: string
   impact: string
+  /** 2026-12-05（项目记忆·过期标记）：旧版本结论 —— 默认不进简报/核心/检索，显式 `include_expired` 才返回 */
+  expired: boolean
   /** 兼容 v1 的标题；v2 里等于 claim */
   title: string
   /** 兼容 v1 的摘要；v2 里等于 claim */
@@ -413,6 +415,8 @@ export function scanEntries(): MemoryEntry[] {
       project: String(fm['项目'] || ''),
       time: String(fm['时间'] || ''),
       status: String(fm['状态'] || '有效'),
+      // 2026-12-05：`过期: true`（或日期）—— 旧版本结论，默认不进开工注入
+      expired: boolOf(fm['过期'], false) || String(fm['过期'] || '').trim().toLowerCase() === 'true',
       impact: String(fm['影响'] || importanceLabel(importance)),
       source: String(fm['来源'] || ''),
       evidence,
@@ -453,6 +457,7 @@ function blankEntry(file: string, claim: string): MemoryEntry {
   return {
     id: '', type: '', claim, title: claim, summary: claim, scope: '', project: '',
     time: '', status: '', impact: '', file, source: '', evidence: '',
+    expired: false,
     evidencePath: '', evidenceAnchor: '', review: '', confidence: 0.7, importance: 3,
     halfLife: 365, pinned: false, weight: 1, supersedes: '', supersededBy: '',
     code: '', tags: [], format: 1, scopeV3: 'world', legacy: true,
@@ -523,6 +528,8 @@ export interface MemoryQuery {
   global?: boolean
   /** 含已撤销；默认只看有效 */
   includeRevoked?: boolean
+  /** 含「过期」的旧版本结论；默认不返回（搜索仍可按需看） */
+  includeExpired?: boolean
   /** 含待审批（agent 提案）；默认不返回 */
   includePending?: boolean
   /** 排序：`recent` = 按记忆时间倒序（浏览用）；缺省按相关度/重要度/新鲜度加权 */
@@ -570,6 +577,8 @@ export function searchMemory(q: MemoryQuery = {}): {
       if (r.status !== q.status) return false
     } else {
       if (!q.includeRevoked && r.status === '已撤销') return false
+      // 2026-12-05：过期 = 旧版本结论；默认不返回，除非显式要
+      if (!q.includeExpired && r.expired) return false
       if (!q.includePending && r.status === '待审批') return false
     }
     if (q.type && !String(r.type).includes(q.type)) return false
@@ -911,7 +920,7 @@ export function memoryCore(opts: { record?: boolean; rows?: MemoryEntry[] } = {}
       } catch { /* 静默 */ }
     }
     const allRows = opts.rows || scanEntries()
-    const pinnedRows = allRows.filter((r) => r.status === '有效' && r.pinned)
+    const pinnedRows = allRows.filter((r) => r.status === '有效' && !r.expired && r.pinned)
     const pinnedCount = pinnedRows.length
     const injected = truncated ? text.slice(0, budget) : text
     // 钉住但正文里没有 → 被生成预算或读取预算剪掉。列 id（最多 20 条），不静默。
@@ -956,7 +965,7 @@ export function generateCore(rowsIn?: MemoryEntry[]): {
   droppedIds: string[]
   droppedMore: number
 } {
-  const rows = (rowsIn || scanEntries()).filter((r) => r.status === '有效' && r.pinned)
+  const rows = (rowsIn || scanEntries()).filter((r) => r.status === '有效' && !r.expired && r.pinned)
   const manualPath = path.join(memoryDir(), 'core.manual.md')
   let manual = ''
   try {
@@ -1065,6 +1074,7 @@ export function memoryBriefing(project: string, limit?: number, opts: { record?:
   const budget = briefingBudget()
   const all = withUsage(scanEntries().filter((r) => {
     if (r.status !== '有效') return false
+    if (r.expired) return false
     const cross = r.project === MEMORY_PROJECT_CROSS || String(r.scope || '').includes(MEMORY_PROJECT_CROSS)
     return cross || (!!p && r.project === p)
   }))

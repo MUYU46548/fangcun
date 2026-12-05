@@ -125,11 +125,12 @@ function main() {
     d.classifySummary({ fresh: [1, 2], dupTitle: [], dupContent: [], dupInBatch: [] }))
 
   // ── 4. 渲染层确实在用（防漂移）────────────────────────────────────
-  const appVue = fs.readFileSync(path.join(DESKTOP, 'src', 'renderer', 'App.vue'), 'utf-8')
-  check('App.vue 导入 logdedupe', /from '\.\/logdedupe'/.test(appVue))
-  check('App.vue 使用 classifyLogImport', /classifyLogImport\(/.test(appVue))
-  check('App.vue 的确认文案点明按内容指纹判定', /内容指纹/.test(appVue))
-  check('导入路径不再自己拼 Set 判重', !/const existing = new Set<string>\(\)/.test(appVue))
+  // 2026-12-05：判重逻辑搬进 composables/useLogImport.ts（App.vue 调它），断言跟着搬。
+  const importSrc = fs.readFileSync(path.join(DESKTOP, 'src', 'renderer', 'composables', 'useLogImport.ts'), 'utf-8')
+  check('useLogImport 导入 logdedupe', /from '\.\.\/logdedupe'/.test(importSrc))
+  check('useLogImport 使用 classifyLogImport', /classifyLogImport\(/.test(importSrc))
+  check('确认文案点明按内容指纹判定', /内容指纹/.test(importSrc))
+  check('导入路径不再自己拼 Set 判重', !/const existing = new Set<string>\(\)/.test(importSrc))
 
   console.log(`\n通过 ${pass} / 失败 ${fail}`)
   if (fail) {

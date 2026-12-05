@@ -400,16 +400,19 @@ const srcDirs = [path.join(DESKTOP, 'src', 'renderer')]
   check('★★ 尺寸类的 text utility 必须带类型前缀（`text-[length:var(--btn-fs)]`）；裸写会被当成颜色',
     hazards.length === 0, [...new Set(hazards)].slice(0, 5).join(' | '))
 
-  // ③ `success` 变体的两处真实使用者：.ok 手搓迁过去就得真写成 success，不许写一半
-  //    （渲染层只在夹具真渲染出那一枚时才能量；`.bq-done` 通常不渲染 → 这条是它的兜底）
+  // ③ `success` 变体的真实使用者：.ok 手搓迁过去就得真写成 success，不许写一半
+  //    （渲染层只在夹具真渲染出那一枚时才能量 → 这条是源码兜底）
+  //    2026-12-05（阻塞 v8 · 规划备忘 …a7a73999）：阻塞页改成三层，旧的
+  //    `.ba-done` / `.bq-done`（标完成 + 收益排队）**整块移除**——不再要求它们；
+  //    改为钉「这一页的动作全部走 Button 基座，没有手搓裸 button」。
   {
     const B = path.join(DESKTOP, 'src', 'renderer', 'views', 'BlockersView.vue')
     const src = fs.existsSync(B) ? fs.readFileSync(B, 'utf-8') : ''
-    check('★★ 阻塞页两枚“标完成”都真用了 success 变体（不是只迁了看得见的那一枚）',
-      /class="ba-done"[^>]*variable|variant="success"[\s\S]{0,200}class="ba-done"/.test(src)
-      && /variant="success"[\s\S]{0,200}class="bq-done"/.test(src),
-      'ba=' + /variant="success"[\s\S]{0,200}class="ba-done"/.test(src)
-      + ' bq=' + /variant="success"[\s\S]{0,200}class="bq-done"/.test(src))
+    check('★★ 阻塞 v8：动作全部走 Button 基座（不再有 .ba-done / .bq-done 手搓按钮）',
+      (src.match(/<Button\b/g) || []).length >= 4
+      && !/class="(ba-done|bq-done)"/.test(src),
+      'Button=' + (src.match(/<Button\b/g) || []).length
+      + ' ba=' + /class="ba-done"/.test(src) + ' bq=' + /class="bq-done"/.test(src))
     const V = path.join(DESKTOP, 'src', 'renderer', 'views', 'PlanView.vue')
     const psrc = fs.existsSync(V) ? fs.readFileSync(V, 'utf-8') : ''
     const I = path.join(DESKTOP, 'src', 'renderer', 'views', 'IdeasView.vue')

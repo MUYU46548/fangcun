@@ -17,6 +17,12 @@
  *        不许先攒整份草案再 `plan_submit` —— 用户的评价是"只会丢东西"。
  */
 
+// 规划备忘送审前必须答这六问（2026-12-05 · 卡 `方案拷问闸…d3b4dd11`）：
+// 任务书里不带它，agent 每轮都会先撞一次闸再回头补 —— 那是让机制替人当老师，不是省事。
+import { PLAN_INTERROGATION_BRIEF } from './interrogation'
+// 2026-12-05（暮雨：「先抄别人的作业」）：规划团队照 WorkBuddy 专家团（角色分开 + SOP 分 Phase）
+import { buildPlanTeamBrief } from './planTeam'
+
 export const PLAN_MODES = ['targeted', 'full'] as const
 export type PlanMode = typeof PLAN_MODES[number]
 
@@ -33,6 +39,10 @@ export interface PlanDispatchInput {
   projectName?: string
   mode: PlanMode
   focus?: string
+  /** 2026-12-05（抄 WorkBuddy 的规划入口）：这次规划替哪个决定服务 */
+  decision?: string
+  /** 2026-12-05：什么算更好（基线 / 指标 / 判据）——没有它，规划无对照物 */
+  better?: string
   /** `YYYY-MM-DD`；不传 = 取运行环境的本地日期（测试必须传，否则断言会随日期漂） */
   today?: string
 }
@@ -97,6 +107,27 @@ function projectLabel(project: string, projectName?: string): string {
  *   · 派单正文在签名范围内、并且会原样进会话 —— 新插件按它执行，
  *     旧插件也能读到（只是多了它自己那段旧话术，任务书第一句就写明"以本任务书为准"）。
  */
+/**
+ * 「这次规划的靶子」——抄 WorkBuddy 规划入口的两问（2026-12-05）。
+ * 没有靶子的规划会变成"泛泛而谈"：替哪个决定服务没写清，就没有取舍标准；
+ * 什么算更好没写清，回来就没有对照物（司天"今天的图不如前几天"就是这么发生的）。
+ */
+function planTargetSection(input: PlanDispatchInput): string {
+  const decision = String(input.decision || '').trim()
+    || '（用户没填：**先停下问**「这次规划要替哪个决定服务」，不要自己编）'
+  const better = String(input.better || '').trim()
+    || '（用户没填：**先停下问**「什么算更好——基线 / 指标 / 判据」，没有对照物的规划不接）'
+  return [
+    '## 这次规划的靶子（用户填的，必须回答）',
+    '',
+    `- 替哪个决定服务：${decision}`,
+    `- 什么算更好：${better}`,
+    '',
+    '取证时至少覆盖这四样：现状证据 / 上次失败在哪 / 已知好版本（基线）/ 哪些别再测。',
+    '',
+  ].join('\n')
+}
+
 export function buildFullPlanTaskBook(input: PlanDispatchInput): string {
   const pid = String(input.project || '').trim()
   const label = projectLabel(pid, input.projectName)
@@ -108,6 +139,7 @@ export function buildFullPlanTaskBook(input: PlanDispatchInput): string {
     '',
     '这次是「全项目规划」，不是马上改代码。**以本任务书为准；后面若出现旧的规划话术（一张规划卡 / plan_submit 攒整份草案），一律作废。**',
     '',
+    planTargetSection(input),
     '## 落地顺序（不许跳步）',
     '',
     `1. **先查澄清卷**：\`qn_list(project="${pid}")\`。`,
@@ -128,6 +160,13 @@ export function buildFullPlanTaskBook(input: PlanDispatchInput): string {
     '   `type: plan-memo`、`status: 待审批`、`tags: ["规划","全项目","规划备忘"]`；',
     '   正文写：排除项（这次不做什么 + 为什么）、需要用户拍板的问题（≤3）。',
     '   这两样不落盘就会随聊天丢掉。',
+    '',
+    '   ✅ 这张卡 `status: 待审批` 会过**方案拷问闸**：正文必须带下面六行，缺一条方寸拒收。',
+    '',
+    PLAN_INTERROGATION_BRIEF,
+    '',
+    // 2026-12-05：照 WorkBuddy 专家团 —— 角色分开 + SOP 分 Phase（不是"一个脑子从头想到尾"）
+    buildPlanTeamBrief(),
     '',
     '三条硬约束：① 方寸不砍功能；② 只有用户能拍板的方向写进问题，别替他定；',
     '③ 完成/驳回是用户签字，不要设。',
@@ -162,6 +201,7 @@ export function buildTargetedPlanTaskBook(input: PlanDispatchInput): string {
     '这次是「定向规划」，**以本任务书为准**；不要重排整个项目，不要给无关领域出阶段。',
     '需要材料时用 `fangcun_search` / `fangcun_memory_search`。',
     '',
+    planTargetSection(input),
     '## 产出（不建阶段卡、不改代码）',
     '',
     '- 现状与问题（≤5 条，每条带依据）',
@@ -179,7 +219,12 @@ export function buildTargetedPlanTaskBook(input: PlanDispatchInput): string {
     '- `type`: `plan-memo`',
     '- `status`: `待审批`',
     '- `tags`: `["规划","定向","规划备忘"]`',
-    '- `body`: 上面几节全文',
+    '- `body`: 上面几节全文（**必须带 `## 方案拷问` 六答**，缺一条方寸拒收）',
+    '',
+    PLAN_INTERROGATION_BRIEF,
+    '',
+    // 2026-12-05：照 WorkBuddy 专家团 —— 定向规划也用团队（角色窄、分 Phase）
+    buildPlanTeamBrief(),
     '',
     '这张卡会出现在「项目页 → 作战计划 → 规划备忘」，**不会混进任务列表**。',
     '不要建阶段卡；用户看完后要拆阶段，再走 `stage_plan_propose`（那时才需要澄清卷）。',

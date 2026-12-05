@@ -130,3 +130,7 @@ arch-last.json
 
 # 临时探针脚本（agent 用 write 工具生成，别入库）
 .tmp-*.cjs
+
+# 2026-12-05：本机工具产物 / 用户参考图，不入库
+.secure-skills/
+assets/sitian-refs/
