@@ -48,6 +48,9 @@ import { detectAgentTargets } from './agents'
 // 窗口缩到托盘/后台时 Chromium 会把定时器节流到分钟级，用户看到的就是"很久才弹"。
 import * as memoryService from './memory'
 import { getPref } from './prefs'
+// 本地/远程版本比大小（2026-12-06）：通知中心里的更新提醒是持久化的，装上新版后
+// 旧那条不会自己消失，必须在推送与开机两处按版本号清掉。
+import { isNewerVersion } from '../../shared/updateBoot'
 
 let timer: NodeJS.Timeout | null = null
 /** 记忆待审批专用快轮询（2026-11-25）。不复用 60s 主扫描：用户等的是"一分钟内"以内。 */
@@ -251,8 +254,12 @@ export function notifyUpdateReady(version: string): boolean {
  *
  * 此前只在窗口开着时给一条 toast；窗口缩在托盘/用户没看设置页就等于没提示。
  * 这里进通知中心（带未读角标），并在系统托盘层弹一条系统通知 —— 与“下载完成”同一条口径。
+ *
+ * 2026-12-06 加版本闸（暮雨：“我的方寸版本比远程更新……通知却叫我去更新一个更旧的过时版本”）：
+ * 传了当前版本时，**只有严格比本地新**才提示；否则一条都不落。
  */
-export function notifyUpdateAvailable(version: string): boolean {
+export function notifyUpdateAvailable(version: string, currentVersion?: string): boolean {
+  if (currentVersion && !isNewerVersion(version, currentVersion)) return false
   return push({
     type: 'update-available',
     level: 'info',
@@ -261,6 +268,32 @@ export function notifyUpdateAvailable(version: string): boolean {
     sourceId: version,
     key: 'update-available:' + version,
   })
+}
+
+/**
+ * 清掉“比当前版本旧（或同版本）”的更新提醒（2026-12-06）。
+ *
+ * 现场：用户本地 0.9.10、GitHub 最新 0.9.7，通知中心却挂着“发现新版本 0.9.7”。
+ * 根因不是版本比较写反，而是**旧提醒持久化**：09:22 本地还是 0.9.6 时那条是真提醒，
+ * 13:09 装上 0.9.10 后它不会自己消失。只在“再推一条新通知”时清理不够 ——
+ * 远程更旧时永远不会再推，僵尸就永远挂着。所以开机与“已是最新版本”两处都要清。
+ *
+ * @param currentVersion 当前 app 版本（app.getVersion()）
+ * @returns 清掉的条数
+ */
+export function reconcileStaleUpdateNotifications(currentVersion: string): number {
+  const current = String(currentVersion ?? '').trim()
+  if (!current) return 0
+  let removed = 0
+  for (const n of notifications.listNotifications()) {
+    if (n.type !== 'update-available' && n.type !== 'update-downloaded') continue
+    const v = String(n.sourceId ?? '').trim()
+    if (!v) continue
+    // 只清“不比我新”的；比本地新的（例如远程又发了 0.9.11）留着，那是真提醒。
+    if (isNewerVersion(v, current)) continue
+    removed += notifications.resolveNotifications(n.type, n.sourceId)
+  }
+  return removed
 }
 
 /**

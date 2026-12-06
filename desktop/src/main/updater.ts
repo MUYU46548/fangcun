@@ -3,7 +3,7 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import log from 'electron-log'
 import * as notifier from './services/notifier'
 import { getPref } from './services/prefs'
-import { autoCheckDecision } from '../shared/updateBoot'
+import { autoCheckDecision, isNewerVersion } from '../shared/updateBoot'
 
 let mainWindow: BrowserWindow | null = null
 let isChecking = false
@@ -28,17 +28,35 @@ const AUTO_CHECK_DELAY_MS = 10_000
 export function initUpdater(window: BrowserWindow): void {
   mainWindow = window
 
+  // 2026-12-06（暮雨：“本地版本比远程新，通知却叫我去更新一个更旧的过时版本”）：
+  // 通知中心的更新提醒是**持久化**的，装上新版后旧的 “发现新版本 X” 不会自己消失。
+  // 每次开机先按当前版本清一遍，别让面板长期挂着一条反向提醒。
+  try {
+    const cleaned = notifier.reconcileStaleUpdateNotifications(app.getVersion())
+    if (cleaned) log.info(`清理过时更新提醒 ${cleaned} 条（当前 ${app.getVersion()}）`)
+  } catch { /* 清理失败不影响检查更新本身 */ }
+
   autoUpdater.logger = log
   autoUpdater.autoDownload = false // 手动确认后下载
   autoUpdater.autoInstallOnAppQuit = true // 退出时自动安装
 
   autoUpdater.on('update-available', (info) => {
+    const current = app.getVersion()
+    // 2026-12-06：远端不比本地新就不许提示（电子更新源可能回退/发旧版 latest.yml）。
+    // 这不是“多此一举”：用户明确要求过“别叫我去更新一个更旧的过时版本”。
+    if (!isNewerVersion(info.version, current)) {
+      log.warn(`忽略更新提示：远端 ${info.version} 不比本地 ${current} 新`)
+      notifier.reconcileStaleUpdateNotifications(current)
+      isChecking = false
+      checkOrigin = 'manual'
+      return
+    }
     log.info(`发现新版本: ${info.version}`)
     isChecking = false
     checkOrigin = 'manual'
     // 2026-11-21：不只发渲染层事件 —— 窗口在托盘/用户没看设置页时，那条事件等于没提示。
     // 进通知中心 + 系统通知；下载完成后会自动消解这一条。
-    notifier.notifyUpdateAvailable(info.version)
+    notifier.notifyUpdateAvailable(info.version, current)
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('update:available', {
         version: info.version,
@@ -52,6 +70,8 @@ export function initUpdater(window: BrowserWindow): void {
     log.info('当前已是最新版本')
     isChecking = false
     checkOrigin = 'manual'
+    // 没有比本地新的版本 = 面板里所有更新提醒都过时了（2026-12-06）。
+    try { notifier.reconcileStaleUpdateNotifications(app.getVersion()) } catch { /* 不影响提示 */ }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('update:not-available', {})
     }
