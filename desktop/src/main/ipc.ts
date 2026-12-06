@@ -39,7 +39,7 @@ import * as correct from './services/correct'
 import * as contextPack from './services/contextPack'
 import { listPendingDispatches } from './services/dispatchPending'
 // 2026-12-05（卡 `派单反馈两处收口…9193a800`）：队列文件消失 = 被取走 → 把那条日志标「进行中」。
-import { observePendingTakeover, rejectedNames } from './services/dispatchTakeover'
+import { observePendingTakeover, rejectedNames, startTakeoverWatch } from './services/dispatchTakeover'
 import { configureDispatchSecretDir, ensureDispatchSecret, resolveDispatchSecretPath } from './services/dispatchSign'
 import { buildDispatchHealth, writeDispatchSettings } from './services/dispatchConfig'
 import * as brief from './services/brief'
@@ -133,6 +133,34 @@ async function safeProbeConsumer(): Promise<import('../shared/dispatchDelivery')
 export function registerIpcHandlers(): void {
   // Initialize paths
   data.initPaths()
+
+  /**
+   * 派单已被取走 → 把这条日志标「进行中」（2026-12-06）。
+   *
+   * 两条检测路径共用：① 渲染层 `dispatch:pending` 的快照对比（顺带喂卡面「排队中」角标）；
+   * ② 主进程看门狗（窗口被 DSH 盖住时，渲染层定时器会被节流到 ~60 秒，看门狗不受影响）。
+   *
+   * ⚠ 只动 active：`setLogRunning(true)` 对 completed 日志会把它**重开**成 active（有 runningFrom 记忆），
+   *   而"派单被取走"不该顺手改写生命周期 —— 那种重开必须由用户自己点。
+   */
+  function markTakenLogRunning(logId: string): void {
+    const id = String(logId || '').trim()
+    if (!id) return
+    try {
+      const cur = logsService.getLog(id)
+      if (!cur || cur.status !== 'active' || cur.running === true) return
+      logsService.setLogRunning(id, true)
+    } catch { /* 标不上不许影响队列读取 */ }
+  }
+
+  // 2026-12-06 真机复测（暮雨：「DSH 开工后日志仍是待处理」）：
+  // 观察器搬进主进程 —— 派单落盘即登记 file→logId，文件消失后 1~2 秒内翻状态；
+  // 渲染层 8 秒轮询保留（负责角标，两边幂等）。
+  startTakeoverWatch({
+    dir: () => contextPack.dispatchDir(),
+    rejected: () => rejectedNames(contextPack.dispatchDir()),
+    markRunning: markTakenLogRunning,
+  })
 
   // 派单签名密钥落点（2026-11-20）：只在 userData，不在数据根 ——
   // 插件按同一路径校验；agent 只写数据根时拿不到这把钥匙。
@@ -1007,7 +1035,8 @@ export function registerIpcHandlers(): void {
         rejectedNames(contextPack.dispatchDir()),
       )
       for (const logId of taken) {
-        try { logsService.setLogRunning(logId, true) } catch { /* 标不上不许影响读队列 */ }
+        // 2026-12-06：与主进程看门狗共用同一个守卫（只标 active，不重开已完成）
+        markTakenLogRunning(logId)
       }
       return { ok: true, items }
     } catch (e: any) {

@@ -36,7 +36,9 @@ import { DISPATCH_SETTINGS_DEFAULTS, checkDispatch, dispatchGateText } from '../
 import { appendDispatchAudit, lastDispatchAttemptMs, readDispatchAudit, readDispatchSettings } from './dispatchConfig'
 import { describeDispatchDelivery, shouldMarkLogRunning } from '../../shared/dispatchDelivery'
 // 2026-12-05：方寸自己清掉旧派单时要登记 —— 不然观察器会把它当成"被取走"（见 dispatchTakeover.ts）
-import { notePrunedDispatch } from './dispatchTakeover'
+// 2026-12-06：落盘那一刻就登记 file→logId —— 主进程看门狗据此在文件消失后 1~2 秒内翻状态，
+// 不依赖某次轮询刚好看见它（插件秒级取走时，快照里可能从没出现过这份文件）。
+import { notePrunedDispatch, noteDispatchedFile } from './dispatchTakeover'
 // 开工前安全闸（2026-11-29 · 卡 真实项目开工前安全闸）：派工流程里自动跑，不再靠人记得
 import { preflightProject, preflightDispatchBlockText, type PreflightResult } from './preflightProject'
 // 写前快照（2026-11-29 · 同一张卡判据 #3）：非 git 项目/数据根不能被 agent 空手改
@@ -1400,6 +1402,9 @@ export function dispatchMessageToDsh(
       bodyText,
     ].join('\n')
     fs.writeFileSync(p, body, 'utf-8')
+    // 2026-12-06：登记给主进程看门狗（文件消失 = 被插件取走 → 标「进行中」）。
+    // 必须在**落盘之后**登记：先登记后写盘，写失败会留下一条永远等不到的记录。
+    noteDispatchedFile(path.basename(p), String(logId || ''))
     // 新的一落盘就清掉同项目的旧派单（同一项目同时只留一份"待消费"）。
     pruneStaleDispatches(dir, String(r.projectId), path.basename(p))
     // 2026-11-24（暮雨第 8 条）：**落地 ≠ 有人接**。

@@ -143,20 +143,102 @@ const T = require(ART)
   check('★★ dispatch:pending 调了观察器',
     /guardedHandle\('dispatch:pending'[\s\S]{0,800}observePendingTakeover\(/.test(ipc))
   check('★★ 观察结果真的写进日志状态（不是只算不写）',
-    /logsService\.setLogRunning\(logId, true\)/.test(ipc))
-  check('★ 标状态失败不许影响读队列（try 包住）',
-    /try \{ logsService\.setLogRunning\(logId, true\) \} catch/.test(ipc))
+    /for \(const logId of taken\)[\s\S]{0,200}markTakenLogRunning\(logId\)/.test(ipc))
+  check('★★ 标记前挡掉已完成/已归档（setLogRunning(true) 会把它们重开成 active）',
+    /function markTakenLogRunning[\s\S]{0,500}cur\.status !== 'active'/.test(ipc))
   const app = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue'), 'utf8')
   check('★★ 轮询 8 秒（与插件取件同拍）',
     /refreshPendingDispatches\(\) \}, 8000\)/.test(app))
   const cp = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'services', 'contextPack.ts'), 'utf8')
   check('★★ 清旧派单时真的登记了（不然被剪掉的单会被误标成进行中）',
     /notePrunedDispatch\(name\)/.test(cp))
+
+  // ── 2026-12-06：观察器必须搬进主进程（渲染层 8 秒轮询会被后台节流到 ~60 秒）──
+  check('★★ 主进程看门狗真的启动了（registerIpcHandlers 里 startTakeoverWatch）',
+    /function registerIpcHandlers\(\)[\s\S]{0,2500}startTakeoverWatch\(\{/.test(ipc))
+  check('★★ 看门狗用的就是同一个 active 守卫（不是另写一套）',
+    /startTakeoverWatch\(\{[\s\S]{0,300}markRunning: markTakenLogRunning/.test(ipc))
+  check('★★ 派单落盘那一刻就登记 file→logId（不等轮询刚好看见）',
+    /fs\.writeFileSync\(p, body, 'utf-8'\)[\s\S]{0,300}noteDispatchedFile\(path\.basename\(p\)/.test(cp))
+  check('★★ 切回窗口立刻重读日志/队列（后台节流时用户切回来就看见真状态）',
+    /function onWindowFocusLogs[\s\S]{0,400}refreshPendingDispatches\(\)/.test(app) &&
+    /addEventListener\('focus', onWindowFocusLogs\)/.test(app))
 }
 
-console.log(`\nRESULT ${pass} / ${fail}`)
-if (fail) {
-  console.log('\n失败明细：')
-  for (const f of failures) console.log('  - ' + f)
-  process.exit(1)
+// ── ⑥ 主进程看门狗：登记 → 文件消失 → 标（不依赖全局轮询）─────────────
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-watch-'))
+  const calls = []
+  T.resetTakeoverWatch()
+  T.startTakeoverWatch({
+    dir: () => tmp,
+    rejected: () => {
+      try { return T.rejectedNames(tmp) } catch { return new Set() }
+    },
+    markRunning: (id) => calls.push(id),
+  }, 30)
+
+  fs.writeFileSync(path.join(tmp, 'dispatch-demo-a.md'), 'x', 'utf8')
+  T.noteDispatchedFile('dispatch-demo-a.md', 'log-w1')
+  check('★★ 看门狗：文件还在 → 不标', T.watchTickOnce().length === 0 && calls.length === 0, JSON.stringify(calls))
+  check('★ 看门狗：登记数对得上', T.watchedDispatchCount() === 1, String(T.watchedDispatchCount()))
+  fs.unlinkSync(path.join(tmp, 'dispatch-demo-a.md'))
+  check('★★ 看门狗：文件一消失，一次 tick 就标（不靠"上次快照里有没有它"）',
+    JSON.stringify(T.watchTickOnce()) === '["log-w1"]', JSON.stringify(calls))
+  check('★ 看门狗：同一份只标一次（登记已消费）',
+    T.watchTickOnce().length === 0 && calls.length === 1, JSON.stringify(calls))
+
+  // 被拒收（插件改成 <时间戳>-原名 移进 rejected/）→ 不标
+  fs.writeFileSync(path.join(tmp, 'dispatch-demo-b.md'), 'x', 'utf8')
+  T.noteDispatchedFile('dispatch-demo-b.md', 'log-w2')
+  fs.mkdirSync(path.join(tmp, 'rejected'), { recursive: true })
+  fs.renameSync(path.join(tmp, 'dispatch-demo-b.md'), path.join(tmp, 'rejected', '1700000000000-dispatch-demo-b.md'))
+  check('★★ 看门狗：被拒收（改名）→ 不标',
+    T.watchTickOnce().length === 0 && !calls.includes('log-w2'), JSON.stringify(calls))
+
+  // 方寸自己 prune 掉的 → 不标
+  T.noteDispatchedFile('dispatch-demo-c.md', 'log-w3')
+  T.notePrunedDispatch('dispatch-demo-c.md')
+  check('★★ 看门狗：自己 prune 掉的 → 不标（登记被撤销）',
+    T.watchTickOnce().length === 0 && !calls.includes('log-w3'), JSON.stringify(calls))
+
+  // 没有 logId 的旧派单不登记
+  T.noteDispatchedFile('dispatch-demo-d.md', '')
+  check('★ 看门狗：没有 logId 的派单不登记', T.watchedDispatchCount() === 0, String(T.watchedDispatchCount()))
+
+  // 定时器真在跑（不是只有手动 tick）—— 放到最后的异步块里，Atomics.wait 会挡住事件循环
+  T.resetTakeoverWatch()
+  fs.rmSync(tmp, { recursive: true, force: true })
+}
+
+// ── ⑦ 定时器真在跑（必须真 await：同步阻塞会把 setInterval 一起挡住）──────
+;(async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-watch-timer-'))
+  const calls = []
+  T.resetTakeoverWatch()
+  T.startTakeoverWatch({
+    dir: () => tmp,
+    rejected: () => new Set(),
+    markRunning: (id) => calls.push(id),
+  }, 30)
+  fs.writeFileSync(path.join(tmp, 'dispatch-demo-e.md'), 'x', 'utf8')
+  T.noteDispatchedFile('dispatch-demo-e.md', 'log-w5')
+  await new Promise((r) => setTimeout(r, 150))
+  check('★ 看门狗定时器：文件还在 → 不标', !calls.includes('log-w5'), JSON.stringify(calls))
+  fs.unlinkSync(path.join(tmp, 'dispatch-demo-e.md'))
+  await new Promise((r) => setTimeout(r, 400))
+  check('★★ 看门狗定时器：消失后自动标（不用人调 tick）',
+    calls.filter((x) => x === 'log-w5').length === 1, JSON.stringify(calls))
+  T.resetTakeoverWatch()
+  fs.rmSync(tmp, { recursive: true, force: true })
+  finish()
+})()
+
+function finish() {
+  console.log(`\nRESULT ${pass} / ${fail}`)
+  if (fail) {
+    console.log('\n失败明细：')
+    for (const f of failures) console.log('  - ' + f)
+    process.exit(1)
+  }
 }

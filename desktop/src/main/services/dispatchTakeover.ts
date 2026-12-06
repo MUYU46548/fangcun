@@ -85,7 +85,10 @@ const pruned = new Set<string>()
 /** 派单侧删掉旧队列文件时登记一次（`contextPack.pruneStaleDispatches` 调用） */
 export function notePrunedDispatch(file: string): void {
   const f = String(file || '').trim()
-  if (f) pruned.add(f)
+  if (!f) return
+  pruned.add(f)
+  // 2026-12-06：主进程看门狗那边也要撤销登记 —— 否则它会把"自己清掉"当成"被取走"。
+  forgetDispatchedFile(f)
 }
 
 /**
@@ -112,3 +115,117 @@ export function resetTakeoverState(): void {
   last = null
   pruned.clear()
 }
+
+// ── 主进程看门狗（2026-12-06 · 真机复测失败后加的）────────────────────────
+/**
+ * 为什么光有上面那套「上次快照 vs 这次队列」还不够：
+ *
+ *   2026-12-06 真机：从日志派单 → 切到 DSH 看它开工 → 回方寸，日志还是「待处理」。
+ *   查下来两层原因：
+ *     ① 当时跑的是 0.9.3，压根没有这段代码（安装版落后，不在本文件职责内）；
+ *     ② 就算装了 0.9.7+，观察器也是**渲染层**每 8 秒调 `dispatch:pending` 时才跑 ——
+ *        窗口被 DSH 盖住时 Chromium 把 `setInterval` 节流到 ~60 秒一次。
+ *        而"派完单切去 DSH 看"恰恰是这条链路最常用的用法，等于每次都要慢一拍。
+ *
+ * 所以：把「文件没了 → 标进行中」搬到**主进程**（定时器不受窗口可见性节流），
+ * 并且**在派单落盘那一刻就登记** `file → logId` —— 不再等某次轮询刚好看见它。
+ * 否则插件在两次轮询之间把文件取走，这份单永远不会被观察到（快照里从没出现过它）。
+ *
+ * 三条边界：
+ *   · 登记只认带 logId 的派单（项目页派的单不涉及日志）；
+ *   · 被拒收（`rejected/`）与方寸自己 prune 掉的都不算被取走；
+ *   · 只标 active 的日志（不做生命周期改写），6 小时还没消失的登记直接丢掉（防泄漏）。
+ *
+ * 渲染层那条 8 秒轮询保留：它同时负责卡面「排队中」角标，且两边都幂等。
+ */
+
+export interface TakeoverWatchDeps {
+  /** 队列目录（每次 tick 现取，数据根可切换） */
+  dir(): string
+  /** 被插件拒收的文件名集合 */
+  rejected(): Set<string>
+  /** 把这条日志标「进行中」（调用方负责只标 active） */
+  markRunning(logId: string): void
+}
+
+const watching = new Map<string, { logId: string; at: number }>()
+let watchDeps: TakeoverWatchDeps | null = null
+let watchTimer: ReturnType<typeof setInterval> | null = null
+/** 登记多久还没消失就不再等（队列文件被手工挪走等边缘情况，防内存泄漏） */
+const WATCH_MAX_MS = 6 * 60 * 60 * 1000
+
+/** 派单落盘时登记（`contextPack.dispatchMessageToDsh` 唯一调用方） */
+export function noteDispatchedFile(file: string, logId?: string): void {
+  const f = String(file || '').trim()
+  const id = String(logId || '').trim()
+  if (!f || !id) return
+  watching.set(f, { logId: id, at: Date.now() })
+}
+
+/** 方寸自己把这份文件清掉了（prune / 取消）——不再等它"消失" */
+export function forgetDispatchedFile(file: string): void {
+  const f = String(file || '').trim()
+  if (f) watching.delete(f)
+}
+
+/** 当前还在等的数量（测试用） */
+export function watchedDispatchCount(): number {
+  return watching.size
+}
+
+/**
+ * 查一次：文件没了、不是被拒收 → 调 markRunning。
+ * 返回这次标了哪几条（测试直接调；生产由定时器调）。
+ * ⚠ 同步、可重入：调用方（定时器）自己包 try。
+ */
+export function watchTickOnce(now: number = Date.now()): string[] {
+  const deps = watchDeps
+  if (!deps) return []
+  let dir = ''
+  try { dir = deps.dir() } catch { return [] }
+  let rejected: Set<string> | null = null
+  const marked: string[] = []
+  for (const [file, st] of watching) {
+    if (now - st.at > WATCH_MAX_MS) { watching.delete(file); continue }
+    let exists = true
+    try { exists = fs.existsSync(path.join(dir, file)) } catch { exists = true } // 读不到别动（宁可晚标，不许错标）
+    if (exists) continue
+    if (rejected === null) {
+      try { rejected = deps.rejected() } catch { rejected = new Set() }
+    }
+    const isRejected = rejected.has(file) || [...rejected].some((r) => r.endsWith('-' + file))
+    watching.delete(file)
+    if (isRejected) continue
+    try {
+      deps.markRunning(st.logId)
+      marked.push(st.logId)
+    } catch { /* 标不上不阻塞其他单 */ }
+  }
+  return marked
+}
+
+/** 启动看门狗（`ipc.ts` 注册 IPC 时调一次；重复调用 = 换 deps 并重置节拍） */
+export function startTakeoverWatch(deps: TakeoverWatchDeps, intervalMs = 1500): void {
+  watchDeps = deps
+  if (watchTimer) clearInterval(watchTimer)
+  const ms = Math.max(50, Math.floor(intervalMs))
+  watchTimer = setInterval(() => {
+    try { watchTickOnce() } catch { /* 看门狗不许把主进程带崩 */ }
+  }, ms)
+  // 别让一个看门狗把进程钉住（测试/退出时能干净结束）
+  try { (watchTimer as any).unref?.() } catch { /* 老 Node 没有就跳过 */ }
+  try { watchTickOnce() } catch { /* noop */ }
+}
+
+/** 停掉看门狗（测试 / 退出用） */
+export function stopTakeoverWatch(): void {
+  if (watchTimer) { clearInterval(watchTimer); watchTimer = null }
+  watchDeps = null
+}
+
+/** 测试用：状态全清（含正在等的登记） */
+export function resetTakeoverWatch(): void {
+  stopTakeoverWatch()
+  watching.clear()
+}
+

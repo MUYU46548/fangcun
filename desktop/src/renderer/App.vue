@@ -6941,6 +6941,18 @@ let memPollTimer: any = null
 let qnPollTimer: any = null
 function onWindowFocusQn(): void { void refreshQnPending() }
 
+/**
+ * 切回方寸时补一次「派单队列 + 日志」（2026-12-06 · 暮雨：「DSH 开工后日志仍是待处理」）。
+ *
+ * 窗口在后台（被 DSH 盖住）时，Chromium 会把 setInterval 节流到 ~60 秒一次 ——
+ * 而"派完单切去 DSH 看活、再切回来查状态"正是这条链路最常见的用法。
+ * 主进程看门狗负责把状态写对（不受节流）；这里负责**切回来立刻看见**，不等下一拍。
+ */
+function onWindowFocusLogs(): void {
+  void refreshPendingDispatches()
+  if (curView.value === 'logs') void loadLogs()
+}
+
 async function loadMemoryPending(): Promise<void> {
   try {
     const ov: any = await (window as any).tegula?.memoryOverview?.()
@@ -9054,6 +9066,8 @@ onMounted(() => {
   // 15 秒轮询 + 聚焦补刷；只在有变化时静默更新数字，不打扰。
   qnPollTimer = setInterval(() => { void refreshQnPending() }, 15000)
   window.addEventListener('focus', onWindowFocusQn)
+  // 2026-12-06：切回方寸立刻重读派单/日志（后台节流见 onWindowFocusLogs 注释）
+  window.addEventListener('focus', onWindowFocusLogs)
   // 记忆待审批（2026-11-20）：启动拉一次，之后每 10 秒看有没有新的；有新才通知
   void loadMemoryPending()
   memPollTimer = setInterval(() => { void loadMemoryPending() }, 10000)
@@ -9181,6 +9195,7 @@ onUnmounted(() => {
   if (memPollTimer) { clearInterval(memPollTimer); memPollTimer = null }
   if (qnPollTimer) { clearInterval(qnPollTimer); qnPollTimer = null }
   window.removeEventListener('focus', onWindowFocusQn)
+  window.removeEventListener('focus', onWindowFocusLogs)
   if (offNotifyFocus) { try { offNotifyFocus() } catch { /* ignore */ } ; offNotifyFocus = null }
   if (dragTimer) { clearTimeout(dragTimer); dragTimer = null }
   if (cardTipTimer) { clearTimeout(cardTipTimer); cardTipTimer = null }
