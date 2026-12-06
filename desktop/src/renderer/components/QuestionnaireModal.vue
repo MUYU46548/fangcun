@@ -204,6 +204,12 @@
             <button :class="{ on: view === 'one' }" @click="view = 'one'">一次一题</button>
             <button :class="{ on: view === 'all' }" @click="view = 'all'">整卷</button>
           </div>
+          <!-- 2026-12-06（P22 · 问卷 S3=A）：这卷若是从规划派单来、且已批准 → 一键继续那次规划。
+               放页头而不是底栏：底栏只在「看结果」视图出现，而"答完了下一步干吗"在打开卷时就要回答。
+               只给按钮：点了才花 token；没记录靶子 / 超过 14 天就**不显示**（不猜一个目标）。 -->
+          <Button v-if="approved && !voidedAt && planLast" class="qn-continue-plan" variant="ghost" size="tool"
+            :title="'上次规划的靶子：' + planLast.decision + ' —— 点它用同一靶子再开一单全项目规划（会开新会话，可能产生费用）'"
+            @click="continuePlan">↻ 继续上次规划</Button>
           <Button variant="ghost" size="tool" @click="$emit('close')">关闭</Button>
         </div>
         <div class="qn-bar"><i :style="{ width: (total ? answeredCount / total * 100 : 0) + '%' }"></i></div>
@@ -515,6 +521,8 @@
             <Button v-if="approved && !voidedAt && !askCount" variant="primary" size="sm" data-qn="open-work"
               title="去决策页，从批准的决策开施工单（交付物 + 机器判据）"
               @click="emit('open-work-orders', deck.deck)">去开施工单</Button>
+            <!-- P22 的「继续上次规划」放在页头（见 .qn-hd）：已批准的卷打开就能看见，
+                 不用先点「看结果」——它要回答的是"这卷答完了，下一步干吗"。 -->
             <Button variant="ghost" size="tool" v-if="voidedAt" @click="doReopen">恢复这卷</Button>
             <button v-else class="danger" @click="voidOpen = !voidOpen">⌫ 作废这卷</button>
             <!-- 历史卷（2026-11-11）：已批准、没人再引用了才能收起。收起不影响裁决 ——
@@ -548,12 +556,16 @@ import { groupDecks } from '../../shared/deckGroups'
 import { copyText as copyToClipboard } from '../../shared/clipboard'
 import { toPlain } from '../../shared/plain'
 import { buildDeckAuthoringPrompt } from '../../shared/qnPrompts'
+// P22（2026-12-06）：卷批准后可「继续上次规划」—— 14 天 / 两问非空的口径只在这一处
+import { parsePlanLast, planLastKey } from '../../shared/planContinue'
 import { formatLocalStamp, localDay } from '../../shared/time'
 
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'toast', msg: string, kind?: string): void
   (e: 'open-work-orders', deck: string): void
+  // 2026-12-06（P22 · 问卷 S3=A）：已批准的卷 → 「继续上次规划」。只发意图，派单在 App。
+  (e: 'continue-plan', payload: { project: string; decision: string; better: string }): void
 }>()
 /**
  * 从通知点进来时直接开那一卷（2026-11-11 暮雨：「新问卷完全无提示」）。
@@ -602,6 +614,37 @@ const decks = ref<QDeckBrief[]>([])
 const groups = computed(() => groupDecks(decks.value as any))
 const pendingDecks = computed(() => groups.value.pending as QDeckBrief[])
 const doneDecks = computed(() => groups.value.done as QDeckBrief[])
+
+/**
+ * P22（2026-12-06 · 问卷 S3=A）：这卷若是从规划派单来的，已批准后可以「继续上次规划」。
+ *
+ * 为什么用 prefs 里的一条记录而不是改卷格式：改格式要动问卷文件契约与跨语言解析，
+ * 而这里只需要"上次往这个项目派规划时填的两问" —— 记录丢了最多是不显示按钮，不会骗人。
+ * 三条边界：
+ *   ① 只认 14 天内的记录（太久以前的靶子拿来做今天的规划，等于换了个问题）；
+ *   ② decision / better 任一为空 → 不显示（宁可不给按钮，也不替用户编靶子）；
+ *   ③ 项目认不出来 → 不显示。
+ */
+const deckProject = ref('')
+const planLast = ref<null | { decision: string; better: string; at: number }>(null)
+
+async function loadPlanLast(): Promise<void> {
+  planLast.value = null
+  const project = String(deckProject.value || '').trim()
+  if (!project) return
+  try {
+    const p: any = await api().prefsGet()
+    // 口径在 shared/planContinue（14 天 / 两问非空 / 时间戳有效），界面不再自己算一套
+    planLast.value = parsePlanLast(p ? p[planLastKey(project)] : null)
+  } catch { /* 读不到就不显示（不猜） */ }
+}
+
+function continuePlan(): void {
+  const rec = planLast.value
+  const project = String(deckProject.value || '').trim()
+  if (!rec || !project) return
+  emit('continue-plan', { project, decision: rec.decision, better: rec.better })
+}
 /**
  * 2026-12-03（第三刀）：原来「已处理」收在一行小字后面（`showDone`），答完的卷等于消失 ——
  * 用户原话「问卷 1 份找不到」。现在待答 / 已答**两段同屏**，再加一条筛选（看哪段 + 哪个项目）。
@@ -1118,6 +1161,10 @@ async function openDeck(name: string): Promise<void> {
     const r: any = await api().questionnaireGet(name)
     if (!r || r.ok === false) { toast(String(r?.error || '打不开这一卷'), 'error'); return }
     deck.value = { deck: r.deck, parsed: r.parsed }
+    // P22：项目按列表行认（卷面本身不一定写 project；认不出就不显示「继续上次规划」）
+    const brief = decks.value.find((d) => d.deck === name)
+    deckProject.value = String((brief && brief.project) || '')
+    void loadPlanLast()
     bank.value = (r && r.bank) || null
     answers.value = r.answers || {}
     approved.value = r.approvedAt || ''
@@ -1448,6 +1495,8 @@ onBeforeUnmount(() => {
 .qn-sub { font-size: 12px; color: var(--muted); }
 .qn-grow { flex: 1; }
 .qn-back { font-size: 12px; }
+/* 2026-12-06（P22 · 问卷 S3=A）：卷页头「继续上次规划」—— 不换行，免得把页头挤成两行 */
+.qn-continue-plan { white-space: nowrap; }
 .qn-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .qn-seg button { border: 0; background: var(--card); color: var(--muted); font-size: 12px; padding: 4px 10px; }
 .qn-seg button.on { background: var(--accent); color:var(--on-solid); font-weight: 600; }

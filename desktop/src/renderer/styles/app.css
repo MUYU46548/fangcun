@@ -2774,6 +2774,9 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 /* 2026-11-12：几何交给基座 success 变体（tool 档 = 28，与老 `.ok` 同一组令牌），这里只剩字重 */
 .plan-act-pass { font-weight: 600; }
 .plan-act-reject { font-weight: 600; }
+/* 2026-12-06（P23 · 问卷 S2=A）：已冻结阶段卡 →「交给 DSH 做这一格」。
+   几何全交基座 primary；这里只防窄屏把五个字拆成两行（拆行后按钮高度会跳）。 */
+.plan-dispatch-stage { white-space: nowrap; }
 .plan-act-amend { font-weight: 500; }
 .plan-reason, .plan-verdict { font-size: 12px; color: var(--muted); }
 .plan-text { margin-top: 8px; }

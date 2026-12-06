@@ -422,6 +422,13 @@
         </div>
 
         <div class="plan-acts">
+          <!-- P23（2026-12-06 · 问卷 S2=A）：已冻结的格子一键交给 DSH 开工。
+               任务书只带这一格（范围 / 技术方案 / 照抄点 / 判据），不重抄整份计划；
+               派单仍走项目页同一条通道（冷却 / 费用确认 / 总闸 / 写前快照都在 App.dispatchToDsh）。 -->
+          <Button v-if="canDispatchStage(s)" class="plan-dispatch-stage" variant="primary" size="sm"
+            :disabled="busy"
+            title="把这一格做成施工单，发给 DSH 开工（只带这一格；会开新会话，可能产生真实费用）"
+            @click="dispatchStage(doc, s)">▶ 交给 DSH 做这一格</Button>
           <!-- 2026-11-03：冻结/完成后按钮改成“已冻结 / 已完成”并禁用 ——
                以前点完仍写着“通过（冻结）”，用户看不出到底成没成，只能狂点。 -->
           <!-- 2026-11-12：`.ok` 手搓 → 基座 `success` 变体。它原来只有 `font-weight:600` 一条局部规则，
@@ -502,7 +509,12 @@ interface Stage {
 }
 interface Doc { file: string; title: string; stages: Stage[] }
 
-const emit = defineEmits<{ (e: 'open-task', id: string): void }>()
+const emit = defineEmits<{
+  (e: 'open-task', id: string): void
+  // 2026-12-06（P23 · 问卷 S2=A）：已冻结的阶段卡要能"交给 DSH 做这一格"。
+  // 子组件只发意图 —— 冷却/费用/总闸/上下文包都在 App 的 dispatchStage 里，不在这里另开一条派单路。
+  (e: 'dispatch-stage', payload: { file: string; project: string; stage: Stage }): void
+}>()
 
 const docs = ref<Doc[]>([])
 const loading = ref(false)
@@ -547,6 +559,19 @@ function projectOf(doc: Doc): string {
   const fromTitle = String(doc.title || '').split('·')[0].trim()
   if (fromTitle) return fromTitle
   return String(doc.file || '').replace(/\.md$/i, '')
+}
+
+/**
+ * 「交给 DSH 做这一格」只对**已冻结**的阶段出现（2026-12-06 · P23 · 问卷 S2=A）。
+ * 为什么不是待裁决/未完成：那两格还没被人签字，派出去等于让 agent 替人拍板；冻结过的才是"已批准的方向"。
+ */
+function canDispatchStage(s: Stage): boolean {
+  return String(s?.status || '').trim() === '已冻结'
+}
+
+function dispatchStage(doc: Doc, s: Stage): void {
+  if (!canDispatchStage(s)) return
+  emit('dispatch-stage', { file: doc.file, project: projectOf(doc), stage: s })
 }
 
 /**

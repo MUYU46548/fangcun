@@ -444,7 +444,8 @@
            旧三摆法一个字没动，“在途一屏”是新增的第 4 项。 -->
       <TripBoardView v-else-if="ctl.pvView === 'trip'" :ctl="ctl.tripBoardCtl" />
       <!-- 2026-10-31（0.6.0 P1）：第 8 种摆法 —— 作战计划裁决。 -->
-      <PlanView v-else-if="ctl.pvView === 'plan'" @open-task="ctl.openTaskById" />
+      <PlanView v-else-if="ctl.pvView === 'plan'" @open-task="ctl.openTaskById"
+        @dispatch-stage="ctl.dispatchStage" />
       <!-- ══ ⑨ 层厚度（2026-11-16 · 骨架继承试点第一批）══════════════════════
            暮雨：「横比表和单项目报告都要，因为用户根本没空去数目录半小时」。
            回答两句话：① 十几个项目横向比，谁在写业务、谁在堆测试、谁在堆素材；

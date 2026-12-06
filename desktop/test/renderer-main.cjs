@@ -2952,6 +2952,56 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     await sleep(300)
   }
 
+  // ②b P22（2026-12-06 · 问卷 S3=A）：已批准卷 →「继续上次规划」
+  //   验整条路：真 prefs 埋靶子 → 打开已批准卷 → 出现按钮 → 点它 → dispatchMessageDsh(kind=plan)；
+  //   没有记录的卷不许出现按钮（不猜靶子）。
+  {
+    // ⚠ 假 preload 的 prefsSet 是同步返回（真身返回 Promise）—— 不能链 .then，否则注入脚本直接抛
+    await js(`(() => {
+      try { window.tegula.prefsSet('fc_plan_last_ronghua', {
+        decision: 'P22 靶子：继续上次规划', better: '按钮出现且只派一单', at: Date.now() }) } catch {}
+      return true
+    })()`)
+    await js(`(() => { const b = [...document.querySelectorAll('button')].find(x => (x.textContent||'').trim() === '关闭'); if (b) b.click(); return true })()`)
+    await sleep(300)
+    await js(`(() => { const b = [...document.querySelectorAll('button')].find(x => (x.textContent||'').indexOf('问卷') >= 0); if (b) b.click(); return true })()`)
+    await sleep(800)
+    const picked = await js(`(() => {
+      const b = [...document.querySelectorAll('#qn-modal .qn-deck')].find(x => (x.textContent||'').includes('墨坊'))
+      if (!b) return false
+      b.click(); return true
+    })()`)
+    await sleep(900)
+    const planBtn = await js(`(() => {
+      const b = document.querySelector('#qn-modal .qn-continue-plan')
+      return b ? { ok: true, text: (b.textContent||'').trim() } : { ok: false }
+    })()`)
+    check('★★ P22 · 已批准卷上出现「继续上次规划」（有可用靶子时）',
+      picked && planBtn.ok && /继续上次规划/.test(String(planBtn.text)), JSON.stringify(planBtn))
+    const planBefore = await js(`window.__fcTest.callCount('dispatchMessageDsh')`)
+    const planClicked = await js(`(() => {
+      const b = document.querySelector('#qn-modal .qn-continue-plan')
+      if (!b || b.disabled) return false
+      b.click(); return true
+    })()`)
+    await sleep(1400)
+    const planCall = await js(`(() => {
+      const c = window.__fcTest.calls().filter(x => x.name === 'dispatchMessageDsh').slice(-1)[0]
+      return c ? c.args : null
+    })()`)
+    check('★★★ P22 · 点它真派一单 plan，任务书带记下来的靶子（不重新问）',
+      planClicked && (await js(`window.__fcTest.callCount('dispatchMessageDsh')`)) === planBefore + 1
+        && String(planCall && planCall[1]) === 'plan'
+        && String(JSON.stringify(planCall || [])).indexOf('P22 靶子：继续上次规划') >= 0,
+      JSON.stringify({ planClicked, kind: planCall && planCall[1], n: await js(`window.__fcTest.callCount('dispatchMessageDsh')`) }))
+    await js(`(() => { const b = document.querySelector('#qn-modal .qn-back'); if (b) b.click(); return true })()`)
+    await sleep(300)
+    await js(`(() => { const b = [...document.querySelectorAll('button')].find(x => (x.textContent||'').trim() === '关闭'); if (b) b.click(); return true })()`)
+    await sleep(300)
+    // 清理靶子，别把后面的测试带着走
+    await js(`(() => { try { window.tegula.prefsSet('fc_plan_last_ronghua', null) } catch {} ; return true })()`)
+  }
+
   // ④ 作战计划：已完成的阶段默认折叠（2026-11-08 暮雨第 8 条）
   // “已完成的一直挂在里面，几百条信息占满页面有多恐怖。”
   {
@@ -3018,6 +3068,62 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
       !!expandBtn && (blocksNow >= 3),
       JSON.stringify({ expanded, stageOpened, blocksNow }))
     await shot('04-作战计划-已完成折叠')
+
+    // ④b 已冻结阶段卡「交给 DSH 做这一格」（2026-12-06 · P23 · 问卷 S2=A）
+    //   验整条路：按钮只长在已冻结的格子上 → 真点击 → 走 dispatchMessageDsh(kind=work) →
+    //   任务书正文带这一格的 stageId（不是"整项目"那份任务书）。
+    {
+      const before = await js(`window.__fcTest.callCount('dispatchMessageDsh')`)
+      const target = await js(`(() => {
+        const st = [...document.querySelectorAll('.plan-stage')].find(x => {
+          const s = x.querySelector('.plan-status')
+          return s && (s.textContent || '').trim() === '已冻结'
+        })
+        if (!st) return ''
+        // ⚠ 已冻结的卡默认就是展开的（PlanView.isExpanded：冻结=施工依据，不该藏）。
+        //   只在"确实没点开"时才点折叠条 —— 点标题头会把已展开的卡收起来（第一版就是这么红的）。
+        if (!st.querySelector('.plan-dispatch-stage')) {
+          const hint = st.querySelector('.plan-fold-hint:not(.on)')
+          if (hint) hint.click()
+        }
+        return st.getAttribute('data-stage') || ''
+      })()`)
+      await sleep(600)
+      const btnScopes = await js(`(() => {
+        const frozen = [...document.querySelectorAll('.plan-stage')].filter(x => {
+          const s = x.querySelector('.plan-status')
+          return s && (s.textContent || '').trim() === '已冻结'
+        })
+        const withBtn = frozen.filter(x => !!x.querySelector('.plan-dispatch-stage'))
+        const others = [...document.querySelectorAll('.plan-stage')]
+          .filter(x => !frozen.includes(x))
+          .filter(x => !!x.querySelector('.plan-dispatch-stage'))
+        return { frozen: frozen.length, withBtn: withBtn.length, others: others.length }
+      })()`)
+      const clicked = await js(`(() => {
+        const b = document.querySelector('.plan-dispatch-stage')
+        if (!b || b.disabled) return ''
+        const st = b.closest('.plan-stage')
+        b.click()
+        return st ? (st.getAttribute('data-stage') || '') : ''
+      })()`)
+      await sleep(1500)
+      const call = await js(`(() => {
+        const c = window.__fcTest.calls().filter(x => x.name === 'dispatchMessageDsh').slice(-1)[0]
+        return c ? c.args : null
+      })()`)
+      const [tFile, tStage] = String(target || '').split('::')
+      const callText = JSON.stringify(call || [])
+      check('★★ 作战计划 · 已冻结的格子有「交给 DSH 做这一格」，别的格子没有',
+        !!target && btnScopes.frozen > 0 && btnScopes.withBtn === btnScopes.frozen && btnScopes.others === 0,
+        JSON.stringify(btnScopes))
+      check('★★★ 点它 → 真派一单 work，任务书只带这一格（stageId 与计划卡都在正文里）',
+        !!clicked && !!call && String(call[1] || '') === 'work'
+          && callText.indexOf('【方寸施工单 · 这一格】') >= 0
+          && callText.indexOf(String(tStage)) >= 0
+          && (await js(`window.__fcTest.callCount('dispatchMessageDsh')`)) === before + 1,
+        JSON.stringify({ clicked, tFile, tStage, kind: call && call[1], before }))
+    }
 
     // ⑤（2026-11-25 · 卡 `p0-1 收口 · 规划与决策` 判据 ③）：**真点击**验「推进这一格」与「打回」
     //

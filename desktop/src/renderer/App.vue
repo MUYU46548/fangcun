@@ -808,6 +808,7 @@
     <QuestionnaireModal v-if="qnOpen" :initial-deck="qnFocusDeck"
       @close="qnOpen = false; qnFocusDeck = ''; refreshQnPending()"
       @open-work-orders="onOpenWorkOrders"
+      @continue-plan="continuePlanFromDeck"
       @toast="(m, k) => showToast(m, k === 'error' ? 'error' : k === 'success' ? 'success' : 'info')" />
 
     <SMapModal :ctl="smapCtl" />
@@ -1053,6 +1054,10 @@ import { syncCapsuleText, syncDoneText, syncPhaseLabel, isSyncPhase } from '../s
 import { buildDispatchResult, arsenalStatus } from '../shared/arsenal'
 import { clarifyOf } from '../shared/clarify'
 import { buildPlanTaskBook, type PlanMode } from '../shared/planDispatch'
+// 2026-12-06（P22）：卷批准后「继续上次规划」—— 记录键与 14 天口径在 shared 一处
+import { planLastKey } from '../shared/planContinue'
+// 2026-12-06（P23）：已冻结阶段卡 → 这一格的施工单（只带这一格，纯文本生成）
+import { buildStageTaskBook } from '../shared/stageDispatch'
 // 分层架构图纯函数（2026-10-13 方案 A）：值来自任务 frontmatter 的 `架构`（JSON 字符串）。
 // 与 blockers/boardCards 同款 —— 算法在 shared/，组件只接线。
 import { buildLayerDiagram } from '../shared/layerDiagram'
@@ -4990,7 +4995,76 @@ async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decisi
     return
   }
   const ok = await dispatchToDsh({ id: d.project, name: d.name }, 'plan', taskBook, { confirmed: true })
-  if (ok) closePlanDialog()
+  if (ok) {
+    // P22（2026-12-06 · 问卷 S3=A）：记住这次规划的靶子，问卷批准后可以「继续上次规划」。
+    // 只记两问 + 时间，不新建数据文件；写失败最多是按钮不出现，不影响派单本身。
+    try {
+      window.tegula.prefsSet(planLastKey(d.project), {
+        decision: String(payload.decision || '').trim(),
+        better: String(payload.better || '').trim(),
+        mode: payload.mode,
+        at: Date.now(),
+      })?.catch?.(() => {})
+    } catch { /* 记不上就不显示按钮，不冒充"能继续" */ }
+    closePlanDialog()
+  }
+}
+
+/**
+ * P22：从已批准问卷「继续上次规划」（2026-12-06 · 问卷 S3=A）。
+ *
+ * 只给按钮：点了才花 token。靶子用**上次记录下来的两问**，不重新问一遍；
+ * 派单仍走 dispatchToDsh（冷却 / 费用确认 / 总闸 / 写前快照一处不落）。
+ * 边界：只做全项目规划（那才是"卷 → 阶段卡"那条路）；定向规划的产物是备忘，不走这里。
+ */
+async function continuePlanFromDeck(payload: { project?: string; decision?: string; better?: string }): Promise<void> {
+  const pid = String(payload?.project || '').trim()
+  const decision = String(payload?.decision || '').trim()
+  const better = String(payload?.better || '').trim()
+  if (!pid) { showToast('这卷没写项目归属 —— 不知道该往哪个项目派规划', 'error'); return }
+  if (!decision || !better) { showToast('上次规划没记靶子 —— 回项目页点「让 DSH 做规划」重填两问', 'error'); return }
+  let taskBook = ''
+  try {
+    taskBook = buildPlanTaskBook({ project: pid, projectName: pid, mode: 'full', decision, better })
+  } catch (e: any) {
+    showToast('没生成任务书：' + (e?.message || e), 'error')
+    return
+  }
+  await dispatchToDsh({ id: pid, name: pid }, 'plan', taskBook)
+}
+
+/**
+ * 已冻结阶段卡「交给 DSH 做这一格」（2026-12-06 · P23 · 问卷 S2=A）。
+ *
+ * 任务书由 `shared/stageDispatch` 生成：只带这一格（范围 / 技术方案 / 照抄点 / 判据原文），
+ * 不重抄整份计划；上下文包、冷却、费用确认、写前快照仍走 `dispatchToDsh` 那一条路 ——
+ * 不新开派单通道，也不在界面里另算一遍冷却。
+ *
+ * 边界：不自动改阶段状态（派单只发意图；"确认这一段做完"仍由用户点）。
+ */
+async function dispatchStage(payload: { file?: string; project?: string; stage?: any }): Promise<void> {
+  const project = String(payload?.project || '').trim()
+  const stage = payload?.stage || {}
+  if (!project) { showToast('这一格不知道属于哪个项目 —— 先看计划卡文件名', 'error'); return }
+  if (!stage?.id) { showToast('这一格缺阶段 id —— 没发，先查计划卡', 'error'); return }
+  let book = ''
+  try {
+    book = buildStageTaskBook({
+      project,
+      projectName: project,
+      planFile: String(payload?.file || ''),
+      stageId: String(stage.id),
+      title: String(stage.title || ''),
+      what: String(stage.what || ''),
+      approach: Array.isArray(stage.approach) ? stage.approach : [],
+      copyRows: Array.isArray(stage.copyRows) ? stage.copyRows : [],
+      criteria: Array.isArray(stage.criteria) ? stage.criteria : [],
+    })
+  } catch (e: any) {
+    showToast('没生成施工单：' + (e?.message || e), 'error')
+    return
+  }
+  await dispatchToDsh({ id: project, name: project }, 'work', book)
 }
 
 /** 弹窗打开后闸门可能变（冷却计时 / 总闸被关）—— 发送按钮的禁用理由要跟着走 */
@@ -8941,6 +9015,8 @@ const projectsCtl = reactive({
   openAiDoc, openPlans, copyContextPack, dispatchToDsh,
   // 规划派单弹窗（2026-11-26）：定向 / 全项目二选一，不再一点就发全项目
   openPlanDialog,
+  // 阶段卡派工（2026-12-06 · P23）：只带这一格的施工单
+  dispatchStage,
   openTaskById,
   // 派单按钮冷却（2026-11-20）：模板只读这三样，不自己算时间
   dispatchButtonText, dispatchCoolLeft, dispatchSendingNow,
