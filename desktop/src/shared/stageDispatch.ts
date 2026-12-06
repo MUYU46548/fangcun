@@ -25,6 +25,14 @@ export interface StageDispatchInput {
   approach?: string[]
   copyRows?: string[][]
   criteria: string[]
+  /** 项目记忆 claim（≤5；调用方从 memoryBriefing 取，已拼好 mem- id 更佳） */
+  memories?: string[]
+  /** 记忆读取失败：true = 「读不到」，必须与「无相关记忆」分开 */
+  memoryUnavailable?: boolean
+  /** 最近 2 条有效决策 id（D-xxx） */
+  decisions?: string[]
+  /** 决策读取失败：true = 「读不到」，必须与「无相关决策」分开 */
+  decisionsUnavailable?: boolean
 }
 
 /** 表头判定：第一行含「项 / 来源 / 原文」这类词就当它已经是表头 */
@@ -82,6 +90,22 @@ export function buildStageTaskBook(input: StageDispatchInput): string {
   lines.push('')
   lines.push('## 范围')
   lines.push(what || title)
+  lines.push('')
+  // ── 项目记忆与已拍板（2026-12-06 · P25）────────────────────────────
+  // 病根：只带“这一格做什么”，不带“这个项目以前踩过什么坑 / 已经拍过什么板”——
+  // 派出去的 agent 会重问、重踩。三条口径：
+  //   ① 记忆 ≤5 条 claim，完整证据按 id 自己取；
+  //   ② 「无相关记忆」与「读不到」必须分开写（读失败不能伪装成“没记忆”）；
+  //   ③ 决策只带 id，正文在方寸决策页，别把整段决策塞进任务书。
+  const memories = (input?.memories || []).map((m) => String(m || '').trim()).filter(Boolean).slice(0, 5)
+  const decisions = (input?.decisions || []).map((d) => String(d || '').trim()).filter(Boolean).slice(0, 2)
+  lines.push('## 项目记忆与已拍板')
+  if (input?.memoryUnavailable) lines.push('- 项目记忆：读不到（不是“无相关记忆”）')
+  else if (!memories.length) lines.push('- 项目记忆：无相关记忆')
+  else for (const m of memories) lines.push(`- 项目记忆：${m}`)
+  if (input?.decisionsUnavailable) lines.push('- 已拍板：读不到（不是“无相关决策”）')
+  else if (!decisions.length) lines.push('- 已拍板：无相关决策')
+  else lines.push(`- 已拍板：${decisions.join('、')}`)
   lines.push('')
   lines.push('## 判据（逐条真跑，一条都不许跳）')
   for (const c of criteria) lines.push(`- ${c}`)

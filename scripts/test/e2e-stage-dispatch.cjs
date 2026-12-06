@@ -59,6 +59,32 @@ const base = {
   check('★ 不设完成/驳回（签字是用户的）', /完成.*驳回.*用户的签字/.test(t))
 }
 
+// ①b 项目记忆 / 已拍板（2026-12-06 · P25）
+{
+  const withMem = buildStageTaskBook({
+    ...base,
+    memories: ['派单前先读契约（mem-ctx-1）', '别用字符串比版本（mem-2）'],
+    decisions: ['D-378', 'D-374', 'D-372'],
+  })
+  check('★★ 项目记忆 claim 进单', /- 项目记忆：派单前先读契约（mem-ctx-1）/.test(withMem), withMem.slice(0, 300))
+  check('★★ 已拍板带最近 2 条决策 id（多传的截掉）',
+    /- 已拍板：D-378、D-374/.test(withMem) && !/- 已拍板：.*D-372/.test(withMem))
+  const noMem = buildStageTaskBook({ ...base })
+  check('★★ 没有记忆写「无相关记忆」（不是留空）', /- 项目记忆：无相关记忆/.test(noMem))
+  check('★ 没有决策写「无相关决策」', /- 已拍板：无相关决策/.test(noMem))
+  const failed = buildStageTaskBook({
+    ...base, memoryUnavailable: true, decisionsUnavailable: true,
+  })
+  check('★★ 读失败写「读不到」，不许伪装成「无相关记忆」',
+    /- 项目记忆：读不到（不是“无相关记忆”）/.test(failed)
+    && /- 已拍板：读不到（不是“无相关决策”）/.test(failed), failed.slice(0, 300))
+  const capped = buildStageTaskBook({
+    ...base,
+    memories: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'],
+  })
+  check('★ 记忆最多 5 条（第 6 条不许进）', capped.includes('- 项目记忆：m5') && !capped.includes('- 项目记忆：m6'))
+}
+
 // ② 硬边界
 {
   let e1 = ''
@@ -97,7 +123,10 @@ const base = {
   const app = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue'), 'utf8')
   check('★★ App 用 buildStageTaskBook 生成施工单', /buildStageTaskBook\(/.test(app))
   check('★★ 派单仍走 dispatchToDsh（不新开通道）',
-    /async function dispatchStage[\s\S]{0,2000}dispatchToDsh\(\{ id: project, name: project \}, 'work', book\)/.test(app))
+    /async function dispatchStage[\s\S]{0,6000}dispatchToDsh\(\{ id: project, name: project \}, 'work', book\)/.test(app))
+  check('★★ 阶段单真的取项目记忆与已拍板（不是只写在函数签名里）',
+    /memoryBriefing\?\./.test(app) && /decisionList\?\./.test(app)
+    && /memories,/.test(app) && /decisions,/.test(app))
   check('★ dispatchStage 已挂进项目页控制器（不然按钮点了没反应）', /dispatchStage,/.test(app))
 }
 

@@ -29,6 +29,7 @@ for (const d of [DATA, USERDATA, repoFull, repoBare]) fs.mkdirSync(d, { recursiv
 fs.mkdirSync(path.join(DATA, 'task-data'), { recursive: true })
 fs.mkdirSync(path.join(DATA, 'docs', '执行日志'), { recursive: true })
 fs.mkdirSync(path.join(DATA, 'policies'), { recursive: true })
+fs.mkdirSync(path.join(DATA, 'memory', 'claims'), { recursive: true })
 
 const origResolve = Module._resolveFilename
 Module._resolveFilename = function (request, ...rest) {
@@ -152,6 +153,50 @@ fs.writeFileSync(path.join(DATA, 'task-data', 'decisions.md'), [
   '',
 ].join('\n'), 'utf-8')
 
+// 项目记忆（2026-12-06 · P25）：本项目 1 条 + 别的项目 1 条（后者不许混进来）
+fs.writeFileSync(path.join(DATA, 'memory', 'claims', 'mem-ctx-1.md'), [
+  '---',
+  'id: mem-ctx-1',
+  '类型: 教训',
+  '项目: full',
+  '状态: 有效',
+  '可信度: 0.8',
+  '重要度: 4',
+  '时间: 2026-12-01T10:00:00+08:00',
+  '标签: []',
+  '---',
+  '',
+  '## 记忆',
+  '',
+  '派单前先读契约，别照着印象改。',
+  '',
+  '## 证据',
+  '',
+  '测试夹具。',
+  '',
+].join('\n'), 'utf-8')
+fs.writeFileSync(path.join(DATA, 'memory', 'claims', 'mem-ctx-other.md'), [
+  '---',
+  'id: mem-ctx-other',
+  '类型: 教训',
+  '项目: other',
+  '状态: 有效',
+  '可信度: 0.8',
+  '重要度: 4',
+  '时间: 2026-12-01T10:00:00+08:00',
+  '标签: []',
+  '---',
+  '',
+  '## 记忆',
+  '',
+  '别的项目的坑，不该出现在齐全项目的包里。',
+  '',
+  '## 证据',
+  '',
+  '测试夹具。',
+  '',
+].join('\n'), 'utf-8')
+
 const mkTask = (id, title, project, status, prio, plan) => [
   '---', `id: ${id}`, `标题: ${title}`, `项目: [${project}]`, `状态: ${status}`,
   `优先级: ${prio}`, '创建: 1791000000', '更新: 1791000000', '来源: human',
@@ -227,6 +272,11 @@ check('★ 非「本卷」的范围要标出来（满屏「本卷」等于没信
   t.indexOf('〔全局〕范围写在标题里的老卡') >= 0,
   '应渲染成 - 2026-10-14 · 〔全局〕范围写在标题里的老卡')
 
+console.log('\n---- 2d. 项目记忆（2026-12-06 · P25）----')
+check('★★ 本项目记忆 claim + mem- id 进包', t.includes('派单前先读契约') && t.includes('mem-ctx-1'), t.slice(0, 200))
+check('★★ 别的项目的记忆**不许**混进来', !t.includes('别的项目的坑'), 'others leaked')
+check('★ 记忆节标题明说“这个项目专属；不是全局核心”', t.includes('项目记忆（这个项目专属'))
+
 console.log('\n---- 3. 未完成卡：按优先级、排除已完成、带方案第一条 ----')
 const iHi = t.indexOf('高优先级的活')
 const iLow = t.indexOf('低优先级的活')
@@ -260,6 +310,21 @@ check('★ 没填的字段写“（未填）”', bt.indexOf('（未填）') >= 
 check('★ 结尾有一句“缺不等于没有”的警告', bt.indexOf('缺不等于没有') >= 0)
 check('★ 缺项时 counts 能看出这是空包',
   bare.counts && bare.counts.tasks === 0 && bare.counts.logs === 0, JSON.stringify(bare.counts))
+check('★★ 无记忆项目写「无相关记忆（不是读不到）」',
+  bt.indexOf('无相关记忆（不是读不到）') >= 0, bt.slice(0, 120))
+
+// 读失败 ≠ 无记忆（P25）：把 memoryBriefing 临时替换成抛错，包必须写「读不到」。
+{
+  const memSvc = require(path.join(DIST, 'services', 'memory.js'))
+  const orig = memSvc.memoryBriefing
+  memSvc.memoryBriefing = () => { throw new Error('boom') }
+  const failedPack = cp.buildContextPack('full')
+  memSvc.memoryBriefing = orig
+  const ft = String(failedPack.text || '')
+  check('★★ 记忆读失败 → 「读不到项目记忆」（不是「无相关记忆」）',
+    ft.indexOf('读不到项目记忆') >= 0 && ft.indexOf('无相关记忆（不是读不到）') < 0,
+    ft.slice(ft.indexOf('6c.'), ft.indexOf('6c.') + 90))
+}
 
 console.log('\n---- 6. 边界 ----')
 check('空 id → 显式报错', cp.buildContextPack('').ok === false)

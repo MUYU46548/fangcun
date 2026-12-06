@@ -19,6 +19,8 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { getDataDir, loadAllTasksRaw } from '../data'
 import * as logs from './logs'
+// 2026-12-06（P25）：第 ④ 块扩成「基线 + 教训 ≤3」—— 教训走同一份记忆库，不再自己解析一遍。
+import { scanEntries } from './memory'
 
 const DONE = new Set(['完成', '驳回', '已取消'])
 
@@ -93,6 +95,26 @@ export function buildPlanEvidence(projectId: string): string {
   if (baselines.length) {
     out.push('', '## 硬证据 4 · 已知基线（改完要对上；退化就红）')
     for (const b of baselines.slice(0, 4)) out.push(`- ${b}`)
+  }
+
+  // ⑤ 这个项目踩过的教训（2026-12-06 · P25）：只读、只取本项目、≤3。
+  // 为什么和基线放同一包：规划时最容易重提“已经被驳回/踩坏的做法”，而教训正是防这个的。
+  // 不混入跨项目/别的项目 —— 别的项目的坑在这里是噪音，且会让 agent 以为是本项目的约束。
+  const lessons: Array<{ id: string; claim: string }> = []
+  try {
+    for (const e of scanEntries()) {
+      if (String(e?.status || '') !== '有效' || e?.expired) continue
+      if (String(e?.project || '').trim() !== pid) continue
+      if (String(e?.type || '').trim() !== '教训') continue
+      const claim = String(e?.claim || '').replace(/\s+/g, ' ').trim()
+      if (!claim) continue
+      lessons.push({ id: String(e?.id || ''), claim })
+      if (lessons.length >= 3) break
+    }
+  } catch { /* 记忆读不到就不占位（计划证据包不因为记忆坏了而出不来） */ }
+  if (lessons.length) {
+    out.push('', '## 硬证据 5 · 这个项目踩过的教训（别再踩；≤3）')
+    for (const l of lessons) out.push(`- ${l.claim}（${l.id}）`)
   }
 
   if (!out.length) return ''

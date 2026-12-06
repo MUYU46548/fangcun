@@ -29,6 +29,8 @@ import { readContractFile, repoOfProject } from './tripBoard'
 import * as logs from './logs'
 // 2026-12-05（抄 WorkBuddy 规划入口第 2 刀）：规划派单自动带硬证据包
 import { buildPlanEvidence } from './planEvidence'
+// 2026-12-06（P25 记忆不丢）：项目记忆进派单包；无记忆 / 读不到必须分开写。
+import { memoryBriefing } from './memory'
 // 2026-11-24：把「该 AI 干的活」从用户通知面板搬进派单任务书（见 §6b）
 import * as notificationsSvc from './notifications'
 import { ensureDispatchSecret, newDispatchNonce, signDispatch } from './dispatchSign'
@@ -648,6 +650,26 @@ export function buildContextPack(
       out.push('')
     }
   } catch { /* 读不到通知不该让整份任务书挂掉 */ }
+
+  // ── ⑥c 项目记忆（2026-12-06 · P25）────────────────────────────────
+  // 病根：项目记忆只注入 DSH 的 `fangcun_context`，**派单包一条都不带** ——
+  // 派出去的 agent 不知道这个项目踩过什么坑、哪版是好的，于是重问 / 重踩。
+  //
+  // 三条口径：
+  //   ① 只带 ≤5 条 claim（完整证据在记忆库，按 id 自己取）；
+  //   ② **无相关记忆**（库里没有这个项目的）与**读不到**（读失败）必须分开写 ——
+  //      写成同一句会让 agent 以为项目没记忆，或反过来以为记忆坏了；
+  //   ③ 只读（`record:false`）：预览拼包不该把使用强度刷上去、自我固化 top-N。
+  out.push('## 6c. 项目记忆（这个项目专属；不是全局核心）')
+  try {
+    const brief = memoryBriefing(pid, 5, { record: false })
+    const items = Array.isArray(brief?.items) ? brief.items.slice(0, 5) : []
+    if (!items.length) out.push('- 无相关记忆（不是读不到）')
+    else for (const it of items) out.push(`- ${String(it.claim || it.title || '')}（${String(it.id || '')}）`)
+  } catch {
+    out.push('- 读不到项目记忆（不是“无相关记忆”）')
+  }
+  out.push('')
 
   // ── ⑦ 干活时的硬约束 ────────────────────────────────────────────
   //

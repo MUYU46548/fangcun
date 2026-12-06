@@ -1058,6 +1058,8 @@ import { buildPlanTaskBook, type PlanMode } from '../shared/planDispatch'
 import { planLastKey } from '../shared/planContinue'
 // 2026-12-06（P23）：已冻结阶段卡 → 这一格的施工单（只带这一格，纯文本生成）
 import { buildStageTaskBook } from '../shared/stageDispatch'
+// 2026-12-06（P25）：阶段单带「项目记忆 / 已拍板」——决策归属与主进程同一份判法
+import { decisionMatchesProject } from '../shared/decisionScope'
 // 分层架构图纯函数（2026-10-13 方案 A）：值来自任务 frontmatter 的 `架构`（JSON 字符串）。
 // 与 blockers/boardCards 同款 —— 算法在 shared/，组件只接线。
 import { buildLayerDiagram } from '../shared/layerDiagram'
@@ -5048,6 +5050,32 @@ async function dispatchStage(payload: { file?: string; project?: string; stage?:
   if (!project) { showToast('这一格不知道属于哪个项目 —— 先看计划卡文件名', 'error'); return }
   if (!stage?.id) { showToast('这一格缺阶段 id —— 没发，先查计划卡', 'error'); return }
   let book = ''
+  // 2026-12-06（P25）：阶段单带「项目记忆 / 已拍板」—— 只带 claim 与决策 id，
+  // 不带证据正文；读失败与“没有”分开标，不许把读失败写成“无相关记忆”。
+  let memories: string[] = []
+  let memoryUnavailable = false
+  try {
+    const br: any = await (window as any).tegula?.memoryBriefing?.(project, { limit: 5 })
+    memories = (Array.isArray(br?.items) ? br.items : [])
+      .slice(0, 5)
+      .map((x: any) => `${String(x?.claim || x?.title || '')}（${String(x?.id || '')}）`)
+      .filter((s: string) => s.trim() && !s.startsWith('（'))
+  } catch { memoryUnavailable = true }
+  let decisions: string[] = []
+  let decisionsUnavailable = false
+  try {
+    const r: any = await (window as any).tegula?.decisionList?.()
+    const list = Array.isArray(r?.items) ? r.items : (Array.isArray(r) ? r : [])
+    const alias = new Map<string, string>()
+    for (const p of projects.value || []) alias.set(String((p as any).id), String((p as any).name || (p as any).id))
+    decisions = list
+      .filter((d: any) => String(d?.状态 || d?.status || '') === '有效'
+        && decisionMatchesProject(d?.项目, project, alias))
+      .sort((a: any, b: any) => String(b?.日期 || '').localeCompare(String(a?.日期 || '')))
+      .slice(0, 2)
+      .map((d: any) => String(d?.id || ''))
+      .filter(Boolean)
+  } catch { decisionsUnavailable = true }
   try {
     book = buildStageTaskBook({
       project,
@@ -5059,6 +5087,10 @@ async function dispatchStage(payload: { file?: string; project?: string; stage?:
       approach: Array.isArray(stage.approach) ? stage.approach : [],
       copyRows: Array.isArray(stage.copyRows) ? stage.copyRows : [],
       criteria: Array.isArray(stage.criteria) ? stage.criteria : [],
+      memories,
+      memoryUnavailable,
+      decisions,
+      decisionsUnavailable,
     })
   } catch (e: any) {
     showToast('没生成施工单：' + (e?.message || e), 'error')

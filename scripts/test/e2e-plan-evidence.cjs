@@ -54,6 +54,20 @@ fs.writeFileSync(path.join(CLAIMS, 'mem-base.md'), [
   '产物: path=build/baseline/world.png sha256=' + 'a'.repeat(64), '',
 ].join('\n'), 'utf-8')
 
+// 教训（P25）：本项目 4 条（只取 ≤3）+ 别的项目 1 条 + 一条纪律（不算教训）
+function claim(id, type, project, text) {
+  return [
+    '---', `id: ${id}`, `类型: ${type}`, `项目: ${project}`, '状态: 有效',
+    '可信度: 0.8', '重要度: 4', '时间: 2026-12-01T10:00:00+08:00', '---', '',
+    '## 记忆', '', text, '', '## 证据', '', '测试夹具。', '',
+  ].join('\n')
+}
+for (let i = 1; i <= 4; i++) {
+  fs.writeFileSync(path.join(CLAIMS, `mem-lesson-${i}.md`), claim(`mem-lesson-${i}`, '教训', 'demo', `本项目教训 ${i}`), 'utf-8')
+}
+fs.writeFileSync(path.join(CLAIMS, 'mem-lesson-other.md'), claim('mem-lesson-other', '教训', 'other', '别的项目教训'), 'utf-8')
+fs.writeFileSync(path.join(CLAIMS, 'mem-rule-demo.md'), claim('mem-rule-demo', '纪律', 'demo', '本项目纪律'), 'utf-8')
+
 const origResolve = Module._resolveFilename
 Module._resolveFilename = function (request, ...rest) {
   if (request === 'electron') return path.join(REPO, 'scripts', 'test', 'electron-stub.cjs')
@@ -72,6 +86,14 @@ check('★★ 未完成卡：进行中 + 待办都在', text.includes('doing') &
 check('★★ 完成卡 / 别的项目不进包', !text.includes('done') && !text.includes('other'))
 check('★★ 被驳回卡带驳回理由', /reject/.test(text) && /方向错/.test(text))
 check('★★ 基线从 claim 的产物行来', text.includes('build/baseline/world.png') && text.includes('aaaa'))
+// 教训（P25）：本项目、只取 ≤3、不混别的项目、不把纪律当教训
+const lessonBlock = text.split('## 硬证据 5')[1] || ''
+const lessonLines = lessonBlock.split('\n').filter((l) => l.startsWith('- '))
+check('★★ 本项目教训进包', /本项目教训/.test(text), text.slice(-300))
+check('★★ 教训最多 3 条（夹具 4 条只取 3）', lessonLines.length === 3, JSON.stringify(lessonLines))
+check('★★ 别的项目的教训**不许**混进来', !/别的项目教训/.test(text))
+check('★ 纪律不算教训（第 ⑤ 块只收教训）', !/本项目纪律/.test(text))
+check('★ 教训带 mem- id（能按 id 取证据）', /mem-lesson-\d/.test(text))
 check('★★ 不出现「## 下一步」（日志下一步不是证据）', !/##\s*下一步/.test(text), text.slice(0, 200))
 check('★ 空项目返回空串（不制造空标题）', buildPlanEvidence('nobody') === '', JSON.stringify(buildPlanEvidence('nobody')))
 
