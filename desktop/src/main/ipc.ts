@@ -11,6 +11,7 @@ import * as tasks from './data/tasks'
 import * as todosService from './services/todos'
 import * as ideasService from './services/ideas'
 import * as logsService from './services/logs'
+import * as planAttachments from './services/planAttachments'
 // 2026-12-05（卡 阻塞 v8）：挂旗 / 停摆 / 项目本周 —— 数据层在 services/blockFlags
 import * as blockFlags from './services/blockFlags'
 // 记忆层（2026-11-17）：界面读口。写口暂不开 —— 原文逐字录入靠 agent 落盘，
@@ -1437,6 +1438,32 @@ export function registerIpcHandlers(): void {
   // 解除关联（文件留在磁盘上，见 detachAttachment 注释）
   guardedHandle('logs:detachAttachment', (_event, logId: string, rel: string) =>
     logsService.detachAttachment(String(logId || ''), String(rel || '')))
+
+  // ── 规划附件（2026-12-06 · 卡 51fab4c5）────────────────────────────
+  // 与日志附件**分开**：日志是用户私人笔记本，规划附件混进去会污染日志。
+  // 三条入口（选择 / 拖入 / 粘贴）全走这里；落盘与路径安全只在 services/planAttachments 一处判。
+  guardedHandle('planAttachment:pick', async (_event, planId: string) => {
+    const picked = await pickFilesForAttach('选择要放进这次规划的附件（截图 / 报告 / 参考文件）')
+    if (picked.canceled || !picked.filePaths.length) return { ok: false, error: 'canceled', items: [] }
+    const r = planAttachments.copyPlanAttachments(String(planId || ''), picked.filePaths)
+    if (r.added) appLog.info('plan', `规划附件 ${planId} 新增 ${r.added} 个`)
+    return r
+  })
+  guardedHandle('planAttachment:copy', (_event, planId: string, sources?: string[]) => {
+    const r = planAttachments.copyPlanAttachments(String(planId || ''), Array.isArray(sources) ? sources : [])
+    if (r.added) appLog.info('plan', `规划附件 ${planId} 新增 ${r.added} 个`)
+    return r
+  })
+  guardedHandle('planAttachment:paste', (_event, planId: string, items: any) => {
+    const r = planAttachments.copyPlanAttachmentData(String(planId || ''), Array.isArray(items) ? items : [])
+    if (r.added) appLog.info('plan', `规划附件 ${planId} 粘贴 ${r.added} 个`)
+    return r
+  })
+  guardedHandle('planAttachment:list', (_event, planId: string, rels?: string[]) => ({
+    ok: true, items: planAttachments.listPlanAttachments(String(planId || ''), Array.isArray(rels) ? rels : undefined),
+  }))
+  guardedHandle('planAttachment:remove', (_event, planId: string, rel: string) =>
+    planAttachments.removePlanAttachment(String(planId || ''), String(rel || '')))
 
   // 预览用 data URL；超大文件由 logs.ts 返回 tooLarge，界面改给“用系统程序打开”
   guardedHandle('logs:attachmentData', (_event, rel: string) =>

@@ -294,6 +294,16 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
     ipcRenderer.invoke('logs:attachData', logId, items),
   /** 解除关联（文件不删） */
   logsDetachAttachment: (logId: string, rel: string) => ipcRenderer.invoke('logs:detachAttachment', logId, rel),
+
+  // ── 规划附件（2026-12-06 · 卡 51fab4c5）──────────────────────────
+  // 三条入口：pick（系统选文件框）/ copy（已选路径）/ paste（拖入、粘贴的 data URL）。
+  // 落盘、路径安全、缺失标记都在主进程 services/planAttachments；渲染层只拿相对路径。
+  planAttachmentPick: (planId: string) => ipcRenderer.invoke('planAttachment:pick', planId),
+  planAttachmentCopy: (planId: string, sources: string[]) => ipcRenderer.invoke('planAttachment:copy', planId, sources),
+  planAttachmentPaste: (planId: string, items: Array<{ name?: string; dataUrl: string }>) =>
+    ipcRenderer.invoke('planAttachment:paste', planId, items),
+  planAttachmentList: (planId: string, rels?: string[]) => ipcRenderer.invoke('planAttachment:list', planId, rels),
+  planAttachmentRemove: (planId: string, rel: string) => ipcRenderer.invoke('planAttachment:remove', planId, rel),
   /** 附件 → data URL（预览唯一通道）；超大文件返回 tooLarge */
   logsAttachmentData: (rel: string) => ipcRenderer.invoke('logs:attachmentData', rel),
   /** 用系统程序打开附件 */

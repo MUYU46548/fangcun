@@ -4982,7 +4982,7 @@ async function loadPlanDialogDecks(pid: string): Promise<void> {
 }
 
 /** 弹窗里的发送：任务书生成失败（引导词不合法等）当场说，不静默发一份坏派单 */
-async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decision: string; better: string }): Promise<void> {
+async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decision: string; better: string; attachments?: any[] }): Promise<void> {
   const d = planDlg.value
   if (!d) return
   let taskBook = ''
@@ -4991,6 +4991,8 @@ async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decisi
       project: d.project, projectName: d.name, mode: payload.mode, focus: payload.focus,
       // 2026-12-05（抄 WorkBuddy 规划入口）：两问进任务书，不再让 agent 自己猜"这次为什么规划"
       decision: payload.decision, better: payload.better,
+      // 2026-12-06（卡 51fab4c5）：附件绝对路径进任务书；缺失的也必须写出来
+      attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
     })
   } catch (e: any) {
     showToast('没生成任务书：' + (e?.message || e), 'error')

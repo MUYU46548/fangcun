@@ -12,7 +12,8 @@
 -->
 <template>
   <div class="overlay" @mousedown.self="emit('close')">
-    <div class="plan-send" data-plan-send>
+    <div class="plan-send" data-plan-send @paste="onPaste"
+      @dragenter.prevent="onDragEnter" @dragleave="onDragLeave" @dragover.prevent @drop.prevent="onDrop">
       <div class="ps-hd">
         <b>让 DSH 做规划 · {{ projectName || project }}</b>
         <span class="ps-sub">会写一份规划派单，并在 DSH 里开一个新会话；DSH 会用你配置的模型读仓库，可能产生真实费用。</span>
@@ -63,6 +64,22 @@
         <span v-else class="ps-warn">这个项目还没有已批准的澄清卷{{ mode === 'full' ? ' —— 全项目规划会先出卷，不会直接出阶段' : '（定向规划不要求先有卷）' }}</span>
       </div>
 
+      <!-- 规划附件（2026-12-06 · 卡 51fab4c5）：拖入 / 粘贴 / 选择三条入口；
+           文件复制进 task-data/plans/_attachments/<planId>/，任务书带绝对路径。 -->
+      <div class="ps-attach" :class="{ on: dragOver }">
+        <div class="ps-lb">附件（可选）</div>
+        <div class="ps-hint">
+          拖文件到这里 / 在弹窗里 Ctrl+V 粘贴截图 / <button type="button" class="ps-link" @click="pick">选择文件</button>
+          —— 会复制进方寸数据目录，任务书里给 agent 绝对路径。
+        </div>
+        <div v-if="attachError" class="ps-bad">{{ attachError }}</div>
+        <div v-for="a in attachments" :key="a.rel" class="ps-attach-row">
+          <span class="ps-attach-name" :class="{ bad: a.missing }" :title="a.abs">{{ a.name }}</span>
+          <span class="ps-hint">{{ a.missing ? '缺失' : sizeText(a.size) }}</span>
+          <button type="button" class="ps-link" @click="remove(a.rel)">移除</button>
+        </div>
+      </div>
+
       <div v-if="blockedReason" class="ps-bad">{{ blockedReason }}</div>
 
       <div class="ps-ft">
@@ -78,7 +95,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import Button from './ui/Button.vue'
-import { normalizePlanFocus, type PlanMode } from '../../shared/planDispatch'
+import { normalizePlanFocus, type PlanMode, type PlanAttachmentRef } from '../../shared/planDispatch'
 
 const props = defineProps<{
   project: string
@@ -90,7 +107,13 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'send', payload: { mode: PlanMode; focus: string; decision: string; better: string }): void
+  (e: 'send', payload: {
+    mode: PlanMode
+    focus: string
+    decision: string
+    better: string
+    attachments: PlanAttachmentRef[]
+  }): void
 }>()
 
 const mode = ref<PlanMode>('targeted')
@@ -113,6 +136,104 @@ const canSend = computed(() => {
 // 对别的项目就是噪音 —— 方寸要发布，不能把自己的内容当成通用示例。
 // 用户原话：「如果是写死的不如不写」。所以不猜、不推荐，留空让用户自己写。
 
+// ── 规划附件（2026-12-06 · 卡 51fab4c5）──────────────────────────────
+// 落盘与路径安全全在主进程；这里只负责三条入口（选择 / 拖入 / 粘贴）与展示。
+const planId = `plan-${String(props.project || 'p').replace(/[^\w.-]/g, '_')}-${Date.now().toString(36)}`
+const attachments = ref<PlanAttachmentRef[]>([])
+const attachError = ref('')
+const dragOver = ref(false)
+let dragDepth = 0
+const api = () => (window as any).tegula
+
+function sizeText(n?: number): string {
+  const v = Number(n) || 0
+  if (v < 1024) return `${v} B`
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`
+  return `${(v / 1024 / 1024).toFixed(1)} MB`
+}
+
+function mergeItems(items: any[]): void {
+  const byRel = new Map(attachments.value.map((x) => [x.rel, x]))
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it?.rel) continue
+    byRel.set(String(it.rel), {
+      rel: String(it.rel),
+      abs: String(it.abs || ''),
+      name: String(it.name || ''),
+      size: Number(it.size) || 0,
+      missing: !!it.missing,
+    })
+  }
+  attachments.value = [...byRel.values()]
+}
+
+async function pick(): Promise<void> {
+  attachError.value = ''
+  try {
+    const r: any = await api()?.planAttachmentPick?.(planId)
+    if (r?.error === 'canceled') return
+    if (!r?.ok && !(r?.items || []).length) { attachError.value = `选择失败：${r?.error || '未知原因'}`; return }
+    mergeItems(r?.items || [])
+    if (Array.isArray(r?.errors) && r.errors.length) attachError.value = r.errors.join('；')
+  } catch (e: any) {
+    attachError.value = `选择失败：${e?.message || e}`
+  }
+}
+
+function readDataUrl(f: File): Promise<{ name: string; dataUrl: string } | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve({ name: f.name || `粘贴-${Date.now()}`, dataUrl: String(reader.result || '') })
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(f)
+  })
+}
+
+async function acceptFiles(files: File[], word: string): Promise<void> {
+  if (!files.length) return
+  attachError.value = ''
+  const items = (await Promise.all(files.map(readDataUrl))).filter(Boolean) as Array<{ name: string; dataUrl: string }>
+  if (!items.length) { attachError.value = `${word}的文件读不出来（可能太大）`; return }
+  try {
+    const r: any = await api()?.planAttachmentPaste?.(planId, items)
+    mergeItems(r?.items || [])
+    if (Array.isArray(r?.errors) && r.errors.length) attachError.value = r.errors.join('；')
+  } catch (e: any) {
+    attachError.value = `${word}失败：${e?.message || e}`
+  }
+}
+
+function onDragEnter(): void {
+  dragDepth++
+  dragOver.value = true
+}
+function onDragLeave(): void {
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (!dragDepth) dragOver.value = false
+}
+function onDrop(ev: DragEvent): void {
+  dragDepth = 0
+  dragOver.value = false
+  const files = Array.from(ev.dataTransfer?.files || [])
+  if (files.length) void acceptFiles(files, '拖入')
+}
+function onPaste(ev: ClipboardEvent): void {
+  const files = Array.from(ev.clipboardData?.files || [])
+  if (!files.length) return // 粘文字照常走默认行为
+  ev.preventDefault()
+  void acceptFiles(files, '粘贴')
+}
+async function remove(rel: string): Promise<void> {
+  attachError.value = ''
+  try {
+    const r: any = await api()?.planAttachmentRemove?.(planId, rel)
+    if (!r?.ok) { attachError.value = `移除失败：${r?.error || '未知原因'}`; return }
+    attachments.value = attachments.value.filter((x) => x.rel !== rel)
+  } catch (e: any) {
+    attachError.value = `移除失败：${e?.message || e}`
+  }
+}
+
 function send(): void {
   if (!canSend.value) return
   emit('send', {
@@ -120,6 +241,11 @@ function send(): void {
     focus: focusResult.value.focus,
     decision: decision.value.trim(),
     better: better.value.trim(),
+    // 只传裸对象：Vue 响应式代理过 contextBridge 会抛 clone 错误（本仓已栽过）
+    attachments: attachments.value.map((x) => ({
+      rel: String(x.rel), abs: String(x.abs), name: String(x.name || ''),
+      size: Number(x.size) || 0, missing: !!x.missing,
+    })),
   })
 }
 </script>
@@ -167,6 +293,13 @@ function send(): void {
   resize: vertical;
 }
 .ps-deck { margin: 2px 0 10px; font-size: 12px; line-height: 1.65; }
+.ps-attach { margin: 2px 0 10px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 9px; }
+.ps-attach.on { border-color: var(--accent); background: var(--tint-2); }
+.ps-link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0 2px; font: inherit; }
+.ps-link:hover { text-decoration: underline; }
+.ps-attach-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; font-size: 12px; }
+.ps-attach-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-attach-name.bad { color: var(--danger); }
 .ps-hint { color: var(--muted); font-size: 12px; line-height: 1.65; }
 .ps-ok { color: var(--success); }
 .ps-warn { color: var(--warning); }

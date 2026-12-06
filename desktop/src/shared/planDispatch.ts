@@ -34,6 +34,19 @@ export const PLAN_MODE_LABELS: Record<PlanMode, string> = {
 /** 引导词上限：够写清一块范围，又不至于把整份任务书变成另一篇文档 */
 export const PLAN_FOCUS_MAX = 500
 
+export interface PlanAttachmentRef {
+  /** 相对数据根的路径（卡上存这个） */
+  rel: string
+  /** 绝对路径（任务书给 agent 直接打开） */
+  abs: string
+  name?: string
+  size?: number
+  /** 卡上记了、盘上没了 —— 必须显式标“缺失”，不许静默省略 */
+  missing?: boolean
+  /** agent 已经读过（默认未读） */
+  read?: boolean
+}
+
 export interface PlanDispatchInput {
   project: string
   projectName?: string
@@ -45,6 +58,8 @@ export interface PlanDispatchInput {
   better?: string
   /** `YYYY-MM-DD`；不传 = 取运行环境的本地日期（测试必须传，否则断言会随日期漂） */
   today?: string
+  /** 2026-12-06（卡 51fab4c5）：规划附件（原始路径由主进程复制进数据目录后得到） */
+  attachments?: PlanAttachmentRef[]
 }
 
 export interface PlanFocusResult {
@@ -128,6 +143,42 @@ function planTargetSection(input: PlanDispatchInput): string {
   ].join('\n')
 }
 
+/**
+ * 规划附件（2026-12-06 · 卡 51fab4c5）。
+ *
+ * 口径（全部可机检）：
+ *   · 每条附件一行，条数 == 卡上 `attachments.length`；
+ *   · 一律给**绝对路径**（agent 用文件读取工具打开，不要 base64 内联）；
+ *   · 未读 / 已读 / 缺失三种标记必须出现；缺失**不许静默省略**。
+ * 没有附件时整节不出现（不给 agent 一个空标题）。
+ */
+function formatBytes(n: number): string {
+  const v = Number(n) || 0
+  if (v < 1024) return `${v} B`
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`
+  return `${(v / 1024 / 1024).toFixed(1)} MB`
+}
+
+export function planAttachmentsSection(items: PlanAttachmentRef[] | undefined): string {
+  const rows = (Array.isArray(items) ? items : [])
+    .filter((x) => x && (x.abs || x.rel))
+    .map((x) => {
+      const abs = String(x.abs || x.rel || '').trim()
+      const mark = x.missing ? '缺失' : (x.read ? '已读' : '未读')
+      const tail = x.missing
+        ? '（卡上记了，但盘上没了）'
+        : (Number.isFinite(Number(x.size)) ? `（${formatBytes(Number(x.size))}）` : '')
+      return `- [${mark}] ${abs}${tail}`
+    })
+  if (!rows.length) return ''
+  return [
+    '## 附件（用文件读取工具按绝对路径打开；不要 base64 内联）',
+    '',
+    ...rows,
+    '',
+  ].join('\n')
+}
+
 export function buildFullPlanTaskBook(input: PlanDispatchInput): string {
   const pid = String(input.project || '').trim()
   const label = projectLabel(pid, input.projectName)
@@ -140,6 +191,7 @@ export function buildFullPlanTaskBook(input: PlanDispatchInput): string {
     '这次是「全项目规划」，不是马上改代码。**以本任务书为准；后面若出现旧的规划话术（一张规划卡 / plan_submit 攒整份草案），一律作废。**',
     '',
     planTargetSection(input),
+    ...(planAttachmentsSection(input.attachments) ? [planAttachmentsSection(input.attachments)] : []),
     '## 落地顺序（不许跳步）',
     '',
     `1. **先查澄清卷**：\`qn_list(project="${pid}")\`。`,
@@ -202,6 +254,7 @@ export function buildTargetedPlanTaskBook(input: PlanDispatchInput): string {
     '需要材料时用 `fangcun_search` / `fangcun_memory_search`。',
     '',
     planTargetSection(input),
+    ...(planAttachmentsSection(input.attachments) ? [planAttachmentsSection(input.attachments)] : []),
     '## 产出（不建阶段卡、不改代码）',
     '',
     '- 现状与问题（≤5 条，每条带依据）',
