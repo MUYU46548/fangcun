@@ -210,6 +210,8 @@ export interface NewTaskFields {
    * 不传 = 普通任务（旧卡零影响）。界面任务列表会按 `shared/planMemo` 的口径过滤掉它。
    */
   type?: string
+  /** 规划附件（2026-12-06 · 卡 51fab4c5）：相对数据根的路径，文件本体在 plans/_attachments/ */
+  attachments?: string[]
 }
 
 /**
@@ -277,6 +279,8 @@ export function createTask(fields: NewTaskFields): Task {
     created: now,
     updated: now,
     blockers: fields.blockers || [],
+    // 2026-12-06（卡 51fab4c5）：附件只存相对路径；复制/删除在 services/planAttachments。
+    attachments: Array.isArray(fields.attachments) ? fields.attachments.map(String) : [],
     deadline: fields.deadline || undefined,
   }
   if (clarify) (fm as any).clarify = clarify

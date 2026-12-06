@@ -91,6 +91,26 @@ function main() {
   const badData = att.copyPlanAttachmentData('plan-2', [{ name: 'x', dataUrl: 'not-a-data-url' }])
   check('★★ 不是 base64 data URL → 拒（不猜）', badData.added === 0 && badData.errors.length === 1)
 
+  // ── ④b 卡上 attachments 字段（plan-memo 也能挂）────────────────────
+  const srcCard = path.join(TMP, '卡附件.png')
+  fs.writeFileSync(srcCard, Buffer.alloc(16, 2))
+  const r4 = att.copyPlanAttachments('plan-4', [srcCard])
+  fs.writeFileSync(path.join(DATA, 'task-data', 'memo-attach.md'), [
+    '---', 'id: memo-attach', '标题: 带附件的规划备忘', '项目: [p]', '状态: 待审批',
+    'type: plan-memo', 'attachments:', `  - ${r4.items[0].rel}`, '---', '## 方案', '- [ ] x', '',
+  ].join('\n'), 'utf-8')
+  const tasks = require(path.join(DIST, 'main', 'data', 'tasks.js'))
+  const memo = tasks.readTask('memo-attach')
+  check('★★ 卡 frontmatter 读出 attachments 数组', Array.isArray(memo?.fm?.attachments) && memo.fm.attachments.length === 1,
+    JSON.stringify(memo?.fm?.attachments))
+  const bookFromCard = buildPlanTaskBook({
+    project: 'p', mode: 'full', decision: 'd', better: 'b', today: '2026-12-06',
+    attachments: att.listPlanAttachments('plan-4', memo.fm.attachments),
+  })
+  const cardRows = (bookFromCard.split('## 附件（')[1] || '').split('\n').filter((l) => l.startsWith('- ['))
+  check('★★ 任务书附件条数 == 卡上 attachments.length', cardRows.length === memo.fm.attachments.length,
+    `${cardRows.length} vs ${memo.fm.attachments.length}`)
+
   // ── ⑤ 任务书：绝对路径 + 三种标记 + 条数一致 ──────────────────────
   const items = [
     { rel: 'task-data/plans/_attachments/plan-3/a.png', abs: 'C:/data/a.png', name: 'a.png', size: 2048, missing: false },

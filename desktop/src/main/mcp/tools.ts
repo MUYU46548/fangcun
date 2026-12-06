@@ -1321,6 +1321,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           body: args.body,
           clarify: args.clarify,
           type: args.type,
+          attachments: Array.isArray(args.attachments) ? args.attachments.map((x: any) => String(x)) : undefined,
         })
         return { content: [{ type: 'text', text: JSON.stringify({ ok: true, id: task.id }) }] }
       } catch (e: any) {

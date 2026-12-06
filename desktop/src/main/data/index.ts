@@ -415,6 +415,8 @@ export interface TaskFrontmatter {
   updated?: string
   expected_update?: string  // optimistic lock
   blockers?: string[]
+  /** 规划附件（2026-12-06 · 卡 51fab4c5）：相对数据根的路径；文件本体在 task-data/plans/_attachments/ */
+  attachments?: string[]
   /** 澄清卷名（2026-11-11 · 进队列锁）：声明了就必须过闸才能变「待办」 */
   clarify?: string
   [key: string]: unknown
@@ -654,7 +656,7 @@ const FM_ORDER = [
   //   dispatch_time 挨着更易读）。真正决定"会不会丢"的是别名表里的中文键映射：
   //   少了 `'认领人': 'claimed_by'`，写回去会变成英文键，Python 侧就读不到。
   'dispatch_time', 'claimed_by', 'claimed_at', 'agent', 'review_checklist', 'budget', 'cron', 'context',
-  'type', 'plan_status', 'attribution', 'clarify',
+  'type', 'plan_status', 'attribution', 'clarify', 'attachments',
 ]
 
 export function parseRegistry(includeReleased = true): any[] {
