@@ -13,6 +13,8 @@ import { buildExternalUsageRecord, isUsageReportOk } from '../../shared/usageRep
 // ⚠ 「在制上限」那道闸 2026-11-29 暮雨否掉并撤回 —— 进行中几张是工作习惯，产品不该硬拦。
 import { interrogationGate, closureGate, planInterrogationGate, PLAN_INTERROGATION_BRIEF, inquiryGate, INQUIRY_BRIEF, isPlanningCard } from '../../shared/interrogation'
 import { isPlanMemo, planMemoStatusOf } from '../../shared/planMemo'
+// 2026-12-06（P26）：交付前结论卡（默认关；只有 reviewVerdictProjects 点名的项目才要求）
+import { reviewGate, verdictIdOf, REVIEW_VERDICT_TYPE } from '../../shared/reviewVerdict'
 import { recordRead, readStats } from './usage'
 // 行为审计（2026-11-14 · 卡「拷问 AI」）：纯逻辑在 shared，持久层在 services
 import { auditRound, auditReportText, observedFromReadStats, auditObserved } from '../../shared/behaviorAudit'
@@ -74,6 +76,48 @@ function reworkOf(fm: any): { is_rework: boolean; reason: string } {
   const at = String(fm?.reject_at ?? fm?.['驳回时间'] ?? '').trim()
   const log = String(fm?.result_log ?? fm?.['结果记录'] ?? '')
   return { is_rework: !!(reason || at || /驳回/.test(log)), reason }
+}
+
+/** 卡上的项目 id（数组取第一个；与 notifier/contextPack 同一口径的简化版） */
+function projectIdOfTask(t: any): string {
+  const raw = t?.fm?.project ?? t?.fm?.['项目']
+  return (Array.isArray(raw) ? String(raw[0] || '') : String(raw || '')).trim()
+}
+
+/** 开了「交付前结论卡」的项目（默认空 = 全关；坏值不当成开） */
+function reviewEnabledProjects(): string[] {
+  try {
+    const raw = getPref('reviewVerdictProjects')
+    if (Array.isArray(raw)) return raw.map((x) => String(x || '').trim()).filter(Boolean)
+    return String(raw || '').split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean)
+  } catch { return [] }
+}
+
+/**
+ * 读目标卡关联的结论卡正文。关联写法二选一：
+ *   · 正文 `- 结论卡：<id>`
+ *   · frontmatter `review_verdict: <id>`
+ * 关掉的项目不读盘、不拦；关联的卡不存在/不是结论卡 → 当“没关联”。
+ */
+function reviewCheckForCard(cur: any, nextBody: string, want: string) {
+  const enabled = reviewEnabledProjects()
+  const project = projectIdOfTask(cur)
+  if (!enabled.includes(project)) return reviewGate(String(want), project, enabled, null)
+  const id = verdictIdOf(
+    String(nextBody || ''),
+    String((cur?.fm as any)?.review_verdict ?? (cur?.fm as any)?.['结论卡'] ?? ''),
+  )
+  let verdictBody: string | null = null
+  if (id) {
+    try {
+      const v = tasks.readTask(id)
+      const type = String((v?.fm as any)?.type ?? '').trim().toLowerCase()
+      if (v && (type === REVIEW_VERDICT_TYPE || String(v.body || '').includes('## 结论卡'))) {
+        verdictBody = String(v.body || '')
+      }
+    } catch { /* 结论卡读不到 = 没关联；闸会要求先补 */ }
+  }
+  return reviewGate(String(want), project, enabled, verdictBody)
 }
 
 // ── Tool Definitions ────────────────────────────────────────────────────
@@ -1558,6 +1602,17 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             hint: INQUIRY_BRIEF,
           }) }], isError: true }
         }
+        if (String(nextFields.status) === '待验收') {
+          const rv = reviewCheckForCard(cur, nextBody, '待验收')
+          if (rv.required && !rv.ok) {
+            return { content: [{ type: 'text', text: JSON.stringify({
+              ok: false,
+              code: rv.code,
+              error: rv.error,
+              check: rv.check || null,
+            }) }], isError: true }
+          }
+        }
       }
       // 方案拷问（2026-12-05）：规划备忘被**改成**「待审批」也要过六问闸。
       // 只拦 agent 面；已经是「待审批」的旧备忘不回头补作业（改正文不受影响，只要不重复送审）。
@@ -1642,6 +1697,18 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
               weak: ig.weak,
               hint: INQUIRY_BRIEF,
             }) }], isError: true }
+          }
+          // 交付前结论卡（P26）：默认关；开了的项目必须关联一张结论=通过且带证据的卡。
+          if (want === '待验收') {
+            const rv = reviewCheckForCard(cur, cur.body, want)
+            if (rv.required && !rv.ok) {
+              return { content: [{ type: 'text', text: JSON.stringify({
+                ok: false,
+                code: rv.code,
+                error: rv.error,
+                check: rv.check || null,
+              }) }], isError: true }
+            }
           }
         }
       }
