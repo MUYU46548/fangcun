@@ -6504,7 +6504,8 @@ function openRelay(src: any): void {
     // 2026-10-30（暮雨第 6 条）：会话 ID 创建时就能填，不再"建完再点编辑"。
     // **不继承源** —— 源里那个 ID 属于上一段会话，继承过来就是假账。
     sessionId: '',
-    // 卡 001：优先级随接力继承（下一段跟上一段一样要紧；不想要就在新日志里改）
+    // 卡 001：优先级随接力继承（下一段跟上一段一样要紧）；2026-12-06 起对话框里可直接改
+    // （暮雨：「日志接力不能改优先级……还在逼我先创建再改」），不想要就在框里选，不必建完再编辑。
     priority: src.priority || '',
     archiveSource: true,
     completeSourceTasks: false,
@@ -6521,6 +6522,9 @@ function openRelay(src: any): void {
     agentName: String(r.agentName || '').trim(),
     prevAgentName: String(r.prevAgentName || '').trim(),
     sessionId: String(r.sessionId || '').trim(),
+    // 优先级也进快照（2026-12-06）：只改了优先级就点遮罩/取消时，必须出防丢条 ——
+    // 否则"改完被静默丢掉"会让人以为它没生效，又退回"先创建再改"。
+    priority: String(r.priority || '').trim(),
     taskIds: [...(r.taskIds || [])].sort().join(','),
     archiveSource: !!r.archiveSource,
     completeSourceTasks: !!r.completeSourceTasks,
@@ -6566,6 +6570,7 @@ function relayChanges(r: any): string[] {
   if (t(r.prevAgentName) !== ini.prevAgentName) ch.push('上次执行 Agent')
   if (t(r.agentName) !== ini.agentName) ch.push('本次执行 Agent')
   if (t(r.sessionId) !== ini.sessionId) ch.push('会话 ID')
+  if (t(r.priority) !== ini.priority) ch.push('优先级')
   if ([...(r.taskIds || [])].sort().join(',') !== ini.taskIds) ch.push('关联任务')
   if (!!r.archiveSource !== ini.archiveSource) ch.push('源归档开关')
   if (!!r.completeSourceTasks !== ini.completeSourceTasks) ch.push('源任务置完成开关')

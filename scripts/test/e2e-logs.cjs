@@ -889,6 +889,22 @@ function main() {
       /executeRelay[\s\S]{0,900}nextSteps: r\.nextSteps/.test(APP))
     check('★ 20261002e：界面不再宣称“下一步已带入”（旧预填文案清干净）',
       !/下一步已带入/.test(APP))
+    // ── 2026-12-06 暮雨：「日志接力不能改优先级……还在逼我先创建再改」──────────
+    //   此前 openRelay 只写 `priority: src.priority`（继承），对话框里**没有这个下拉**——
+    //   想换优先级只能先把新日志建出来，再点编辑改一遍。数据层（logs.ts createLog
+    //   extra.priority）与 executeRelay 早就支持，缺的就是这一个控件。
+    check('★★ 20261206a：接力对话框能直接选优先级（绑定 relay_.priority，四个 option 齐全）',
+      /v-model="relay_\.priority"/.test(RELAY) &&
+      ['<option value="">不标</option>', '<option value="高">高</option>',
+        '<option value="中">中</option>', '<option value="低">低</option>'].every((s) => RELAY.includes(s)),
+      'relay_.priority@' + RELAY.indexOf('relay_.priority'))
+    check('★★ 20261206b：只改优先级也算改动（进 _init 快照 + relayChanges 点名「优先级」）',
+      /priority: String\(r\.priority \|\| ''\)\.trim\(\)/.test(APP) &&
+      /if \(t\(r\.priority\) !== ini\.priority\) ch\.push\('优先级'\)/.test(APP))
+    check('★ 20261206c：选的优先级真落到创建调用（executeRelay 仍带 priority: r.priority）',
+      /executeRelay[\s\S]{0,1400}priority: r\.priority/.test(APP))
+    check('★ 20261206d：默认仍继承源日志（卡 001「下一段跟上一段一样要紧」没被改成留空）',
+      /priority: src\.priority \|\| ''/.test(OPENRELAY))
     // ── 2026-10-03 用户反馈1/2（卡 task-20261003-001/002）─────────────────
     check('★★ 反馈1：接力拆两字段（prevAgentName=上次 + agentName=本次），编辑框不再一字段两义',
       /上次的执行 Agent/.test(APP) && /prevAgentName: r\.prevAgentName/.test(APP) &&

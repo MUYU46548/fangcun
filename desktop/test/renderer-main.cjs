@@ -2391,6 +2391,57 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     await waitFor(`window.__fcTest.calls().some(c => c.name === 'logsSetProject' && c.args[1] === 'demo')`, 5000, 'logsSetProject'),
     String(await js(`JSON.stringify(window.__fcTest.calls().filter(c => c.name === 'logsSetProject'))`)))
 
+  // ── 23.9 接力框能直接改优先级（2026-12-06 · 暮雨：「日志接力不能改优先级……还在逼我先创建再改」）──
+  //   此前 `openRelay` 只写 `priority: src.priority`（继承），框里**没有这个控件** ——
+  //   想换优先级只能先把新日志建出来、再点编辑改一遍。这条验的是整条路：
+  //   框里改 → 点“创建” → 交给 logsCreate 的 extra.priority 必须就是改后的值。
+  await js(`window.__fcTest.setLogs([
+    { id: 'lg-relay-src', title: '待接力的源日志', content: '源', status: 'completed', project: 'demo',
+      priority: '高', created: '2026-09-25T00:00:00.000Z' },
+  ])`)
+  await js(`(() => { const b = [...document.querySelectorAll('.vbtn')].find(x => x.textContent.trim() === '待办'); if (b) b.click(); return !!b })()`)
+  await sleep(200)
+  await js(`(() => { const b = [...document.querySelectorAll('.vbtn')].find(x => x.textContent.trim() === '日志'); if (b) b.click(); return !!b })()`)
+  await waitFor(`!!document.querySelector('main.logs-view .relay-btn')`, 6000, '接力的源日志卡')
+  await js(`window.__fcTest.reset()`)
+  await js(`(() => { const c = [...document.querySelectorAll('main.logs-view .log-card')].find(x => x.textContent.includes('待接力的源日志')); const b = c && c.querySelector('.relay-btn'); if (b) b.click(); return !!b })()`)
+  check('★ 接力框能打开', await waitFor(`!!document.querySelector('#relay-modal')`, 4000, '接力框'))
+  const relayPrioDefault = await js(`(() => { const s = document.querySelector('#relay-modal [data-relay-prio]'); return s ? s.value : 'MISSING' })()`)
+  check('★★ 接力框有优先级下拉，且默认继承源（高）', relayPrioDefault === '高', String(relayPrioDefault))
+  const relayPrioChanged = await js(`(() => {
+    const s = document.querySelector('#relay-modal [data-relay-prio]')
+    const t = document.querySelector('#relay-modal input')
+    if (!s || !t) return false
+    s.value = '低'; s.dispatchEvent(new Event('change', { bubbles: true }))
+    t.value = '接力·优先级真点击'; t.dispatchEvent(new Event('input', { bubbles: true }))
+    return true })()`)
+  check('★ 在接力框里把优先级改成低（不必先创建）', relayPrioChanged === true)
+  await sleep(200)
+  // 只改优先级也必须算“脏”：点遮罩要出「改动还没创建」条（否则改完被静默丢掉 = 白改，
+  // 又会把人推回“先创建再改”）。条子还要**点名“优先级”**，不能只说“有改动”。
+  const relayPrioDiscard = await js(`(async () => {
+    const o = document.querySelector('#relay-overlay')
+    if (!o) return 'NO-OVERLAY'
+    o.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }))
+    await new Promise(r => setTimeout(r, 600))
+    const bar = document.querySelector('#relay-modal .relay-discard')
+    if (!bar) return 'NO-BAR'
+    return bar.textContent.includes('优先级') ? 'BAR-NAMED' : 'BAR-UNNAMED'
+  })()`)
+  check('★★ 只改优先级就点遮罩 → 出「改动还没创建」条并点名「优先级」（不静默丢）',
+    relayPrioDiscard === 'BAR-NAMED', String(relayPrioDiscard))
+  await js(`(() => { const b = [...document.querySelectorAll('#relay-modal .relay-discard button')].find(x => x.textContent.includes('继续填写')); if (b) b.click(); return !!b })()`)
+  await sleep(150)
+  const relayCreated = await js(`(() => { const b = [...document.querySelectorAll('#relay-modal .acts button')].find(x => x.textContent.trim() === '创建'); if (b) b.click(); return !!b })()`)
+  check('★★ 点“创建”后 logsCreate 收到的 priority 是改后的「低」，不是源里的「高」',
+    relayCreated === true && await waitFor(
+      `window.__fcTest.calls().some(c => c.name === 'logsCreate' && c.args[4] && c.args[4].priority === '低')`,
+      5000, 'logsCreate.priority'),
+    String(await js(`JSON.stringify(window.__fcTest.calls().filter(c => c.name === 'logsCreate').map(c => c.args[4] && c.args[4].priority))`)))
+  check('★ 接力框建完就消失（没有留着一条“待再改一次”的尾巴）',
+    await waitFor(`!document.querySelector('#relay-modal')`, 5000, '接力框关闭'),
+    String(await js(`!!document.querySelector('#relay-modal')`)))
+
   // ── 23.5 日志状态模型 + 分区（2026-09-28 用户第 2/5 条）────────────────
   //   用户口径：① “进行中”只能手动打上、可撤销、且**不是完成/归档的前置条件**；
   //             ② 那堆筛选"除了把信息搞得支离破碎以外没什么作用" → 状态改用**分区**表达。

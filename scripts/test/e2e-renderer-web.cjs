@@ -699,7 +699,13 @@ function main() {
       created: '2026-09-28T00:00:00.000Z' },
   ])
   clickText('看板'); await sleep(450); clickText('日志'); await sleep(700)
-  ${extra === 'chain' ? `clickText('按链'); await sleep(700)` : `const rb = all('.relay-btn')[0]; if (rb) rb.click(); await sleep(700)`}` : ''}
+  ${extra === 'chain' ? `clickText('按链'); await sleep(700)` : `const rb = all('.relay-btn')[0]; if (rb) rb.click(); await sleep(700)
+  // 2026-12-06（暮雨：「日志接力不能改优先级……还在逼我先创建再改」）：
+  // 接力框里必须能直接改优先级。这张图的判据是**下拉停在"高"**（源日志没标优先级，
+  // 继承默认是不标）—— 证明改的是新日志，且不必先建完再点编辑。
+  const rp = document.querySelector('[data-relay-prio]')
+  if (rp) { rp.value = '高'; rp.dispatchEvent(new Event('change', { bubbles: true })) }
+  await sleep(350)`}` : ''}
   ${extra === 'todobatch' || extra === 'trashbatch' ? `
   // 待办/回收站多选（2026-09-30 用户补充）：先灌数据，重进页签，开多选并点两张
   ${extra === 'todobatch'

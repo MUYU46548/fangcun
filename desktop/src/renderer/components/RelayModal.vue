@@ -40,6 +40,18 @@
         <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name || p.id }}</option>
       </select>
       <div class="hint">继承自源：<b>{{ (projects.find(p => p.id === relay_.project)?.name) || relay_.project || '（不归属）' }}</b></div>
+      <!-- 优先级（2026-12-06 · 暮雨：「日志接力不能改优先级……还在逼我先创建再改」）：
+           此前只有 `openRelay` 里一行「继承源日志」——对话框里根本没有这个下拉，
+           想换优先级只能先把新日志建出来、再点编辑改一遍。数据层与 executeRelay 早就支持
+           `priority`（logs.ts createLog / App.vue 传参），缺的就是这一个控件。
+           默认值仍继承源（卡 001：下一段跟上一段一样要紧），要换直接在这里选。 -->
+      <label>优先级（可选 —— 用来给日志排序）</label>
+      <select v-model="relay_.priority" class="logsel" data-relay-prio title="默认继承源日志；要换直接在这里选，不用建完再编辑">
+        <option value="">不标</option>
+        <option value="高">高</option>
+        <option value="中">中</option>
+        <option value="低">低</option>
+      </select>
       <!-- 2026-09-30 用户第 3 条（卡 004）补的“执行内容”框；同日用户第 1 条（卡 006）指出
            两框上下颠倒：人类认知与日志卡的读法都是“先做了什么 → 接下来做什么”，
            所以执行内容在上、下一步在下（与“新建/编辑日志”对话框同序）。 -->
