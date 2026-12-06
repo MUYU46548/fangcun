@@ -153,7 +153,9 @@ function slice(fileText, from, to) {
     what: '让 agent 提议、用户签字',
     approach: ['先落 待裁决 卡', '冻结仍由用户点'],
     copyRows: [['结构地图', 'policies/rosa-rag.md', '提议 → 签字 → 落地']],
-    criteria: ['cmd: node scripts/test/e2e-plan-qn-write.cjs', 'str: 缺块不许通过'],
+    // 2026-12-06：判据必须是执行器能解析的 —— 原来这里写 `str: 缺块不许通过`（无路径无引号），
+    // 正是新闸要拒的那类；换成一条真能跑的 cmd，别让夹具本身成为"永远未判定"的样本。
+    criteria: ['cmd: node scripts/test/e2e-plan-qn-write.cjs'],
     agent: 'hermes',
   })
   check('提议成功', !!r.ok, r.error)

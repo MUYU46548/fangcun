@@ -678,6 +678,9 @@ export const MCP_TOOLS: MCPTool[] = [
       + 'the user freezes it with one click in 作战计划 (通过/冻结), so you cannot self-approve. '
       + 'ALL THREE blocks are mandatory (技术方案 / 照抄点 / 判据) — a card missing one can never be frozen. '
       + 'Every 判据 line MUST start with cmd: / str: / num: / file:, otherwise the gate treats it as unknown forever. '
+      + '**前缀只是第一关**：判据还要能被执行器解析 —— str: <相对路径> 含 \'<原文>\'（原文整段带引号）、'
+      + 'num: <相对路径> 行数 >= <数字>、file: <相对路径> 存在；读不懂的会被**当场拒收**（2026-12-06：'
+      + '用户「作战计划每次都点不掉」就是卡上写了 3 条读不懂的判据，写进去永远未判定）。 '
       + 'Refuses to overwrite an existing stage id. '
       + '**逐格提成是正路（2026-11-26 用户拍板）**：每想清一个阶段就立刻提一格，不要先攒整份草案再 plan_submit。 '
       + '必须先有已批准的澄清卷；没有就先 qn_list 查、再 qn_propose 出卷并停手，不许用任务卡替代。',

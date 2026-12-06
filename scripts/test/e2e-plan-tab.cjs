@@ -220,6 +220,32 @@ check('★ 计划 IPC 只许这六个名字（草案入口 + 规划备忘是明�
   ipcNames.length === IPC_ALLOWED.length && IPC_ALLOWED.every((n) => ipcNames.includes(n)),
   JSON.stringify(ipcNames))
 
+// ── 2026-12-06：判据"前缀对但机器读不懂" → 出卡那一刻就拒 ────────────────
+// 用户原话：「恶心的作战计划功能每次都看不懂每次都点不掉」——
+// 根因不是他不会点，而是卡上写进了一条执行器永远判不了的 str:/num:。
+// 闸门必须在**出卡**这一步（点按钮的人不该替出题人擦屁股）。
+{
+  const badStage = plans.proposeStage({
+    file: 'demo.md', stageId: 'P9', title: '判据读不懂的一张',
+    approach: ['照抄点里写清楚'],
+    copyRows: [['项', '来源', '原文'], ['---', '---', '---'], ['a', 'b', 'c']],
+    criteria: ['str: 卡片含「三种动作」', 'num: 点它后调用 1 次'],
+    deck: '不存在的卷',
+  })
+  check('★★ 读不懂的判据 → 出卡时就拒（不是写进去永远“未判定”）',
+    badStage.ok === false && /机器读不懂/.test(String(badStage.error)), JSON.stringify(badStage))
+  const goodStage = plans.proposeStage({
+    file: 'demo.md', stageId: 'P10', title: '判据能读懂的一张',
+    approach: ['照抄点里写清楚'],
+    copyRows: [['项', '来源', '原文'], ['---', '---', '---'], ['a', 'b', 'c']],
+    criteria: ["str: desktop/src/renderer/views/PlanView.vue 含 '交给 DSH 做这一格'", 'cmd: echo ok'],
+    deck: '不存在的卷',
+  })
+  check('★ 能读懂的判据不再被格式闸拦（继续走卷闸，不是假放行）',
+    /问卷|卷|deck/i.test(String(goodStage.error || '')) && !/机器读不懂/.test(String(goodStage.error || '')),
+    JSON.stringify(goodStage))
+}
+
 console.log('\n== ⑦ 真卡回归：真实 fangcun-base.md 必须每张三块齐全 ==')
 // 2026-10-31 实测踩过：真实卡里 `- 判据:` 与首条之间隔一个空行，
 // 按"空行即结束"解析会把 8 张卡全判成**缺判据**（假红，界面上会禁止通过）。

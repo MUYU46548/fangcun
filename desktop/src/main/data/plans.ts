@@ -20,6 +20,10 @@ import { getTaskDir, atomicWrite } from './index'
 import { gateForDeck } from './qnGate'
 import { queueGateForStage } from './qnQueueGate'
 import type { StageGateResult } from '../../shared/stageGate'
+// 2026-12-06（暮雨：「作战计划每次都看不懂、每次都点不掉」）：
+// 出卡时就用**执行器同一套解析器**验判据 —— 前缀对但机器读不懂的判据写进去，
+// 这张卡永远只能"未判定"，点一百次也过不了。闸门必须下在出生那一刻。
+import { parseCheckLines } from '../../shared/checkSpec'
 
 export interface PlanStage {
   /** 阶段 id（`P0`/`P1`…，取自标题前缀；没有就退化成标题） */
@@ -487,6 +491,23 @@ export function proposeStage(input: ProposeStageInput): ProposeStageResult {
     return {
       ok: false,
       error: `判据「${bad}」没有前缀 —— 每条判据必须以 cmd: / str: / num: / file: 开头（否则闸门一律 unknown，等于永远不给过）`,
+    }
+  }
+  // 2026-12-06：前缀对 ≠ 机器能判。用执行器同一套解析器再验一遍；有一条 unknown 就整张拒。
+  // 为什么必须在 propose 这一步拦：unknown 的卡**永远推进不了**，用户只会看到
+  // "3 条未判定"和一串看不懂的格式要求 —— 那是把出题人的错丢给点按钮的人。
+  const parsedChecks = parseCheckLines(criteria)
+  const unknownChecks = parsedChecks.filter((c) => c.kind === 'unknown') as Array<{ raw: string; reason: string }>
+  if (unknownChecks.length) {
+    const detail = unknownChecks.slice(0, 3).map((c) => `- ${c.raw}\n  → ${c.reason}`).join('\n')
+    return {
+      ok: false,
+      error: `有 ${unknownChecks.length} 条判据机器读不懂，写进去这张卡会永远「未判定」：\n${detail}\n\n`
+        + '只认这四种写法：\n'
+        + "- cmd: <命令>（退出码 0 即通过）\n"
+        + "- str: <相对路径> 含 '<原文>'（原文必须整段带引号）\n"
+        + '- num: <相对路径> 行数 >= <数字>（指标只有 行数/条目数/字节数/字符数）\n'
+        + '- file: <相对路径> 存在[且含 \'<原文>\']',
     }
   }
   if (!copyRows.length) {
