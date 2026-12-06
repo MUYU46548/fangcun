@@ -60,7 +60,10 @@ function canonicalKey(raw: string): string | null {
   if (k === '完成判据' || k === '判据' || k === '验收判据') return '完成判据'
   if (k === '反例' || k === '失败条件') return '反例'
   if (k === '替代方案' || k === '替代') return '替代方案'
-  // ── 方案拷问的六个键（只在 `## 方案拷问` 那一节读）──
+  // ── 问询记录的三个键（只在 `## 问询记录` 那一节读）──
+  if (k === '待问') return '待问'
+  if (k === '澄清') return '澄清'
+  if (k === '自决') return '自决'
   if (k === '会错条件' || k === '什么情况下会错' || k === '什么情况下这套会错' || k === '何时会错') return '会错条件'
   if (k === '更小替代' || k === '更小方案' || k === '更小的替代方案' || k === '更小替代方案') return '更小替代'
   if (k === '失效条件' || k === '什么时候该删' || k === '什么时候删') return '失效条件'
@@ -70,7 +73,7 @@ function canonicalKey(raw: string): string | null {
 }
 
 /** 抽某一节（`## 开工拷问` / `## 方案拷问`）的 `- 键：值` 行；没有这一节返回空对象 */
-function parseKeyedSection(body: string, heading: '开工拷问' | '方案拷问'): Record<string, string> {
+function parseKeyedSection(body: string, heading: '开工拷问' | '方案拷问' | '问询记录'): Record<string, string> {
   const text = String(body || '').replace(/\r\n?/g, '\n')
   const head = new RegExp(`^##\\s*${heading}(?:\\s*[（(][^\\n）)]*[）)])?\\s*$`, 'm').exec(text)
   if (!head) return {}
@@ -95,7 +98,9 @@ export function parseInterrogation(body: string): Record<string, string> {
 }
 
 function evidenceOk(s: string): boolean {
-  return /([A-Za-z]:)?[\\/]?[\w.\-一-龥]+(?:[\\/][\w.\-一-龥]+)*\.(?:ts|tsx|js|cjs|mjs|py|md|json|vue|ya?ml|txt|html|css)|task-\d{8}-\d{3}|D-\d{3}|「[^」]{4,}」|"[^"]{4,}"|'[^']{4,}'/.test(s)
+  // `mem-YYYYMMDD-NN` 也是证据（2026-12-06 · P24）：但“是不是真的存在”由
+  // `checkInquiry` 的 `memoryExists` 再查一次 —— 正则只认形状，不替记忆库背书。
+  return /([A-Za-z]:)?[\\/]?[\w.\-一-龥]+(?:[\\/][\w.\-一-龥]+)*\.(?:ts|tsx|js|cjs|mjs|py|md|json|vue|ya?ml|txt|html|css)|task-\d{8}-\d{3}|D-\d{3}|mem-\d{8}-\d{2}|「[^」]{4,}」|"[^"]{4,}"|'[^']{4,}'/.test(s)
 }
 
 /** 检查一张卡的正文是否写全 5 答；`ok=false` 时 `error` 可直接回给 agent */
@@ -122,6 +127,176 @@ export function checkInterrogation(body: string): InterrogationCheck {
   if (weak.length) parts.push(`太虚：${weak.map((w) => `${w.key}（${w.why}）`).join('；')}`)
   return { ok: !missing.length && !weak.length, missing, weak, error: parts.join('；') }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 问询记录（2026-12-06 · P24 · 阶段卡 P24）
+ *
+ * 由来：卡 91f13342 实测 500 条插件日志 / 14 个会话，问卷类调用 **0 次**。
+ * 病根不是“AI 不会问”，是“问”在写路径上**没有代价**：
+ * 开工 5 问只查格式，方案 6 问只在 plan-memo 送审时查 —— 规划/方案卡可以一句不问就开工。
+ *
+ * 这一节**只服务规划/方案卡**，不改开工 5 问。二选一：
+ *   ① 问过了：`- 待问：<n> 条` + `- 澄清：<已批准的卷名>`
+ *   ② 能自决：`- 自决：<可查依据>；怎么退：<回滚/撤回/还原>`
+ * 两样都没有 = 拒。只判格式与最低证据，不判“问得对不对”（那是人的签字权）。
+ * ───────────────────────────────────────────────────────────────────────── */
+
+export const INQUIRY_HEADING = '## 问询记录'
+export const INQUIRY_KEYS = ['待问', '澄清', '自决'] as const
+export type InquiryKey = typeof INQUIRY_KEYS[number]
+
+export interface InquiryDeps {
+  /** 卷是否已经用户答完并批准（未批准卷不算“问过”） */
+  deckApproved?: (deck: string) => boolean
+  /** `mem-` id 是否真的在记忆库里（正则只认形状，这里查存在） */
+  memoryExists?: (id: string) => boolean
+}
+
+export interface InquiryCheck {
+  ok: boolean
+  mode: '待问' | '自决' | ''
+  missing: string[]
+  weak: InterrogationIssue[]
+  error: string
+}
+
+export const INQUIRY_BRIEF = `## 问询记录（规划/方案卡开工前必须写 —— 方寸硬闸）
+
+二选一，缺节 / 缺证据 / 卷没批准都会拒：
+
+- 问过了：\`- 待问：<n> 条\` + \`- 澄清：<已批准的卷名>\`（卷必须已批准；未批准不算问过）
+- 能自决：\`- 自决：<文件路径:行 / 卡 id / 已存在的 mem- id>；怎么退：<回滚 / 撤回 / 还原>\`
+
+“能自决却去问”不算加分；“该问不问、也不写依据”才拦。`
+
+/** 抽 `## 问询记录` 一节；没有这一节返回空对象 */
+export function parseInquiry(body: string): Record<string, string> {
+  return parseKeyedSection(body, '问询记录')
+}
+
+/**
+ * 自决证据：形状要像证据，`mem-` id 还要真的存在。
+ * 纯解析层不碰磁盘：调用方不传 `memoryExists` 时只认形状（测试/界面预览用）。
+ */
+function selfEvidenceOk(s: string, memoryExists?: (id: string) => boolean): boolean {
+  if (!evidenceOk(s)) return false
+  const ids = String(s || '').match(/mem-\d{8}-\d{2}/g) || []
+  if (!ids.length) return true
+  if (typeof memoryExists !== 'function') return true
+  return ids.every((id) => memoryExists(id))
+}
+
+/** 回退写法：必须能读出“怎么退”，不能只写一句“可以退”。 */
+function rollbackOk(s: string): boolean {
+  return /(怎么退|回滚|撤回|还原|撤销|revert)/.test(String(s || ''))
+}
+
+export function checkInquiry(body: string, deps: InquiryDeps = {}): InquiryCheck {
+  const a = parseInquiry(body)
+  const missing: string[] = []
+  const weak: InterrogationIssue[] = []
+  const hasAsk = !!(a['待问'] || '').trim()
+  const hasDeck = !!(a['澄清'] || '').trim()
+  const hasSelf = !!(a['自决'] || '').trim()
+
+  if (!hasAsk && !hasDeck && !hasSelf) {
+    return {
+      ok: false,
+      mode: '',
+      missing: ['待问', '澄清', '自决'],
+      weak,
+      error: '缺「待问、澄清、自决」',
+    }
+  }
+
+  // ② 自决优先：写了自决，就按自决判（不再要求同时给简历）
+  if (hasSelf) {
+    const v = a['自决']
+    if (v.length < 8 || !selfEvidenceOk(v, deps.memoryExists)) {
+      weak.push({ key: '自决', why: '要给可查依据（文件路径:行 / 卡 id / 已存在的 mem- id）' })
+    }
+    if (!rollbackOk(v)) {
+      weak.push({ key: '自决', why: '要写清“怎么退”（回滚 / 撤回 / 还原）' })
+    }
+    if (!weak.length && (a['待问'] || a['澄清'])) {
+      // 两套都写了：不拦，但口径不能含糊 —— 这轮按“自决”记
+    }
+    const parts: string[] = []
+    if (weak.length) parts.push('太虚：' + weak.map((w) => `${w.key}（${w.why}）`).join('；'))
+    return { ok: !weak.length, mode: '自决', missing, weak, error: parts.join('；') }
+  }
+
+  // ① 问过了：待问 + 澄清 两件都要有
+  if (!hasAsk) missing.push('待问')
+  if (!hasDeck) missing.push('澄清')
+  if (hasAsk) {
+    const v = a['待问']
+    const m = /(\d+)\s*条/.exec(v)
+    if (!m || Number(m[1]) < 1) {
+      weak.push({ key: '待问', why: '要写「<n> 条」，n 至少 1' })
+    }
+  }
+  if (hasDeck) {
+    const deck = a['澄清'].trim()
+    if (!deck) {
+      weak.push({ key: '澄清', why: '要写卷名（不是“问过了”三个字）' })
+    } else if (typeof deps.deckApproved === 'function' && !deps.deckApproved(deck)) {
+      weak.push({ key: '澄清', why: `卷「${deck}」还没批准（未批准的卷不算问过）` })
+    }
+  }
+  const parts: string[] = []
+  if (missing.length) parts.push(`缺「${missing.join('、')}」`)
+  if (weak.length) parts.push('太虚：' + weak.map((w) => `${w.key}（${w.why}）`).join('；'))
+  return { ok: !missing.length && !weak.length, mode: '待问', missing, weak, error: parts.join('；') }
+}
+
+export interface InquiryGateResult extends InquiryCheck {
+  required: boolean
+}
+
+/**
+ * 状态闸：只拦**规划/方案卡**进「进行中」「待验收」。
+ *
+ * 为什么不拦所有卡：普通任务不需要“问还是自决”这道题 —— 那是给规划卡的，
+ * 拦到所有卡就变成“逼人在界面写作业”（契约 ③ 人类界面免检）。
+ * 为什么同时拦待验收：开工时没写，交付时还能补；否则一张规划卡可以一路不问到底。
+ */
+export function inquiryGate(
+  status: string,
+  body: string,
+  isPlanningCard: boolean,
+  deps: InquiryDeps = {},
+): InquiryGateResult {
+  const s = String(status || '').trim()
+  const required = !!isPlanningCard && (s === '进行中' || s === '待验收')
+  if (!required) {
+    return { required: false, ok: true, mode: '', missing: [], weak: [], error: '' }
+  }
+  const c = checkInquiry(body, deps)
+  return {
+    ...c,
+    required: true,
+    error: c.ok ? '' : `问询记录未通过：${c.error}。规划/方案卡进「进行中」「待验收」前必须写「## 问询记录」：`
+      + '要么 `待问 + 澄清（已批准的卷）`，要么 `自决 + 依据 + 怎么退`。',
+  }
+}
+
+/**
+ * 这张卡算不算“规划/方案卡”（口径只有这一份，主进程与测试都 import 它）。
+ *
+ * 三条来源：`type: plan-memo` / `type: plan` / 标签含「规划」或「方案」。
+ * 不认标题关键词 —— 标题里有“规划”两个字的普通卡很多，按标题认会误伤。
+ */
+export function isPlanningCard(fm: any): boolean {
+  const type = String(fm?.type ?? '').trim().toLowerCase()
+  if (type === 'plan-memo' || type === 'plan') return true
+  const raw = fm?.tags ?? fm?.['标签']
+  const tags = Array.isArray(raw)
+    ? raw.map((x: any) => String(x ?? '').trim())
+    : String(raw || '').split(/[,，]/).map((x) => x.trim())
+  return tags.some((t) => t === '规划' || t === '方案')
+}
+
 
 export interface InterrogationGateResult {
   /** 这个状态是不是必须过拷问闸（进行中 / 待验收） */

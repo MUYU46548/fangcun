@@ -55,6 +55,106 @@ export interface AuditClaim {
   did: AuditRef[]
 }
 
+/* ─────────────────────────────────────────────────────────────────────────
+ * 观察事实对账（2026-12-06 · P24）
+ *
+ * 病根：`auditRound` 的 `observed` 只有 MCP 侧 task 读记录；file:/cmd: 只能自报。
+ * 插件把工具调用事实写进 `.behavior-audit.jsonl` 的 `observe` 记录后，方寸才有
+ * 第二条独立流可比。**自报（claim）不许混进 observed** —— 那等于自己给自己作证。
+ *
+ * 三种结果、三种退出码（给 CLI / e2e 直接判，不靠读文案）：
+ *   0 = matched（声明与观察完全对上）
+ *   1 = gap（有 declared-missing 或 observed-undeclared）
+ *   2 = unknown（没有观察数据：文件不存在 / 这轮没有 observe 记录）
+ * ───────────────────────────────────────────────────────────────────────── */
+
+export type AuditObservedStatus = 'matched' | 'gap' | 'unknown' | 'invalid'
+
+export interface AuditObservedInput {
+  /** 只认 'observed'；传 'self' / 'claim' 一律拒（自报不能当观察） */
+  source?: string
+  refs: AuditRef[]
+}
+
+export interface AuditObservedReport {
+  status: AuditObservedStatus
+  /** 0 = 对上；1 = 有缺口（含来源不合法）；2 = 没有观察数据（unknown） */
+  exitCode: 0 | 1 | 2
+  matched: number
+  declaredMissing: number
+  undeclared: number
+  rows: AuditRow[]
+  error: string
+}
+
+/**
+ * 声明 vs **观察事实** 对账（不读 claim，不采信自报）。
+ *
+ * @param declaredPlan 开工声明里的计划（null/空 = 这轮没声明 → unknown）
+ * @param observed     插件/方寸写下的 observe 记录（null = 观察文件不存在）
+ */
+export function auditObserved(
+  declaredPlan: AuditRef[] | null | undefined,
+  observed: AuditObservedInput | null | undefined,
+): AuditObservedReport {
+  const empty = { matched: 0, declaredMissing: 0, undeclared: 0, rows: [] as AuditRow[] }
+  const plan = Array.isArray(declaredPlan) ? declaredPlan.filter((r) => String(r?.id || '').trim()) : []
+
+  if (observed && observed.source !== undefined && String(observed.source) !== 'observed') {
+    return {
+      ...empty,
+      status: 'invalid',
+      exitCode: 1,
+      error: `观察来源不合法：${String(observed.source)}（只认 observed；自报 self/claim 不许混进观察流）`,
+    }
+  }
+  if (!observed || !Array.isArray(observed.refs)) {
+    return {
+      ...empty,
+      status: 'unknown',
+      exitCode: 2,
+      error: '没有观察数据（observe 记录不存在）—— unknown，不是“对上”，也不许当绿。',
+    }
+  }
+  if (!plan.length) {
+    return {
+      ...empty,
+      status: 'unknown',
+      exitCode: 2,
+      error: '这轮没有开工声明 —— 没有比对基准，unknown。',
+    }
+  }
+
+  const declaredSet = keySet(plan)
+  const observedSet = keySet(observed.refs)
+  const rows: AuditRow[] = []
+  let matched = 0
+  for (const r of plan) {
+    const k = auditKey(r)
+    if (observedSet.has(k)) {
+      matched++
+    } else {
+      rows.push({ ref: r, verdict: 'declared-not-done', why: '声明了，但观察记录里没有这条 —— 不是“做了没写”，是“观察没看见”' })
+    }
+  }
+  for (const r of observed.refs) {
+    if (declaredSet.has(auditKey(r))) continue
+    rows.push({ ref: r, verdict: 'undeclared', why: '观察到了，但开工声明里没有 —— 越界动手' })
+  }
+  const declaredMissing = plan.length - matched
+  const undeclared = rows.filter((r) => r.verdict === 'undeclared').length
+  const gap = declaredMissing > 0 || undeclared > 0
+  return {
+    status: gap ? 'gap' : 'matched',
+    exitCode: gap ? 1 : 0,
+    matched,
+    declaredMissing,
+    undeclared,
+    rows,
+    error: gap ? `有缺口：declared-missing=${declaredMissing}，observed-undeclared=${undeclared}` : '',
+  }
+}
+
 export type AuditVerdict =
   | 'ok'                 // 声明了、也做了
   | 'claimed-not-read'   // **声称读了，但 MCP 侧没有记录** —— 最硬的信号

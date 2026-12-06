@@ -29,6 +29,9 @@ import type { AuditDeclaration, AuditRef } from '../../shared/behaviorAudit'
 type AuditRecord =
   | { type: 'declare'; ts: string; sessionId: string; project?: string; plan: AuditRef[] }
   | { type: 'claim'; ts: string; sessionId: string; did: AuditRef[] }
+  // 2026-12-06 · P24：插件/方寸写下的**观察事实**。与 claim 分开存、分开读 ——
+  // 自报是“我说我做了”，观察是“工具调用真的发生过”，混在一起就失去对账意义。
+  | { type: 'observe'; ts: string; sessionId: string; refs: AuditRef[] }
 
 export function auditFilePath(): string {
   return path.join(getDataDir(), 'task-data', '.behavior-audit.jsonl')
@@ -75,6 +78,42 @@ export function claimWork(sessionId: string, did: unknown): { ok: boolean; count
   if (!refs.length) return { ok: false, count: 0, error: '自报是空的 —— 这轮什么都没做？' }
   const r = append({ type: 'claim', ts: new Date().toISOString(), sessionId: sid, did: refs })
   return { ok: r.ok, count: refs.length, error: r.error }
+}
+
+/**
+ * 记一份**观察事实**（2026-12-06 · P24）。
+ *
+ * 与 claim 的区别：claim 是 agent 自己说“我做了”；observe 是插件/方寸在工具调用
+ * 真的发生时写下的。`audit_check` 只拿 observe 流对账，**不采信 claim**。
+ * 同一个 session 多份 observe 会按“最新一份”取（与 declare/claim 同口径）。
+ */
+export function observeWork(sessionId: string, refs: unknown): { ok: boolean; count: number; error?: string } {
+  const rows = normalizeRefs(refs)
+  const sid = String(sessionId || '').trim() || 'unknown'
+  if (!rows.length) return { ok: false, count: 0, error: '观察记录是空的 —— 至少写一条工具调用事实' }
+  const r = append({ type: 'observe', ts: new Date().toISOString(), sessionId: sid, refs: rows })
+  return { ok: r.ok, count: rows.length, error: r.error }
+}
+
+/** 读某个 session 的**最新**观察事实；文件不存在 / 没有 observe 记录 → null（unknown，不是“没有做”） */
+export function loadObserved(sessionId: string): AuditRef[] | null {
+  const sid = String(sessionId || '').trim() || 'unknown'
+  let raw = ''
+  try {
+    raw = fs.readFileSync(auditFilePath(), 'utf-8')
+  } catch {
+    return null
+  }
+  let latest: AuditRef[] | null = null
+  for (const line of raw.split('\n')) {
+    const s = line.trim()
+    if (!s) continue
+    let rec: any
+    try { rec = JSON.parse(s) } catch { continue }
+    if (String(rec?.sessionId || '') !== sid) continue
+    if (rec.type === 'observe') latest = normalizeRefs(rec.refs)
+  }
+  return latest
 }
 
 interface Loaded {

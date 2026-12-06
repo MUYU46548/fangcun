@@ -11,12 +11,12 @@ import { buildExternalUsageRecord, isUsageReportOk } from '../../shared/usageRep
 // 开工拷问（2026-11-28）：进「进行中」/「待验收」前必须写全 5 答。判法只有一份，在 shared。
 // 收工闸（2026-11-29）：待验收要有结果记录。同一份判法。
 // ⚠ 「在制上限」那道闸 2026-11-29 暮雨否掉并撤回 —— 进行中几张是工作习惯，产品不该硬拦。
-import { interrogationGate, closureGate, planInterrogationGate, PLAN_INTERROGATION_BRIEF } from '../../shared/interrogation'
+import { interrogationGate, closureGate, planInterrogationGate, PLAN_INTERROGATION_BRIEF, inquiryGate, INQUIRY_BRIEF, isPlanningCard } from '../../shared/interrogation'
 import { isPlanMemo, planMemoStatusOf } from '../../shared/planMemo'
 import { recordRead, readStats } from './usage'
 // 行为审计（2026-11-14 · 卡「拷问 AI」）：纯逻辑在 shared，持久层在 services
-import { auditRound, auditReportText, observedFromReadStats } from '../../shared/behaviorAudit'
-import { declareWork, claimWork, loadSession, normalizeRefs } from '../services/behaviorAuditStore'
+import { auditRound, auditReportText, observedFromReadStats, auditObserved } from '../../shared/behaviorAudit'
+import { declareWork, claimWork, loadSession, normalizeRefs, observeWork, loadObserved } from '../services/behaviorAuditStore'
 // 收卡机检（ADR-003 一期 · 2026-11-02）：外部 agent 交单时先机检再落卡。
 // 四类判据面向**交付物文本**，不起进程（cmd 在这里一律 unknown，跑测试是“待验收”的事）。
 import { renderIntakeSection } from '../../shared/intake'
@@ -26,7 +26,7 @@ import { checkIntake } from '../services/intake'
 import { archForProject } from '../services/projectArch'
 // 记忆层（2026-11-17）：暮雨「方寸要管记忆，当 DSH 的记忆层」。
 // 读口直接读源文件；写口只写 memory/，**永远不碰 task-data/**（塞进去会被 parseTask 当任务卡扫）。
-import { searchMemory, readMemory, memoryOverview, memoryBriefing, memoryCore, createMemory, organizeMemories, MEMORY_TYPES, MEMORY_CORE_BUDGET, coreBudget, searchLedgers } from '../services/memory'
+import { searchMemory, readMemory, memoryOverview, memoryBriefing, memoryCore, createMemory, organizeMemories, MEMORY_TYPES, MEMORY_CORE_BUDGET, coreBudget, searchLedgers, scanEntries } from '../services/memory'
 import { getPref } from '../services/prefs'
 import { generatePlanDraft } from '../llm/planDraft'
 import { buildPlanDraftInputFromDisk, buildPlanDraftInputFromDiskWithRepo } from '../llm/planDraftInput'
@@ -144,9 +144,30 @@ function memoryAgentRevokedAllowed(): boolean {
   try { return getPref('memoryAgentRevoked') === true } catch { return false }
 }
 
-const REVOKED_BLOCKED_HINT =
-  '「已驳回记忆」默认不对 AI 开放（防污染）。这些条目不是不存在，是用户没允许 agent 查；'
+const REVOKED_BLOCKED_HINT = '「已驳回记忆」默认不对 AI 开放（防污染）。这些条目不是不存在，是用户没允许 agent 查；'
   + '要查请让用户在 方寸 → 设置 → 通用 → 记忆 打开「允许 AI 按需查已驳回记忆」。'
+
+/**
+ * 问询闸（P24）需要的两处外部事实：
+ *   · 卷“已批准”才算问过 —— 未批准/已作废都不算；
+ *   · `mem-` id 必须真的在记忆库里 —— 正则只认形状，不替记忆库背书。
+ * 读失败一律按“不满足”处理（宁严勿假绿），但不抛：闸不该把整个工具调用打挂。
+ */
+function inquiryDeps() {
+  return {
+    deckApproved: (deck: string) => {
+      try {
+        const g: any = getDeck(String(deck || '').trim())
+        return !!(g && g.ok && g.approvedAt && !g.voidedAt)
+      } catch { return false }
+    },
+    memoryExists: (id: string) => {
+      try {
+        return scanEntries().some((e: any) => String(e?.id || '') === String(id || '').trim())
+      } catch { return false }
+    },
+  }
+}
 
 export const MCP_TOOLS: MCPTool[] = [
   {
@@ -978,6 +999,33 @@ export const MCP_TOOLS: MCPTool[] = [
     },
   },
   {
+    name: 'audit_observe',
+    description:
+      'Record **observed** tool-call facts for a session (2026-12-06 · P24). Use it when a harness hook / plugin '
+      + 'actually saw a read or write happen — NOT for what the agent says it did (that is audit_check\'s `did`). '
+      + 'audit_check matches the opening declaration against this stream; without it the result is `unknown`, '
+      + 'never green. Self-reports (`source: self`) are rejected.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_id: { type: 'string', description: '本轮会话 id（要跟 audit_declare / audit_check 用同一个）' },
+        refs: {
+          type: 'array',
+          description: '观察到的工具调用事实。每项 {kind,id} 或直接写 id（默认 kind=task）',
+          items: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', description: 'task / file / cmd …（开放）' },
+              id: { type: 'string' },
+            },
+            required: ['id'],
+          },
+        },
+      },
+      required: ['refs'],
+    },
+  },
+  {
     name: 'rice_pool_list',
     description:
       'Read the requirement pool (task-data/rice-pool.md): every item with its R/I/C/E raw scores, '
@@ -1492,6 +1540,24 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             }) }], isError: true }
           }
         }
+        // 问询记录（2026-12-06 · P24）：规划/方案卡进「进行中」「待验收」前，
+        // 必须写「待问 + 已批准卷」或「自决 + 依据 + 怎么退」。普通卡不受影响。
+        const nextFm = {
+          ...((cur?.fm as any) || {}),
+          ...(nextFields.type !== undefined ? { type: nextFields.type } : {}),
+          ...(nextFields.tags !== undefined ? { tags: nextFields.tags } : {}),
+        }
+        const ig = inquiryGate(String(nextFields.status), nextBody, isPlanningCard(nextFm), inquiryDeps())
+        if (ig.required && !ig.ok) {
+          return { content: [{ type: 'text', text: JSON.stringify({
+            ok: false,
+            code: 'inquiry-required',
+            error: ig.error,
+            missing: ig.missing,
+            weak: ig.weak,
+            hint: INQUIRY_BRIEF,
+          }) }], isError: true }
+        }
       }
       // 方案拷问（2026-12-05）：规划备忘被**改成**「待审批」也要过六问闸。
       // 只拦 agent 面；已经是「待审批」的旧备忘不回头补作业（改正文不受影响，只要不重复送审）。
@@ -1564,6 +1630,18 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
                 error: cg.error,
               }) }], isError: true }
             }
+          }
+          // 问询记录（2026-12-06 · P24）：只拦规划/方案卡；普通卡不回答这道题。
+          const ig = inquiryGate(want, cur.body, isPlanningCard(cur.fm), inquiryDeps())
+          if (ig.required && !ig.ok) {
+            return { content: [{ type: 'text', text: JSON.stringify({
+              ok: false,
+              code: 'inquiry-required',
+              error: ig.error,
+              missing: ig.missing,
+              weak: ig.weak,
+              hint: INQUIRY_BRIEF,
+            }) }], isError: true }
           }
         }
       }
@@ -1739,18 +1817,59 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       ))
       const observed = observedFromReadStats(stats, taskIds)
       const rep = auditRound(loaded.decl, { did: claimed }, observed)
+      // 2026-12-06 · P24：观察流与自报流分开。
+      // 没有 observe 记录 = unknown（exit 2），**不许**因为“没报错”就当成对上。
+      const observedRefs = loadObserved(sid)
+      const obsRep = auditObserved(
+        loaded.decl?.plan || null,
+        observedRefs ? { source: 'observed', refs: observedRefs } : null,
+      )
       return { content: [{ type: 'text', text: JSON.stringify({
         ok: true,
-        // 审计本身不判"合格/不合格"：它只把"说的和做的不一致"摆出来，裁决归人
         declared: rep.declared,
         counts: rep.counts,
         summary: rep.summary || '（没有发现不一致）',
         rows: rep.rows.map((r) => ({ verdict: r.verdict, kind: r.ref.kind, id: r.ref.id, why: r.why })),
         report: auditReportText(rep),
+        // observed = 插件/方寸写下的工具调用事实；self = 这轮的自报 + MCP 读记录对账
+        observed: {
+          available: !!observedRefs,
+          source: 'behavior-audit',
+          status: obsRep.status,
+          exitCode: obsRep.exitCode,
+          matched: obsRep.matched,
+          declaredMissing: obsRep.declaredMissing,
+          undeclared: obsRep.undeclared,
+          error: obsRep.error,
+          rows: obsRep.rows.map((r) => ({ verdict: r.verdict, kind: r.ref.kind, id: r.ref.id, why: r.why })),
+        },
+        self: {
+          declared: rep.declared,
+          counts: rep.counts,
+          summary: rep.summary || '',
+          rows: rep.rows.map((r) => ({ verdict: r.verdict, kind: r.ref.kind, id: r.ref.id, why: r.why })),
+        },
         claim_written: wrote.ok,
         claim_error: wrote.error || '',
         // 口径必须写在返回里：agent 要知道哪些是客观记录、哪些只是自报
-        note: 'task:* 有 MCP 侧客观读记录可对账；file:* / cmd:* 发生在 client 侧，MCP 看不见，只跟声明与自报对账。',
+        note: 'observed 流来自 audit_observe（工具调用事实），没有 observe 记录就是 unknown（exit 2），不是“对上”；'
+          + 'self 流只对账自报与 MCP 读记录。file:* / cmd:* 若插件没写 observe，MCP 仍然看不见。',
+      }, null, 2) }] }
+    }
+
+    case 'audit_observe': {
+      const sid = String(args.session_id || '').trim()
+      const wrote = observeWork(sid, args.refs)
+      if (!wrote.ok) {
+        return { content: [{ type: 'text', text: JSON.stringify({
+          ok: false, error: wrote.error || '观察记录没有写入',
+        }) }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({
+        ok: true,
+        observed: wrote.count,
+        session_id: sid || 'unknown',
+        next: '交付时用同一个 session_id 调 audit_check；观察流会与开工声明对账。',
       }, null, 2) }] }
     }
 
