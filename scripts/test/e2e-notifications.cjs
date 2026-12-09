@@ -116,6 +116,69 @@ function main() {
   notifier.syncMemoryPendingNotifications()
   notif.clearAll()
 
+  // ── 2026-12-09 · 卡《决策待批永不通知…bc08cefc》─────────────────────────
+  // 用户原话：「决策待批实际上有三条，而且永远不会通知我去看」。
+  // 这条链路与记忆同口径：有就推 / 同 key 幂等 / 批完自动消解 / 关提醒不推且清旧。
+  {
+    const decisions = require(path.join(DIST, 'data', 'decisions.js'))
+    const decRows = () => notif.listNotifications().filter((n) => n.type === 'decision-pending')
+    const d1 = decisions.addDecision({
+      内容: 'e2e 决策待审批：应出现在通知中心', 日期: '2026-12-09', 状态: '待审批',
+      项目: 'demo', 出处: 'e2e-notifications', 生效范围: '本卷', 落地: '',
+    })
+    check('决策夹具 1：待审批写入成功', d1.ok === true, JSON.stringify(d1))
+
+    const ds1 = notifier.syncDecisionPendingNotifications()
+    check('★★ 决策待审批 → 通知中心出现 decision-pending（此前一条都没有）',
+      ds1.count === 1 && ds1.created === true && decRows().length === 1,
+      JSON.stringify({ ds1, rows: decRows().length }))
+    const dRow = decRows()[0]
+    check('★ 决策通知标题带条数、正文带最新那条、级别 warning',
+      !!dRow && /1 条决策/.test(dRow.title) && /e2e 决策待审批/.test(String(dRow.body)) && dRow.level === 'warning',
+      JSON.stringify(dRow && { t: dRow.title, b: dRow.body, l: dRow.level }))
+
+    const ds2 = notifier.syncDecisionPendingNotifications()
+    check('★★ 同一批再同步 → 不重复轰炸（同 key 幂等）',
+      ds2.created === false && decRows().length === 1, JSON.stringify({ ds2, rows: decRows().length }))
+
+    const d2 = decisions.addDecision({
+      内容: 'e2e 决策待审批：第二条', 日期: '2026-12-09', 状态: '待审批',
+      项目: 'demo', 出处: 'e2e-notifications', 生效范围: '本卷', 落地: '',
+    })
+    const ds3 = notifier.syncDecisionPendingNotifications()
+    check('★★ 来了新的一条 → 再通知一次（键跟着最新那条走）',
+      d2.ok === true && ds3.count === 2 && ds3.created === true && decRows().length === 2,
+      JSON.stringify({ ds3, rows: decRows().length }))
+
+    // 全部批完 → 自动消解（不用手动点掉）
+    decisions.setDecisionStatus(d1.id, '有效', 'e2e 批准')
+    decisions.setDecisionStatus(d2.id, '有效', 'e2e 批准')
+    const ds4 = notifier.syncDecisionPendingNotifications()
+    check('★★ 全部批准后自动消解（不用手动点掉）',
+      ds4.count === 0 && ds4.resolved >= 1 && decRows().length === 0,
+      JSON.stringify({ ds4, rows: decRows().length }))
+
+    // 关掉「待审批提醒」：已有的清掉，新的不推
+    const d3 = decisions.addDecision({
+      内容: 'e2e 决策待审批：关提醒后不该再推', 日期: '2026-12-09', 状态: '待审批',
+      项目: 'demo', 出处: 'e2e-notifications', 生效范围: '本卷', 落地: '',
+    })
+    check('决策夹具 3：待审批写入成功', d3.ok === true, JSON.stringify(d3))
+    prefs.setPref('decisionNotify', false)
+    const ds5 = notifier.syncDecisionPendingNotifications()
+    check('★ 关提醒 → 不创建通知，且已有通知被清掉',
+      ds5.created === false && decRows().length === 0,
+      JSON.stringify({ ds5, rows: decRows().length }))
+    prefs.setPref('decisionNotify', true)
+    const ds6 = notifier.syncDecisionPendingNotifications()
+    check('★ 重新打开提醒 → 下拍恢复通知',
+      ds6.created === true && ds6.count === 1, JSON.stringify(ds6))
+
+    decisions.setDecisionStatus(d3.id, '已撤销', 'e2e 清场')
+    notifier.syncDecisionPendingNotifications()
+    notif.clearAll()
+  }
+
   // ══ A. 存储层 ════════════════════════════════════════════════════════
 
   // A1. 幂等推送
@@ -660,6 +723,21 @@ function main() {
     /findStalledTasks[\s\S]{0,400}?taskLastTouchedMs/.test(tasksSrc))
   check('★ B 类把归档区算进"健在"（归档 = 链被解开，不是断裂）',
     /detectBrokenBlockers[\s\S]{0,300}?loadAllTasksRaw\('all'\)/.test(tasksSrc))
+
+  // ── 决策待审批通知的三层接线（2026-12-09 · 卡 bc08cefc）────────────────────
+  // 少一层就等于功能不存在：主进程有函数、界面没入口 → 用户照样不知道。
+  const decIpcSrc = fs.readFileSync(path.join(SRC, 'main', 'decision-ipc.ts'), 'utf-8')
+  check('★ 决策增删改后即时同步通知（不靠 60s 主扫描兜底）',
+    (decIpcSrc.match(/syncDecisionPendingNotifications/g) || []).length >= 1
+    && (decIpcSrc.match(/syncDecisionNotify\(\)/g) || []).length >= 4)
+  check('★★ 主扫描也接了「决策待审批」（老进程/测试环境兜底）',
+    /syncDecisionPendingNotifications/.test(notifierSrc2))
+  check('★★ 三层接线：IPC 通道 + preload API + 渲染层开关与点击直达',
+    decIpcSrc.includes('decisionNotifyPending') && preSrc.includes('decisionNotifyPending')
+    && appSrc.includes("'decision-pending'") && appSrc.includes('decisionNotifyPending'))
+  const decBoardSrc = fs.readFileSync(path.join(SRC, 'renderer', 'components', 'DecisionBoard.vue'), 'utf-8')
+  check('★ 决策页有「待审批提醒」开关（关掉不等于隐藏待审批那一列）',
+    decBoardSrc.includes('data-dec="notify-pending"') && decBoardSrc.includes('decisionNotify'))
 
   // ══ 汇总 ═════════════════════════════════════════════════════════════
   console.log('─'.repeat(50))

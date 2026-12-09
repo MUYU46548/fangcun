@@ -51,6 +51,10 @@ fs.writeFileSync(path.join(DATA, 'registry.yaml'), [
   '    name: 光板项目',
   `    repo: ${repoBare.replace(/\\/g, '/')}`,
   '    状态: ""',
+  // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：阻塞段夹具 —— 两张卡 + 项目级旗
+  '  - id: blk',
+  '    name: 阻塞项目',
+  `    repo: ${repoBare.replace(/\\/g, '/')}`,
   'released: []',
   '',
 ].join('\n'), 'utf-8')
@@ -197,15 +201,61 @@ fs.writeFileSync(path.join(DATA, 'memory', 'claims', 'mem-ctx-other.md'), [
   '',
 ].join('\n'), 'utf-8')
 
-const mkTask = (id, title, project, status, prio, plan) => [
+const mkTask = (id, title, project, status, prio, plan, blockers = []) => [
   '---', `id: ${id}`, `标题: ${title}`, `项目: [${project}]`, `状态: ${status}`,
   `优先级: ${prio}`, '创建: 1791000000', '更新: 1791000000', '来源: human',
-  '指派: hermes', '验收: 暮雨', '阻塞: []',
+  '指派: hermes', '验收: 暮雨', `阻塞: [${(Array.isArray(blockers) ? blockers : []).join(', ')}]`,
   '---', '## 方案', plan || '- [ ] 做点事', '', '## 结果记录', '',
 ].join('\n')
 fs.writeFileSync(path.join(DATA, 'task-data', 't-hi.md'), mkTask('t-hi', '高优先级的活', 'full', '待办', '高', '- [ ] 先改 core.py 的解析入口'), 'utf-8')
 fs.writeFileSync(path.join(DATA, 'task-data', 't-low.md'), mkTask('t-low', '低优先级的活', 'full', '待办', '低'), 'utf-8')
 fs.writeFileSync(path.join(DATA, 'task-data', 't-done.md'), mkTask('t-done', '已经做完的活', 'full', '完成', '中'), 'utf-8')
+// 2026-12-06（卡 阻塞大改--阶段12…4998a755）：阻塞段夹具
+fs.writeFileSync(path.join(DATA, 'task-data', 't-dep.md'), mkTask('t-dep', '挡人的前置', 'blk', '待办', '高', '- [ ] 先把这张做完'), 'utf-8')
+fs.writeFileSync(path.join(DATA, 'task-data', 't-blocked.md'), mkTask('t-blocked', '被挡的活', 'blk', '待办', '中', '- [ ] 被挡的活', ['t-dep']), 'utf-8')
+// 项目级「在等谁」：三类 target + 一条已解 + 一条别的项目（都应被过滤）
+fs.writeFileSync(path.join(DATA, 'task-data', 'flags.yaml'), [
+  'version: 1',
+  'flags:',
+  '  - id: f-blk-1',
+  '    subject: blk',
+  '    kind: waiting',
+  "    target: '项目:齐全项目'",
+  '    note: 等夹具项目先跑通',
+  "    since: '2026-12-01T00:00:00.000Z'",
+  '    by: agent',
+  "    closed: ''",
+  '  - id: f-blk-2',
+  '    subject: blk',
+  '    kind: waiting',
+  "    target: '外部:Steam 审核'",
+  "    since: '2026-12-01T00:00:00.000Z'",
+  '    by: agent',
+  "    closed: ''",
+  '  - id: f-blk-3',
+  '    subject: blk',
+  '    kind: waiting',
+  "    target: '人:暮雨'",
+  "    since: '2026-12-01T00:00:00.000Z'",
+  '    by: agent',
+  "    closed: ''",
+  '  - id: f-blk-closed',
+  '    subject: blk',
+  '    kind: waiting',
+  "    target: '外部:已经解决了'",
+  "    since: '2026-12-01T00:00:00.000Z'",
+  '    by: agent',
+  "    closed: '2026-12-02T00:00:00.000Z'",
+  '  - id: f-other',
+  '    subject: otherproj',
+  '    kind: waiting',
+  "    target: '外部:不该出现在 blk 包里'",
+  "    since: '2026-12-01T00:00:00.000Z'",
+  '    by: agent',
+  "    closed: ''",
+  'weekly: {}',
+  '',
+].join('\n'), 'utf-8')
 
 fs.writeFileSync(path.join(DATA, 'docs', '执行日志', 'log_1.md'), [
   '---', 'type: execution-log', 'id: log_1', 'project: full',
@@ -376,6 +426,134 @@ console.log('\n---- 7. 续作单：只带本卡，不再拖项目全史 ----')
   check('★ 卡名对不上时不许猜（回落"没关联卡"）',
     String(cp.buildContextPack('full', { mode: 'continuation', cardTitleHint: '不存在的卡名' }).text || '')
       .indexOf('没有关联任务卡') >= 0)
+}
+
+// ── 7b. 阻塞段（2026-12-06 · 卡 阻塞大改--阶段12…4998a755）────────────
+//
+// 判据不是"有几行字"，而是 AI 拿到的任务书**能不能直接行动**：
+// ① 本卡被谁挡着；② 先解哪个最划算；③ 项目级在等谁（项目/外部/人）且项目指向时点名下一张；
+// ④ 已解/别的项目的旗不许混进来；⑤ 规则必须写清"先解挡它的、别出问卷、派单仍由用户点"。
+console.log('\n---- 7b. 阻塞段：先解挡它的 + 项目级在等谁 ----')
+{
+  const blk = cp.buildContextPack('blk')
+  const bt = String(blk.text || '')
+  check('★★ 全量包含「阻塞」段（恰好一段）',
+    (bt.match(/^## 5c\. 阻塞/mg) || []).length === 1, bt.slice(0, 120))
+  check('★★ 被挡的卡与挡它的前置都点名',
+    bt.includes('被挡的活') && bt.includes('挡人的前置') && bt.includes('t-blocked') && bt.includes('t-dep'))
+  check('★★ 先解推荐带收益（解它值几张）',
+    /先解哪个：挡人的前置（t-dep）—— 解它，1 张不再被卡/.test(bt), bt.slice(bt.indexOf('先解哪个'), bt.indexOf('先解哪个') + 80))
+  check('★★ 项目级 target 三类都渲染：项目 / 外部 / 人',
+    bt.includes('（项目）') && bt.includes('（外部）') && bt.includes('（人）'),
+    bt.slice(bt.indexOf('项目级'), bt.indexOf('项目级') + 120))
+  check('★★ 指向项目时点名它下一张（full 的高优先级卡 t-hi）',
+    bt.includes('它的下一张：t-hi') && bt.includes('高优先级的活'))
+  check('★★ 已解的旗 / 别的项目的旗不许混进来',
+    !bt.includes('已经解决了') && !bt.includes('不该出现在 blk 包里'))
+  check('★★ 规则写清：先做挡它的那张、不因此出问卷',
+    bt.includes('先做挡它的那张') && bt.includes('不要因此出问卷'))
+  check('★ 写明派单仍由用户点（AI 不能自己开会话）', bt.includes('不能自己开新会话'))
+  check('★ 写明用户侧静默（不报「AI 正在解 N 个」）', bt.includes('AI 正在解 N 个'))
+
+  const cont = cp.buildContextPack('blk', { mode: 'continuation', taskIds: ['t-blocked'] })
+  const ct = String(cont.text || '')
+  check('★★ 续作单也带阻塞段（本卡被谁挡着）',
+    ct.includes('## 阻塞') && ct.includes('t-blocked') && ct.includes('t-dep'), ct.slice(0, 120))
+  check('★ 续作单也带项目级在等谁', ct.includes('本项目在等「齐全项目」'))
+
+  const free = cp.buildContextPack('blk', { mode: 'continuation', taskIds: ['t-dep'] })
+  const ft = String(free.text || '')
+  check('★ 没被挡的卡写「没有」而不是留空', ft.includes('被挡的卡：没有'))
+  check('★ 卡没被挡 ≠ 项目没在等：项目级仍要写', ft.includes('本项目在等「齐全项目」'))
+}
+
+// ── 7c. 方案 D：从卡正文抽依赖（2026-12-08 · 卡 阻塞方案-d…9cfccfa9）──────
+//
+// 用户原话：「写卡几乎永远是 AI 写，人根本不知道要往里面填什么，看了就想关掉。」
+// 实测：上千张卡里 `阻塞:` 只有 2 张非空，而依赖**早就写在正文里**。
+// 所以这一节钉四件（都是"会造假"的地方）：
+//   ① 正文写着「等裁决后再动手」的卡，任务书阻塞段能读到它；
+//   ② 抽取项**必须带出处**（第 N 行第 M 句）—— 无出处 = 0；
+//   ③ 已写 `阻塞:` 的卡**不再**被抽（权威字段优先，不许两套说法并存）；
+//   ④ 反例：正文没有依赖语义的卡，不许出现在抽取段里（误报 = 红）。
+console.log('\n---- 7c. 方案 D：从正文抽依赖（推断，带出处，不写回）----')
+{
+  const mkCard = (id, title, status, bodyLines, blockers = []) => [
+    '---', `id: ${id}`, `标题: ${title}`, '项目: [blk]', `状态: ${status}`,
+    '优先级: 中', '创建: 1791000000', '更新: 1791000000', '来源: human',
+    '指派: hermes', '验收: 暮雨', `阻塞: [${(Array.isArray(blockers) ? blockers : []).join(', ')}]`,
+    '---', ...bodyLines, '',
+  ].join('\n')
+
+  // ① 正文写着依赖语气 → 该被抽到
+  fs.writeFileSync(path.join(DATA, 'task-data', 't-inf.md'), mkCard('t-inf', '国名排法对照', '待办', [
+    '## 方案',
+    '',
+    '- 先把三种排法都画出来。',
+    '- 放入问卷 `sitian-观感` 里，等裁决后再动手。',
+    '',
+  ]), 'utf-8')
+  // ② 已写 `阻塞:` 的卡：正文里**也**有依赖语气，但权威字段优先，不该被抽
+  fs.writeFileSync(path.join(DATA, 'task-data', 't-inf-authoritative.md'), mkCard('t-inf-authoritative', '已有权威字段的卡', '待办', [
+    '## 方案',
+    '',
+    '- 依赖 `three@0.128.0` 才能跑。',
+    '',
+  ], ['t-dep']), 'utf-8')
+  // ③ 反例：正文没有任何依赖语义 —— 不许出现
+  fs.writeFileSync(path.join(DATA, 'task-data', 't-noinf.md'), mkCard('t-noinf', '纯技术活', '待办', [
+    '## 方案',
+    '',
+    '- 把 core.py 的解析入口改成流式。',
+    '- 加三条单测。',
+    '',
+  ]), 'utf-8')
+
+  const blk2 = cp.buildContextPack('blk')
+  const bt2 = String(blk2.text || '')
+
+  check('★★ 正文写着「等裁决后再动手」的卡，任务书阻塞段能读到它',
+    bt2.includes('国名排法对照') || bt2.includes('等裁决后再动手'), bt2.slice(bt2.indexOf('正文里写着'), bt2.indexOf('正文里写着') + 200))
+  check('★★ 抽取项必须标「推断」（不是当事实用）', bt2.includes('推断'))
+  check('★★ 抽取项必须带出处：第 N 行第 M 句',
+    /推断 · 来自正文第 \d+ 行第 \d+ 句/.test(bt2), bt2.slice(bt2.indexOf('推断'), bt2.indexOf('推断') + 160))
+  check('★★ 抽取项带命中词（可复核"为什么这条被判成依赖"）', /命中词：/.test(bt2))
+  check('★★ 明说不写回卡片（AI 不许改用户数据）',
+    bt2.includes('不写回') || bt2.includes('不写回卡片'), bt2.slice(bt2.indexOf('正文里写着'), bt2.indexOf('正文里写着') + 400))
+
+  // ③ 权威字段优先：那张卡已写 `阻塞: [t-dep]`，不该再被抽成"推断"
+  check('★★ 已有 `阻塞:` 的卡**不再**被抽（权威字段优先，不许两套说法并存）',
+    !/已有权威字段的卡[\s\S]{0,80}推断 · 来自正文/.test(bt2),
+    bt2.slice(bt2.indexOf('已有权威字段的卡'), bt2.indexOf('已有权威字段的卡') + 160))
+
+  // ④ 反例：纯技术活不许出现在抽取段
+  const infBlock = bt2.slice(bt2.indexOf('- 正文里写着依赖的'), bt2.indexOf('- 先解哪个'))
+  check('★★ 反例：正文没有依赖语义的卡，不许出现在抽取段里（误报 = 红）',
+    infBlock.indexOf('纯技术活') < 0, infBlock.slice(0, 200))
+
+  // 无出处 = 0：抽取器直接测（不经过渲染），拿不到行号的条目一律不许产出
+  {
+    // ⚠ shared 编译到 `dist/shared/`（不是 `dist/main/shared/`）—— 与 e2e-roadmap-focus 同一路径
+    const bb = require(path.join(REPO, 'desktop', 'dist', 'shared', 'blockerBrief.js'))
+    const got = bb.extractDependencies('t-x', '标题', '- 依赖：先等 A 落地。\n- 普通一句。')
+    check('★★ 无出处的阻塞项 = 0（每条抽取都带 line/sentence）',
+      Array.isArray(got) && got.length >= 1 && got.every((d) => Number(d.line) > 0 && Number(d.sentence) > 0),
+      JSON.stringify(got))
+    const none = bb.extractDependencies('t-y', '标题', '- 把解析入口改成流式。\n- 加三条单测。')
+    check('★★ 反例：没有依赖语气 → 一条都不抽（宁可漏，不可滥）',
+      Array.isArray(none) && none.length === 0, JSON.stringify(none))
+    check('★★ frontmatter 里的 `阻塞:` 字段不会被当成正文抽',
+      bb.extractDependencies('t-z', '标题', '- 依赖 three 才能跑。').length === 1)
+
+    // 2026-12-08 实测踩到：第一版会把**否定句**也抽出来 —— 三张卡的正文说的正好相反。
+    // 这是"误报"最恶性的一种：AI 会拿"不依赖 X"去排"被 X 挡着"的顺序。
+    check('★★ 否定语境不许抽：不依赖 / 零依赖 / 不再依赖',
+      bb.extractDependencies('t-n', '标题', [
+        '- 有 KEY → 方寸自己调（用于**不**依赖 DSH 的场景）',
+        '盘点结论（零 AI 依赖 / 0.5.22 已发布）',
+        '- 参考图不再依赖 DSH 附件缓存。',
+      ].join('\n')).length === 0, JSON.stringify(bb.extractDependencies('t-n', '标题', '不依赖 DSH 的场景')))
+  }
 }
 
 console.log('\n---- 8. 登记表：新鲜度写在标题上、别打双标签 ----')

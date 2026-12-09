@@ -101,7 +101,7 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 
 <!-- MCP-TOOLS:BEGIN -->
 
-> 由 `scripts/gen-skill-tools.cjs` 从 `desktop/src/main/mcp/tools.ts` 生成，共 **48** 个。
+> 由 `scripts/gen-skill-tools.cjs` 从 `desktop/src/main/mcp/tools.ts` 生成，共 **54** 个。
 > **不要手改这一段**，改工具后跑一次生成脚本。**也不用去读源码** —— 这张表就是现场。
 
 | 工具 | 干什么 |
@@ -109,19 +109,22 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `list_tasks` | List tasks with optional filters |
 | `search_tasks` | Full-text search across task titles, bodies, and tags |
 | `get_task` | Get a single task by ID |
-| `create_task` | Create a new task |
+| `create_task` | Create a new task. |
+| `idea_add` | 记一条念头（2026-12-09）。 |
+| `idea_list` | 列出念头（只读）。 |
 | `arch_generate` | 让方寸给某个已登记项目**生成架构图**（只读扫描，零模型）。 |
 | `plan_draft` | ⚠ 2026-11-20 起 BYOK 已退役：方寸不再自己调模型，本工具保留名称/参数以兼容旧脚本，调用会返回「请在 DSH 桌面版里做规划」的提示，不花 token、不写草案。 |
 | `plan_submit` | agent 当大脑、方寸当闸（2026-11-10，暮雨拍板方向）：agent 自己把草案想好，把 JSON 交给方寸，方寸跑**同一套闸**（宪法页 / 本轮先问 / 判据现状体检 / 依据必须真实）再落 plans/… |
 | `intake_task` | 收卡（ADR-003 一期）：把交付物 + 卡上判据交进方寸，**先机检再落卡**。 |
 | `usage_report` | Report AI usage from an external client (e.g. DSH / Hermes) into the Fangcun ledger. |
 | `never_read` | List open tasks that NO agent has read in the last N days (source: mcp-usage.jsonl). |
-| `update_task` | Update a task |
-| `move_status` | Move a task to a different status |
+| `update_task` | Update a task. |
+| `move_status` | Move a task to a different status. |
 | `delete_task` | Delete a task (move to trash) |
 | `list_projects` | List all registered projects |
 | `get_project_status` | Get detailed project status and health |
 | `find_blockers` | Find tasks with blocking dependencies |
+| `flag_add` | Record a "waiting on" flag in task-data/flags.yaml (项目级「在等谁」). |
 | `scan_services` | Scan running services declared in registry |
 | `get_roadmap` | Get project roadmap with progress |
 | `get_data_dir` | Get current data directory path |
@@ -137,10 +140,11 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `memory_core` | READ-ONLY. |
 | `memory_write` | PROPOSE a 方寸 memory entry for user approval. |
 | `memory_briefing` | READ-ONLY. |
+| `memory_organize` | READ-ONLY. |
 | `stage_plan_get` | READ-ONLY. |
 | `stage_plan_propose` | Propose a NEW stage card into task-data/plans/<file>.md. |
 | `qn_list` | List questionnaires (问卷) with how many questions, how many already answered, and whether each was approved |
-| `qn_get` | READ-ONLY. One deck WITH the user's answers: picks, 改一句原话, 反问, 跳过, 否决, 已批准/锁定书状态. |
+| `qn_get` | Read ONE questionnaire deck with the user's answers (read-only). |
 | `qn_bank_import` | Bulk-load questions into the project 题库 as 待答 (the queue). |
 | `qn_propose` | Write a NEW questionnaire deck (task-data/questionnaires/<deck>.md) for the user to answer. |
 | `smap_propose` | Propose a NEW version of the project 结构地图 as a 「待审批」 task card. |
@@ -153,6 +157,7 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `mission_draft` | 从项目仓库的 README 起草「使命」建议 |
 | `audit_declare` | 开工前声明：这轮打算读哪些卡 / 文件、改哪些东西。 |
 | `audit_check` | 交付时核对：把这轮**实际做了什么**报上来，方寸拿它跟开工声明、以及 MCP 侧客观读记录对账。 |
+| `audit_observe` | Record **observed** tool-call facts for a session (2026-12-06 · P24). |
 | `rice_pool_list` | Read the requirement pool (task-data/rice-pool.md): every item with its R/I/C/E raw scores, computed RICE scor… |
 | `rice_pool_upsert` | Upsert RICE initial scores into the requirement pool (idempotent). |
 

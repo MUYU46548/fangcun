@@ -35,7 +35,7 @@
         <!-- 存量日志里可能有没登记在 registry 的项目 id（旧默认值 fangcun-base 等）。
              没有这一项时，select 会显示成第一个选项，用户以为项目是"方寸"却改不动。 -->
         <option v-if="logEdit_.project && !projects.some(p => p.id === logEdit_.project)"
-          :value="logEdit_.project">{{ logEdit_.project }}（未在登记表中）</option>
+          :value="logEdit_.project">{{ projectLabel(logEdit_.project) }}</option>
         <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name || p.id }}</option>
       </select>
       <!-- 优先级（2026-10-08 卡 001，拍板=新增字段）：值域与任务卡同款中文。
@@ -332,6 +332,7 @@
 
 <script setup lang="ts">
 import { toRef } from 'vue'
+import { projectLabel } from '../composables/useProjectNames'
 import { formatDateTime } from '../../shared/time'
 // U1=A（2026-11-11）：手搓按钮逐步换到 ui 基座；本文件迁历史版本三件 + 关联任务两件
 import Button from './ui/Button.vue'

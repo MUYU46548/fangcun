@@ -22,6 +22,12 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { parseRegistry, loadAllTasksRaw, getDataDir } from '../data'
+// 2026-12-06（卡 阻塞大改--阶段12…4998a755）：阻塞链取数（只含未完成的阻塞源）
+import { getBlockerChains } from '../data/tasks'
+// 2026-12-06：项目级「在等谁」在 task-data/flags.yaml；读失败必须说，不能假装"没有在等"
+import { loadFlags } from './blockFlags'
+// 2026-12-06：任务书里的「阻塞」段是纯逻辑（shared），取数在这里
+import { buildBlockerBrief, extractDependencies, type InferredDependency } from '../../shared/blockerBrief'
 import { loadDecisions } from '../data/decisions'
 import { buildProjectAlias, decisionMatchesProject } from '../../shared/decisionScope'
 import { getPolicy } from './policies'
@@ -36,6 +42,9 @@ import * as notificationsSvc from './notifications'
 import { ensureDispatchSecret, newDispatchNonce, signDispatch } from './dispatchSign'
 import { DISPATCH_SETTINGS_DEFAULTS, checkDispatch, dispatchGateText } from '../../shared/dispatchGate'
 import { appendDispatchAudit, lastDispatchAttemptMs, readDispatchAudit, readDispatchSettings } from './dispatchConfig'
+// 2026-12-08（卡 1207-1 派单回执）：写派单那一刻记一行「这一单为哪一阶段派的」。
+// 只落方寸自己的 receipts.jsonl —— 插件侧不知道这件事，跨仓契约不动。
+import { appendReceiptIndex } from './dispatchReceipt'
 import { describeDispatchDelivery, shouldMarkLogRunning } from '../../shared/dispatchDelivery'
 // 2026-12-05：方寸自己清掉旧派单时要登记 —— 不然观察器会把它当成"被取走"（见 dispatchTakeover.ts）
 // 2026-12-06：落盘那一刻就登记 file→logId —— 主进程看门狗据此在文件消失后 1~2 秒内翻状态，
@@ -86,10 +95,21 @@ export type ContextPackMode = 'full' | 'continuation'
 
 const PRIO_RANK: Record<string, number> = { 高: 0, 中: 1, 低: 2 }
 const prioRank = (p: unknown) => (String(p ?? '') in PRIO_RANK ? PRIO_RANK[String(p)] : 3)
-
 const asList = (v: unknown): string[] => {
   if (v == null || v === '') return []
   return Array.isArray(v) ? v.map(String) : [String(v)]
+}
+
+/**
+ * 去掉 Markdown frontmatter（`---\n...\n---`）。
+ *
+ * 为什么抽依赖前必须去掉：`阻塞:` 这类**字段**是权威值，不该被当成"正文里写着依赖"再抽一遍 ——
+ * 那会同时出现"事实"和"推断"两套说法，正是这张卡要防的。
+ */
+function stripFrontmatter(text: string): string {
+  const s = String(text || '')
+  const m = /^\s*---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(s)
+  return m ? s.slice(m[0].length) : s
 }
 
 /** 只留第一句（方案第一条），避免包里塞满长文 —— agent 要的是方向，正文它会自己读卡 */
@@ -263,6 +283,92 @@ function renderCardBlock(t: any): string[] {
   return out
 }
 
+
+/**
+ * 任务书里的「阻塞」段（2026-12-06 · 卡 `阻塞大改--阶段12…4998a755`）。
+ *
+ * 消费者是**派出去的 AI 会话**，不是用户：被挡时先解挡它的，只有外部/不可逆才出问卷。
+ * 取数三处：卡上的 `阻塞:`（任务级）、`getBlockerChains()`（算先解哪个）、
+ * `flags.yaml`（项目级「在等谁」）。段的拼法在 `shared/blockerBrief`（可单测）。
+ *
+ * ⚠ 读失败 ≠ 没有：flags.yaml 读不出来时在段首明说，不让 AI 以为"本项目没在等谁"。
+ */
+const BLOCKER_CLOSED = new Set(['完成', '驳回', '已取消'])
+function blockerStatusRank(t: any): number {
+  const s = String(t?.fm?.status || '')
+  if (s === '进行中') return 0
+  if (s === '待办') return 1
+  if (s === '待验收') return 2
+  return 3
+}
+
+function blockerBriefLines(pid: string, cards: any[]): string[] {
+  let chains: any[] = []
+  try { chains = getBlockerChains() as any[] } catch { chains = [] }
+  let flags: any[] = []
+  let flagsError = ''
+  try {
+    const f = loadFlags()
+    flags = f.ok ? f.doc.flags : []
+    if (!f.ok) flagsError = String(f.error || 'flags.yaml 读不出来')
+  } catch (e: any) {
+    flagsError = String(e?.message || e)
+  }
+  let projects: any[] = []
+  try { projects = parseRegistry(true) as any[] } catch { projects = [] }
+  let active: any[] = []
+  try { active = loadAllTasksRaw('active') as any[] } catch { active = [] }
+
+  const nextCardOf = (targetId: string) => {
+    const rows = active.filter((t) => asList(t?.fm?.project).includes(String(targetId))
+      && !BLOCKER_CLOSED.has(String(t?.fm?.status || '')))
+    rows.sort((a, b) => blockerStatusRank(a) - blockerStatusRank(b)
+      || prioRank(a?.fm?.priority) - prioRank(b?.fm?.priority))
+    const t = rows[0]
+    return t ? { id: String(t.id), title: String(t?.fm?.title || t.id), status: String(t?.fm?.status || '') } : null
+  }
+
+  /**
+   * 方案 D（2026-12-08 · 卡 `阻塞方案-d…9cfccfa9`）：`阻塞:` 为空时，从**正文**抽依赖。
+   *
+   * 三条边界（与 `shared/blockerBrief` 的抽取器配套）：
+   *   ① 只抽**这次任务书涉及的卡**（`cards`），不扫全库 —— 扫全库既慢又会把别项目的依赖带进来；
+   *   ② 已经写了 `阻塞:` 的卡**跳过**：字段是权威，正文只做兜底（有权威就不许再叠推断）；
+   *   ③ 抽取结果**不写回**任何文件 —— 只是让 AI 这回看得见。
+   */
+  const inferred: InferredDependency[] = []
+  for (const t of (Array.isArray(cards) ? cards : [])) {
+    if (!t) continue
+    const id = String(t.id || '').trim()
+    if (!id) continue
+    // 权威字段非空 → 不抽（否则同一张卡会同时出现"事实"和"推断"两套说法）
+    const bl = asList(t?.fm?.blockers)
+    if (bl.length) continue
+    // ⚠ 用 **frontmatter 之外的正文**：`阻塞:` 等字段不该被当正文抽
+    let body = ''
+    try { body = stripFrontmatter(String(t.body || '')) } catch { body = String(t.body || '') }
+    if (!body.trim()) continue
+    inferred.push(...extractDependencies(id, String(t?.fm?.title || id), body))
+  }
+
+  const brief = buildBlockerBrief({
+    projectId: pid,
+    cards: (Array.isArray(cards) ? cards : []).map((t) => ({
+      id: String(t?.id || ''),
+      title: String(t?.fm?.title || t?.id || ''),
+      status: String(t?.fm?.status || ''),
+      blockers: asList(t?.fm?.blockers),
+    })),
+    chains,
+    flags,
+    projects,
+    nextCardOf,
+    inferred,
+  })
+  const lines = brief.lines.slice()
+  if (flagsError) lines.unshift(`- ⚠ 项目级旗读取失败：${flagsError}（不是「没有在等」）`)
+  return lines
+}
 
 export function buildContextPack(
   projectId: string,
@@ -602,6 +708,14 @@ export function buildContextPack(
     out.push('')
   }
 
+  // ── ⑤c 阻塞（2026-12-06 · 卡 阻塞大改--阶段12…4998a755）──────────
+  // 消费者是 AI，不是用户：被挡时先解挡它的，只有外部/不可逆才出问卷。
+  // 段恒存在（哪怕只有一行「没有」）—— 判据要求每单任务书恰好一段「阻塞」，
+  // 缺了 agent 就不知道这段能力存在。
+  out.push('## 5c. 阻塞（AI 先解挡它的；用户侧静默）')
+  out.push(...blockerBriefLines(pid, open))
+  out.push('')
+
   // ── ⑥ 最近执行日志 ────────────────────────────────────────────
   const maxLogs = opts.maxLogs ?? 3
   let recent: any[] = []
@@ -769,6 +883,12 @@ function buildContinuationPack(
     out.push('  **别按日志正文里的旧计划开工** —— 那是上一棒自己的记录，不是这次的任务。')
     missing.push('日志关联的任务卡')
   }
+  out.push('')
+
+  // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：续作单也带「阻塞」段 ——
+  // 本卡被谁挡着、先解哪个、项目级在等谁。AI 被挡默认先解挡它的，不什么都问用户。
+  out.push('## 阻塞（AI 先解挡它的；用户侧静默）')
+  out.push(...blockerBriefLines(pid, cards))
   out.push('')
 
   out.push('## 干活时的硬约束')
@@ -1261,6 +1381,15 @@ export function dispatchMessageToDsh(
   logId?: string,
   /** 2026-11-29：开工安全闸的放行开关（只有用户明确确认“要一起改”才传） */
   opts?: DispatchOptions,
+  /**
+   * 派单回执索引（2026-12-08 · 卡 1207-1）：这一单是**为哪一阶段**派的。
+   *
+   * 由来：`audit.jsonl` 里只有 at/project/kind/sessionId/file，**没有阶段**；
+   * 实测 51 个派单会话里只有 2 张卡写过自己的 sessionId —— 所以「派完之后
+   * 这个阶段到底做成什么样」在数据上根本没接上。这一项只落到方寸自己的
+   * `receipts.jsonl`（插件不知道、也不需要知道），不动跨仓契约。
+   */
+  receipt?: { stageId?: string; planFile?: string },
 ): DispatchResult {
   const pid = String(projectId || '').trim()
   if (!pid) return { ok: false, error: '没给项目 id' }
@@ -1424,6 +1553,18 @@ export function dispatchMessageToDsh(
       bodyText,
     ].join('\n')
     fs.writeFileSync(p, body, 'utf-8')
+    // 2026-12-08（卡 1207-1）：把「这一单为哪一阶段派的」记进方寸自己的回执索引。
+    // **失败不抛**：记不到索引只是界面少一行回执，不能反过来让派单失败。
+    // 落盘之后再记（先记后写会让写失败的记录永远等不到会话）。
+    appendReceiptIndex({
+      at,
+      file: path.basename(p),
+      project: String(r.projectId),
+      kind,
+      stageId: String((receipt && receipt.stageId) || ''),
+      planFile: String((receipt && receipt.planFile) || ''),
+      logId: String(logId || ''),
+    })
     // 2026-12-06：登记给主进程看门狗（文件消失 = 被插件取走 → 标「进行中」）。
     // 必须在**落盘之后**登记：先登记后写盘，写失败会留下一条永远等不到的记录。
     noteDispatchedFile(path.basename(p), String(logId || ''))

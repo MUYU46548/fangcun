@@ -36,10 +36,10 @@
       <select v-model="relay_.project" class="logsel">
         <option value="">（不归属）</option>
         <option v-if="relay_.project && !projects.some(p => p.id === relay_.project)"
-          :value="relay_.project">{{ relay_.project }}（未在登记表中）</option>
+          :value="relay_.project">{{ projectLabel(relay_.project) }}</option>
         <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name || p.id }}</option>
       </select>
-      <div class="hint">继承自源：<b>{{ (projects.find(p => p.id === relay_.project)?.name) || relay_.project || '（不归属）' }}</b></div>
+      <div class="hint">继承自源：<b>{{ (projects.find(p => p.id === relay_.project)?.name) || projectLabel(relay_.project) || '（不归属）' }}</b></div>
       <!-- 优先级（2026-12-06 · 暮雨：「日志接力不能改优先级……还在逼我先创建再改」）：
            此前只有 `openRelay` 里一行「继承源日志」——对话框里根本没有这个下拉，
            想换优先级只能先把新日志建出来、再点编辑改一遍。数据层与 executeRelay 早就支持
@@ -164,6 +164,7 @@
 
 <script setup lang="ts">
 import Button from './ui/Button.vue'
+import { projectLabel } from '../composables/useProjectNames'
 import { toRef } from 'vue'
 
 /** 唯一 prop：接力控制器（父组件 reactive 包过的那一坨）。状态 toRef、动作解构。 */

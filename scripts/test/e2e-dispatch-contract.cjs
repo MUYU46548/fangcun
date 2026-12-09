@@ -43,6 +43,14 @@ process.env.FC_DISPATCH_SECRET_PATH = path.join(SECRET_DIR, 'dispatch-secret')
 
 let pass = 0, fail = 0
 const failures = []
+/**
+ * 异步断言的收尾队列（2026-12-08）。
+ *
+ * 为什么要有它：读回执走的是**异步解压**（`zstdDecompress` 线程池，不卡主进程），
+ * 而这个脚本是 `.cjs`，不能顶层 await。所以异步断言先 push 到这里，
+ * 末尾统一 await —— 不然那条断言会被静默跳过（"写了但没跑"正是本仓反复踩的坑）。
+ */
+const pendingAsync = []
 function check(name, cond, detail = '') {
   if (cond) { pass++; console.log(`PASS  ${name}`) }
   else { fail++; failures.push(`${name}${detail ? ' :: ' + detail : ''}`); console.log(`FAIL  ${name}${detail ? '  → ' + detail : ''}`) }
@@ -275,6 +283,50 @@ if (pluginKindsMatch) {
     check('★★ 带任务书的派单同样受 10 秒冷却闸（不是绕过冷却的后门）',
       rm2 && rm2.ok === false && rm2.cooling === true, JSON.stringify(rm2))
 
+    // ── ⑤b 派单回执索引（2026-12-08 · 卡 1207-1）────────────────────────
+    //
+    // 这一环是「派完能查到结论」的**上游半条链**：写派单那一刻必须把
+    // "这一单为哪一阶段派的"落下来 —— audit.jsonl 里没有这个字段，
+    // 所以不落索引就永远接不回去（实测 51 个派单会话只有 2 张卡写过 sessionId）。
+    //
+    // 判据：① 阶段派单 → receipts.jsonl 里有一行带 stageId/planFile；
+    //       ② 项目级派单（不传 receipt）→ 那两格是空串，不是瞎编一个阶段；
+    //       ③ 索引坏行不许让读回执整块失败。
+    {
+      const rp = require(path.join(DIST, 'services', 'dispatchReceipt.js'))
+      const idxFile = path.join(dir, 'receipts.jsonl')
+      check('★ 回执索引真落了盘（不是只在返回值里）', fs.existsSync(idxFile), idxFile)
+      const idxRows = fs.existsSync(idxFile)
+        ? fs.readFileSync(idxFile, 'utf-8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+        : []
+      const stageRow = idxRows.find((r) => r.file === path.basename(rm.path))
+      check('★★ 项目级派单的索引行 stageId 是空串（不瞎编阶段）',
+        !!stageRow && stageRow.stageId === '' && stageRow.planFile === '', JSON.stringify(stageRow))
+
+      // 再派一单**阶段单**，验 stageId/planFile 真的写进去了。
+      // ⚠ 必须用**夹具 B** 而不是 A：A 的冷却窗口后面还有"日志派活"那组用例要用，
+      //   在这里提前占掉 A 的冷却会让那组全红（实测一次：3 条假红）。
+      //   冷却按项目算，B 在 ⑤ 里已经派过两次，所以往前挪到 T1+8s —— 仍在 B 的冷却窗内会被拒，
+      //   于是这里改用 **E**（夹具里只给"不带 logId"那条用过，时间更晚，避开即可）。
+      const rStage = cp.dispatchMessageToDsh('fc-dispatch-demo-e', 'work', '【方寸施工单 · 这一格】P9 测试阶段',
+        T1 + 5_000, null, '', undefined, { stageId: 'P9', planFile: 'fc-dispatch-demo-e.md' })
+      check('★ 阶段派单写得出来', rStage && rStage.ok === true, JSON.stringify(rStage))
+      const idxRows2 = fs.readFileSync(idxFile, 'utf-8').split(/\r?\n/).filter(Boolean)
+        .map((l) => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+      const st = idxRows2.find((r) => r.stageId === 'P9')
+      check('★★ 阶段派单的索引行带 stageId + planFile（否则回执接不回那一行）',
+        !!st && st.planFile === 'fc-dispatch-demo-e.md' && st.project === 'fc-dispatch-demo-e', JSON.stringify(st))
+
+      // 读回执：没被消费（没有 sessionId）时要明说"还在队列里"，不是"跑完"
+      // ⚠ 读回执是 async（解压走线程池，不卡主进程）—— 这个脚本是 .cjs，不能顶层 await，
+      //    所以挂进 `pendingAsync`，末尾统一 await（见该数组的注释）。
+      pendingAsync.push(rp.receiptsOfProject('fc-dispatch-demo-e', { cache: false }).then((rr) => {
+        check('★★ 读回执走真服务：没被取走的派单说「还在队列里」',
+          Array.isArray(rr) && rr.length > 0 && rr.every((r) => r.status !== '跑完' || !!r.sessionId),
+          JSON.stringify((rr || []).slice(0, 2)))
+      }))
+    }
+
     // ── ⑥ 日志派活后自动「进行中」（2026-11-24 暮雨第 1 条；2026-12-03 改口径）────────
     // 原话：「建议方寸日志派活成功后日志自动标进行中（未测试过绑定日志全组派活）。」
     // 2026-12-03 追加（暮雨：「没开 DSH 居然也给我把日志标进行中，如果再过一个月 DSH 还没开呢？」）：
@@ -353,6 +405,12 @@ if (pluginKindsMatch) {
 }
 
 console.log('')
-if (failures.length) { console.log('失败明细：'); failures.forEach((x) => console.log('  · ' + x)) }
-console.log(`RESULT ${pass} / ${fail}`)
-process.exit(fail ? 1 : 0)
+// 异步断言收尾（2026-12-08）：等它们跑完再算总账 —— 没等就等于那条断言没跑
+;(async () => {
+  for (const p of pendingAsync) {
+    try { await p } catch (e) { fail++; failures.push('异步断言崩了：' + String((e && e.message) || e)) }
+  }
+  if (failures.length) { console.log('失败明细：'); failures.forEach((x) => console.log('  · ' + x)) }
+  console.log(`RESULT ${pass} / ${fail}`)
+  process.exit(fail ? 1 : 0)
+})()

@@ -20,21 +20,19 @@
   <main id="board" class="cost-view" data-cost-view>
     <div class="cost-head">
       <div class="cost-lead">本机可见用量</div>
-      <div class="cost-lead-sub">
-        这是一本<b>本机可见</b>账，不是账单：只记方寸自己发起、且供应商真报了 token 的调用
-        （没报数字的只计数、不折算）；外部客户端经 MCP 上报的另计。
-        方寸不内置单价表，也不读你的订阅额度 —— 真实花费请看各订阅账户控制台。
-      </div>
+      <!-- 2026-12-09（用户截图第 1 条：「垃圾文案，别以为没事，迟早要改。」）：
+           三行口径说明从首屏撤掉，只留一句。细节（只计数不折算 / 外部另计 / 不内置单价）
+           都在「数据来源」页签里逐条摆着 —— 删的是重复解释，不是口径。 -->
+      <div class="cost-lead-sub">只记方寸自己发起、供应商真报了 token 的调用；不估算、不折算。</div>
     </div>
 
-    <!-- 三个子页签（2026-12-02 · 用户：「ABC 全要，给我整到一起做成三个子页签」）：
-         概览 = 原成本页全部内容 + 新的月度曲线/预测；
-         台账 = 逐日明细（原来没有，只有一张月表）；
-         差异 = 只回答「为什么账对不上」（我方有据 / 外部读不到 / 差额待填）。 -->
+    <!-- 三个子页签（2026-12-09 · 用户截图第 2 条原话：
+         「垃圾文案*2，建议改为消耗概览、逐日明细、数据来源。」）
+         名字照他给的改 —— 页签不是写论文的地方，三个词各自说清里面是什么。 -->
     <div class="cost-tabs" data-cost-tabs>
-      <Button class="ct" variant="ghost" size="tool" :class="{ on: tab === 'overview' }" data-cost-tab="overview" @click="tab = 'overview'">概览 · 曲线与预算</Button>
-      <Button class="ct" variant="ghost" size="tool" :class="{ on: tab === 'ledger' }" data-cost-tab="ledger" @click="tab = 'ledger'">台账 · 逐日明细</Button>
-      <Button class="ct" variant="ghost" size="tool" :class="{ on: tab === 'diff' }" data-cost-tab="diff" @click="tab = 'diff'">来源 · 哪些不在这本账里</Button>
+      <Button class="ct" variant="ghost" size="tool" :class="{ on: tab === 'overview' }" data-cost-tab="overview" @click="tab = 'overview'">消耗概览</Button>
+      <Button class="ct" variant="ghost" size="tool" :class="{ on: tab === 'ledger' }" data-cost-tab="ledger" @click="tab = 'ledger'">逐日明细</Button>
+      <Button class="ct" variant="ghost" size="tool" :class="{ on: tab === 'diff' }" data-cost-tab="diff" @click="tab = 'diff'">数据来源</Button>
     </div>
 
     <!-- 概览（默认页签）：原有内容一块不动，测试与用户习惯都靠它 -->
@@ -43,10 +41,6 @@
     <!-- 月度花销：按**自然月**而不是“近 30 天”——1 号那天滚动窗口会把上个月的账算进“本月”，
          用户一核对就发现数字对不上；报表错一次就没人再信它。 -->
     <div class="cost-block" v-if="ctl.usageMonths.length">
-      <div class="ask-report-h">
-        按自然月
-        <em class="ask-report-src">数据源：本机 AI 调用留痕（外部客户端经 MCP 上报的另计，不混算）</em>
-      </div>
       <div class="usage-dash" data-usage-chart v-if="currentValue">
         <div class="usage-dash-h">
           用量概览
@@ -63,7 +57,11 @@
             <div class="uc-big">{{ fmtTok(currentTokens) }}</div>
             <div class="uc-sub">
               新输入 {{ fmtTok(currentValue.new_input_tokens) }} · 输出 {{ fmtTok(currentValue.completion_tokens) }}
-              <em v-if="currentValue.cache_read_tokens">缓存重读 {{ fmtTok(currentValue.cache_read_tokens) }} 不计</em>
+              <!-- 2026-12-09（用户截图第 4 条：「缓存不计有什么用？最多的就是缓存。而且缓存照样花钱。」）
+                   原来这里写「缓存重读 X 不计」—— 那句等于告诉用户"缓存不用管"，是错的。
+                   现在把缓存摆成一个真数字，并把「含缓存合计」也算出来；大数仍是新输入+输出
+                   （预算/曲线都按它算），要不要把缓存并进预算口径是另一件事，不在这里偷偷改。 -->
+              <em v-if="currentValue.cache_read_tokens">缓存重读 {{ fmtTok(currentValue.cache_read_tokens) }} · 含缓存合计 {{ fmtTok(tokensWithCache) }}</em>
             </div>
             <div class="uc-spark" aria-label="每日 token 柱">
               <i v-for="d in currentDays" :key="'t' + d.date" data-uday="tokens"
@@ -131,7 +129,7 @@
               </div>
             </div>
             <div v-else class="ub-unset">
-              未设预算 —— 设了才会画环。<b>未设 ≠ 没超支</b>（方寸读不到你的订阅额度）。
+              未设预算。未设 ≠ 没超支；设了才画环。
             </div>
             <div class="ub-trend">
               <div class="ub-trend-h">近 14 天 token（新输入 + 输出）</div>
@@ -149,17 +147,6 @@
             </div>
           </div>
         </div>
-      </div>
-      <div class="ask-report-row" v-for="m in ctl.usageMonths" :key="m.month">
-        <span class="arr-m">{{ m.month }}</span>
-        <span class="arr-c">{{ m.calls }} 次<em v-if="m.fail">（失败 {{ m.fail }}）</em></span>
-        <span class="arr-t">新输入 <b>{{ Number(m.new_input_tokens || 0).toLocaleString() }}</b> · 输出 {{ Number(m.completion_tokens || 0).toLocaleString() }}<em>· total {{ Number(m.total_tokens || 0).toLocaleString() }} 为副列（含缓存重读 {{ Number(m.cache_read_tokens || 0).toLocaleString() }}）</em><em v-if="m.token_calls < m.calls">· {{ m.calls - m.token_calls }} 次没给数字，只计数</em><em v-if="m.external_calls" class="arr-ext">· 其中 {{ m.external_calls }} 笔是外部上报<em v-if="(m.unattributed_pct || 0) > 0">，未归因 {{ m.unattributed_pct }}%</em></em></span>
-        <!-- 金额（2026-10-25 卡 005）：**没有就是“未折算”**，不写 0 元。
-             “未折算”后面带上笔数 —— 否则那一行看起来像"全月只花这么点"。 -->
-        <span class="arr-cost" :class="{ none: !m.cost_calls }">
-          <template v-if="m.cost_calls">≈ ¥{{ ctl.fmtCost(m.cost) }}<em v-if="m.unpriced_calls">· {{ m.unpriced_calls }} 次未折算</em></template>
-          <template v-else>未折算</template>
-        </span>
       </div>
     </div>
     <div class="empty-text cost-empty" v-else>
@@ -254,6 +241,26 @@
 
     <!-- 台账：逐日明细（原来只有月表，看不到"某一天为什么暴涨"） -->
     <section v-show="tab === 'ledger'" data-cost-panel="ledger">
+      <!-- 月报（2026-12-09 · 用户截图第 3 条：「夹在中间，丑。」）：
+           从「消耗概览」的图卡与预算卡之间搬到这里 —— 它是逐日明细按月的汇总，
+           和台账天生是一块；概览页首屏不再被两行月报夹断。 -->
+      <div class="cost-block" v-if="ctl.usageMonths.length" data-cost-months>
+        <div class="ask-report-h">
+          按自然月
+          <em class="ask-report-src">数据源：本机 AI 调用留痕（外部客户端经 MCP 上报的另计，不混算）</em>
+        </div>
+        <div class="ask-report-row" v-for="m in ctl.usageMonths" :key="m.month">
+          <span class="arr-m">{{ m.month }}</span>
+          <span class="arr-c">{{ m.calls }} 次<em v-if="m.fail">（失败 {{ m.fail }}）</em></span>
+          <span class="arr-t">新输入 <b>{{ Number(m.new_input_tokens || 0).toLocaleString() }}</b> · 输出 {{ Number(m.completion_tokens || 0).toLocaleString() }}<em>· total {{ Number(m.total_tokens || 0).toLocaleString() }} 为副列（含缓存重读 {{ Number(m.cache_read_tokens || 0).toLocaleString() }}）</em><em v-if="m.token_calls < m.calls">· {{ m.calls - m.token_calls }} 次没给数字，只计数</em><em v-if="m.external_calls" class="arr-ext">· 其中 {{ m.external_calls }} 笔是外部上报<em v-if="(m.unattributed_pct || 0) > 0">，未归因 {{ m.unattributed_pct }}%</em></em></span>
+          <!-- 金额（2026-10-25 卡 005）：**没有就是“未折算”**，不写 0 元。
+               “未折算”后面带上笔数 —— 否则那一行看起来像"全月只花这么点"。 -->
+          <span class="arr-cost" :class="{ none: !m.cost_calls }">
+            <template v-if="m.cost_calls">≈ ¥{{ ctl.fmtCost(m.cost) }}<em v-if="m.unpriced_calls">· {{ m.unpriced_calls }} 次未折算</em></template>
+            <template v-else>未折算</template>
+          </span>
+        </div>
+      </div>
       <div class="cost-ledger">
         <div class="cl-head">
           <b>逐日明细 · {{ currentValue ? currentValue.month : localMonthKey() }}</b>
@@ -297,8 +304,11 @@
           <div class="cd-v">—<small>读不到</small></div>
         </div>
         <div class="cd-foot">
-          这是一本<b>本机可见用量</b>账，不是账单：方寸只记录自己能看到的调用，
-          不估算、不折算、不替你猜订阅里还剩多少。要真实花费，以各订阅账户控制台为准。
+          <!-- 2026-12-09：这几句原在首屏（用户第 1 条骂"垃圾文案"），挪到这里 ——
+               口径要能查，但不必每次进门都摆在脸前。 -->
+          这是一本<b>本机可见用量</b>账，不是账单：只记方寸自己发起、供应商真报了 token 的调用
+          （没报数字的只计数、不折算），外部客户端经 MCP 上报的另计、不混算；
+          方寸不内置单价表，也不读你的订阅额度。要真实花费，以各订阅账户控制台为准。
         </div>
       </div>
     </section>
@@ -329,6 +339,14 @@ const currentValue = computed(() => ((ctl.usageMonths || [])[0] || null) as any)
 const currentDays = computed(() => ((currentValue.value && currentValue.value.days) || []) as any[])
 const dayMain = (d: any) => (Number(d && d.new_input_tokens) || 0) + (Number(d && d.completion_tokens) || 0)
 const currentTokens = computed(() => (currentValue.value ? dayMain(currentValue.value) : 0))
+/**
+ * 含缓存的总量（2026-12-09 · 用户截图第 4 条：「缓存不计有什么用？最多的就是缓存。而且缓存照样花钱。」）
+ *
+ * 只是**多摆一个数**：大数 / 预算 / 曲线仍按「新输入 + 输出」算（那是已经稳定的口径，
+ * 8 条断言都钉着它）。把缓存并进预算口径会改预算百分比与外推线，属于口径变更，要单独拍板。
+ */
+const tokensWithCache = computed(() => currentTokens.value
+  + Number((currentValue.value && currentValue.value.cache_read_tokens) || 0))
 const maxDay = computed(() => Math.max(1, ...currentDays.value.map(dayMain)))
 const dayPct = (d: any) => `${Math.max(2, Math.min(100, dayMain(d) / maxDay.value * 100))}%`
 const maxCalls = computed(() => Math.max(1, ...currentDays.value.map((d) => Number(d.calls) || 0)))

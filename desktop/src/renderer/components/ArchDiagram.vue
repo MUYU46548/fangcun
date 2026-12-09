@@ -60,12 +60,18 @@ const props = defineProps<{
   excludedInfo?: Array<{ id: string; label: string }>
   /** 当前图种（2026-12-02 · 卡 ec76ad12）：code / dataflow / system / game */
   mode?: ArchMode
+  /** 这张图的 HTML 存在哪（2026-12-07）；空 = 还没存成文件 */
+  artifact?: string
 }>()
 const emit = defineEmits<{
   (e: 'cancel'): void
   (e: 'close'): void
   (e: 'export'): void
   (e: 'refresh'): void
+  /** 把当前图存成可双击的 HTML（2026-12-07：「画完的图在哪里」） */
+  (e: 'save-artifact'): void
+  /** 打开已存成文件的那张图 */
+  (e: 'open-artifact'): void
   (e: 'exclude', id: string): void
   (e: 'restore', id: string): void
   (e: 'approve'): void
@@ -161,6 +167,35 @@ const footText = computed(() => (mode.value === 'code'
     : '节点 / 连线都来自文档原文；导出前要过校验，并由你点「通过」。'))
 /** 2026-12-01：文件级视图（平铺 js 仓库）—— 侧栏“怎么读”要换成文件口径，不然说的是目录 */
 const isFileView = computed(() => /文件级/.test(String(props.graph?.subtitle || '')))
+
+/**
+ * 「这张图证据不够，不能当架构看」（2026-12-06 · 用户拿 Python 项目真机画图后：「效果很差」）。
+ *
+ * 判定只认**图自己声明的缺失**，不猜语言：
+ *   · missing 里点名 package.json → 不是 Node 仓库，JS/TS 的 import/IPC 扫描走不到；
+ *   · 或者几乎没连线（≤1 条）却只有零星几个块 → 目录级扫描没解析出关系。
+ * 这两种情况图仍然画（文件清单也是事实），但顶上必须横一条，别让人把 5 个方块当架构。
+ */
+const weakEvidence = computed(() => {
+  const g: any = props.graph || {}
+  const missing: any[] = Array.isArray(g.missing) ? g.missing : []
+  if (missing.some((m) => m && String(m.what || '') === 'package.json')) return true
+  const nodes = Array.isArray(g.nodes) ? g.nodes.length : 0
+  const edges = Array.isArray(g.edges) ? g.edges.length : 0
+  return nodes > 0 && nodes <= 8 && edges <= 1 && missing.length > 0
+})
+const weakWhy = computed(() => {
+  const g: any = props.graph || {}
+  const missing: any[] = Array.isArray(g.missing) ? g.missing : []
+  const pkg = missing.find((m) => m && String(m.what || '') === 'package.json')
+  if (pkg) {
+    return '没找到 package.json —— 当前架构扫描只认 JS/TS 的 import 与 IPC；'
+      + 'Python / Java / Go 这些仓库走不到，图里只有目录清单，没有组件关系。'
+      + '这一图种还没做，不是这个项目没有架构。'
+  }
+  return '目录级扫描没解析出连线（只有 ' + (Array.isArray(g.nodes) ? g.nodes.length : 0) + ' 个块）——'
+    + '图里是文件清单，不是调用关系。要看真实关系得等文件级 / 调用链那一刀。'
+})
 const statusText = computed(() => {
   const r = props.review
   if (!r) return ''
@@ -238,12 +273,19 @@ function switchMode(m: ArchMode): void {
       <!-- ⚠ 2026-11-23（卡 5c315cb7）：补上 `data-cost` —— 点一下 = 开一个 DSH 会话（实测 139 秒 / 真实费用）。
            `app.css` 的 `button[data-cost]`（金色描边 + 右上角 ¥）靠这个属性生效；
            此前这里没有它，和项目页那两个同类按钮长得完全不一样。 -->
-      <Button v-if="mode === 'code'" class="archd-gen font-[inherit]" variant="ghost" size="tool" data-cost :disabled="busy"
-        :title="busy ? (phase || '正在等 DSH') + '（预计 15–30 分钟，可随时点取消）' : '派给 DSH：DSH 会话读仓库、按扫描事实画草图；回来由方寸逐条证据审计，编的节点/连线一律拒收。预计 15–30 分钟（不算短的会一直等，可随时点取消）'"
+      <!-- 2026-12-06（用户：「换别的图种直接连画的按钮都没了」）：
+           按钮**每个图种都在**，非代码图种只是禁用 + title 说清为什么 —— 按钮消失会被读成"功能没了"，
+           而不是"这个图种不用 AI"。 -->
+      <!-- 2026-12-07：按钮样式不动 —— 暮雨：「为什么降为次要按钮？东西没做好给我删掉干嘛？」
+           他要的是「画完的图在哪」，不是把花钱的入口藏起来。入口权重与这个 bug 无关，不许顺手改。 -->
+      <Button class="archd-gen font-[inherit]" variant="ghost" size="tool" data-cost
+        :disabled="busy || mode !== 'code'"
+        :title="mode !== 'code'
+          ? '这一图种只读扫描出图，不走 DSH：它只认文档 / 调用事实，没有可审计的生成链路（不是坏了）'
+          : (busy ? (phase || '正在等 DSH') + '（预计 15–30 分钟，可随时点取消）' : '派给 DSH：DSH 会话读仓库、按扫描事实画草图；回来由方寸逐条证据审计，编的节点/连线一律拒收。预计 15–30 分钟（不算短的会一直等，可随时点取消）')"
         @click="emit('generate')">
-        {{ busy ? `生成中 · ${elapsedText}` : '让 DSH 画图' }}
+        {{ busy ? `生成中 · ${elapsedText}` : (mode === 'code' ? '让 DSH 画图' : '让 DSH 画图（本图种不派单）') }}
       </Button>
-      <span v-else class="archd-mode-note" title="非代码图种按文档 / 调用事实本地出图，不走 AI；证据不足就只列缺什么">只读扫描出图，不派单</span>
       <button class="ghost font-[inherit]" :disabled="busy || !approved || !review?.ok"
         :title="!review?.ok ? '校验没过，先重画或剔除问题块' : (!approved ? '先点“通过这张图”' : '导出成一份独立 HTML（保存位置由你选）')"
         @click="emit('export')">
@@ -257,6 +299,27 @@ function switchMode(m: ArchMode): void {
         title="按当前代码重新扫描（不花 token；会替换面板上回放的图）" @click="emit('refresh')">⟳ 重扫</Button>
     </div>
 
+    <!-- 2026-12-07 · 暮雨：「我还是不知道画完的图在哪里，什么都看不到。每次点进去只叫我重新画。」
+         答案必须长在面板上：文件在**哪个路径**、点一下能不能打开。
+         原来这张图只活在内存 + JSON 回放里，「通过」是个 ref，关窗即丢 —— 于是永远只剩“再画一次”。
+         放在按钮行**下面**但不能是脚注：有图时这一条就是本面板最该被看见的东西。 -->
+    <div class="archd-where" :class="{ 'has-file': !!artifact }" data-arch-where>
+      <template v-if="artifact">
+        <span class="archd-where-k">图在这台机器上</span>
+        <code class="archd-where-p" :title="artifact">{{ artifact }}</code>
+        <Button class="archd-where-open" variant="primary" size="sm" data-arch-open
+          title="用系统程序打开这张图" @click="emit('open-artifact')">打开这张图</Button>
+        <Button variant="ghost" size="sm" data-arch-resave
+          title="按当前这张图重写一次文件（图没变就只是刷新时间）" @click="emit('save-artifact')">重新存一遍</Button>
+      </template>
+      <template v-else>
+        <span class="archd-where-k">图还没存成文件</span>
+        <span class="archd-where-hint">存成 HTML 之后就能直接打开，关掉面板也不会丢。</span>
+        <Button variant="ghost" size="sm" data-arch-save :disabled="busy"
+          title="把这张图写成独立 HTML（不花 token、不弹框）" @click="emit('save-artifact')">存成文件</Button>
+      </template>
+    </div>
+
     <!-- 生成中横幅（2026-11-05 暮雨第 2 条：“耗时很长，没其他提示，挂着窗口干等”）——
          只报**真数字**（已等几秒），不编百分比：模型不回传进度，编一个就是假成功。
          2026-11-29：派单成功后横幅改成「已在 DSH 运行」；关掉面板**不再丢单**
@@ -265,6 +328,13 @@ function switchMode(m: ArchMode): void {
       <span class="archd-busybar-dot"></span>
       <span>{{ phase || '正在让 DSH 画图…' }} · 已等 <b>{{ elapsed || 0 }}</b> 秒</span>
       <span class="archd-busybar-note">关掉不丢单，回来能收；「取消」只停等待，DSH 会话可能还在跑</span>
+    </div>
+
+    <!-- 2026-12-06（用户拿绒花墨坊真机画图后：「效果很差」）：缺依据时**顶上明说**，
+         而不是只在右栏「缺什么」里写一行 —— 一张只有 5 个目录块的图放在最显眼的位置，
+         人第一眼就会把它当架构看。宁可在画布上方横一条"这张图不能当架构看"。 -->
+    <div v-if="weakEvidence" class="archd-weak" data-arch-weak>
+      <b>这张图不能当架构看：</b>{{ weakWhy }}
     </div>
 
     <div class="archd-body">
@@ -455,8 +525,33 @@ function switchMode(m: ArchMode): void {
   flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
   animation: archd-pulse 1.1s ease-in-out infinite;
 }
+/* 2026-12-06：缺依据时顶上横一条（不是警告色 —— 它是"这张图回答不了架构问题"，不是出错） */
+.archd-weak {
+  margin: 0 14px 6px; padding: 9px 12px; border-radius: 8px; font-size: 14px; line-height: 1.7;
+  background: var(--warning-soft); border: 1px solid var(--warning-line); color: var(--warn-text);
+}
+.archd-weak b { color: var(--warn-text); font-weight: 700; }
 /* ⚠ 动画挂在**小圆点**上，不挂按钮本体（check-button-styles ④ 守着这条） */
 @keyframes archd-pulse { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
+/* 2026-12-07「图在哪」这一条：路径必须能读、能点开、不会被截断成省略号 */
+.archd-where {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 14px 8px; padding: 8px 10px; border-radius: 8px;
+  background: var(--tint); border: 1px solid var(--border);
+  font-size: 13px; line-height: 1.6; color: var(--ink);
+}
+/* 有文件时这一条是面板的**答案**，不是提示：加一道 accent 边，让人一眼看见 */
+.archd-where.has-file { border-color: var(--accent); background: var(--card); }
+.archd-where-k { flex: none; font-weight: 600; color: var(--ink); }
+.archd-where-p {
+  flex: 1 1 260px; min-width: 0;
+  padding: 3px 7px; border-radius: 5px;
+  background: var(--tint); border: 1px solid var(--line-2); color: var(--ink);
+  font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 12px;
+  overflow-wrap: anywhere; word-break: break-all;
+}
+.archd-where-hint { color: var(--muted); }
+.archd-where button { font-size: 12px; }
 
 @media (max-width: 960px) {
   .archd-body { grid-template-columns: 1fr; }

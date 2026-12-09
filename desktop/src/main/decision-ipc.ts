@@ -20,6 +20,16 @@ import {
 import { loadTasks } from './data/index'
 import { loadWorkOrderDrafts, openWorkOrder } from './data/workorders'
 import { deriveWorkStatus, type WorkDraft } from '../shared/decisionWork'
+import * as notifier from './services/notifier'
+
+/**
+ * 决策一改就同步「待审批」通知（2026-12-09 · 卡 bc08cefc）。
+ * 用户原话是「决策待批……永远不会通知我去看」—— 光有角标不够，托盘里看不见。
+ * 失败不影响决策本身：通知是提醒，不是数据。
+ */
+function syncDecisionNotify(): void {
+  try { notifier.syncDecisionPendingNotifications() } catch { /* 通知失败不影响决策写入 */ }
+}
 
 export function registerDecisionIpcHandlers(): void {
   guardedHandle('decision:list', () => {
@@ -43,20 +53,38 @@ export function registerDecisionIpcHandlers(): void {
   })
 
   guardedHandle('decision:add', (_event, input: DecisionInput) => {
-    return addDecision(input)
+    const r = addDecision(input)
+    syncDecisionNotify()
+    return r
   })
 
   guardedHandle('decision:setStatus', (_event, id: string, status: DecisionStatus, note?: string) => {
-    return setDecisionStatus(id, status, note)
+    const r = setDecisionStatus(id, status, note)
+    syncDecisionNotify()
+    return r
   })
 
   // 2026-10-17 暮雨第 5 条：决策原来只能新增和改状态，改错一个字就只能撤销重记、写错一条就永久留着。
   guardedHandle('decision:update', (_event, id: string, patch: DecisionPatch) => {
-    return updateDecision(id, patch)
+    const r = updateDecision(id, patch)
+    syncDecisionNotify()
+    return r
   })
 
   guardedHandle('decision:delete', (_event, id: string) => {
-    return deleteDecision(id)
+    const r = deleteDecision(id)
+    syncDecisionNotify()
+    return r
+  })
+
+  /**
+   * 立刻按当前真实待审批数同步一次通知（2026-12-09）。
+   * 两处用它：① 决策页关/开「待审批提醒」开关后，要当场把已有通知清掉或补上；
+   * ② 测试与诊断要一个确定性的入口，不用等 60s 主扫描。
+   */
+  guardedHandle('decisionNotifyPending', () => {
+    const r = notifier.syncDecisionPendingNotifications()
+    return { ok: true as const, created: r.created, resolved: r.resolved, count: r.count }
   })
 
   /**

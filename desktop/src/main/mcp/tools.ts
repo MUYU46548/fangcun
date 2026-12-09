@@ -4,7 +4,14 @@ import * as path from 'path'
 import { loadTasks, parseRegistry, getDataDir } from '../data'
 import * as tasks from '../data/tasks'
 import * as services from '../services'
+// 2026-12-06（卡 阻塞大改--阶段12…4998a755）：项目级「在等谁」的写口 + target 三类归类（同一份纯逻辑）
+import { addFlag } from '../services/blockFlags'
+import { classifyBlockerTarget } from '../../shared/blockerBrief'
 import * as logs from '../services/logs'
+// 2026-12-09（想法功能重做）：把想法接进 agent 的施工链路。
+// 现状：想法只有 IPC（界面能碰），MCP 一个口都没有 —— agent 在对话里既存不进也查不出。
+// 只加两个工具：addIdea（幂等、重复保护）/ listIdeas（只读、按状态筛）。不碰现有代码路径。
+import * as ideasService from '../services/ideas'
 import type { Task } from '../data'
 import { appendTrace } from '../llm/trace'
 import { buildExternalUsageRecord, isUsageReportOk } from '../../shared/usageReport'
@@ -31,6 +38,8 @@ import { archForProject } from '../services/projectArch'
 import { searchMemory, readMemory, memoryOverview, memoryBriefing, memoryCore, createMemory, organizeMemories, MEMORY_TYPES, MEMORY_CORE_BUDGET, coreBudget, searchLedgers, scanEntries } from '../services/memory'
 import { getPref } from '../services/prefs'
 import { generatePlanDraft } from '../llm/planDraft'
+// 2026-12-07：规划提问 → 问卷出卷规格（问题不蒸发，答案能回灌成 ruling:）
+import { asksToDeckSpec } from '../../shared/planAsksToDeck'
 import { buildPlanDraftInputFromDisk, buildPlanDraftInputFromDiskWithRepo } from '../llm/planDraftInput'
 import { gateForDeck } from '../data/qnGate'
 import { generateArchGraph } from '../services/archAi'
@@ -51,6 +60,7 @@ import {
   DECISION_PENDING, AGENT_WRITABLE_DECISION_STATUSES,
 } from '../data/decisions'
 import { getPolicy, savePolicy } from '../services/policies'
+import * as notifier from '../services/notifier'
 import { applySmapFromTask } from '../services/smapApply'
 import { listPlanFiles, readPlan, proposeStage, parkedPlanSummary } from '../data/plans'
 // 结构地图“结构大改就过期”（2026-11-08）：判断在 shared，取数在 services
@@ -271,6 +281,30 @@ export const MCP_TOOLS: MCPTool[] = [
     },
   },
   {
+    name: 'idea_add',
+    description: '记一条念头（2026-12-09）。念头的唯一必填是 text —— 一次性捕获，不打分、不分类、不建卡。'
+      + '重复内容且还在「新记」→ 不重复落盘（duplicate=true）。'
+      + '用途：对话里冒出来、当前不施工、但不想丢的话。要落成施工卡时另行用 create_task。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: '念头原文（一句话也行，允许换行）' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'idea_list',
+    description: '列出念头（只读）。按 status 筛：新记 / 已立项 / 已搁置 / 已否决。'
+      + '按记下时间倒序。返回条数 + 统计 + text 全文（念头本就短，原文不许被摘要）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['新记', '已立项', '已搁置', '已否决'], description: '可选：只看某一状态' },
+      },
+    },
+  },
+  {
     name: 'arch_generate',
     description:
       '让方寸给某个已登记项目**生成架构图**（只读扫描，零模型）。'
@@ -469,6 +503,27 @@ export const MCP_TOOLS: MCPTool[] = [
     name: 'find_blockers',
     description: 'Find tasks with blocking dependencies',
     inputSchema: { type: 'object', properties: {} },
+  },
+  // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：项目级「在等谁」的写口。
+  // 只写 flags.yaml 的关系行，**不碰卡状态、不自动解旗**（旗是用户可解的；
+  // AI 只负责把"本项目在等 X"写下来，好让下一单的任务书看见）。
+  {
+    name: 'flag_add',
+    description: 'Record a "waiting on" flag in task-data/flags.yaml (项目级「在等谁」). '
+      + 'It writes ONLY the relation (subject / kind / target / note) — never a card status, never closes a flag. '
+      + 'kind defaults to waiting; waiting requires target. target has three explicit forms: '
+      + '项目:<id or name> / 外部:<name> / 人:<name>; without a prefix only a registered project matches, '
+      + 'anything else is treated as 外部 (never guessed as a person). Returns target_kind so you can confirm.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        subject: { type: 'string', description: 'Who is waiting: a project id or a card id (must exist)' },
+        kind: { type: 'string', enum: ['waiting', 'parked'], default: 'waiting', description: 'waiting = 在等某人/某事；parked = 搁置' },
+        target: { type: 'string', description: 'Waiting for: 项目:<id or name> / 外部:<name> / 人:<name>（waiting 必填）' },
+        note: { type: 'string', description: 'Why / one-line note' },
+      },
+      required: ['subject'],
+    },
   },
   {
     name: 'scan_services',
@@ -1329,7 +1384,43 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: String(e?.message || e) }) }], isError: true }
       }
     }
-    
+
+    case 'idea_add': {
+      // 想法写口：只存原文，不打分/不分类/不建卡（services/ideas.ts 头部纪律）。
+      // addIdea 自带重复保护与长度闸，这里不另写一套口径。
+      const r = ideasService.addIdea(String(args.text ?? ''))
+      if (!r.ok || !('idea' in r)) {
+        const msg = 'error' in r ? r.error : '记念头失败'
+        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: msg }) }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({
+        ok: true, id: r.idea.id, status: r.idea.status,
+        duplicate: r.duplicate,
+        hint: r.duplicate ? '这条已在「新记」，没重复落盘' : '已记下。要落成施工卡时用 create_task。',
+      }, null, 2) }] }
+    }
+
+    case 'idea_list': {
+      // 只读口：与界面 ideas:list 同一个 service，不会出现"界面看到的和 agent 看到的不一样"。
+      const status = String(args.status || '').trim()
+      const valid = ['新记', '已立项', '已搁置', '已否决']
+      if (status && !valid.includes(status)) {
+        return { content: [{ type: 'text', text: JSON.stringify({
+          ok: false, error: 'status 只能是 ' + valid.join(' / '),
+        }) }], isError: true }
+      }
+      const list = ideasService.listIdeas(status ? { status: status as any } : undefined)
+      const summary = ideasService.ideasSummary()
+      return { content: [{ type: 'text', text: JSON.stringify({
+        ok: true, total: list.length, summary,
+        ideas: list.map((i) => ({
+          id: i.id, text: i.text, status: i.status, note: i.note,
+          createdAt: i.createdAt, decidedAt: i.decidedAt,
+          promoted: i.promoted,
+        })),
+      }, null, 2) }] }
+    }
+
     case 'plan_draft': {
       // 让方寸给自己起草一份计划（2026-11-02）。此前 generatePlanDraft 没有任何调用方 ——
       // 生成器写好了两个月，方寸从没真的规划过自己。
@@ -1357,6 +1448,29 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           maxDone: Math.min(40, Math.max(0, Number(args.max_done) || 8)),
         })
         const r = await generatePlanDraft(input)
+        // 2026-12-07（暮雨：「每次规划答 100 个问题都可以，不做好规划才是浪费」）：
+        // `asks` 原来只作为一段文字返回，问完就蒸发 —— 下一轮模型只能重新猜，
+        // 用户看到的就是"每次都问同类问题、效果都差"。
+        // 这里把 asks 同时转成**能落盘的出卷规格**，让问题变成问卷、答案再回灌成 `ruling:`。
+        // 转换失败不许静默：`asksDeck.error` 会原样带回，调用方据此拒绝出卷。
+        const asksDeck = (() => {
+          try {
+            const d = asksToDeckSpec({
+              title: `规划提问 · ${input.projectName || proj}`,
+              project: proj,
+              deck: `plan-asks-${proj}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
+              asks: (r.asks || []).map((a: any) => ({ ask: a.ask, why: a.why })),
+            })
+            return {
+              ok: d.questions.length > 0 && !d.error,
+              error: d.error,
+              dropped: d.dropped,
+              spec: d,
+            }
+          } catch (e: any) {
+            return { ok: false, error: '把提问转成问卷失败：' + (e?.message || e), dropped: [], spec: null }
+          }
+        })()
         return {
         content: [{
           type: 'text',
@@ -1369,9 +1483,29 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             constitution: (r.constitution || []).length,
             asks: (r.asks || []).map((a) => a.ask),
             asks_note: r.asksNote || '',
+            // 2026-12-07：能直接喂给 `qn_propose` 的出卷规格（问题不蒸发）
+            asks_deck: asksDeck.ok ? asksDeck.spec : null,
+            asks_deck_error: asksDeck.ok ? '' : asksDeck.error,
+            asks_deck_dropped: asksDeck.dropped || [],
             already_green: r.alreadyGreen || 0,
             dropped: (r.dropped || []).length,
             missing_citations: r.missingCitations,
+            // 2026-12-07：这一版带没带上一版被挑出的问题 —— 只能从返回值算，不许猜。
+            // `prior_rebuttal_from` 为空 = 没有历史草案 / 上一版没跑第二轮（不是"上一版没问题"）。
+            prior_rebuttal_from: r.priorRebuttal?.from || '',
+            prior_rebuttal_count: r.priorRebuttal
+              ? (r.priorRebuttal.restate.length + r.priorRebuttal.unsupported.length + r.priorRebuttal.shouldNot.length)
+              : 0,
+            // 2026-12-07：回灌到底生效没有 —— 只能从对照结果算，不许猜。
+            // `carryover_baseline: false` = 没得比（没历史 / 上一版未反驳），**不是"改好了"**。
+            carryover_baseline: !!r.carryover?.hasBaseline,
+            carryover_repeated: r.carryover?.repeatedCount || 0,
+            carryover_new: r.carryover?.newCount || 0,
+            carryover_line: r.carryover?.hasBaseline
+              ? (r.carryover.repeatedCount
+                ? `仍犯 ${r.carryover.repeatedCount} 条（上一版 ${r.carryover.priorCount} 条）`
+                : `上一版 ${r.carryover.priorCount} 条，相同位置没有再犯`)
+              : '',
             model: r.model,
             // REV-005 边界③：每次花销可见
             usage: r.usage,
@@ -1431,6 +1565,12 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         // 把 agent 想好的 JSON 灌进**同一条管道** —— 之后所有闸与 plan_draft 一模一样。
         const r = await generatePlanDraft(input, {
           callLlm: async () => ({ text: JSON.stringify(payload), model: 'agent', usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 } }),
+          // ⚠ 2026-12-07：上面这个 callLlm 每次都回同一份草案，**跑不了第二轮反驳**。
+          //   不拦的话，第二轮会把草案 JSON 当反驳结果解析 → 三个数组全空 →
+          //   草案落一句「已反驳：没发现复述 / 空依据 / 不该做」，**一次没人做的核对被写成结论**，
+          //   而且下一轮回灌会把它读成"上一版没问题"。
+          //   这里如实标「未反驳」，让回灌与人都知道这一版没被核对过。
+          noRebuttal: 'plan_submit 只跑闸、不调模型：这一版没有跑第二轮「反驳自己」（不是"没问题"）',
         })
         return {
           content: [{
@@ -1446,6 +1586,17 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
               already_green: r.alreadyGreen || 0,
               dropped: (r.dropped || []).length,
               missing_citations: r.missingCitations,
+              // 2026-12-07：这一版到底有没有被第二轮核对过。
+              // `plan_submit` 不调模型 → 恒为 false + 理由，**不许读成"核对通过"**。
+              rebutted: !!r.rebuttal && !r.rebuttal.failed,
+              rebuttal_error: r.rebuttal?.failed ? (r.rebuttal.error || '') : '',
+              prior_rebuttal_from: r.priorRebuttal?.from || '',
+              prior_rebuttal_count: r.priorRebuttal
+                ? (r.priorRebuttal.restate.length + r.priorRebuttal.unsupported.length + r.priorRebuttal.shouldNot.length)
+                : 0,
+              // plan_submit 不调模型 → 本轮没有第二轮，回灌对照**没有基线**（false，不是"改好了"）
+              carryover_baseline: !!r.carryover?.hasBaseline,
+              carryover_repeated: r.carryover?.repeatedCount || 0,
               model: 'agent',
               preview: (r.markdown || '').slice(0, 1200),
             }),
@@ -1764,6 +1915,69 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
     case 'find_blockers': {
       const blockers = tasks.getBlockerChains()
       return { content: [{ type: 'text', text: JSON.stringify(blockers, null, 2) }] }
+    }
+
+    /**
+     * 项目级「在等谁」（2026-12-06 · 卡 阻塞大改--阶段12…4998a755）。
+     *
+     * 为什么要有它：计划要求 `flags.yaml` 由 AI 写（用户 2026-12-06 当面答「加工具」），
+     * 而此前 agent 面**没有任何旗写口** —— 只有用户在阻塞页点「挂旗」。
+     *
+     * 三条边界（与规划备忘 effeef49 一致）：
+     *   ① 只写关系（subject/kind/target/note），**不碰卡状态**、不改 `阻塞:`；
+     *   ② **不提供解旗口** —— 「不自动关」是明令，旗由用户/下一轮自己解；
+     *   ③ subject 必须是已登记项目或现存卡：拼错一个 id 会留下一条永远对不上号的旗。
+     */
+    case 'flag_add': {
+      const subject = String(args.subject || '').trim()
+      if (!subject) return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'subject 必填（项目 id 或卡 id）' }) }], isError: true }
+      const kind = String(args.kind || 'waiting').trim()
+      if (kind !== 'waiting' && kind !== 'parked') {
+        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'kind 只能是 waiting / parked' }) }], isError: true }
+      }
+      const target = String(args.target || '').trim()
+      if (kind === 'waiting' && !target) {
+        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'waiting 必须给 target（在等谁）' }) }], isError: true }
+      }
+      let projects: any[] = []
+      try { projects = parseRegistry(true) as any[] } catch { projects = [] }
+      const proj = projects.find((p) => String(p?.id || '').trim() === subject)
+      const task = proj ? null : tasks.readTask(subject)
+      if (!proj && !task) {
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              ok: false,
+              error: `subject 找不到：${subject} —— 要是已登记的项目 id，或现存的卡 id（拼错的旗永远对不上号）`,
+            }),
+          }],
+          isError: true,
+        }
+      }
+      const ref = target ? classifyBlockerTarget(target, projects.map((p) => ({ id: String(p.id), name: String(p.name || '') }))) : null
+      const r = addFlag({ subject, kind: kind as any, target, note: String(args.note || '').trim(), by: 'agent' })
+      if (!r.ok) {
+        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: r.error || 'flags.yaml 写不进去' }) }], isError: true }
+      }
+      return {
+        content: [{
+          type: 'text',
+          text: JSON.stringify({
+            ok: true,
+            id: r.flag?.id || '',
+            existed: r.existed === true,
+            subject,
+            subject_kind: proj ? '项目' : '卡',
+            kind,
+            target,
+            target_kind: ref ? ref.kind : '',
+            note: r.flag?.note || '',
+            hint: '只写了「在等谁」这一行；卡状态没动，旗也要用户在界面点「解旗」。'
+              + (r.existed ? '（同一 subject + kind 已有一面没解的旗，没有重复写）' : ''),
+          }, null, 2),
+        }],
+      }
     }
     
     case 'scan_services': {
@@ -2096,6 +2310,9 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         // TS 窄化：`!r.ok` 之后就是失败那一支（两个成员的联合类型）
         return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: (r as { ok: false; error: string }).error }) }], isError: true }
       }
+      // 落「待审批」后立刻同步一次通知（2026-12-09 · 卡 bc08cefc）：
+      // 用户原话是「决策待批……永远不会通知我去看」，等 60s 主扫描或等用户切页签都不算通知。
+      try { notifier.syncDecisionPendingNotifications() } catch { /* 通知失败不影响落盘 */ }
       // 读回确认：状态必须真的是待审批（老文件里可能有同名条目被 dedupe 命中）
       const back = loadDecisions().find((d) => d.id === r.id)
       const status = back ? String(back.状态 || '') : ''

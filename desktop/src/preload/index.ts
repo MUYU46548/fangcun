@@ -81,6 +81,14 @@ contextBridge.exposeInMainWorld('tegula', {
     ipcRenderer.invoke('flags:add', input),
   flagClose: (id: string) => ipcRenderer.invoke('flags:close', id),
   setWeekly: (input: { project: string; text: string }) => ipcRenderer.invoke('flags:setWeekly', input),
+  // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：正文写着在等（AI 推断）→ 写回 / 忽略 / 撤销
+  blockersInferred: (opts?: { project?: string }) => ipcRenderer.invoke('blockers:inferred', opts),
+  blockerPromoteInferred: (input: { key: string; project?: string }) =>
+    ipcRenderer.invoke('blockers:promoteInferred', input),
+  blockerDismissInferred: (input: { key: string; project?: string }) =>
+    ipcRenderer.invoke('blockers:dismissInferred', input),
+  blockerUndoInferred: (input: { key: string; project?: string }) =>
+    ipcRenderer.invoke('blockers:undoInferred', input),
   batchEdit: (ids: string[], fields: any) => ipcRenderer.invoke('batchEdit', ids, fields),
   batchArchive: (ids: string[]) => ipcRenderer.invoke('batchArchive', ids),
   batchDelete: (ids: string[]) => ipcRenderer.invoke('batchDelete', ids),
@@ -133,7 +141,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
    */
   // 2026-11-24（暮雨第 1 条）：多带一个 logId —— 派单成功后把那**一条**日志标进行中。
   // 不传 = 与之前逐字一致（项目页派的单不涉及日志）。
-  dispatchMessageDsh: (projectId: string, kind: 'work' | 'plan', message: string, logId?: string, opts?: { allowDirty?: boolean }) =>
+  // 2026-12-08（卡 1207-1）：opts.receipt 记「这一单为哪一阶段派的」（只有阶段派单会传）。
+  dispatchMessageDsh: (projectId: string, kind: 'work' | 'plan', message: string, logId?: string, opts?: { allowDirty?: boolean; receipt?: { stageId?: string; planFile?: string } }) =>
     ipcRenderer.invoke('context:dispatchMessage', projectId, kind, message, logId, opts),
   /**
    * 派单总闸（2026-11-21）：读四项设置 + 今天几单 + 闸门（默认关）。
@@ -148,6 +157,15 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
    * 状态源是 `.dispatch-dsh/` 里的文件本身：消费方取走即删除，文件在 = 还没人接。
    */
   dispatchPending: () => ipcRenderer.invoke('dispatch:pending'),
+  /**
+   * 派单回执（2026-12-08 · 卡 1207-1）：派完能查到结论。
+   *
+   * 返回 `{ ok, rows[] }`；每行带 `status`（跑完 / 在跑 / 失败 / 读不到）、
+   * `reason`（为什么这么判，原样给用户看）、`conclusion`（会话最后一轮的文字）、
+   * `stageId`（这一单为哪一阶段派的，项目级派单是空串）。
+   * ⚠ 读不到 ≠ 没派过：`ok:false` 时界面要写「读不到」，不能写 0。
+   */
+  dispatchReceipts: (projectId?: string) => ipcRenderer.invoke('dispatch:receipts', projectId),
   /** 开工简报（2026-11-16 · 治病①）：上次做到哪 / 这次先做什么 / 有哪些规矩别犯。只读 */
   brief: (projectId: string) => ipcRenderer.invoke('brief:get', projectId),
   briefFile: (projectId: string) => ipcRenderer.invoke('brief:write', projectId),
@@ -328,6 +346,12 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
    *  2026-12-02（卡 ec76ad12）：`opts.mode` 选图种（code / dataflow / system / game）。 */
   archGet: (projectId: string, opts?: { strict?: boolean; excluded?: string[]; mode?: string; fresh?: boolean }) => ipcRenderer.invoke('arch:get', projectId, opts),
   archExport: (projectId: string, opts?: { strict?: boolean; excluded?: string[]; mode?: string; fresh?: boolean }) => ipcRenderer.invoke('arch:export', projectId, opts),
+  /** 把当前这张图直接存成独立 HTML 到数据目录（2026-12-07）。
+   *  与 archExport 的分工：export 是「用户选位置、导出到项目仓库」的交付动作；
+   *  saveArtifact 是「图存在哪」的回放动作 —— 不弹框、返回绝对路径，界面上要能说清文件在哪。 */
+  archSaveArtifact: (projectId: string, opts?: { mode?: string }) => ipcRenderer.invoke('arch:saveArtifact', projectId, opts),
+  /** 打开方寸自己存的那张图（只认主进程算的路径，不接任意路径） */
+  archOpenArtifact: (projectId: string, opts?: { mode?: string }) => ipcRenderer.invoke('arch:openArtifact', projectId, opts),
   /** 架构图生成（2026-11-22 · D4）：点一下 = 派给 DSH 等草稿卡 → 方寸逐条证据审计；返回 source=ai|scan。
    *  只有「代码结构」图种支持派单（2026-12-02）。 */
   archGenerate: (projectId: string, feedback?: string, mode?: string) => ipcRenderer.invoke('arch:generate', projectId, feedback, mode),
@@ -426,6 +450,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   // 2026-10-17：编辑 / 删除（决策原来只能新增 + 改状态，"写错一句就只能撤销"）
   decisionUpdate: (id: string, patch: any) => ipcRenderer.invoke('decision:update', id, patch),
   decisionDelete: (id: string) => ipcRenderer.invoke('decision:delete', id),
+  /** 决策待审批通知：按真实待审批数同步一次（2026-12-09 · 卡 bc08cefc） */
+  decisionNotifyPending: () => ipcRenderer.invoke('decisionNotifyPending'),
 
   // Launchpad
   policyGet: (projectId: string) => ipcRenderer.invoke('policy:get', projectId),

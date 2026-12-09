@@ -126,6 +126,26 @@ const statusMenuFor = ref('')
 const statusMenuUp = ref(false)
 const STATUSES = ['待审批', '有效', '已撤销', '已合并']
 
+/**
+ * 「待审批提醒」开关（2026-12-09 · 卡 bc08cefc）。
+ * 用户原话：「决策待批……永远不会通知我去看」。提醒现在由**主进程**发（通知中心 + 托盘气泡），
+ * 所以开关也必须落在主进程认的偏好里（`decisionNotify`），关掉时当场把已有通知清掉。
+ */
+const notifyPending = ref(true)
+async function loadNotifyPending(): Promise<void> {
+  try {
+    const p: any = await (window as any).tegula?.prefsGet?.()
+    notifyPending.value = p?.decisionNotify !== false
+  } catch { /* 读不到偏好就按开处理，不挡页面 */ }
+}
+async function saveNotifyPending(): Promise<void> {
+  try {
+    await (window as any).tegula?.prefsSet?.('decisionNotify', notifyPending.value)
+    // 关掉 → 主进程同步时会把已有通知消解；打开 → 有待审批就补一条
+    await (window as any).tegula?.decisionNotifyPending?.()
+  } catch { /* 通知失败不影响决策数据 */ }
+}
+
 /* ── 生命周期管理（2026-10-17 暮雨：“决策卡当然需要有生命周期管理”）──────────
    三态本身是"还作不作数"，生命周期管的是**一条决策从记下到失效的整段**：
    ① 找得到（搜索）② 成批动（多选 + 批量改状态/删除）③ 看得见什么时候被动过（更新时刻）。
@@ -588,6 +608,7 @@ function workBadgeOf(s: WorkState): 'ok' | 'pending' | 'neutral' | 'revoked' {
 // 视图是 v-if 挂载：离开再回来会重新挂载，所以这里 onMounted 就等价于"每次进门拉一次"。
 onMounted(() => {
   document.addEventListener('mousedown', onDocMouseDown)
+  void loadNotifyPending()
   void refresh()
 })
 onUnmounted(() => {
@@ -636,6 +657,13 @@ onUnmounted(() => {
           >{{ o.label }}</div>
         </div>
       </div>
+      <!-- 2026-12-09（卡 bc08cefc）：与记忆页同一句「待审批提醒」——
+           关掉只是不提醒，决策页「待审批」那一列照常在（不替用户隐藏东西）。 -->
+      <label class="flex flex-none cursor-pointer items-center gap-1.5 text-[12px]"
+        title="关掉后通知中心不再提醒「决策待审批」；决策页里的「待审批」一列照常在">
+        <input type="checkbox" data-dec="notify-pending" v-model="notifyPending" @change="saveNotifyPending" />
+        待审批提醒
+      </label>
     </div>
 
     <!-- 生命周期 tabs -->

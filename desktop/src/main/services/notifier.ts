@@ -37,6 +37,9 @@ import * as questionnaires from '../data/questionnaires'
 import { isPendingDeck } from '../../shared/deckGroups'
 // 计划草案（0.7.0 规划根基）：草案落盘后没人知道 = 决策链卡在“没人看见”
 import * as planDrafts from '../data/planDrafts'
+// 决策待审批（2026-12-09 · 卡 bc08cefc：用户「决策待批……永远不会通知我去看」）——
+// 此前只有顶栏角标，通知中心一条都没有；窗口缩在托盘时角标等于不存在。
+import * as decisionsStore from '../data/decisions'
 // 结构地图「最后核实」日期（只读日期，不做 git 比对 —— 见 scanStructMap 的注释）
 import * as policyStore from './policies'
 // 日志保留期（只读：已完成 + retain_until 已过 → 提醒去点「清理超期」）
@@ -61,6 +64,8 @@ let lastScanAt: string | null = null
 let suppressOsNotify = false
 /** 当前那条记忆待审批的系统通知句柄 —— 批准完要能主动关掉，不能只靠用户点掉 */
 let memoryOsNotification: OsNotification | null = null
+/** 当前那条决策待审批的系统通知句柄（同上；2026-12-09） */
+let decisionOsNotification: OsNotification | null = null
 
 /** 解析 due/deadline：兼容 MM-DD / YYYY-MM-DD / ISO；无效返回 null */
 export function parseDueValue(v: unknown): Date | null {
@@ -233,6 +238,107 @@ export function syncMemoryPendingNotifications(): { created: boolean; resolved: 
   }
   const latest = ov?.pendingLatest || null
   const created = notifyMemoryPending(count, latest?.claim || '', latest?.file || '')
+  return { created, resolved: 0, count }
+}
+
+/* ─────── 决策待审批（2026-12-09 · 卡《决策待批永不通知…bc08cefc》）───────────
+ * 用户 2026-12-02 原话：「决策待批实际上有三条，而且永远不会通知我去看……」
+ * 那时只有顶栏页签角标（`App.vue#refreshDecPending`），**通知中心一条都没有**：
+ * 窗口缩进托盘、或人在别的页签时，角标等于不存在，"攒着没人管"仍然成立。
+ *
+ * 与记忆待审批同一套口径（不另发明一套）：
+ *   有 → 推一条（同 key 幂等，新的一条来了才再弹）；归零 / 用户关掉提醒 → **自动消解**；
+ *   点了 → 回到决策页的「待审批」那一列。
+ */
+
+function decisionNotifyEnabled(): boolean {
+  try { return getPref('decisionNotify') !== false } catch { return true }
+}
+
+/** 读待审批决策；**读不到返回 null**（≠ 没有待审批：不能因此把通知消解掉） */
+function pendingDecisions(): any[] | null {
+  try {
+    const all = decisionsStore.loadDecisions() as any[]
+    return all.filter((d) => String(d?.状态 ?? d?.status ?? '') === '待审批')
+  } catch (e: any) {
+    appLog.warn('notifier', '决策待审批扫描失败：' + (e?.message || e))
+    return null
+  }
+}
+
+export function notifyDecisionPending(count: number, latestContent: string, latestId: string, project = ''): boolean {
+  if (!decisionNotifyEnabled()) {
+    resolveDecisionPendingNotifications()
+    return false
+  }
+  if (!Number.isFinite(Number(count)) || Number(count) <= 0) {
+    resolveDecisionPendingNotifications()
+    return false
+  }
+  const created = push({
+    type: 'decision-pending',
+    level: 'warning',
+    title: `有 ${Number(count)} 条决策待审批`,
+    body: latestContent ? `最新：${latestContent}` : '打开决策页「待审批」那一列处理',
+    sourceId: latestId || 'decision',
+    key: String(latestId || `count-${Number(count)}`),
+    project: project || undefined,
+    // OS 气泡自己管：`push` 里的 osNotify 拿不到句柄，就没法在批准后主动关掉
+    osNotify: false,
+  })
+  if (created) {
+    showDecisionOsNotification(
+      `方寸 · 有 ${Number(count)} 条决策待审批`,
+      latestContent ? `最新：${latestContent}` : '打开决策页处理',
+    )
+  }
+  return created
+}
+
+/** 弹决策待审批的系统通知，并留句柄；旧的一条先关掉（同一时间只留一条） */
+function showDecisionOsNotification(title: string, body: string): void {
+  closeDecisionOsNotification()
+  if (suppressOsNotify || windowFocused()) return
+  try {
+    if (!OsNotification.isSupported()) return
+    const n = new OsNotification({ title, body })
+    n.on('click', () => focusSource('decision-pending', 'decision'))
+    n.show()
+    decisionOsNotification = n
+  } catch { /* 通知失败不影响主流程 */ }
+}
+
+function closeDecisionOsNotification(): void {
+  try { decisionOsNotification?.close() } catch { /* 已经关掉/平台不支持 */ }
+  decisionOsNotification = null
+}
+
+/** 消解决策待审批通知：通知中心删条目 + 关系统气泡（用户不用手动点） */
+export function resolveDecisionPendingNotifications(): number {
+  closeDecisionOsNotification()
+  try { return notifications.resolveNotifications('decision-pending') } catch { return 0 }
+}
+
+/**
+ * 按**当前真实待审批数**同步：有 → 推（同 key 幂等）；没有 / 关提醒 → 消解。
+ * 主扫描、MCP 写入后、界面审批后、设置开关切换后都走这一个入口。
+ */
+export function syncDecisionPendingNotifications(): { created: boolean; resolved: number; count: number } {
+  const list = pendingDecisions()
+  // 读不到 ≠ 没有：不推也不消解，留待下一拍（不制造假通知、也不误清）
+  if (list === null) return { created: false, resolved: 0, count: 0 }
+  const count = list.length
+  if (count <= 0 || !decisionNotifyEnabled()) {
+    return { created: false, resolved: resolveDecisionPendingNotifications(), count }
+  }
+  // 最新一条 = 文件里最后追加的那条（与 `loadDecisions` 的顺序一致）
+  const latest = list[list.length - 1]
+  const created = notifyDecisionPending(
+    count,
+    String(latest?.内容 || '').replace(/\s+/g, ' ').slice(0, 60),
+    String(latest?.id || ''),
+    String(latest?.项目 || ''),
+  )
   return { created, resolved: 0, count }
 }
 
@@ -502,6 +608,14 @@ export function scanOnce(now = new Date()): { scanned: boolean; newNotifications
     const m = syncMemoryPendingNotifications()
     if (m.created) created++
     resolved += m.resolved
+  }
+
+  // ── 7c. 决策待审批（2026-12-09 · 卡 bc08cefc）──────────────────────
+  // 决策不会一秒一变，够用主扫描 + 写入后即时同步两条路；不另开快轮询。
+  {
+    const d = syncDecisionPendingNotifications()
+    if (d.created) created++
+    resolved += d.resolved
   }
 
   // ── 8–13. 计划草案 · 结构地图 · 日志保留期 · 反问 · 已批准未落卡 · 技能漂移（实现见文件末尾）──

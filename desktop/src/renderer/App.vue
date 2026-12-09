@@ -24,7 +24,7 @@
       <div v-if="cardTip.body" class="card-tip-body">{{ cardTip.body }}</div>
       <div class="card-tip-meta">
         <span class="st" :class="'st-' + cardTip.statusClass">{{ cardTip.status }}</span>
-        <span v-if="cardTip.project" class="card-proj">{{ cardTip.project }}</span>
+        <span v-if="cardTip.projName" class="card-proj">{{ cardTip.projName }}</span>
         <span v-if="cardTip.due" class="card-date" :class="{ over: cardTip.overdue }">📅 {{ cardTip.due }}</span>
         <span v-if="cardTip.priority" class="card-tip-pri">{{ cardTip.priority }}</span>
       </div>
@@ -256,31 +256,10 @@
       </span>
     </header>
 
-    <!-- 推进条（2026-12-02）—— 用户原话：「事实上整个方寸里现在没有任何一处能让我看做到哪一步了」。
-         只读一行：现在卡在哪一段 / 阶段账 / 未完成卡 / 最久多久没动。点它去「项目 → 作战计划」。
-         ⚠ 缺数据就说「读不到」，绝不报 0（`shared/progressStrip.ts` 里那三条口径）。
-         2026-12-03：加了 ✕ —— 常驻条必须能收；收起存 prefs，`更多 ▾` 里能重新打开。 -->
-    <div v-if="progressStrip && !progressStripHidden" class="progress-strip" :class="{ 'ps-missing': progressStrip.missing.length }"
-      data-progress-strip role="status" :title="progressStripTitle" @click="openProgressTarget">
-      <span class="ps-label">推进</span>
-      <span class="ps-text">{{ progressStrip.text }}</span>
-      <span v-if="stripNext" class="ps-next">{{ stripNext }}</span>
-      <span class="ps-go">{{ progressStrip.stage ? '去计划页处理 →' : '看计划 →' }}</span>
-      <button class="ps-x" type="button"
-        title="收起这一条（不再自动出现；想再看到：点「更多 ▾ → 显示推进条」）"
-        @click.stop="dismissProgressStrip">✕</button>
-    </div>
-
-    <!-- 记忆待审批 · 置顶高亮（2026-11-20）：
-         跨页签常驻；有新待审批就出现，点「去审批」直接切到记忆页并筛待审批。 -->
-    <div v-if="memPending > 0 && !memBannerClosed" class="mem-top-banner" role="status">
-      <span class="mem-top-badge">待审批 {{ memPending }}</span>
-      <b>有 {{ memPending }} 条记忆待审批</b>
-      <span v-if="memPendingLatest" class="mem-top-latest">最新：{{ memPendingLatest.claim }}</span>
-      <span class="mem-top-grow"></span>
-      <Button variant="primary" size="tool" @click="goMemoryPending">去审批</Button>
-      <Button variant="ghost" size="tool" @click="dismissMemoryBanner">稍后</Button>
-    </div>
+    <!-- 2026-12-09（用户拍板：「只留问卷的角标，其他全进待我处理入口」）：
+         原来这里还有一条「记忆待审批」跨页置顶横幅 + 顶栏记忆/决策页签角标，
+         四五个口子一起报警。现在统一收进右上角「待我处理」一个入口，
+         页面上只留问卷角标（它是唯一"不点开就真的会漏掉"的那类）。 -->
 
     <!-- View tabs -->
     <!-- ⚠ 2026-10-12“看”与“做”分两层（暮雨圈选 丙）：
@@ -299,11 +278,12 @@
           : null"
         @click="switchView(v.id)"
       >
-        {{ v.label }}<span v-if="v.id === 'memory' && memPending" class="vbadge" :title="memPending + ' 条记忆待审批'">{{ memPending }}</span><span v-if="v.id === 'decisions' && decPending" class="vbadge" :title="decPending + ' 条决策待审批 —— 点进去看「待审批」那一列'">{{ decPending }}</span>
+        {{ v.label }}
       </button>
       <!-- 更多（2026-10-25 暮雨：“帮我搞个更多菜单，该折叠的就折叠”）——
-           默认收起 8 个低频页签（问答 / 想法 / 阻塞 / 路线图 / 启动台 / 技能 / 插件 / 服务）；
+           默认收起 7 个低频页签（问答 / 想法 / 阻塞 / 启动台 / 技能 / 插件 / 服务）；
            它们在设置里可自己勾（至少留 7 个在外面）。
+           ⚠ 2026-12-07：`roadmap`（已改名「规划」）提进「日常」，不再在这里。
            ⚠ 停在被收起的页签里时，这个按钮显示**那一页的名字**并高亮 ——
              否则会出现"人在技能页、顶栏却没有任何高亮"的鬼状态。 -->
       <PopoverRoot v-if="moreViews.length" v-model:open="moreOpen">
@@ -333,13 +313,6 @@
               <span class="more-tick">▦</span>
               <span class="more-txt">顶栏工作区…</span>
             </button>
-            <!-- 2026-12-03：推进条收起后**唯一**能把它找回来的入口（否则等于删了功能）。
-                 ⚠ 只在“已收起”时出现：常驻时这条菜单必须保持原样 ——
-                   另有一条守卫按「页签 + 一条工作区入口，不多不少」数这个菜单的行数。 -->
-            <button v-if="progressStripHidden" class="more-opt more-set" @click="showProgressStrip">
-              <span class="more-tick">▤</span>
-              <span class="more-txt">显示推进条</span>
-            </button>
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>
@@ -355,8 +328,31 @@
         </button>
         <button v-if="ncReady" class="ghost nc-bell" title="通知中心" @click.stop="ncToggle">
           <span>🔔</span>
-          <span v-if="ncUnread > 0" class="nc-badge">{{ ncUnread > 99 ? '99+' : ncUnread }}</span>
+          <!-- 2026-12-09：未读数不再挂在铃铛上（用户：「防止通知和待我处理双重干扰」）。
+               数已经进「待我处理」那一行，点它一样能到通知中心 —— 同一个数字只说一次。 -->
         </button>
+        <!-- 架构图草稿收件箱（2026-12-06 · 用户：「天天提示我有 DSH 草稿还没收，根本没做收件箱入口」）：
+             原来只有**打开架构图面板**时顶部才浮一条「收这张草稿」，还只能收第一张。
+             现在顶栏常驻一枚「草稿 N」：点开是全部待收草稿的清单，逐张收；
+             0 张时整个入口不出现（不拿 0 占位）。 -->
+        <PopoverRoot v-if="archInbox.length" v-model:open="archInboxOpen">
+          <PopoverTrigger as-child>
+            <Button variant="ghost" size="tool" class="arch-inbox-chip" data-arch-inbox-chip
+              :title="archInbox.length + ' 张 DSH 交回的架构草稿还没收 —— 点开逐张收（关窗口也不丢）'">
+              草稿 <span class="arch-inbox-n">{{ archInbox.length }}</span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent class="arch-inbox-pop" align="end" :side-offset="6" :collision-padding="8">
+              <div class="aip-head">DSH 交回的架构草稿（收下 = 打开看这张图并标记已收）</div>
+              <button v-for="d in archInbox" :key="d.nonce || d.file" class="aip-row" :data-aip-row="d.nonce || d.file"
+                @click="archInboxOpen = false; adoptArchDraft(d)">
+                <span class="aip-title">{{ d.title || d.nonce }}</span>
+                <span class="aip-go">收 →</span>
+              </button>
+            </PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
         <!-- 待我处理（2026-12-03）：四类“还等你动手”的东西汇成一个数字。
              0 条时整个入口不出现 —— 不拿“0”占位，那会被读成“这里有东西要看”。 -->
         <PopoverRoot v-if="todoTotal > 0" v-model:open="todoOpen">
@@ -569,6 +565,12 @@
          问答页也被报表撑长。数据/口径仍走同一个 composable（`askCtl`），只是换个页放。 -->
     <CostView v-if="curView === 'cost'" :ctl="askCtl" />
 
+    <!-- 推荐执行（2026-12-06）：跨项目短清单 —— 一条推荐先做 + 最多 3 条建议事项 + 在等谁 + 这次不看。
+         数据自取（loadTasks / getBlockerChains / plansGet / blockersOverview），不新增数据模型；
+         点击只往回发意图：开卡 / 去作战计划 / 去阻塞页。 -->
+    <TodayView v-if="curView === 'today'"
+      @open-task="openTaskById" @goto-plan="gotoPlanFromBand" @goto-blockers="switchView('blockers')" />
+
     <BoardView v-if="curView === 'active' || curView === 'archive'" :ctl="boardViewCtl" />
 
     <!-- 已取消（2026-11-27）：独立页面，不再往看板旁边挤一列。
@@ -604,7 +606,8 @@
     <!-- 阻塞源（2026-10-22 拆成组件 · 拆分计划第 1 批第 2 块：只吃一个数据源、零交互）。
          为什么不是方案原定的 calendar —— 见 BlockersView.vue 头部的实测。 -->
     <BlockersView v-else-if="curView === 'blockers'" :chains="blockerChains"
-      @open-task="openTaskById" @finish-task="finishTaskById" />
+      @open-task="openTaskById" @finish-task="finishTaskById"
+      @dispatch-task="dispatchTaskToDsh" />
 
     <!-- 决策卡（2026-10-12 AI 规划包第 3 件；2026-10-14 术语白话化 + UI 基座第 ④ 步第一单）：
          定下来的事都在这——事情 / 哪天定的 / 还算不算数 / 出处。数据 = task-data/decisions.md
@@ -772,7 +775,12 @@
 
     <!-- 路线图（2026-10-23 拆成组件 · 拆分计划第 1 批第 7 块）。
          它自己 onMounted 拉 roadmap + 里程碑；零交互（唯一按钮是页内“⟳ 刷新”）。 -->
-    <RoadmapView v-if="curView === 'roadmap'" @open-task="openTaskById" />
+    <!-- 2026-12-08（卡 1207-3）：规划页也能直接派单 —— 与主从视图同一个 handler
+         （派单走同一条通道，冷却/费用/总闸/写前快照一处不落）。
+         主从那两枚「交给 DSH 做这一格」原样保留，这里是**第二个入口**，不是搬家。
+         ⚠ 这条注释里不写派单函数名：`e2e-dispatch-click-only` 对模板区是**逐行文本扫**，
+           认名字不认注释 —— 提一次名字就会被判成"无人点击的派单调用点"。 -->
+    <RoadmapView v-if="curView === 'roadmap'" @open-task="openTaskById" @dispatch-stage="dispatchStage" />
 
     <!-- Edit modal -->
     <TaskEditModal v-if="editTask_" :ctl="taskEditCtl" />
@@ -790,17 +798,16 @@
     <!-- 方寸自绘架构图（2026-10-30，卡 task-20261030-002）：只读扫源码出的图。
          与“架构图”按钮（打开 archify 产物）并存：一个是看别人画的，一个是自己扫的。 -->
     <div id="arch-overlay" class="overlay" v-if="archOpen && archGraph" @mousedown.self="archOpen = false">
-      <!-- 2026-11-29：DSH 交回的草稿卡（窗口关掉也不丢 —— 卡在任务库里，回来一键收） -->
-      <div v-if="archInbox.length" data-arch-inbox
-        style="position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:999px;background:var(--ui-card);border:1px solid var(--ui-border);font-size:14px;box-shadow:var(--shadow-card);">
-        <span>有 {{ archInbox.length }} 张 DSH 草稿还没收（关窗口也不丢）</span>
-        <Button size="sm" @click.stop="adoptArchDraft(archInbox[0])">收这张草稿</Button>
-      </div>
+      <!-- 2026-12-06：这里原来浮一条「有 N 张 DSH 草稿还没收 / 收这张草稿」——
+           它压在图种按钮上（用户截图里就是叠着的），而且只能收第一张。
+           现在收件箱挪到顶栏常驻「草稿 N」里（点开逐张收），这里不再盖东西。 -->
       <ArchDiagram :graph="archGraph" :review="archReview" :repairs="archRepairs" :rejects="archRejects"
         :busy="archBusy" :elapsed="archElapsed" :version="archVersion" :approved="archApproved"
         :phase="archPhase" :last-run="archLast" :generated-at="archGeneratedAt" :mode="archMode"
+        :artifact="archArtifactPath"
         :excluded="archExcluded.map(x => x.id)" :excluded-info="archExcluded"
         @close="archOpen = false" @export="exportSelfArch" @cancel="cancelSelfArch" @refresh="refreshSelfArch"
+        @save-artifact="saveArchArtifact" @open-artifact="openArchArtifact"
         @exclude="excludeArchNode" @restore="restoreArchNode" @mode="switchArchMode"
         @approve="approveArch" @reject="rejectArch" @generate="generateSelfArch()" />
     </div>
@@ -962,6 +969,7 @@ import { isPendingDeck } from '../shared/deckGroups'
 import { MAX_VISIBLE, MIN_VISIBLE, PRESETS as VIEW_PRESETS, applyPreset, canonicalLayout, defaultLayout, describeLayout, normalizeLayout, resolveOrder, splitVisible, toggleVisible, type ViewLayout } from '../shared/viewLayout'
 import { makeDirtyGuard, snapOf } from './dirtyGuard'
 import { useTodos } from './composables/useTodos'
+import { projectLabel } from './composables/useProjectNames'
 import { useNotifications } from './composables/useNotifications'
 import { useBoardColumns } from './composables/useBoardColumns'
 import { useTripBoard } from './composables/useTripBoard'
@@ -1016,6 +1024,10 @@ import type { ArchGraph, ArchMode } from '../shared/archGraph'
 import { filterArchGraph } from '../shared/archGraph'
 import { evaluateArchGraph, type ArchReview } from '../shared/archValidate'
 import TodosView from './views/TodosView.vue'
+// 推荐执行（2026-12-06 · 卡 `方寸--推荐执行--作战计划三栏交接下一-a8e96391`）：
+// 「今天该做什么」的跨项目短清单 —— 一条推荐先做 + 3 条建议事项 + 在等谁 + 这次不看。
+// 排序口径在 shared/todayBrief.ts（纯函数），页面只取数、摆样子、把点击交回来。
+import TodayView from './views/TodayView.vue'
 import LogsView from './views/LogsView.vue'
 import CalendarView from './views/CalendarView.vue'
 import BoardView from './views/BoardView.vue'
@@ -1040,7 +1052,6 @@ import IdeasView from './views/IdeasView.vue'
 import MemoryView from './views/MemoryView.vue'
 import LaunchpadView from './views/LaunchpadView.vue'
 import { localPriority, priorityLabel } from '../shared/priority'
-import { buildProgressStrip, nextActionOf } from '../shared/progressStrip'
 import { buildBlockerIndex, boardCardMeta, openOnly } from '../shared/boardCards'
 import type { BoardCardMeta } from '../shared/boardCards'
 import { copyText } from '../shared/clipboard'
@@ -1159,70 +1170,10 @@ interface Project {
   ['说明']?: string
 }
 
-// ── 推进条（2026-12-02）─────────────────────────────────────────────────
-// 数据自己拉一次：计划卡（plansGet）+ 活跃任务（loadTasks('active')）。
-// ⚠ 不复用 `tasks`：它跟着当前页签变（记忆页 / 成本页时是别的数据），
-//   拿它算「未完成卡 N」会突然变成 0 —— 那正是本条要治的病。
-// ⚠ 也不新增 IPC：两个通道都是现成的，读而已。
-const stripPlans = ref<any[]>([])
-const stripTasks = ref<any[]>([])
-const stripPlansError = ref('')
-const stripTasksError = ref('')
-async function loadProgressStrip(): Promise<void> {
-  try {
-    const r: any = await window.tegula.plansGet()
-    stripPlans.value = r?.ok ? (r.docs || []) : []
-    stripPlansError.value = r?.ok ? '' : String(r?.error || '读取失败')
-  } catch (e: any) {
-    stripPlans.value = []
-    stripPlansError.value = String(e?.message || e)
-  }
-  try {
-    stripTasks.value = await window.tegula.loadTasks('active')
-    stripTasksError.value = ''
-  } catch (e: any) {
-    stripTasks.value = []
-    stripTasksError.value = String(e?.message || e)
-  }
-}
-const progressStrip = computed(() => buildProgressStrip({
-  plans: stripPlans.value,
-  tasks: stripTasks.value,
-  plansError: stripPlansError.value,
-  tasksError: stripTasksError.value,
-}))
-const stripNext = computed(() => nextActionOf(progressStrip.value))
-const progressStripTitle = computed(() => {
-  const s = progressStrip.value
-  if (!s) return ''
-  if (!s.missing.length) return '只读汇总：计划卡 + 未完成卡。点一下去「项目 → 作战计划」'
-  return '缺数据：' + s.missing.join('；') + ' —— 这里如实说"读不到"，不当成 0'
-})
-/** 点推进条 → 去那一项目的作战计划（没有当前阶段就回项目页） */
-function openProgressTarget(): void {
-  const st = progressStrip.value?.stage
-  if (st && st.projectId) { openPlans({ id: st.projectId }); return }
-  if (curView.value !== 'projects') navigateTo('projects')
-}
-/**
- * 推进条能不能收起（2026-12-03 · 暮雨：「顶上紫色横幅一直叫我推进，我也不知道点哪里，
- * 永远消不掉，纯烦人。我一心只想把那些烦人的提示消掉而已」）。
- *
- * 口径三条：
- *   ① 它是**常驻只读条**，所以必须能收 —— 常驻又关不掉的东西只会变成噪音；
- *   ② 收起是**偏好**，存 prefs（刷新/重启都还在），不是关一次这次会话；
- *   ③ 收起来了必须留一条路找回来：`更多 ▾ → 显示推进条`（否则等于删掉了功能）。
- */
-const progressStripHidden = ref(readUiPref<boolean>('fc_progress_strip_hidden', false) === true)
-function dismissProgressStrip(): void {
-  progressStripHidden.value = true
-  saveUiPref('fc_progress_strip_hidden', true)
-}
-function showProgressStrip(): void {
-  progressStripHidden.value = false
-  saveUiPref('fc_progress_strip_hidden', false)
-  moreOpen.value = false
-}
+// ── 推进条：已删除（2026-12-09）。
+// 用户原话：「删除，本来就是废物功能，点进去什么都做不了，而且照样不知道项目做到哪里。」
+// 连同「更多 ▾ → 显示推进条」入口、prefs 键 `fc_progress_strip_hidden` 一起下线；
+// 只留一半在页面上，只会变成新的噪音。
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -1672,9 +1623,7 @@ async function syncBoardPrefs(): Promise<void> {
     }
     // 2026-12-05（用户：「烦人的卡人东西，永远消不掉」）：推进条的「收起」要以主进程 prefs 为准。
     // localStorage 会随 dev host / file:// origin 变化被清空，只看它就会"这次收了、下次又回来"。
-    if (typeof p?.fc_progress_strip_hidden === 'boolean') {
-      progressStripHidden.value = p.fc_progress_strip_hidden
-    }
+    // 2026-12-09：推进条整个删掉了（用户拍板），这段回填随之作废。
     // 看板排序方式（2026-09-29：它此前是个**死控件**，顺手接上后同样要进真身）
     if (p?.fc_board_sort === 'active' || p?.fc_board_sort === 'updated' || p?.fc_board_sort === 'created') {
       sortMode.value = p.fc_board_sort
@@ -1906,7 +1855,7 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
     // 2026-10-28：需求矩阵（RICE）—— 散点 + 表格；分数只存四个原始分，总分现算
     { v: 'rice', label: '▦ 需求优先级矩阵', hint: '只排先后，不替你做决定：横轴“要做几天”、纵轴“优先级分”，气泡越大用得越多；改一格立即重排，“采纳 / 砍掉”你点。' },
     // 2026-10-31（0.6.0 P1）：作战计划 —— 第 8 种摆法，裁决第一次有地方发生
-    { v: 'plan', label: '◫ 作战计划', hint: '每格三块：方案 / 照抄点 / 判据。点「通过」冻结这一格；点「打回」要写理由' },
+    { v: 'plan', label: '◫ 作战计划', hint: '现在做哪段、你只需做什么、这段做完算什么样；自检由 AI 做，不用你读' },
     // 2026-11-16（骨架继承试点第一批）：层厚度 —— 第 9 种摆法。
     // 暮雨：「横比表和单项目报告都要，因为用户根本没空去数目录半小时」。
     { v: 'layer', label: '▤ 层厚度', hint: '只读扫盘：十几个项目横着比（谁在写业务、谁在堆测试），单项目看「层 → 文件数 → 行数 → 占比」，并回答「号称是 A 但 88% 在 B」；排除了什么全部摊开写' },
@@ -1951,7 +1900,8 @@ const CARD_TIP_DELAY_MS = 150
 type CardTip = {
   x: number; y: number; up: boolean
   title: string; body: string; status: string; statusClass: string
-  project: string; due: string; overdue: boolean; priority: string; tags: string[]
+  /** 已经过 `projShort` 解析的显示名（不是 project id —— 卡上不印内部 slug） */
+  projName: string; due: string; overdue: boolean; priority: string; tags: string[]
 }
 const cardTip = ref<CardTip | null>(null)
 let cardTipTimer: ReturnType<typeof setTimeout> | null = null
@@ -1990,7 +1940,7 @@ function onCardEnter(e: MouseEvent, t: any): void {
       body: truncate(String(t.body || '').replace(/\s+/g, ' '), 220),
       status: String(t.status || ''),
       statusClass: statusClass(t.status),
-      project: t.project ? projShort(t.project) : '',
+      projName: t.project ? projShort(t.project) : '',
       due: shortDue(due),
       overdue: isOverdue(t),
       priority: String(t.priority || ''),
@@ -2582,8 +2532,16 @@ const views = [
   { id: 'memory', label: '记忆' },
   { id: 'logs', label: '日志' },
   { id: 'projects', label: '项目' },
+  // 推荐执行（2026-12-06 · 用户拍板把「今天」改名并重做；位置也由用户定：
+  // 「别给我扔在工具栏左边第一位，放在项目和日历中间。第一位放看板是无懈可击的」）。
+  { id: 'today', label: '推荐执行' },
   { id: 'blockers', label: '阻塞' },
-  { id: 'roadmap', label: '路线图' },
+  // 2026-12-07 改名：路线图 → 规划。
+  // 用户：「如果路线图真的变成规划，它值得这个位置」。
+  // 它本来就叫 RoadmapView，内容是各项目阶段里程碑完成度 + 14 天趋势，
+  // 叫「路线图」没人把它和"项目规划"对上号 —— 于是被当成看过的旧页面藏在「更多」里。
+  // ⚠ id 仍是 `roadmap`（prefs 里存的是 id，改 id 会让老布局全部失效）。
+  { id: 'roadmap', label: '规划' },
   { id: 'calendar', label: '日历' },
   { id: 'archive', label: '归档' },
   // 已取消（2026-11-27 先立成独立页；2026-11-28 暮雨：「这玩意本来就是看板的子页面，
@@ -3233,7 +3191,10 @@ const backTitle = computed(() => {
 
 /** 视图数据加载（切换与返回共用，避免两处逻辑漂移） */
 function loadViewData(v: string) {
-  if (v === 'launchpad') {
+  if (v === 'today') {
+    // 推荐执行（2026-12-06）：数据由组件自己 onMounted 拉（任务 / 阻塞链 / 计划 / 挂旗）。
+    // ⚠ 必须显式列出来 —— 掉到 else 会白跑一次 loadAll（同 memory / cost 那条教训）。
+  } else if (v === 'launchpad') {
     loadLaunchpad()
   } else if (v === 'blockers') {
     loadBlockerChains()
@@ -3517,7 +3478,6 @@ async function refreshAllData(): Promise<void> {
   }
   try {
     await step('任务与项目', () => loadAll())
-    await step('推进条', () => loadProgressStrip())
     await step('日志', () => loadLogs())
     await step('待办', () => loadTodos())
     await step('想法', () => loadIdeas())
@@ -4159,7 +4119,7 @@ async function signAndApplySmap(t: Task): Promise<void> {
     return
   }
   previewTask.value = null
-  showToast(`已写入「${a.project}」的结构地图（${a.bytes || 0} 字节）—— 写前已备份，写后读回一致`, 'success')
+  showToast(`已写入「${projectLabel(a.project)}」的结构地图（${a.bytes || 0} 字节）—— 写前已备份，写后读回一致`, 'success')
   await loadAll()
 }
 
@@ -4818,7 +4778,8 @@ async function dispatchToDsh(
   /** 带任务书的派单（2026-11-20 D-150）；空串 = 老行为（只发上下文包） */
   message = '',
   /** `confirmed` = 调用方已经是一个确认界面（规划弹窗），不再叠 costAsk */
-  opts?: { confirmed?: boolean },
+  /** `receipt` = 这一单为哪一阶段派的（2026-12-08 · 卡 1207-1 派单回执）；只有阶段派单才传 */
+  opts?: { confirmed?: boolean; receipt?: { stageId?: string; planFile?: string } },
 ): Promise<boolean> {
   if (!p?.id) return false
   const pid = String(p.id)
@@ -4866,7 +4827,9 @@ async function dispatchToDsh(
     // 2026-12-02：脏工作区不再拦（用户工作流：没提交也要派，让 AI 检查再提交）。
     // 安全闸只剩 detached HEAD / 快照失败等“真不能开工”的情形，由主进程原样返回报错。
     const send = () => message.trim() && typeof tegula.dispatchMessageDsh === 'function'
-      ? tegula.dispatchMessageDsh(pid, kind, message)
+      // 第 5 个参数只放 receipt（2026-12-08 · 卡 1207-1）：主进程据此把这一单记到阶段上。
+      // 不传 receipt 时与之前逐字一致（项目级派单不带阶段）。
+      ? tegula.dispatchMessageDsh(pid, kind, message, undefined, opts?.receipt ? { receipt: opts.receipt } : undefined)
       : tegula.dispatchDsh(pid, kind)
     const r: any = await send()
     if (!r || r.ok === false) {
@@ -4917,7 +4880,11 @@ async function dispatchToDsh(
       bits.push(`⚠ 这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
         + `${overlap.length > 6 ? ` 等 ${overlap.length} 个` : ''} —— 先确认分工，别一起提交`)
     }
-    showToast(bits.join('；'), queuedOnly ? 'info' : (overlap.length ? 'error' : 'ok'))
+    // ⚠ 2026-12-08：这里原来传的是 `'ok'` —— **`#toast.ok` 这个 class 根本没有 CSS**，
+    //    于是这条 toast 没背景、没边框、没色条，只剩一行字直接压在下面的按钮上
+    //    （暮雨的截图里「标为进行中 / 完成 / 彻底删除」和回执文字叠成一团）。
+    //    合法值只有 success / error / info（见 `showToast` 签名与 app.css 的 #toast.* 三条）。
+    showToast(bits.join('；'), queuedOnly ? 'info' : (overlap.length ? 'error' : 'success'))
     void refreshDispatchGate()
     // 2026-12-03：队列里现在多了一份（或已被取走）—— 立刻重读，让日志页/卡面马上有数
     void refreshPendingDispatches()
@@ -5098,7 +5065,11 @@ async function dispatchStage(payload: { file?: string; project?: string; stage?:
     showToast('没生成施工单：' + (e?.message || e), 'error')
     return
   }
-  await dispatchToDsh({ id: project, name: project }, 'work', book)
+  // 2026-12-08（卡 1207-1 派单回执）：第 4 个参数带「这一单为哪一阶段派的」——
+  // 只有阶段派单才传；回执索引据此把「派单 → 会话 → 结论」接回那一行阶段。
+  // ⚠ 注释里不写那个函数名、调用也保持**单行**：静态守卫按行逐字扫，认名字不认注释。
+  const receiptOpt = { receipt: { stageId: String(stage.id), planFile: String(payload?.file || '') } }
+  await dispatchToDsh({ id: project, name: project }, 'work', book, receiptOpt)
 }
 
 /** 弹窗打开后闸门可能变（冷却计时 / 总闸被关）—— 发送按钮的禁用理由要跟着走 */
@@ -5224,21 +5195,30 @@ async function dispatchLogToDsh(log: any): Promise<void> {
     // （任务书包尾已经写了），用户在这一刻改不了，不再弹。
     const logHint = String(r.deliveryHint || '').trim()
     const logQueued = r.delivery !== 'will-consume' && r.delivery !== 'sent'
-    const bits = [logQueued
-      ? `已排队：日志「${log.title || id}」的下一步`
-      : `已发送给 DSH：日志「${log.title || id}」的下一步（${r.chars || msg.length} 字）`]
-    if (logHint) bits.push(logHint)
-    if (r.preflightSnapshot) bits.push('已做写前快照')
-    if (r.logRunning) bits.push('这条日志已标「进行中」')
-    // queued 时不再重复「DSH 没开」—— 上面那句 hint 已经说清；只补一句“等真开工再标”。
-    else if (logQueued) bits.push('日志等真开工再标')
-    else if (r.logRunningError) bits.push('日志没标上')
+    // 2026-12-07（暮雨：「凡是涉及视觉的东西永远丑而且不自知」）：
+    // 原来五件事用「；」串成一句 60+ 字的长带，用户反馈的截图里就是一条加粗长条压着顶栏。
+    // 人真正需要的只有**一件**：发出去了没有 + 日志现在什么状态。其余都是次要补充。
+    // 所以：主句一句话说清"发到哪 + 这条日志现在什么状态"，字数与提示降为第二行、更小更淡。
+    const title = `日志「${log.title || id}」的下一步`
+    const head = logQueued
+      ? `已排队 → ${title}`
+      : `已发给 DSH → ${title}`
+    const state = logQueued
+      ? '日志等真开工再标'
+      : (r.logRunning ? '日志已标「进行中」' : (r.logRunningError ? '日志没标上' : ''))
+    // 第二行只放"补充事实"：多少字 / DSH 取不取 / 写前快照。
+    const sub = []
+    if (!logQueued && (r.chars || msg.length)) sub.push(`${r.chars || msg.length} 字`)
+    if (logHint) sub.push(logHint)
+    if (r.preflightSnapshot) sub.push('已做写前快照')
     const overlap = Array.isArray(r.fileOverlap) ? r.fileOverlap : []
     if (overlap.length) {
-      bits.push(`⚠ 这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
+      sub.push(`⚠ 这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
         + `${overlap.length > 6 ? ` 等 ${overlap.length} 个` : ''} —— 先确认分工，别一起提交`)
     }
-    showToast(bits.join('；'), logQueued ? 'info' : (overlap.length ? 'error' : 'ok'))
+    const first = state ? `${head} · ${state}` : head
+    showToast(sub.length ? `${first}\n${sub.join(' · ')}` : first,
+      logQueued ? 'info' : (overlap.length ? 'error' : 'success'))
     // 2026-12-03：排队/被取走都立刻反映到卡面（toast 会消失，卡面不会）
     await refreshPendingDispatches()
   } catch (e: any) {
@@ -5388,56 +5368,83 @@ async function copyTaskTitle(t: Task) {
  * 三段拼接，**零智能**：卡内容原文照贴 + 六字段骨架（已知的填上、判据留空）+ 纪律段。
  * 只复制，不派发 —— 派发永远留人手。模板在 `shared/arsenal.ts`（卡片模板文本，不进 JSON）。
  */
+/**
+ * 派工单正文 + 澄清闸（2026-12-06 抽出来）。
+ *
+ * 为什么抽：以前只有「复制为派工单」一条路，闸与拼装都长在它里面；
+ * 阻塞页要加一个**真的送出去**的「派单」按钮，如果照抄一份，就变成两份澄清闸 ——
+ * 迟早一边拦一边放。现在两条路共用这一个函数，闸只有一份。
+ */
+async function buildTaskDispatch(t: Task): Promise<
+  { ok: true; text: string; clarify: string } | { ok: false; error: string }
+> {
+  const key = normProject((t as any).project)
+  const proj: any = (projects.value as any[]).find((p) => p && p.id === key)
+  // 2026-11-09（S3=B）：派工单也在澄清闸里。卡上没写 `澄清: <卷>` = 不许派；
+  // 写了也要真过闸（卷存在 / 已批准 / 没未答活题 / 题库没有待答旧题）。
+  // 2026-11-11：认卷的三种写法收进 `shared/clarify.ts` —— 主进程与界面同一个函数。
+  const clarify = clarifyOf({ fm: (t as any).fm, body: (t as any).body })
+  if (!clarify) return { ok: false, error: '这张卡没有附澄清问卷（卡上要写 澄清: <卷名>）—— 没问过就派 = 把猜测当执行' }
+  const ctx: any = await (window as any).tegula.questionnaireDispatchContext(clarify, key)
+  if (!ctx || !ctx.gate || ctx.gate.ok === false) {
+    return { ok: false, error: `澄清问卷「${clarify}」没通过检查：${ctx?.gate?.error || '未知原因'}` }
+  }
+  const acceptance = String((t as any).fm?.验收判据 || '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const built = buildDispatchResult({
+    id: t.id,
+    title: t.title,
+    body: (t as any).body || '',
+    status: t.status,
+    path: (t as any).path || '',
+    priority: (t as any).priority || '',
+    tags: Array.isArray((t as any).tags) ? (t as any).tags : [],
+    // 2026-11-15：设计类卡要带前端施工纪律 R1–R5（与 CLI 任务书同一套认法：
+    // 只看 type 与标签，不猜标题）。少传这一个字段 = 派工单永远不给纪律。
+    type: String((t as any).fm?.type || (t as any).type || ''),
+    projectRoot: proj?.repo || '',
+    projectName: proj?.name || key || '',
+    acceptance,
+    clarify,
+    rulings: Array.isArray(ctx.rulings) ? ctx.rulings : [],
+    strict: true,
+  })
+  if (!built.ok || !built.text) return { ok: false, error: built.error || '派工单没成型' }
+  return { ok: true, text: built.text, clarify }
+}
+
+/**
+ * 把某张任务卡**真的派出去**（2026-12-06 · 阻塞页「在等谁」行上的那个按钮）。
+ *
+ * 走的仍是 `dispatchToDsh` 那一条：总闸（默认关）/ 冷却 / 在途 / 日上限 / 花钱确认 /
+ * 写前快照 / 交付口径（DSH 没开就说"排队等打开"，不说"已发送"）—— 一条都不另写。
+ * 与「复制为派工单」的区别只有最后一步：这里发出去，那边只复制文本。
+ */
+async function dispatchTaskToDsh(id: string): Promise<void> {
+  const t = (tasks.value as Task[]).find((x) => x.id === id)
+  if (!t) { showToast(`找不到这张卡（${id}）—— 可能已归档或删了，没派`, 'error'); return }
+  const key = normProject((t as any).project)
+  if (!key) { showToast('这张卡没写项目 —— 派单要落到某个项目的仓库里，先补项目再派', 'error'); return }
+  try {
+    const built = await buildTaskDispatch(t)
+    if (!built.ok) { showToast('不许派：' + built.error, 'error'); return }
+    await dispatchToDsh({ id: key, name: projectNameOf(key) || key }, 'work', built.text)
+  } catch (e: any) {
+    showToast('拼派工单失败：' + (e?.message || e), 'error')
+  }
+}
+
 async function copyTaskAsDispatch(t: Task): Promise<void> {
   try {
-    const key = normProject((t as any).project)
-    const proj: any = (projects.value as any[]).find((p) => p && p.id === key)
-    // 2026-11-09（S3=B）：派工单也在澄清闸里。卡上没写 `澄清: <卷>` = 不许派；
-    // 写了也要真过闸（卷存在 / 已批准 / 没未答活题 / 题库没有待答旧题）。
-    // 2026-11-11：认卷的三种写法收进 `shared/clarify.ts` —— 此前界面只认带冒号的
-    // `澄清问卷：X`，而问卷落卡（deckToCards）写的是 `## 澄清问卷` + 下一行，于是
-    // “问卷自己落的卡反而过不了派工闸”。现在主进程与界面同一个函数。
-    const clarify = clarifyOf({ fm: (t as any).fm, body: (t as any).body })
-    if (!clarify) {
-      showToast('不许派：这张卡没有附澄清问卷（卡上要写 澄清: <卷名>）—— 没问过就派 = 把猜测当执行', 'error')
-      return
-    }
-    const ctx: any = await (window as any).tegula.questionnaireDispatchContext(clarify, key)
-    if (!ctx || !ctx.gate || ctx.gate.ok === false) {
-      showToast('不许派：' + (ctx?.gate?.error || `澄清问卷「${clarify}」没通过检查`), 'error')
-      return
-    }
-    const acceptance = String((t as any).fm?.验收判据 || '')
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean)
-    const built = buildDispatchResult({
-      id: t.id,
-      title: t.title,
-      body: (t as any).body || '',
-      status: t.status,
-      path: (t as any).path || '',
-      priority: (t as any).priority || '',
-      tags: Array.isArray((t as any).tags) ? (t as any).tags : [],
-      // 2026-11-15：设计类卡要带前端施工纪律 R1–R5（与 CLI 任务书同一套认法：
-      // 只看 type 与标签，不猜标题）。少传这一个字段 = 派工单永远不给纪律。
-      type: String((t as any).fm?.type || (t as any).type || ''),
-      projectRoot: proj?.repo || '',
-      projectName: proj?.name || key || '',
-      acceptance,
-      clarify,
-      rulings: Array.isArray(ctx.rulings) ? ctx.rulings : [],
-      strict: true,
-    })
-    if (!built.ok || !built.text) {
-      showToast('不许派：' + (built.error || '派工单没成型'), 'error')
-      return
-    }
+    const built = await buildTaskDispatch(t)
+    if (!built.ok) { showToast('不许派：' + built.error, 'error'); return }
     const text = built.text
     // 留痕：日志里能查到“点了哪条、复制了多长”（渲染层 console 会转发进应用日志）
     const st = arsenalStatus({ status: t.status, path: (t as any).path || '' })
     console.warn('[renderer:copy] arsenal dispatch id=' + t.id + ' state=' + st + ' len=' + text.length)
-    await copyWithToast(text, `已复制为派工单（弹药库状态：${st}）—— 澄清卷：${clarify}`)
+    await copyWithToast(text, `已复制为派工单（弹药库状态：${st}）—— 澄清卷：${built.clarify}`)
   } catch (e: any) {
     showToast('拼派工单失败：' + (e?.message || e), 'error')
   }
@@ -6995,6 +7002,8 @@ async function refreshDecPending(): Promise<void> {
 //   问卷待答 = questionnaireList 里待答卷（与问卷按钮角标同一个数）
 //   规划备忘 = plansMemos 里 memoStatus==='待读'（与作战计划页「N 条待读」同一个数）
 const todoOpen = ref(false)
+/** 架构草稿收件箱浮层（2026-12-06）：顶栏那枚「草稿 N」 */
+const archInboxOpen = ref(false)
 const memoPending = ref(0)
 const memoFirstProject = ref('')
 async function refreshMemoPending(): Promise<void> {
@@ -7008,19 +7017,24 @@ async function refreshMemoPending(): Promise<void> {
 }
 const todoTotal = computed(() =>
   Number(memPending.value || 0) + Number(decPending.value || 0)
-  + Number(qnPending.value || 0) + Number(memoPending.value || 0))
+  + Number(qnPending.value || 0) + Number(memoPending.value || 0)
+  + Number(ncUnread.value || 0))
 /** 只列还有数的；为 0 的那类不出现（不拿“0 条”占位，那会被读成“这里有东西”） */
 const todoRows = computed(() => ([
   { id: 'memory', label: '记忆待审批', n: Number(memPending.value || 0) },
   { id: 'decisions', label: '决策待审批', n: Number(decPending.value || 0) },
   { id: 'questionnaire', label: '问卷待答', n: Number(qnPending.value || 0) },
   { id: 'memo', label: '规划备忘待读', n: Number(memoPending.value || 0) },
+  // 2026-12-09（用户：「通知中默认隐藏，防止通知和待我处理双重干扰」）：
+  // 铃铛不再挂数字，未读改从这里进 —— 同一个数字只说一次。
+  { id: 'notify', label: '未读通知', n: Number(ncUnread.value || 0) },
 ]).filter((r) => r.n > 0))
 function goTodo(id: string): void {
   todoOpen.value = false
   if (id === 'memory') { memFocusNonce.value++; switchView('memory'); return }
   if (id === 'decisions') { switchView('decisions'); return }
   if (id === 'questionnaire') { qnOpen.value = true; return }
+  if (id === 'notify') { ncToggle(); return }
   if (id === 'memo') {
     // 备忘住在「项目 → 作战计划」；有项目就直达那一页，没有就回项目页（不猜一个项目）
     if (memoFirstProject.value) openPlans({ id: memoFirstProject.value })
@@ -7038,7 +7052,6 @@ function onOpenWorkOrders(deck: string): void {
 // ── 记忆待审批 · 置顶 / 角标 / 系统通知（2026-11-20）──────────────────────
 const memPending = ref(0)
 const memPendingLatest = ref<any>(null)
-const memBannerClosed = ref(false)
 /** 点「去审批」时自增，MemoryView 监听它并切到“待审批”筛选 */
 const memFocusNonce = ref(0)
 /** 上次通知过的最新待审批文件；同一份不重复弹 */
@@ -7071,7 +7084,6 @@ async function loadMemoryPending(): Promise<void> {
     memPending.value = n
     memPendingLatest.value = latest
     if (n > 0 && (n > prev || (n === prev && latest?.file && latest.file !== prevKey))) {
-      memBannerClosed.value = false
       const key = String(latest?.file || `count-${n}`)
       if (n > prev || key !== prevKey) {
         memNotifyKey.value = key
@@ -7081,20 +7093,15 @@ async function loadMemoryPending(): Promise<void> {
         } catch { /* 通知通道失败不挡界面 */ }
       }
     }
-    if (n === 0) { memNotifyKey.value = ''; memBannerClosed.value = false }
+    if (n === 0) { memNotifyKey.value = '' }
   } catch { /* 记忆服务不可用不挡主界面 */ }
 }
 
 function goMemoryPending(): void {
-  memBannerClosed.value = false
   memFocusNonce.value++
   switchView('memory')
 }
 
-function dismissMemoryBanner(): void {
-  // 只关这一次；有新待审批会重新出现（不写偏好，不当成"永远不再提醒"）
-  memBannerClosed.value = true
-}
 const archBusy = ref(false)
 /**
  * 生成已耗时（秒）—— 只报**真数字**，不编百分比（模型不回传进度，编一个就是假成功）。
@@ -7129,6 +7136,15 @@ const archVersion = ref(1)
 const archApproved = ref(false)
 /** 回放的图是哪次落盘的（2026-11-30）：非空就必须在面板上显示时间，旧图不许冒充现状 */
 const archGeneratedAt = ref('')
+/**
+ * 这张图的 HTML 存在哪（2026-12-07）。
+ *
+ * 暮雨：「我还是不知道画完的图在哪里，什么都看不到……每次点进去只叫我重新画。」
+ * 原来「通过」只是这个文件里的一个 ref（`archApproved`），关窗即丢，而导出又要求先通过 ——
+ * 于是画完关窗再进来，永远只剩“请再画一次”。
+ * 现在：图一生成就自动落盘成 HTML，路径显示在面板上，一点就能打开。
+ */
+const archArtifactPath = ref('')
 const archStrict = ref(false)
 const archExcluded = ref<Array<{ id: string; label: string }>>([])
 const archRejects = ref<string[]>([])
@@ -7213,6 +7229,10 @@ async function generateSelfArch(feedback = ''): Promise<void> {
     archBusy.value = false
     archPhase.value = ''
     stopArchClock()
+    // 2026-12-07：生成完**自动把图存成文件**，再把路径交给面板显示。
+    // 原来图只活在内存 + JSON 回放里，「通过」又是个 ref，关窗就没了 —— 于是永远只剩"再画一次"。
+    // 这一步不花 token、不弹框，只是把已有的图写出去；失败也不该盖住生成结果。
+    try { await saveArchArtifact({ silent: true }) } catch { /* 存文件失败不挡生成结果 */ }
     void loadArchLast(id, 'code')
   }
 }
@@ -7257,6 +7277,49 @@ async function loadArchLast(id: string, mode: ArchMode = archMode.value): Promis
   } catch { archLast.value = null }
 }
 
+/** 2026-12-07：把当前这张图**落成可双击的 HTML**，并把路径显示出来。
+ *  为什么不让用户选位置：弹保存框 = 又要他点一次 + 又要他记路径 —— 他要的是“图在哪”。
+ *  项目仓库那份仍走「导出 HTML…」（用户自己选，属于交付）；这里落在方寸数据目录，属于回放。 */
+async function saveArchArtifact(opts: { silent?: boolean } = {}): Promise<void> {
+  const id = archProjectId.value
+  if (!id || archBusy.value) return
+  try {
+    const r: any = await (window as any).tegula.archSaveArtifact(id, { mode: archMode.value })
+    if (!r || r.ok === false) {
+      if (!opts.silent) showToast(String(r?.error || '保存失败'), 'error')
+      return
+    }
+    archArtifactPath.value = String(r.path || '')
+    if (!opts.silent) showToast('图已存成文件：' + archArtifactPath.value, 'success')
+  } catch (e: any) {
+    if (!opts.silent) showToast('保存失败：' + (e?.message || e), 'error')
+  }
+}
+
+/** 打开已经落盘的那张图（用系统默认浏览器） */
+async function openArchArtifact(): Promise<void> {
+  const id = archProjectId.value
+  if (!id) return
+  try {
+    const r: any = await (window as any).tegula.archOpenArtifact(id, { mode: archMode.value })
+    if (!r || r.ok === false) {
+      showToast(String(r?.error || '打不开这个文件'), 'error')
+      return
+    }
+    if (r.path) archArtifactPath.value = String(r.path)
+  } catch (e: any) {
+    showToast('打不开：' + (e?.message || e), 'error')
+  }
+}
+
+/** 2026-12-07：把「上次存的图在哪」读出来。非阻塞 —— 面板先开，路径晚一帧到没关系。 */
+async function loadArchArtifactPath(id: string, mode: ArchMode = archMode.value): Promise<void> {
+  try {
+    const last: any = await (window as any).tegula.archLastRun(id, mode)
+    archArtifactPath.value = last && last.ok && last.artifact ? String(last.artifact) : ''
+  } catch { archArtifactPath.value = '' }
+}
+
 async function openSelfArch(p: any, opts: { keepExcluded?: boolean } = {}): Promise<void> {
   const id = String(p?.id || p?.name || '').trim()
   if (!id) return
@@ -7269,6 +7332,7 @@ async function openSelfArch(p: any, opts: { keepExcluded?: boolean } = {}): Prom
   archProjectId.value = id
   archBusy.value = true
   void loadArchLast(id, archMode.value)
+  void loadArchArtifactPath(id, archMode.value)
   void loadArchInbox()
   try {
     const r: any = await (window as any).tegula.archGet(id, { strict: archStrict.value, mode: archMode.value })
@@ -7282,6 +7346,17 @@ async function openSelfArch(p: any, opts: { keepExcluded?: boolean } = {}): Prom
       archSource.value = r.source === 'ai' ? 'ai' : 'scan'
       applyArchFilter()
       archOpen.value = true
+      // 2026-12-07：回放时把「这张图的文件在哪」也带出来 —— 上次存过就直接能打开。
+      // ⚠ 必须**不阻塞**面板打开（和上面 `void loadArchLast` 同一模式）：
+      //   在这里 await 会把 busy=false 与 archOpen=true 拆成两帧，面板先出现、按钮还是"生成中"。
+      // 回放一张**已经有图**的记录时顺手补存一份文件：老记录（这版之前生成的）本来就没有 HTML，
+      // 若只路径回放，面板上会一直写着"还没存成文件"，等于没回答"图在哪"。
+      void (async () => {
+        await loadArchArtifactPath(id, archMode.value)
+        if (!archArtifactPath.value && r.cached) {
+          try { await saveArchArtifact({ silent: true }) } catch { /* 补存失败不挡看图 */ }
+        }
+      })()
       if (r.ok === false) showToast(String(r.error || '图没生成完整，缺什么已在面板里列出'), 'info')
       return
     }
@@ -8317,9 +8392,24 @@ const costAskCtl = reactive({
 
 // ── Toast ───────────────────────────────────────────────────────────────
 
-function showToast(msg: string, type: 'success' | 'error' | 'info' = 'info') {
+/**
+ * 提示条只认这三种类型 —— 它们各自在 `app.css` 里有 `#toast.success/.error/.info` 样式。
+ *
+ * 2026-12-08（暮雨贴图：「已派给DSH」和「标为进行中/完成/彻底删除」叠成一团）：
+ * 病根是两处调用传了 `'ok'`。`tsconfig` 是 `strict:false` + 这个函数参数是**联合类型**，
+ * 传错值在 TS 里不报（`showToast(msg, 'ok')` 只被当成 string 兼容），于是运行时 `#toast`
+ * 拿到一个**没有任何 CSS 规则**的 class → 没背景、没边框，只剩裸文字压在下面按钮上。
+ *
+ * 所以：这里**运行时收口**。不认识的类型一律按 `info` 走，不再原样塞进 class
+ * （宁可掉成信息紫，也不许出现"没有底色的 toast"）。守卫 `check-toast-visual.cjs` 同时钉源码。
+ */
+const TOAST_TYPES = ['success', 'error', 'info'] as const
+type ToastType = typeof TOAST_TYPES[number]
+
+function showToast(msg: string, type: ToastType = 'info') {
   toast.msg = msg
-  toast.type = type
+  // 运行时兜底：任何非法值（包括历史调用里的 'ok'）都落回 info，绝不产出无样式的 class
+  toast.type = (TOAST_TYPES as readonly string[]).includes(String(type)) ? type : 'info'
   toast.show = true
   // 驻留时长（2026-10-05 用户：“绿色横幅驻留时间太短，根本看不清写了什么就没了”）：
   // 固定 2s 改掉 —— 错误/引导类文案本来就更长，2s 只够看前半句。
@@ -9105,6 +9195,8 @@ async function onNotifyFocus(p: any): Promise<void> {
   if (type === 'todo-due') { switchView('todos'); return }
   // 记忆待审批（2026-11-20）：点系统通知 → 记忆页 + 待审批筛选
   if (type === 'memory-pending') { goMemoryPending(); return }
+  // 决策待审批（2026-12-09 · 卡 bc08cefc）：点通知 → 决策页，筛「待审批」
+  if (type === 'decision-pending') { switchView('decisions'); void refreshDecPending(); return }
   // 问卷待答（2026-11-11）：点通知直接打开问卷页并定位到那一卷 —— 只把窗口拉起来等于没做
   if (type === 'questionnaire-pending') { qnFocusDeck.value = id; qnOpen.value = true; return }
   if (type === 'parse-error') { showToast('任务文件解析失败：' + id, 'error'); return }
@@ -9200,6 +9292,19 @@ onMounted(() => {
     // 真 Electron 里 __fcTest 可能被冻结/不可扩展；测试钩子失败不该变成产品未捕获错误。
     try { (fcTest as any).clearUndo = () => dismissUndo() } catch { /* noop */ }
   }
+  /**
+   * 2026-12-08（暮雨贴图：回执 toast 没有底色、字压在按钮上）：
+   * 截图用例原先是**直接写死 className** —— 于是它永远拍不到「类型错了会长什么样」，
+   * 拍的是一个产品里不存在的形态（自欺）。这里把**真的 showToast** 交出去。
+   *
+   * ⚠ 两条都是实测踩出来的：
+   *   ① 不能挂 `__fcTest` 上 —— 那是 `contextBridge.exposeInMainWorld` 暴露的，
+   *      渲染世界只读，赋值被**静默丢弃**（截图里 toast 直接没了）；
+   *   ② 不能放进 `if (fcTest ...)` 块里 —— 无头截图环境那个条件可能为假，
+   *      整块不执行，钩子根本没挂上。
+   * 所以：挂在**普通 window 属性**上，且**无条件**执行。
+   */
+  try { (window as any).__fcShowToast = (m: string, t?: any) => showToast(m, t) } catch { /* noop */ }
   // 点通知回到具体对象（2026-10-29 dsh-notify 借鉴 #2）；preload 没这个通道时静默跳过，不留僵尸监听
   try { offNotifyFocus = (window as any).tegula?.onNotifyFocus?.((pp: any) => { void onNotifyFocus(pp) }) || null } catch { offNotifyFocus = null }
   // ⚠ 免责声明优先于一切引导：没同意之前不弹数据目录向导（先同意再用）。
@@ -9284,9 +9389,6 @@ onMounted(() => {
   window.addEventListener('fc-app-error', onAppError as EventListener)
   loadAppLogPath()
   checkRuntimeFreshness()
-  // 推进条（2026-12-02）：进门就拉一次 —— 同"派生状态懒加载 = 界面说假话"那条纪律，
-  // 不能等用户切换页签才有数。读失败也照样出条（条上会写"读不到"）。
-  void loadProgressStrip()
   // 拖拽计数兜底归零：**只对页面内自己拖的元素有效**（那时 dragend/drop 会落在 window 上）。
   // OS 文件拖拽（资源管理器拖进来）收场时这两个监听都收不到 —— 真正兜底的是 dragPulse 心跳。
   window.addEventListener('dragend', dragResetAll)

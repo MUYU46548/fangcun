@@ -459,6 +459,11 @@ function main() {
       // 没有视图切换器的页签：view 传空，driver 只会切页签
       ['日历', '', 'calendar'],
       ['日历', '改法A展开', 'calendar-expanded', '2026-09-30'],
+      // 2026-12-08（卡 1207-1/2/3）：规划页真阶段块 + 派单回执。
+      // 为什么必须进这张清单：这一页改了三件事（真阶段 / 上次派单 / 页内派单按钮），
+      // 而它从 2026-12-07 改名「规划」起**一张截图都没有** ——
+      // 「没进截图清单就没人看过」（卡 `丑不自知的机制…` 的原话），改了就没人知道长什么样。
+      ['规划', '', 'plan-stages', 'planstages'],
       ['项目', '项目墙', 'project-tiles'],
       ['项目', '概览卡', 'project-overview'],
       // 2026-11-14：方针弹窗**拆掉判词之后**要目检一遍 —— 拆东西最容易留下半块
@@ -496,6 +501,10 @@ function main() {
       ['看板', '列视图', 'settings-llm', 'llmui'],
       // 2026-09-29：日志（ID 芯片）与设置（主题色板 / 日志清理）各留一张证据
       ['日志', '', 'logs'],
+      // 2026-12-07（暮雨：「凡是涉及视觉的东西永远丑而且不自知」）：
+      // 派单成功那条 toast 是**最长、信息最多**的一条 —— 但整套截图里从来没拍过它。
+      // 没拍过 = 没人看过 = 丑了也没人知道。补一张，逼自己看清楚。
+      ['日志', '', 'toast-dispatch', 'toastdispatch'],
       // 2026-12-03（暮雨：「不开 DSH 派单…日志本身也没有任何标记，鬼知道到底派出去没有？」）：
       // 队列里躺着一份没人取的派单时，页顶常驻条 + 卡面角标长什么样 —— 这张图必须留，
       // 否则下次又只能靠"我觉得应该能看见"。
@@ -582,6 +591,12 @@ function main() {
       // 2026-11-12 暮雨：「作战计划那个页签的界面已经惨不忍睹了，可读性极差，信息杂乱。
       // 貌似你一直不知道」—— 查证：截图用例里 **一条作战计划的都没有**，所以从没人看过这个页面。
       // 没被拍过的界面 = 从没被看过的界面。补一张常规态 + 一张有草案待提成态。
+      // 2026-12-06（卡 `方寸--推荐执行--作战计划三栏交接下一-a8e96391`）：推荐执行首屏 ——
+      // 一条「推荐先做」+ 3 条建议事项 + 在等谁 + 这次不看。这张图是这一页唯一的证据。
+      ['推荐执行', '', 'today-view', 'today'],
+      // 2026-12-06：作战计划默认视图重做成「现在 / 接下来 / 以后」三栏。
+      // 拍**刚进来那一屏**（不滚），因为三栏就是首屏；滚下去的是「全部阶段」，那是核对用的。
+      ['项目', '', 'plan-lanes', 'planlanes'],
       ['项目', '', 'plan-view', 'planview'],
       // 2026-11-15（暮雨第三次说"界面依然很不美观"）：上一张 planview **故意滚到第一张阶段卡**，
       // 于是页头 / 草案块 / 投入产出账**从来没进过任何一张截图** ——
@@ -593,6 +608,13 @@ function main() {
       ['项目', '', 'plan-memos', 'planmemo'],
       // 2026-12-05（卡 阻塞 v8）：阻塞页三层（停摆 / 挂旗 / 项目本周）
       ['看板', '列视图', 'blockers', 'blockers'],
+      // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：阻塞页「正文写着在等」——
+      // AI 推断的依赖带出处、标「AI 推的」、写回可撤。同一页，另拍一张是为了
+      // 让这块**单独进截图清单**（没进清单 = 没人看过 = 丑了也不知道）。
+      ['看板', '列视图', 'blockers-inferred', 'blockersinferred'],
+      // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：信息卡墙 —— 用户拍板「不需要这种标签」，
+      // 这张图用来确认卡面不再出现「被卡 N / 挡 N」（改前那张会拍到 .pwc-blk）。
+      ['看板', '信息卡墙', 'board-cards-no-blocker-badge', 'nobadge'],
       // 2026-12-05（抄 WorkBuddy 规划入口）：规划弹窗的「靶子两问」
       ['项目', '主从', 'plan-dialog', 'plandlg'],
       // 2026-12-05：规划备忘卡详情里的「方案拷问」条（与列表同一判定，卡面只读标红）。
@@ -797,12 +819,46 @@ function main() {
   const lc = all('.logs-view .log-card')[0]
   if (lc) lc.click()
   await sleep(600)` : ''}
+  ${extra === 'toastdispatch' ? `
+  // 2026-12-07：把派单成功那条 toast 的真实样子拍下来。
+  // 2026-12-08 改：**必须走真的 showToast**（经 __fcTest.showToast 暴露），
+  // 不许再直接写死 className —— 那样永远拍不到「类型写错会长什么样」，
+  // 而 12-08 的 bug 正是类型写成 'ok'（没有对应 CSS）导致**没有底色、字压在按钮上**。
+  // 这张图要证明的是真实路径渲染出来的样子，不是「我能手写一个 class」。
+  const show = window.__fcShowToast
+  if (typeof show === 'function') {
+    show('已发给 DSH → 日志「司天-1206」的下一步 · 日志已标「进行中」'
+      + '\\n1804 字 · DSH 正在运行，几秒内会取走', 'success')
+  } else {
+    // 拿不到真实入口 = 这条用例没生效，**必须肉眼可见地失败**（不许静默拍一张没 toast 的图）。
+    const tEl = document.getElementById('toast')
+    if (tEl) {
+      tEl.textContent = '⚠ 截图像例没生效：window.__fcShowToast 不可用（不是产品的问题）'
+      tEl.setAttribute('style', 'position:fixed;right:16px;bottom:16px;z-index:99999;'
+        + 'background:#ffe400;color:#000;padding:10px;font:14px sans-serif;opacity:1')
+    }
+  }
+  await sleep(500)` : ''}
   ${extra === 'roverlay' ? `
   // 任务预览弹窗（2026-10-31）：点列视图第一张卡，把详情弹窗拍下来。
   // 目检点：标题状态、元信息行、正文、关联日志、底部“流转 / 操作”两组按钮都在。
   const pcard = all('#board .col > .card')[0]
   if (pcard) pcard.click()
   await sleep(800)` : ''}
+  ${extra === 'nobadge' ? `
+  // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：卡片墙的阻塞索引只在 openCard / 阻塞页时拉；
+  // 不先点开一张卡，旧代码的「被卡 N」也不会渲染（拍出来 before===after 的假证据）。
+  // 所以：先回列视图点开一张卡 → 关掉 → 再切信息卡墙拍。
+  const colBtn = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('列视图') >= 0)
+  if (colBtn) { colBtn.click(); await sleep(700) }
+  const nbCard = all('#board .col > .card')[0]
+  if (nbCard) { nbCard.click(); await sleep(1000) }
+  // 详情弹窗的关闭是「点遮罩自己」（@mousedown.self），没有文字按钮 —— 直接对 #roverlay 派发
+  const nbOv = document.querySelector('#roverlay')
+  if (nbOv) { nbOv.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await sleep(500) }
+  const cardsBtn = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('信息卡墙') >= 0)
+  if (cardsBtn) { cardsBtn.click(); await sleep(900) }
+` : ''}
   ${extra === 'ctxmenu' ? `
   // 任务卡右键菜单（2026-10-14 第 ④ 步第二单）：在列视图第一张卡上派发 contextmenu，
   // 把 reka-ui ContextMenu 的成品长相拍下来（位置由 floating-ui 给，不是 left/top 内联坐标）
@@ -1099,17 +1155,16 @@ function main() {
   if (accEl) accEl.scrollIntoView({ block: 'end' })
   await sleep(500)
 ` : ''}
-  ${extra === 'planview' || extra === 'plandraft' || extra === 'planviewtop' ? `
+  ${extra === 'planview' || extra === 'plandraft' || extra === 'planviewtop' || extra === 'planlanes' ? `
   // 2026-11-12：作战计划页 —— 此前**没有任何截图证据**，所以没人发现它可读性差。
   // 这里只做"进得去、拍得下"，不判断好不好看（那要靠人看这张图）。
   clickText('项目'); await sleep(700)
   const planTab = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('作战计划') >= 0)
   if (planTab) planTab.click()
   await sleep(1200)
-  ${extra === 'planviewtop' ? `
-  // 2026-11-15：**不滚**，拍"刚进来那一屏"（页头 + 怎么用 + 草案 + 投入产出账 + 项目筛选）。
-  // 这条用例存在的理由：上面那条会 scrollIntoView 到第一张阶段卡，
-  // 于是首屏那几个块**从来没被任何人看过一眼** —— 而它们正是"一坨"的主要体积。
+  ${extra === 'planviewtop' || extra === 'planlanes' ? `
+  // 2026-11-15 / 2026-12-06：**不滚**，拍"刚进来那一屏"（页头 + 三栏 + 参考折叠行）。
+  // 这条用例存在的理由：滚下去的只是「全部阶段」，首屏才是这一页的判断面。
   const scroller = document.querySelector('#board.pv')
   if (scroller) scroller.scrollTo(0, 0)
   await sleep(400)
@@ -1162,11 +1217,19 @@ function main() {
   if (mcCard) mcCard.click()
   await sleep(800)
 ` : ''}
-  ${extra === 'blockers' ? `
-  // 2026-12-05：阻塞页三层（停摆 / 挂旗 / 项目本周）。它在「更多」里，先展开菜单。
+  ${extra === 'blockers' || extra === 'blockersinferred' ? `
+  // 2026-12-05 / 2026-12-06：阻塞页在「更多」里，先展开菜单。
+  // v9 主清单 = 在等谁（A 在等 B → 下一张）；停摆 / 本周 / 谁挡谁收在「其它」折叠里。
+  // 2026-12-09：同一页还有「正文写着在等」（AI 推断）—— 这张图要拍到它。
   const moreBtn = all('#views .more-btn')[0]
   if (moreBtn) { moreBtn.click(); await sleep(450) }
   clickText('阻塞'); await sleep(900)
+  ${extra === 'blockersinferred' ? `
+  // 2026-12-09：这一张专门拍「正文写着在等」整块（页面上它在「在等谁」下面）——
+  // 不滚下去的话 4 行里最后一行在 900px 视口外，等于这一块从来没被完整看过。
+  const infSec = document.querySelector('main.blockers-view [data-bl-layer="inferred"]')
+  if (infSec) { infSec.scrollIntoView({ block: 'start' }); await sleep(350) }
+  ` : ''}
 ` : ''}
   ${extra === 'plandlg' ? `
   // 2026-12-05：规划弹窗（靶子两问）。项目页 → 「让 DSH 做规划…」→ 弹窗。

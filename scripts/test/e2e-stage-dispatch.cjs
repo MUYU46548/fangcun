@@ -122,8 +122,12 @@ const base = {
   check('★★ ProjectsView 把事件接到 ctl.dispatchStage', /@dispatch-stage="ctl\.dispatchStage"/.test(proj))
   const app = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue'), 'utf8')
   check('★★ App 用 buildStageTaskBook 生成施工单', /buildStageTaskBook\(/.test(app))
+  // 2026-12-08（卡 1207-1）：阶段单多带一个「回执」参数（第 4 个），
+  // 用于把「这一单为哪一阶段派的」记进回执索引。判据改成「前三个参数一字不差 + 第 4 个可有可无」——
+  // 既钉住"仍走同一条通道、没另开"，又不因为多带一个索引参数而假红。
   check('★★ 派单仍走 dispatchToDsh（不新开通道）',
-    /async function dispatchStage[\s\S]{0,6000}dispatchToDsh\(\{ id: project, name: project \}, 'work', book\)/.test(app))
+    /async function dispatchStage[\s\S]{0,6000}dispatchToDsh\(\{ id: project, name: project \}, 'work', book[,)]/.test(app),
+    (() => { const m = /async function dispatchStage[\s\S]{0,6000}dispatchToDsh\([^\n]*/.exec(app); return m ? m[0].slice(-80) : '(没找到)' })())
   check('★★ 阶段单真的取项目记忆与已拍板（不是只写在函数签名里）',
     /memoryBriefing\?\./.test(app) && /decisionList\?\./.test(app)
     && /memories,/.test(app) && /decisions,/.test(app))

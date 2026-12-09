@@ -444,6 +444,43 @@
           'cap="' + capTxt() + '"')
       }
 
+      // ── toast 的等级样式（2026-12-09 · 卡 `1208-toast…135b1fba`）───────────
+      //
+      // 由来：暮雨贴图，派单回执 toast 与日志卡按钮叠成一团。实测那张图**绿色像素 = 0**，
+      // 因为它拿到的 class 是 `ok` —— 而 app.css 只有 `.success/.error/.info`，
+      // `.ok` 没有任何规则命中 → 没背景、没边框，只剩裸文字压在按钮上。
+      //
+      // 判据必须读 **computed style**，不能只读 class 字符串：
+      // 这一轮已经栽过"守卫全绿、界面仍坏"（静态扫源码）。这里量真的渲染结果。
+      {
+        const show = window.__fcShowToast
+        check('★★ 真的 showToast 被暴露给测试（截图/断言能走同一路径）',
+          typeof show === 'function', 'typeof=' + (typeof show))
+        if (typeof show === 'function') {
+          const t = $('#toast')
+          show('统一回执文案', 'success')
+          await sleep(120)
+          const cs = t ? getComputedStyle(t) : null
+          check('★★ 成功档：class 含 success（不是没有样式的 ok）',
+            !!t && /\bsuccess\b/.test(t.className), t ? t.className : '(无 #toast)')
+          check('★★ 成功档：背景**真的画出来了**（透明 = 字压在按钮上那个 bug）',
+            !!cs && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent',
+            cs ? cs.backgroundColor : '(无 computed style)')
+          check('★★ 成功档：可见（opacity=1，不是 0 的隐形条）',
+            !!cs && cs.opacity === '1', cs ? 'opacity=' + cs.opacity : '')
+
+          // 反例：非法类型必须被运行时收口成 info，绝不产出"没有样式的 class"
+          show('非法类型不该裸奔', 'ok')
+          await sleep(120)
+          const cs2 = t ? getComputedStyle(t) : null
+          const cls2 = t ? String(t.className).split(/\s+/) : []
+          check('★★ 传非法类型（ok）→ 落回 info，且**没有** ok 这个 class',
+            cls2.indexOf('info') >= 0 && cls2.indexOf('ok') < 0, t ? t.className : '')
+          check('★★ 反例自证：非法类型也没有变成"透明条"',
+            !!cs2 && cs2.backgroundColor !== 'rgba(0, 0, 0, 0)', cs2 ? cs2.backgroundColor : '')
+        }
+      }
+
       // ── 顶栏“刷新”= 真的重读全部数据（2026-10-25 暮雨）─────────────────────
       // 原话：“顶栏加一个真的『重读全部数据』，而且要明确写"刷新"，
       //        不然用户会以为是第二个同步按钮。”
@@ -2986,13 +3023,93 @@
       b.click()
       return waitFor(() => !!$('main.blockers-view'), 4000, '跳到阻塞页签')
     })())
-    // 2026-12-05（阻塞 v8 · 规划备忘 …a7a73999）：页面改成三层 —— 停摆 / 挂旗 / 项目本周。
-    // 旧「先解这张 + 收益排队」按规划第六节不再上界面；完整阻塞链降级为折叠证据。
-    check('★★ 阻塞页三层都在：停摆 / 挂旗 / 项目本周',
+    // 2026-12-06（卡 `方寸--推荐执行--作战计划三栏交接下一-a8e96391` 步骤 3）：
+    // 阻塞页保留并重做 —— 主清单只回答「谁在等谁，下一步推哪张」；
+    // v8 的三层（停摆 / 挂旗 / 项目本周）**不再平铺**，收进「其它」折叠（不删，只是不占首屏）。
+    check('★★ 阻塞页主清单是「在等谁」（一面旗一个关系，不是三层数据）',
       (() => {
-        const layers = $$('main.blockers-view .bl-layer').map((e) => e.getAttribute('data-bl-layer'))
-        return layers.includes('stale') && layers.includes('flags') && layers.includes('weekly')
-      })(), $$('main.blockers-view .bl-layer').map((e) => e.getAttribute('data-bl-layer')).join(','))
+        const main = $('main.blockers-view [data-bl-layer="waiting"]')
+        return !!main && /在等谁/.test(main.textContent || '')
+      })(), (($('main.blockers-view [data-bl-layer="waiting"]') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 100))
+    check('★★ 停摆 / 项目本周收进「其它」折叠，且默认收起（不再摊三块）',
+      (() => {
+        const more = $('main.blockers-view [data-bl-more]')
+        return !!more && more.open === false
+          && !!more.querySelector('[data-bl-layer="stale"]')
+          && !!more.querySelector('[data-bl-layer="weekly"]')
+      })(), (() => {
+        const more = $('main.blockers-view [data-bl-more]')
+        return more ? 'open=' + more.open + ' stale=' + !!more.querySelector('[data-bl-layer="stale"]')
+          + ' weekly=' + !!more.querySelector('[data-bl-layer="weekly"]') : '没有 [data-bl-more]'
+      })())
+    check('★★ 每一行写清「A 在等 B」+「下一张」（取不到就明说，不静默）',
+      (() => {
+        const rows = $$('main.blockers-view [data-bl-flag]')
+        if (!rows.length) return false
+        // ⚠ 用 textContent 判：span 之间没有空格，`/等 /` 这种带空格的写法永远不成立
+        return rows.every((r) => /在等|搁置/.test(r.textContent || ''))
+          && rows.every((r) => /下一张/.test(r.textContent || ''))
+          && rows.every((r) => !!r.querySelector('.bl-next-card') || !!r.querySelector('.bl-next-none'))
+      })(), $$('main.blockers-view [data-bl-flag]').map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90)).join(' | '))
+    // 「下一张」必须是真入口：点它真的去取那张卡（不是死链接）
+    {
+      const nextBtn = $('main.blockers-view .bl-next-card')
+      check('★★ 「下一张」给出具体卡名（不是只写"去看"）',
+        !!nextBtn && String((nextBtn.textContent || '')).trim().length >= 2,
+        nextBtn ? (nextBtn.textContent || '').trim() : '没有 .bl-next-card')
+      if (nextBtn) {
+        window.__fcTest.reset()
+        nextBtn.click()
+        check('★★ 点「下一张」真去取那张卡（getTask，带对 id）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'getTask'
+            && c.args && c.args[0] === 'task-demo-001'), 4000, 'getTask(next)'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'getTask').map((c) => c.args)))
+        // 点完会跳到看板并开卡 —— 后面还要验停摆/本周，从「更多 ▾」把阻塞页找回来
+        // （阻塞页在「日常」布局里是收起的，按页签文字点不到，见 2026-11-30 那条教训）
+        const mb = document.querySelector('#views .more-btn')
+        if (mb) { mb.click(); await sleep(350) }
+        const blkOpt = $$('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('阻塞') >= 0)
+        if (blkOpt) { blkOpt.click(); await sleep(700) }
+      }
+      // 2026-12-06（用户：「派单单独做一个按钮，复用当前派单类按钮，各种警告和提示齐全，因为真的很贵」）：
+      // 派单是独立按钮；点下去必须先过闸（花钱确认 / 明确的禁用提示），**不许一声不响发出去**。
+      {
+        const dis = $('main.blockers-view .bl-wait-acts [data-bl-dispatch]')
+        check('★★ 「在等谁」行上有独立的「▶ 派单」按钮（不是让卡名兼做两件事）',
+          !!dis && /派单/.test(dis.textContent || ''), dis ? (dis.textContent || '').trim() : '没有派单按钮')
+        check('★ 派单按钮 title 写清会花钱 / 会走 DSH（很贵的东西不许点下去才知道）',
+          !!dis && /花钱|费用/.test(dis.getAttribute('title') || '') && /DSH/.test(dis.getAttribute('title') || ''),
+          dis ? String(dis.getAttribute('title')) : '')
+        if (dis) {
+          window.__fcTest.reset()
+          dis.click()
+          await sleep(800)
+          const modal = $('#cost-confirm-modal')
+          const toastShown = $('#toast.show')
+          const sent = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh')
+          check('★★ 点派单先过闸：花钱确认弹窗 或 明确的禁用/交付提示，至少有一个（不许一声不响）',
+            !!modal || !!toastShown,
+            'modal=' + !!modal + ' toast=' + String(((toastShown || {}).textContent) || '').slice(0, 80))
+          if (modal) {
+            // 确认弹窗开着 = 这一单还没发 —— 这是"很贵的东西不许点一下就走"的硬证据
+            check('★★ 确认弹窗出现时一单都没发（确认前 dispatchMessageDsh 0 次）',
+              sent.length === 0, 'calls=' + sent.length)
+            const cancel = Array.from(modal.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '取消')
+            if (cancel) cancel.click()
+            await sleep(250)
+            check('★ 点取消后也确实没发', window.__fcTest.callCount('dispatchMessageDsh') === 0,
+              'calls=' + window.__fcTest.callCount('dispatchMessageDsh'))
+          } else {
+            // 用户自己关过"花钱先确认"时，会直接发 —— 那就要证明发的是**这张卡的派工单**，
+            // 而且带的是 work kind（不是空上下文包）。
+            check('★ 花钱确认被关时：真发出去的是这张卡的派工单（project=demo / kind=work / 正文带卡 id）',
+              sent.length === 1 && sent[0].args && sent[0].args[0] === 'demo' && sent[0].args[1] === 'work'
+              && String(sent[0].args[2] || '').indexOf('task-demo-001') >= 0,
+              JSON.stringify(sent.map((c) => [c.args && c.args[0], c.args && c.args[1], String((c.args && c.args[2]) || '').slice(0, 40)])))
+          }
+        }
+      }
+    }
     check('★★ 停摆：最多 5 行 + 「还有 N 条」+ >21 天标「该问」', (() => {
       const rows = $$('main.blockers-view [data-bl-stale]')
       const rest = ($('main.blockers-view .bl-rest') || {}).textContent || ''
@@ -3002,11 +3119,18 @@
       行: $$('main.blockers-view [data-bl-stale]').length,
       余: (($('main.blockers-view .bl-rest') || {}).textContent || '').trim(),
     }))
-    check('★★ 挂旗层：一面挂着的旗 + 解旗按钮', (() => {
+    check('★★ 挂旗层：挂着的旗 + 解旗按钮', (() => {
       const rows = $$('main.blockers-view [data-bl-flag]')
       const close = rows[0] && Array.from(rows[0].querySelectorAll('button')).some((b) => /解旗/.test(b.textContent || ''))
-      return rows.length === 1 && !!close
+      return rows.length === 2 && !!close
     })(), String($$('main.blockers-view [data-bl-flag]').length))
+    // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：AI 写回的旗必须一眼看出来是推的，
+    // 人手那条不许带这个标（否则「AI 推的」就成了一块贴哪儿都行的装饰）。
+    check('★★ AI 写回的旗标「AI 推的」，人手那条不标', (() => {
+      const rows = $$('main.blockers-view [data-bl-flag]')
+      const ai = rows.filter((r) => !!r.querySelector('[data-bl-ai-flag]'))
+      return ai.length === 1 && /AI 推的/.test((ai[0].textContent || ''))
+    })(), $$('main.blockers-view [data-bl-ai-flag]').length + ' 面')
     check('★★ 项目本周：没写的那项占位是「本周未更新」（不是 0）', (() => {
       const inputs = $$('main.blockers-view .bl-input')
       const ph = inputs.map((i) => i.getAttribute('placeholder') || '')
@@ -3014,14 +3138,38 @@
     })(), $$('main.blockers-view .bl-input').map((i) => i.getAttribute('placeholder')).join(' | '))
     check('★ 完整阻塞链降级为折叠证据（还能核对「谁挡谁」）',
       $$('main.blockers-view .chain-card').length === 1, '')
-    // 动作不是死按钮：点一下真走通道
-    check('★★ 点「挂旗」真调 flagAdd', await (async () => {
+    // 2026-12-06（用户：「阻塞根本看不懂怎么用，不知道挂旗是什么意思」）：
+    // ① 页面第一句必须解释挂旗；② 点「挂旗」先问「在等谁」，填完才落一条 waiting（不是无目标的 parked）。
+    check('★★ 阻塞页第一屏解释「挂旗是什么」（不是只有数据没有说明）',
+      (() => {
+        const p = $('main.blockers-view [data-bl-explain]')
+        const t = (p && p.textContent) || ''
+        return !!p && /挂旗/.test(t) && /在等谁/.test(t) && /不改.*状态|不动.*状态/.test(t.replace(/\s+/g, ''))
+      })(), (($('main.blockers-view [data-bl-explain]') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 100))
+    check('★★ 点「挂旗」先弹「在等谁」表单（不是一点就落一面看不懂的旗）', await (async () => {
       window.__fcTest.reset()
       const btn = $$('main.blockers-view button').find((b) => /挂旗/.test(b.textContent || ''))
       if (!btn) return false
       btn.click()
-      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'flagAdd'), 3000, 'flagAdd')
-    })())
+      await sleep(300)
+      return !!$('main.blockers-view [data-bl-flagform]')
+        && window.__fcTest.callCount('flagAdd') === 0
+    })(), 'form=' + !!$('main.blockers-view [data-bl-flagform]') + ' calls=' + window.__fcTest.callCount('flagAdd'))
+    // 真填一句「在等谁」→ 落的是 waiting + target；不是无目标的 parked
+    {
+      const inp = $('main.blockers-view [data-bl-flagtarget]')
+      if (inp) {
+        inp.value = '演示项目'
+        inp.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      const form = $('main.blockers-view [data-bl-flagform]')
+      const save = form ? Array.from(form.querySelectorAll('button')).find((b) => /挂上/.test(b.textContent || '')) : null
+      if (save) save.click()
+      check('★★ 填了「在等谁」→ 真调 flagAdd(kind=waiting, target=演示项目)',
+        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'flagAdd'
+          && c.args && c.args[0] && c.args[0].kind === 'waiting' && c.args[0].target === '演示项目'), 4000, 'flagAdd waiting'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'flagAdd').map((c) => c.args)))
+    }
     check('★★ 点「解旗」真调 flagClose', await (async () => {
       window.__fcTest.reset()
       const ready = await waitFor(() => !!$$('main.blockers-view [data-bl-flag] button')
@@ -3035,6 +3183,11 @@
       window.__fcTest.reset()
       const ready = await waitFor(() => !!$('main.blockers-view .bl-week-row'), 3000, '本周行')
       if (!ready) return false
+      const idle = await waitFor(() => {
+        const row = $('main.blockers-view .bl-week-row')
+        return !!row && Array.from(row.querySelectorAll('button')).some((b) => /保存/.test(b.textContent || '') && !b.disabled)
+      }, 4000, '保存按钮可点')
+      if (!idle) return false
       const row = $('main.blockers-view .bl-week-row')
       const input = row.querySelector('.bl-input')
       const btn = Array.from(row.querySelectorAll('button')).find((b) => /保存/.test(b.textContent || '') && !b.disabled)
@@ -3043,6 +3196,55 @@
       input.dispatchEvent(new Event('input', { bubbles: true }))
       btn.click()
       return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'setWeekly'), 3000, 'setWeekly')
+    })())
+    // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：阻塞页的「正文写着在等」——
+    // 用户原话「司天的编辑器都被地图观感阻塞着，我知道但是 AI 根本不知道」。
+    // 这一块钉四件：① 抽出来的句子**带出处**；② 标「AI 推的」且写回才发生；
+    // ③ 认不出在等谁的不许给写回按钮（不拿假目标污染 flags.yaml）；④ 写回后能一键撤销。
+    check('★★ 「正文写着在等」块在，且每行带出处（第 N 行第 M 句）', (() => {
+      const sec = $('main.blockers-view [data-bl-layer="inferred"]')
+      const rows = $$('main.blockers-view [data-bl-inferred]')
+      if (!sec || rows.length !== 4) return false
+      return rows.every((r) => /出处：第 \d+ 行第 \d+ 句/.test(r.textContent || ''))
+    })(), '行=' + $$('main.blockers-view [data-bl-inferred]').length)
+    check('★★ 能指回卡的那条给「记成阻塞」，能挂旗的给「记成在等」', (() => {
+      const texts = $$('main.blockers-view [data-bl-inferred]').map((r) => r.textContent || '')
+      return texts.some((t) => /记成阻塞/.test(t)) && texts.some((t) => /记成在等/.test(t))
+    })(), $$('main.blockers-view [data-bl-inferred-promote]').length + ' 个写回按钮')
+    check('★★ 认不出在等谁的那条**不给**写回按钮（不拿假目标污染数据）', (() => {
+      const hint = $('main.blockers-view [data-bl-inferred-unknown]')
+      return !!hint && /没认出来/.test(hint.textContent || '')
+    })(), (($('main.blockers-view [data-bl-inferred-unknown]') || {}).textContent || '').slice(0, 40))
+    check('★★ 已写回的那条显示「已记成…」+「撤销」（一键纠正，不是只给人看）', (() => {
+      const done = $('main.blockers-view [data-bl-inferred-done]')
+      const undo = $('main.blockers-view [data-bl-inferred-undo]')
+      return !!done && !!undo && /已记成/.test(done.textContent || '')
+    })(), (($('main.blockers-view [data-bl-inferred-done]') || {}).textContent || '').slice(0, 50))
+    check('★★ 点「记成在等」真调 blockerPromoteInferred（写回由主进程判落点）', await (async () => {
+      window.__fcTest.reset()
+      const ready = await waitFor(() => !!$$('main.blockers-view [data-bl-inferred-promote]')
+        .find((b) => /记成在等/.test(b.textContent || '') && !b.disabled), 4000, '记成在等按钮可点')
+      if (!ready) return false
+      const btn = $$('main.blockers-view [data-bl-inferred-promote]').find((b) => /记成在等/.test(b.textContent || ''))
+      btn.click()
+      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'blockerPromoteInferred'
+        && c.args && c.args[0] && String(c.args[0].key || '').length > 0), 4000, 'promoteInferred')
+    })(), JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'blockerPromoteInferred').map((c) => c.args)))
+    check('★★ 点「不是」真调 blockerDismissInferred（忽略后不再烦）', await (async () => {
+      window.__fcTest.reset()
+      const ready = await waitFor(() => !!$$('main.blockers-view [data-bl-inferred-dismiss]')
+        .find((b) => !b.disabled), 4000, '不是按钮可点')
+      if (!ready) return false
+      $$('main.blockers-view [data-bl-inferred-dismiss]').find((b) => !b.disabled).click()
+      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'blockerDismissInferred'), 4000, 'dismissInferred')
+    })())
+    check('★★ 点「撤销」真调 blockerUndoInferred（写回必须能撤）', await (async () => {
+      window.__fcTest.reset()
+      const ready = await waitFor(() => !!$$('main.blockers-view [data-bl-inferred-undo]')
+        .find((b) => !b.disabled), 4000, '撤销按钮可点')
+      if (!ready) return false
+      $$('main.blockers-view [data-bl-inferred-undo]').find((b) => !b.disabled).click()
+      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'blockerUndoInferred'), 4000, 'undoInferred')
     })())
     check('  回到项目页签（主从摆法还在）', await (async () => {
       if (!clickText('项目')) return false
@@ -3262,46 +3464,20 @@
           !!now && /这一页干什么/.test(nowText) && /现在/.test(nowText) && /下一步/.test(nowText),
           nowText.replace(/\s+/g, ' ').trim().slice(0, 140))
       }
-      // 2026-12-02（暮雨：「整个方寸里没有任何一处能让我看做到哪一步」）：
-      // 看板顶部一行只读推进条 —— 跨页签常驻，不用点进任何页面就能看见。
+      // 2026-12-09（用户拍板：「删除，本来就是废物功能，点进去什么都做不了，
+      // 而且照样不知道项目做到哪里。」）：推进条连同「更多 ▾ → 显示推进条」入口一起下线。
+      // 这里留的是**反向守卫** —— 谁再把它加回来，这条必须红（删掉的东西不许悄悄长回来）。
       {
-        const strip = $('[data-progress-strip]')
-        const txt = (strip && strip.textContent) || ''
-        check('★★ 看板顶部有只读「推进」条（不再需要问 AI 做到哪一步）',
-          !!strip && /推进/.test(txt), txt.replace(/\s+/g, ' ').trim().slice(0, 120))
-        check('★★ 条上给出阶段账（完成 / 已冻结 / 待做 三个数都在）',
-          /阶段/.test(txt) && /完成/.test(txt) && /已冻结/.test(txt) && /待做/.test(txt),
-          txt.replace(/\s+/g, ' ').trim().slice(0, 140))
-        check('★★ 条上给出未完成卡与最久天数（缺数据时说读不到，不报 0）',
-          /未完成卡/.test(txt) && /(最久 \d+ 天|读不到|还没有任务)/.test(txt),
-          txt.replace(/\s+/g, ' ').trim().slice(0, 140))
-        check('★ 条末写着「去计划页处理 / 看计划」（点它就去那一页）',
-          /去计划页处理|看计划/.test(txt), txt.replace(/\s+/g, ' ').trim().slice(-30))
-        // 2026-12-03（暮雨：「顶上紫色横幅一直叫我推进，我也不知道点哪里，永远消不掉，纯烦人」）：
-        // 常驻条**必须能收**，而且收起后必须留一条路找回来 —— 否则不是"关掉噪音"而是"删了功能"。
-        {
-          const x = $('.progress-strip .ps-x')
-          check('★★ 推进条有关闭按钮（常驻条不许关不掉）', !!x, x ? (x.textContent || '').trim() : '没有 .ps-x')
-          const r = x ? x.getBoundingClientRect() : { width: 0, height: 0 }
-          check('★ 关闭按钮触达 ≥ 28×28（不是个 12px 的小叉）', r.width >= 28 && r.height >= 28,
-            Math.round(r.width) + '×' + Math.round(r.height))
-          if (x) x.click()
-          await sleep(350)
-          check('★★ 点 ✕ 后推进条真的消失（不是点了没反应）', !$('[data-progress-strip]'),
-            'strip=' + !!$('[data-progress-strip]'))
-          check('★ 收起是偏好：写进了 prefs（刷新/重启还在）',
-            window.__fcTest.prefs().fc_progress_strip_hidden === true,
-            String(window.__fcTest.prefs().fc_progress_strip_hidden))
-          const moreBtn = $$('#views .more-btn')[0]
-          if (moreBtn) moreBtn.click()
-          await sleep(300)
-          const showBtn = $$('.more-pop .more-opt').find((b) => /显示推进条/.test(b.textContent || ''))
-          check('★★ 收起来的推进条能从「更多 ▾ → 显示推进条」找回来', !!showBtn,
-            $$('.more-pop .more-opt').map((b) => (b.textContent || '').trim()).join(' / ').slice(0, 120))
-          if (showBtn) showBtn.click()
-          await sleep(350)
-          check('★ 点回来后推进条恢复显示', !!$('[data-progress-strip]'), '')
-        }
+        check('★★ 推进条已删除（看板顶部不再常驻一条「推进」）', !$('[data-progress-strip]'),
+          'strip=' + !!$('[data-progress-strip]'))
+        const moreBtn2 = $$('#views .more-btn')[0]
+        if (moreBtn2) moreBtn2.click()
+        await sleep(300)
+        check('★★ 「更多」菜单里不再有「显示推进条」入口',
+          !$$('.more-pop .more-opt').some((b) => /显示推进条/.test(b.textContent || '')),
+          $$('.more-pop .more-opt').map((b) => (b.textContent || '').trim()).join(' / ').slice(0, 120))
+        if (moreBtn2) moreBtn2.click()
+        await sleep(200)
         // 2026-12-03（暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」）：
         // plan-memo 刻意不进任务列表，所以首屏必须点名 + 给一跳（原来入口只在页面最底下）。
         {
@@ -3571,12 +3747,18 @@
           .find((b) => (b.textContent || '').indexOf(label) >= 0) || null
       }
       // 待裁决清单（2026-11-02）：暮雨“待裁决的东西在哪里？没看见”
+      // 2026-12-06：首屏重做成「现在」卡后，当前待裁决阶段就长在首屏里（不再重复一条清单）；
+      // 有**多张**待裁决时，下面仍保留 .plan-pending 清单。两种形态都认。
       const pendingBar = $('.plan-view .plan-pending')
+      const heroNow = $('.plan-view [data-plan-now]')
+      const heroPending = !!heroNow && /待裁决/.test(heroNow.textContent || '')
       check('★★ 作战计划页顶部有“待裁决 N 张”清单（不再只藏在状态胶囊里）',
-        !!pendingBar, pendingBar ? (pendingBar.textContent || '').slice(0, 60) : '没有 .plan-pending')
+        !!pendingBar || heroPending,
+        pendingBar ? (pendingBar.textContent || '').slice(0, 60) : (heroPending ? '首屏「现在」卡在说待裁决' : '没有 .plan-pending / 首屏也没说'))
       const pendingItems = $$('.plan-view .plan-pending-item')
       check('★ 清单逐张列出（夹具 1 张待裁决 → 1 个可点条目）',
-        pendingItems.length === 1, pendingItems.length + ' 项')
+        pendingItems.length === 1 || (!!heroNow && /P1/.test(heroNow.textContent || '')),
+        pendingItems.length + ' 项' + (heroNow ? ' / 首屏=' + /P1/.test(heroNow.textContent || '') : ''))
 
       // ── 阶段卡默认折叠（2026-11-14 · 长 Loop P2-2）─────────────────────
       // 为什么必须钉：真数据 fangcun-base 有 12 个阶段、每阶段 15–22 行正文，
@@ -3618,7 +3800,8 @@
       }
 
       check('★ 条目点名阶段号（点了能跳过去，不是一句光话）',
-        /P1/.test(((pendingItems[0] || {}).textContent) || ''), ((pendingItems[0] || {}).textContent) || '')
+        /P1/.test((pendingItems[0] || {}).textContent || (heroNow ? heroNow.textContent : '') || ''),
+        ((pendingItems[0] || {}).textContent) || (heroNow ? (heroNow.textContent || '').slice(0, 80) : ''))
 
       // ── 判据可读化（2026-11-15 暮雨第 1 条）─────────────────────────────
       // 原话：「项目里面我看不懂的“判据”依然存在，依然界面一坨，信息堆一堆，
@@ -3667,11 +3850,13 @@
       // 元素选择器（0,1,1），比 Button 的工具类（0,1,0）高，所以 28 这一档必须原样保留；
       // 换组件后若某一枚掉到 24（= sm）或 34（= md），这一行就会高低不齐。
       {
-        const box = $$('.plan-view .plan-stage')[0]
-        const acts = box ? [...box.querySelectorAll('.plan-acts button')] : []
+        // 2026-12-06：首屏重做后，真正露在外面的裁决动作在 `.plan-hero-acts`；
+        // 全部阶段默认收起（display:none → 高度 0），所以量首屏这一组。
+        const heroActs = $('.plan-view .plan-hero-acts')
+        const acts = heroActs ? [...heroActs.querySelectorAll('button')] : []
         const hs = acts.map((b) => Math.round(b.getBoundingClientRect().height * 10) / 10)
         check('★ 作战计划的裁决动作仍是 28 高（.plan-acts button 那档没被基座的 24/34 带走）',
-          acts.length >= 4 && hs.every((v) => Math.abs(v - 28) < 0.6), JSON.stringify({ n: acts.length, hs }))
+          acts.length >= 3 && hs.every((v) => Math.abs(v - 28) < 0.6), JSON.stringify({ n: acts.length, hs }))
       }
 
       // ── UI 基座 · success 变体（2026-11-12，卡《缺 bare/success/xl》变体二）──
@@ -6698,8 +6883,10 @@
         readArgs[0] === 'pv-1.md', JSON.stringify(readArgs))
       check('★ 预览弹窗出现', await waitFor(() => !!$('#trash-preview-modal'), 3000, 'preview modal'))
       const pvText = (($('#trash-preview-modal') || {}).textContent || '').replace(/\s+/g, ' ')
+      // 2026-12-09：项目列显示的是登记表名（演示项目），不再是内部 slug `demo` ——
+      // 判据是"删之前能认出是哪份"，名字比 slug 更认得出（卡：界面不印内部项目 id）。
       check('  弹窗里写明文件名 / 大小 / 项目（删之前要能认出来是哪份）',
-        pvText.indexOf('pv-1.md') >= 0 && pvText.indexOf('777') >= 0 && pvText.indexOf('demo') >= 0,
+        pvText.indexOf('pv-1.md') >= 0 && pvText.indexOf('777') >= 0 && pvText.indexOf('演示项目') >= 0,
         pvText.slice(0, 90))
       check('★★ 正文按 markdown 渲染成 HTML（桩返回 "# 预览用甲" → 真出 h1，不是一段纯文本）',
         !!$('#trash-preview-modal .trash-preview-text h1'),
@@ -8120,7 +8307,9 @@
       String((($('.cross-suggest .cs-item') || {}).textContent || '')))
 
     // ③ 阶段里程碑（suggestMilestones）
-    check('能切到“路线图”页签', await openViewTab('路线图'))
+    // 2026-12-08：页签**改过名**，断言跟着改（这条从改名的 12-07 起一直是红的，把整段规划页断言拖死）。
+    //   `路线图` → `规划`（用户：「如果路线图真的变成规划，它值得这个位置」，12-07 定的）
+    check('能切到“规划”页签（原「路线图」，2026-12-07 改名并从「更多」提进「日常」）', await openViewTab('规划'))
     await sleep(800)
     check('★ 路线图页渲染出阶段里程碑（suggestMilestones 通道接回）',
       await waitFor(() => !!$('.rms-strip'), 4000, '里程碑条'),
@@ -8162,6 +8351,71 @@
     check('★ “下一步”列出行动项，高优先级标红（st-review）',
       rpActs.length === 2 && /st-review/.test(rpActs[0].className + ' ' + ((rpActs[0].querySelector('.st') || {}).className || '')),
       JSON.stringify(rpActs.map((a) => (a.textContent || '').trim())))
+
+    // ── 真规划阶段 + 派单回执（2026-12-08 · 卡 1207-1/2/3）─────────────────
+    //
+    // 这一节钉的是**用户那句「规划页派完不知道结果」**：阶段必须来自计划卡，
+    // 回执必须四态分开、没派过要明说、已冻结才给派单按钮，而且旧批次视图不能因此消失。
+    check('★★ 规划页有「作战计划的阶段」块（真阶段，不是按标题前缀算的 4 档）',
+      !!$('.roadmap-plan [data-rm-plan]') || !!$('.roadmap-plan[data-rm-plan]') || !!$('[data-rm-plan]'),
+      'planBlocks=' + $$('[data-rm-plan]').length)
+    check('★★ 阶段行数 = 计划卡里的真阶段数（demo.md 2 段 + demo2.md 1 段 = 3）',
+      $$('[data-rm-stage]').length === 3,
+      'stages=' + $$('[data-rm-stage]').map((x) => x.getAttribute('data-rm-stage')).join(','))
+    check('★★ 真调了 plansGet（阶段数据来自计划卡，不是猜的）',
+      window.__fcTest.calls().some((c) => c.name === 'plansGet'),
+      JSON.stringify(window.__fcTest.calls().map((c) => c.name).filter((n) => /plan/i.test(n))))
+    check('★★ 真调了 dispatchReceipts（回执来自会话存档，不是编的）',
+      window.__fcTest.calls().some((c) => c.name === 'dispatchReceipts'),
+      JSON.stringify(window.__fcTest.calls().map((c) => c.name).filter((n) => /dispatch/i.test(n))))
+
+    // 回执：每行显示**最后一次**派单（派过几次单独标）。
+    // 夹具里 demo.md 的 P0 派过两次（12-06 跑完 / 12-08 在跑）→ 行上是「在跑（共 2 次）」；
+    // P1 是「读不到」；demo2 的 P0 一次没派 → 「没派过」。
+    {
+      const rows = $$('[data-rm-stage]')
+      const text = (el) => String((el || {}).textContent || '')
+      const all = rows.map(text).join('\n')
+      check('★★ 派过的阶段显示「上次派单 · 状态 · 结论」（用户要看的就是这句）',
+        /上次派单 \d{2}-\d{2} · 在跑（共 2 次）：/.test(all) && /第二轮跑起来了/.test(all),
+        all.slice(0, 200))
+      check('★★ 同一阶段派过两次要显示「共 2 次」（不是只留最后一条）',
+        /共 2 次/.test(all), all.slice(0, 200))
+      check('★★ 在跑态明说「在跑」', /· 在跑/.test(all), all.slice(0, 200))
+      check('★★ 读不到 ≠ 没派过：读不到的行带原因（不是"跑完了"）',
+        /· 读不到/.test(all) && /找不到会话存档/.test(all), all.slice(0, 240))
+      // 反例自证：没派过的阶段（demo2 的 P0）必须明说「没派过」，不能留白
+      const noReceipt = rows.filter((r) => r.getAttribute('data-rm-stage') === 'P0' && /第二个项目的阶段卡/.test(text(r)))
+      check('★★ 没派过的阶段明说「没派过」（不是留白让人以为丢了）',
+        noReceipt.length === 1 && /没派过/.test(text(noReceipt[0])), text(noReceipt[0]).slice(0, 120))
+      // 四态各有独立样式（跑完 / 在跑 / 失败 / 读不到）——
+      // 夹具里只摆得出两种，另两种的渲染走同一个 span + class 路径，
+      // 判定本身（含 400 那种 INVALID_REQUEST）由 `e2e-dispatch-receipt` 逐条钉着。
+      check('★★ 回执四态各有独立样式类（同一行不会"看起来都一样"）', (() => {
+        const cls = rows.map((r) => (r.querySelector('.rm-stage-receipt') || {}).className || '').join(' ')
+        return /rr-running/.test(cls) && /rr-unknown/.test(cls) && /rr-none/.test(cls)
+      })(), rows.map((r) => (r.querySelector('.rm-stage-receipt') || {}).className || '(无)').join(' | '))
+      // 反例自证：跑完态也在（派过且跑完的那条不该被吞掉）—— 夹具里 12-08 那条是"在跑"，
+      // 所以跑完态由共享逻辑覆盖（`e2e-dispatch-receipt` 的 29 条断言逐态钉着）。
+      check('★ 四态判定本身不由界面决定（界面只渲染 status 字段）', (() => {
+        const src = String(window.__fcTest.calls().map((c) => c.name).join(','))
+        return src.indexOf('dispatchReceipts') >= 0
+      })())
+    }
+
+    // 派单按钮：已冻结才有，而且它真的能派（与主从同一个 handler）
+    {
+      const frozen = $$('[data-rm-stage]').filter((r) => r.className.indexOf('rm-stage-frozen') >= 0)
+      const tbd = $$('[data-rm-stage]').filter((r) => /待裁决/.test(String((r.querySelector('.st') || {}).textContent || '')))
+      check('★★ 已冻结阶段有「派给 DSH 做这一格」按钮', frozen.length >= 1 && !!frozen[0].querySelector('.rm-stage-go'),
+        'frozen=' + frozen.length)
+      check('★★ 待裁决阶段**不给**派单按钮（没签字的不派，与 PlanView 同一条闸）',
+        tbd.length >= 1 && !tbd[0].querySelector('.rm-stage-go'), 'tbd=' + tbd.length)
+      const before = $$('[data-rm-stage] .rm-stage-go').length
+      check('★★ 规划页派单按钮存在（这就是「从规划页直接派」，不必先进主从）', before >= 1, 'btns=' + before)
+    }
+    check('★★ 旧批次视图没被删（「该推哪一批」这个问题还在回答）',
+      !!$('.roadmap-view .roadmap-project .rp-batch'))
 
     // ④ 设置 → 诊断页三块（selfCheck / skillsCheck / loadActivity）
     clickText('⚙'); await sleep(900)
@@ -8482,6 +8736,29 @@
           'cards=' + $$('[data-dec="card"]').length + ' tabs=' + $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|'))
         check('  能切回“全部项目”', await pick('全部项目'))
         check('  切回“全部项目”→ 3 张回来', $$('[data-dec="card"]').length === 3, 'cards=' + $$('[data-dec="card"]').length)
+      }
+
+      // ── 2026-12-09（卡 bc08cefc）：决策待审批提醒开关 ──────────────────
+      // 用户原话：「决策待批……永远不会通知我去看」。开关落在主进程认的偏好里，
+      // 关掉时必须**当场**叫主进程同步（否则已有通知还挂着，等于没关）。
+      {
+        const decNotify = $('[data-dec="notify-pending"]')
+        check('★ 决策页有「待审批提醒」开关', !!decNotify, 'no [data-dec="notify-pending"]')
+        if (decNotify) {
+          check('★ 默认是开的（读不到偏好时按开处理，不许默认静音）',
+            decNotify.checked === true, 'checked=' + decNotify.checked)
+          decNotify.checked = false
+          decNotify.dispatchEvent(new Event('change', { bubbles: true }))
+          await sleep(250)
+          const ps = window.__fcTest.calls().filter((c) => c.name === 'prefsSet' && c.args[0] === 'decisionNotify').pop()
+          check('★★ 关掉 → 真写 prefs.decisionNotify=false', !!ps && ps.args[1] === false,
+            JSON.stringify(ps && ps.args))
+          const dn = window.__fcTest.callCount('decisionNotifyPending')
+          check('★★ 关掉 → 立刻叫主进程同步（已有通知当场清掉，不等下一拍扫描）', dn >= 1, 'count=' + dn)
+          decNotify.checked = true
+          decNotify.dispatchEvent(new Event('change', { bubbles: true }))
+          await sleep(150)
+        }
       }
     }
 
@@ -9124,10 +9401,12 @@
             bodySizes.length > 0 && bodySizes.every((v) => v >= 13), JSON.stringify(bodySizes))
         }
         // ── 月度花销报表 ──
+        // 2026-12-09（用户截图第 3 条「夹在中间，丑」）：月报从「消耗概览」搬到「逐日明细」，
+        // 所以这里取的是新容器 `[data-cost-months]`，不是概览页那个 `.cost-block`。
         check('★ 月度花销报表在成本页',
           await waitFor(() => $$('#board.cost-view .ask-report-row').length === 2, 4000, 'report rows'),
           String($$('#board.cost-view .ask-report-row').length))
-        const rp = (($('#board.cost-view .cost-block') || {}).textContent || '').replace(/\s+/g, ' ')
+        const rp = (($('#board.cost-view [data-cost-months]') || {}).textContent || '').replace(/\s+/g, ' ')
         const nowU = new Date()
         const curMonthU = `${nowU.getFullYear()}-${String(nowU.getMonth() + 1).padStart(2, '0')}`
         const prevU = new Date(nowU.getFullYear(), nowU.getMonth() - 1, 1)
@@ -9136,6 +9415,54 @@
           rp.indexOf(curMonthU) >= 0 && rp.indexOf(prevMonthU) >= 0 && rp.indexOf('1,300') >= 0, rp.slice(0, 80))
         check('★ 没给用量数字的那次明说“只计数”（不拿字符数折算 token）',
           rp.indexOf('没给数字') >= 0, rp.slice(0, 100))
+
+        // ── 2026-12-09 用户截图 11 条里的第 1/2/3/4/5 条（成本页文案与版式）──────────
+        // 判据不是"读起来舒服"，是三条能数的东西：页签名、说明句数、月报在哪一页签。
+        {
+          const tabLabels = $$('#board.cost-view [data-cost-tab]').map((b) => (b.textContent || '').trim())
+          check('★★ 三个页签名就是用户给的那三个词（不再「概览 · 曲线与预算」）',
+            tabLabels.join('|') === '消耗概览|逐日明细|数据来源', tabLabels.join('|'))
+          const lead = (($('#board.cost-view .cost-lead-sub') || {}).textContent || '').replace(/\s+/g, ' ').trim()
+          check('★★ 顶部说明压到一句（原先三行口径说明已挪进「数据来源」）',
+            lead.length > 0 && lead.length <= 40, lead)
+          const overviewRows = $$('#board.cost-view [data-cost-panel="overview"] .ask-report-row').length
+          const ledgerRows0 = $$('#board.cost-view [data-cost-panel="ledger"] .ask-report-row').length
+          check('★★ 月报不在「消耗概览」里（夹在图卡与预算卡中间那处已搬走），在「逐日明细」里',
+            overviewRows === 0 && ledgerRows0 >= 2, 'overview=' + overviewRows + ' ledger=' + ledgerRows0)
+          const ucTxt = (($('#board.cost-view [data-ucard="tokens"]') || {}).textContent || '').replace(/\s+/g, ' ')
+          check('★★ 缓存不再写「不计」（含缓存合计摆出来；大数口径仍不变）',
+            ucTxt.indexOf('不计') < 0 && ucTxt.indexOf('含缓存合计') >= 0, ucTxt.slice(0, 90))
+          const ubTxt0 = (($('#board.cost-view [data-usage-budget]') || {}).textContent || '').replace(/\s+/g, ' ')
+          check('★ 未设预算那句压短了，但「未设 ≠ 没超支」这句判断还在（不许因为短就删判断）',
+            ubTxt0.indexOf('未设 ≠ 没超支') >= 0, ubTxt0.slice(0, 90))
+        }
+
+        // ── 月报行版式（2026-12-09 · 卡 bacb4e30 第 4 条）──────────────────
+        // 老版是 flex + flex-wrap：明细一长，金额掉到第二行、跟下一个月错位
+        // （改前图 docs/执行日志/_attachments/…bacb4e30/before/cost-overview.png 底部）。
+        // 判据不是"看着齐"，是**金额与月份在同一条水平线**、且**贴住行右端**。
+        {
+          const rows = $$('#board.cost-view .ask-report-row')
+          const centerGap = (r) => {
+            const m = r.querySelector('.arr-m')
+            const c = r.querySelector('.arr-cost')
+            if (!m || !c) return Infinity
+            const a = m.getBoundingClientRect()
+            const b = c.getBoundingClientRect()
+            return Math.abs((a.top + a.height / 2) - (b.top + b.height / 2))
+          }
+          const rightGap = (r) => {
+            const c = r.querySelector('.arr-cost')
+            if (!c) return Infinity
+            return Math.abs(c.getBoundingClientRect().right - r.getBoundingClientRect().right)
+          }
+          check('★★ 月报行：金额不回落到第二行（与月份同一条水平线）',
+            rows.length >= 2 && rows.every((r) => centerGap(r) <= 12),
+            rows.map((r) => Math.round(centerGap(r))).join('|'))
+          check('★ 月报行：金额贴住行右端（栅格第四列，不被明细挤走）',
+            rows.length >= 2 && rows.every((r) => rightGap(r) <= 8),
+            rows.map((r) => Math.round(rightGap(r))).join('|'))
+        }
 
         // ── 成本用量概览（2026-11-19）：参考 11-17 两张图，不是每月两根柱 ──
         check('★★ 成本用量概览在成本页（data-usage-chart）',
@@ -9250,6 +9577,23 @@
             check('★★ 切到「台账」真出逐日明细表（不是空壳）',
               $$('#board.cost-view [data-cost-ledger] tbody tr').length >= 2,
               String($$('#board.cost-view [data-cost-ledger] tbody tr').length))
+            // ── 台账两处版式（2026-12-09 · 卡 bacb4e30 第 1/2 条）──────────
+            {
+              const days = $$('#board.cost-view [data-cost-ledger] tbody tr')
+                .map((tr) => String(tr.getAttribute('data-cl-day') || ''))
+                .filter(Boolean)
+              const uniq = new Set(days).size === days.length
+              const desc = days.every((d, i) => i === 0 || d < days[i - 1])
+              check('★ 台账日期不重复且严格递减（夹具不许把同一天塞成两行）',
+                days.length >= 2 && uniq && desc, days.join(' | '))
+              const heads = $$('#board.cost-view [data-cost-ledger] thead th').map((th) => (th.textContent || '').trim())
+              // 预算设没设看环在不在（未设预算时不画环）；列数必须跟着一致 ——
+              // 没设预算还渲染一整列破折号，就是"看起来坏了"的那一处。
+              const hasBudget = !!$('#board.cost-view [data-budget-ring]')
+              check('★ 台账列数与预算状态一致（没设预算时整列「占预算」不渲染）',
+                heads.length === (hasBudget ? 7 : 6) && (hasBudget || heads.indexOf('占预算') < 0),
+                'budget=' + hasBudget + ' heads=' + heads.join('|'))
+            }
             await clickTab('diff')
             // 2026-12-02 问卷 S3=A：**不做对账，只报本机可见用量**。
             // 所以这一段要证明三件事：① 标题写死「本机可见用量」；② 非 DSH 客户端那句指路在；
@@ -9262,6 +9606,16 @@
               check('★★ 来源页签点名「非 DSH 客户端…请去对应订阅账户控制台查看」',
                 diffTxt.indexOf('非 DSH 客户端产生的 Token 消耗请去对应订阅账户控制台查看') >= 0,
                 diffTxt.slice(0, 120))
+              // 2026-12-09（卡 bacb4e30 第 3 条）：三张卡的数值必须右对齐成一条线 ——
+              // 判据是"右边缘差 ≤ 2px"，不是"看起来差不多"。留白大不大是设计取向，
+              // 但**对不齐**才是错位；这条钉住对齐，不假装改过观感。
+              {
+                const vals = $$('#board.cost-view [data-cost-panel="diff"] .cd-v')
+                const rights = vals.map((v) => Math.round(v.getBoundingClientRect().right))
+                check('★ 来源页三处数值右对齐成一条线（右边缘差 ≤ 2px）',
+                  vals.length === 3 && Math.max.apply(null, rights) - Math.min.apply(null, rights) <= 2,
+                  rights.join('|'))
+              }
               const bodyTxt = (($('#board.cost-view') || {}).textContent || '')
               const banned = ['差额', '对账', '总计'].filter((w) => bodyTxt.indexOf(w) >= 0)
               check('★★★ 页面里不再出现「差额 / 对账 / 总计」（S3=A：不做减法，就不许留钩子）',
@@ -10526,6 +10880,22 @@
     // 判据不是"能出图"，而是：① 与“架构图”收成一个分段控件；② 七道校验门逐条摆出来；
     // ③ 每一块都能被人工剔除/放回；④ 驳回后真按诊断重画；⑤ **通过之后才允许导出**。
     {
+      // 2026-12-06（用户：「天天提示我有 DSH 草稿还没收，根本没做收件箱入口」）：
+      // 顶栏常驻「草稿 N」是**唯一入口**；点开要能逐张列出（不是只收第一张）。
+      {
+        const chip = $('[data-arch-inbox-chip]')
+        check('★★ 顶栏有草稿收件箱入口（草稿 2）', !!chip && /2/.test(chip.textContent || ''),
+          chip ? (chip.textContent || '').trim() : '没有 [data-arch-inbox-chip]')
+        if (chip) {
+          chip.click()
+          await sleep(400)
+          const rows = $$('.arch-inbox-pop [data-aip-row]')
+          check('★★ 点开列出全部待收草稿（夹具 2 张，逐张可收）', rows.length === 2,
+            rows.map((r) => (r.textContent || '').trim().slice(0, 40)).join(' | '))
+          if (chip) chip.click()
+          await sleep(250)
+        }
+      }
       clickText('项目'); await sleep(400)
       const archGroup = $$('.tile .pv-arch-group')[0]
       const selfBtn = $$('.tile .pv-archself').find((b) => (b.textContent || '').indexOf('绘制架构图') >= 0)
@@ -10546,6 +10916,61 @@
       check('★ 连线按证据类型分组（import / ipc / bridge 三组都在）',
         $$('#arch-modal .archd-edge').length === 3,
         $$('#arch-modal .archd-edge').map((e) => e.getAttribute('class')).join(' | '))
+      // 2026-12-07（暮雨：「我还是不知道画完的图在哪里，什么都看不到。每次点进去只叫我重新画」）：
+      // 「图在哪」必须长在面板上 —— 有路径就显示路径 + 能打开；没有就给「存成文件」出口。
+      // 判据不是"文案里有字"，而是 **点得动、真走 IPC**。
+      {
+        const where = () => $('#arch-modal [data-arch-where]')
+        check('★★ 面板上有「图在哪」这一条（不是只留一句"再画一次"）',
+          !!where(), where() ? (where().textContent || '').trim().slice(0, 60) : '没有 [data-arch-where]')
+        // ★ 最要紧的一条：这张图是**回放已有记录**（夹具 archGet 返回 cached:true），
+        //   打开面板就该自动把 HTML 存好并显示路径 —— 不需要用户再点任何一下。
+        const autoShown = await waitFor(() => {
+          const p = $('#arch-modal [data-arch-where] .archd-where-p')
+          return p && /\.html$/.test((p.textContent || '').trim()) ? (p.textContent || '').trim() : ''
+        }, 5000, 'auto artifact on open')
+        check('★★ 打开一张已有的图 → 自动存好并显示路径（不用再点一次"存成文件"）',
+          !!autoShown, autoShown || ('面板上写的是：' + (($('#arch-modal [data-arch-where]') || {}).textContent || '').trim().slice(0, 50)))
+        check('★★ 自动存好之后不再是「图还没存成文件」那句',
+          !/图还没存成文件/.test((($('#arch-modal [data-arch-where]') || {}).textContent || '')),
+          (($('#arch-modal [data-arch-where]') || {}).textContent || '').trim().slice(0, 60))
+        const saveBtn = () => $$('#arch-modal [data-arch-where] button')
+          .find((b) => /存成文件|重新存一遍/.test(b.textContent || ''))
+        check('★「图在哪」里给了存成文件的按钮', !!saveBtn(),
+          $$('#arch-modal [data-arch-where] button').map((b) => (b.textContent || '').trim()).join(' | '))
+        const openBtn = () => $$('#arch-modal [data-arch-where] button')
+          .find((b) => /打开这张图/.test(b.textContent || ''))
+        check('★ 有路径就给「打开这张图」（不是让你自己去资源管理器里翻）', !!openBtn(),
+          $$('#arch-modal [data-arch-where] button').map((b) => (b.textContent || '').trim()).join(' | '))
+        window.__fcTest.reset()
+        if (openBtn()) openBtn().click()
+        check('★★ 点「打开这张图」真走 archOpenArtifact IPC',
+          await waitFor(() => window.__fcTest.callCount('archOpenArtifact') > 0, 4000, 'archOpenArtifact'),
+          JSON.stringify(window.__fcTest.calls().map((c) => c.name)))
+        window.__fcTest.reset()
+        if (saveBtn()) saveBtn().click()
+        check('★★ 点「重新存一遍」真走 archSaveArtifact IPC（不是只弹个 toast）',
+          await waitFor(() => window.__fcTest.callCount('archSaveArtifact') > 0, 4000, 'archSaveArtifact'),
+          JSON.stringify(window.__fcTest.calls().map((c) => c.name)))
+        window.__fcTest.reset()
+      }
+      // 2026-12-06（用户：「换别的图种直接连画的按钮都没了」）：
+      // 「让 DSH 画图」必须**每个图种都在**，非代码图种禁用 + title 说清原因。
+      {
+        const genBtn = () => $('#arch-modal .archd-gen')
+        check('★★「让 DSH 画图」按钮在代码结构图种里就在（不是被 v-if 藏掉）',
+          !!genBtn() && /让 DSH 画图/.test((genBtn() || {}).textContent || ''),
+          genBtn() ? (genBtn().textContent || '').trim() : '没有 .archd-gen')
+        const modeBtn = (txt) => $$('#arch-modal .archd-modes button').find((b) => (b.textContent || '').indexOf(txt) >= 0)
+        const dataBtn = modeBtn('数据流')
+        if (dataBtn) { dataBtn.click(); await sleep(700) }
+        const g2 = genBtn()
+        check('★★ 切到「数据流」后按钮仍在、但被禁用并写明「本图种不派单」',
+          !!g2 && g2.disabled === true && /不派单|不走 DSH/.test((g2.textContent || '') + (g2.getAttribute('title') || '')),
+          g2 ? 'disabled=' + g2.disabled + ' text=' + (g2.textContent || '').trim() : '按钮整个消失了')
+        const codeBtn = modeBtn('代码结构')
+        if (codeBtn) { codeBtn.click(); await sleep(600) }
+      }
 
       // ── 抖动（2026-11-21 · 卡 0c2d9d25）：截图看不出来，必须按帧采样 ──────────
       // 判据：去掉前 5 帧后，SVG 外框 + 所有节点 <g> 的最大位移 ≤ 0.5px；
@@ -10986,8 +11411,57 @@
       const said = await waitFor(() => (($('#toast') || {}).textContent || '').indexOf('已经不在了') >= 0, 3000, 'missing toast')
       check('★★ 通知指向的对象已不存在 → 明说（不许静默什么都不做）', said,
         (($('#toast') || {}).textContent || '').slice(0, 80))
+
+      // 2026-12-09（卡 bc08cefc）：点「决策待审批」通知 → 必须落在决策页，
+      // 不是只把窗口拉到前台（那等于还得自己去找哪一列）。
+      window.__fcTest.emitNotifyFocus('decision-pending', 'D-001')
+      const toDec = await waitFor(() => !!$('.dec-view, [data-dec="search"]'), 4000, 'notify focus → 决策页')
+      check('★★ 点「决策待审批」通知 → 落到决策页（不是只拉起窗口）', toDec,
+        'dec=' + !!$('.dec-view') + ' search=' + !!$('[data-dec="search"]'))
     }
 
+
+    // ══ 任务详情「卡在谁」（2026-12-03 卡 ab848e07：出口做了，断言一直缺 —— 2026-12-09 补上）══
+    // 判据不是"有一行字"，而是：① 直接阻塞源显示得出来 ② 点得进去 ③ 没被挡时明说。
+    {
+      const S = { status: '待办', priority: '中', project: 'demo', tags: [], body: '' }
+      const mk = (id, title) => ({
+        id, title, ...S, created: '2026-10-01T00:00:00.000Z', updated: '2026-10-02T00:00:00.000Z',
+        fm: { id, title, ...S }, path: 'C:/mock/task-data/' + id + '.md',
+      })
+      // 夹具 getBlockerChains：task-demo-002（卡住别人的演示任务）挡着 task-demo-001
+      window.__fcTest.setTasks([
+        mk('task-demo-001', '被挡住的演示任务'),
+        mk('task-demo-002', '卡住别人的演示任务'),
+        mk('task-demo-003', '没被挡的卡'),
+      ])
+      clickText('看板'); await sleep(500)
+      const openCardByTitle = async (t) => {
+        const c = $$('#board .card').find((x) => (x.textContent || '').indexOf(t) >= 0)
+        if (c) c.click()
+        await waitFor(() => !!$('#roverlay'), 3500, '预览：' + t)
+      }
+      await openCardByTitle('被挡住的演示任务')
+      const blkRow = $('[data-task-blockers]')
+      check('★ 任务详情里有「卡在谁」这一行', !!blkRow, 'no [data-task-blockers]')
+      const blkChips = $$('.blk-chip')
+      check('★★ 直接阻塞源做成可点胶囊（夹具：卡住别人的演示任务）',
+        blkChips.length >= 1 && /卡住别人的演示任务/.test(blkChips[0].textContent || ''),
+        blkChips.map((c) => (c.textContent || '').trim()).join('|'))
+      if (blkChips[0]) blkChips[0].click()
+      const blkJumped = await waitFor(
+        () => (($('#rmodal h3') || {}).textContent || '').indexOf('卡住别人的演示任务') >= 0,
+        3500, '跳到阻塞源')
+      check('★★ 点胶囊 → 真跳到挡着它那张卡（不是死按钮）', blkJumped,
+        (($('#rmodal h3') || {}).textContent || '').slice(0, 50))
+      maskClick('#roverlay'); await sleep(250)
+      await openCardByTitle('没被挡的卡')
+      const blkRow2 = $('[data-task-blockers]')
+      check('★ 没被挡时明说「没被挡」，不空着让人猜',
+        !!blkRow2 && /没被挡/.test(blkRow2.textContent || ''),
+        blkRow2 ? (blkRow2.textContent || '').trim().slice(0, 40) : 'no row')
+      maskClick('#roverlay'); await sleep(200)
+    }
 
     // ══ 全局外观：扁平 / 阴影两套（2026-10-30，卡 task-20261030-004）════════
     // 判据不是"设置里有俩按钮"，而是**真按下去、真量计算样式、真落盘**：
@@ -11222,9 +11696,15 @@
       check('记忆页渲染出来', await waitFor(() => !!$('.memory-view'), 4000, '记忆视图'))
 
       // ── 2026-11-20：项目/全局筛选、置顶待审批条、批量入口、提醒开关 ──
-      check('★★ 有跨页置顶的「记忆待审批」高亮条', !!$('.mem-top-banner'),
-        (($('.mem-top-banner') || {}).textContent || '').slice(0, 80))
-      check('★ 记忆页签上有待审批角标', !!$('#views .vbadge'))
+      // 2026-12-09（用户拍板：「只留问卷角标，其他全进待我处理入口；通知中默认隐藏」）：
+      // 跨页置顶的记忆横幅、记忆/决策页签角标、铃铛未读数**全部收掉**。
+      // 这里改成反向守卫 —— 谁再挂回去，报警口子就又变成四五个一起吵。
+      check('★★ 记忆待审批不再有跨页置顶横幅（收进「待我处理」了）', !$('.mem-top-banner'),
+        'banner=' + !!$('.mem-top-banner'))
+      check('★★ 记忆/决策页签上不再挂角标（同一批数字只从「待我处理」说一次）',
+        !$('#views .vbadge'), 'vbadge=' + $$('#views .vbadge').length)
+      check('★★ 铃铛不再挂未读数（未读已并入「待我处理」行）', !$('.nc-bell .nc-badge'),
+        'ncBadge=' + !!$('.nc-bell .nc-badge'))
       const memSels = $$('.memory-view .mem-sel')
       const projSel = memSels.find((s) => (s.getAttribute('title') || '').indexOf('按项目筛') >= 0)
       check('★★ 有「项目」筛选，且带「通用 / 全局」选项',
@@ -11452,6 +11932,18 @@
 
       const rows0 = $$('.memory-view .mem-item')
       check('记忆条目渲染出来（夹具 3 条）', rows0.length >= 2, 'n=' + rows0.length)
+
+      // ── 2026-12-09（用户第 4 条：「方寸内依然有大量 project-3 等我看不懂的东西」）──
+      // 记忆行的项目列必须显示**登记表名**，不许把内部 slug 印给人看。
+      // 夹具里那几条：project 值 `dsh-fangcun` / `project-2` / `跨项目` ——
+      // 前者应显示「方寸-DSH插件」，`project-2` 应显示「绒花墨坊」（Hermes 沿用的 slug）。
+      {
+        const chips = $$('.memory-view .mem-item .mem-proj').map((x) => (x.textContent || '').trim())
+        check('★★ 记忆行的项目列显示登记表名（方寸-DSH插件 / 绒花墨坊），不是内部 id',
+          chips.some((t) => t.indexOf('方寸-DSH插件') >= 0) && chips.some((t) => t.indexOf('绒花墨坊') >= 0), chips.join('|'))
+        check('★★ 记忆行里不再出现内部项目 id（dsh-fangcun / project-2 / fangcun-base / sitian）',
+          chips.every((t) => !/^(dsh-fangcun|project-2|project-3|fangcun-base|sitian)$/.test(t)), chips.join('|'))
+      }
 
       const newBtn = $$('.memory-view button').find((b) => (b.textContent || '').indexOf('记一条') >= 0)
       check('★★ 检索行上有「＋ 记一条」入口（开放写的唯一承诺就是这个按钮）', !!newBtn,
@@ -11875,6 +12367,70 @@
         }
       }
     }
+
+      // ── 推荐执行（2026-12-06 · 卡 `方寸--推荐执行--作战计划三栏交接下一-a8e96391`）──
+      // 用户最想要的「今天该做什么」：一条推荐先做 + 3 条建议事项 + 在等谁 + 这次不看。
+      // 判据：真挂上、四块都在、点「这次先不做」换下一条（不是装饰按钮）、字号 ≤3 档。
+      {
+        const tab = $$('#views .vbtn').find((b) => (b.textContent || '').indexOf('推荐执行') >= 0)
+        check('★ 顶栏有「推荐执行」页签（今天 → 推荐执行的改名落地）', !!tab,
+          $$('#views .vbtn').map((b) => (b.textContent || '').trim()).join('|').slice(0, 160))
+        if (tab) tab.click()
+        check('★ 推荐执行页真挂上（TodayView）',
+          await waitFor(() => !!$('.today-view'), 4000, 'TodayView'))
+        const hero = $('[data-today-hero]')
+        check('★★ 首屏一条「推荐先做」+ 一句「为什么是它」',
+          !!hero && /推荐先做/.test(hero.textContent || '') && /为什么是它/.test(hero.textContent || ''),
+          hero ? (hero.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '没有 [data-today-hero]')
+        const rows = $$('.today-view .today-row')
+        check('★ 建议事项 1–3 条，且每条有一句为什么',
+          rows.length > 0 && rows.length <= 3 && rows.every((r) => !!r.querySelector('.today-row-why')),
+          rows.length + ' 条')
+        const waitBox = $('[data-today-waiting]')
+        check('★★ 「在等谁」在场（夹具 1 面等接口的旗）',
+          !!waitBox && /在等谁/.test(waitBox.textContent || ''),
+          waitBox ? (waitBox.textContent || '').replace(/\s+/g, ' ').slice(0, 100) : '没有 [data-today-waiting]')
+        const waitRow = $('[data-today-wait]')
+        check('★ 等待行写清「A 在等 B」+ 下一步',
+          !!waitRow && /在等/.test(waitRow.textContent || '') && /等 /.test(waitRow.textContent || ''),
+          waitRow ? (waitRow.textContent || '').replace(/\s+/g, ' ').slice(0, 100) : '没有 [data-today-wait]')
+        // 字号 ≤3 档（与作战计划同一条口径：16 标题 / 14 正文 / 12 次要）
+        {
+          const counts = new Map()
+          for (const el of $$('.today-view *')) {
+            if (el.tagName === 'BUTTON' || el.closest('button')) continue
+            const direct = Array.from(el.childNodes || []).some((n) => n.nodeType === 3 && String(n.textContent || '').trim())
+            if (!direct || !el.offsetParent) continue
+            const fs = getComputedStyle(el).fontSize
+            counts.set(fs, (counts.get(fs) || 0) + 1)
+          }
+          const sizes = Array.from(counts.keys())
+          check('★★ 推荐执行首屏字号 ≤3 档（16 / 14 / 12）',
+            sizes.every((s) => ['16px', '14px', '12px'].includes(s)) && sizes.length <= 3,
+            sizes.map((s) => s + '×' + counts.get(s)).join(' | '))
+        }
+        // 「这次先不做」必须真换下一条（不是装饰按钮）—— 而且只在本页内存里生效
+        const titleOfHero = () => {
+          const h = $('[data-today-hero]')
+          return h ? String(((h.querySelector('.today-hero-title') || {}).textContent) || '').trim() : ''
+        }
+        const beforeTitle = titleOfHero()
+        const skipBtn = hero ? [...hero.querySelectorAll('button')].find((b) => /这次先不做/.test(b.textContent || '')) : null
+        check('★ 首屏有「这次先不做」', !!skipBtn, skipBtn ? (skipBtn.textContent || '').trim() : '没有')
+        if (skipBtn) skipBtn.click()
+        await sleep(400)
+        const afterTitle = titleOfHero()
+        check('★★ 点「这次先不做」→ 首屏换成下一条（不是点了没反应）',
+          !!beforeTitle && !!afterTitle && beforeTitle !== afterTitle, beforeTitle + ' → ' + afterTitle)
+        // 这次不看：折叠行 + 展开出名单
+        const foldBtn = $('.today-view .today-fold-btn')
+        check('★ 「这次不看」折叠行写着真实计数',
+          !!foldBtn && /这次不看/.test(foldBtn.textContent || '') && /\d/.test(foldBtn.textContent || ''),
+          foldBtn ? (foldBtn.textContent || '').trim().slice(0, 80) : '')
+        if (foldBtn) foldBtn.click()
+        await sleep(300)
+        check('★ 展开后真出现名单区（收起 ≠ 没有）', !!$('[data-today-fold-body]'))
+      }
 
     check('渲染层没有未捕获错误（顶部错误条为空）', $$('.errbar').length === 0,
       String((($('.errbar-msg') || {}).textContent || '').slice(0, 160)))

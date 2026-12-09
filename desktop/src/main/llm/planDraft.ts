@@ -102,6 +102,14 @@ export interface PlanDraftInput {
    * 空数组 = 这个项目没登记 repo，或仓库里没有这些文档 —— **不编**。
    */
   repoDocs?: PlanDraftRepoDocs | null
+  /**
+   * 上一版被挑出的问题（2026-12-07 · 「第二轮结论回灌下一轮」）。
+   *
+   * 取 `readPriorRebuttal(project)` 的结果。**null = 没有可带的**（没历史草案 /
+   * 上一版没跑第二轮 / 上一版标了「未反驳」）—— 那就**不写这一节**，
+   * 绝不编一条"上一版问题"（模型会照着去改一个根本不存在的毛病）。
+   */
+  priorRebuttal?: PriorRebuttal | null
 }
 
 /** 仓库文档摘要（只给标题/一句话摘要/最近提交，不给全文 —— 全文会挤掉卡正文） */
@@ -138,10 +146,47 @@ export interface RawDraftStage {
   id?: string
   title?: string
   what?: string
+  /** 为什么是现在（必填，2026-12-07）；照抄 what 会被判"复述"丢弃 */
+  orderWhy?: string
+  /** 建议砍掉什么；`[{what, why}]` 或 `["x：因为y"]` 两种写法都认 */
+  cuts?: any
+  /** 先不做什么；同上 */
+  notNow?: any
   approach?: string[]
   copy?: string[][]
   criteria?: string[]
   cites?: string[]
+}
+
+/**
+ * 把模型给的 cuts / notNow 归一成 `DraftTradeoff[]`（2026-12-07）。
+ *
+ * 模型爱写两种形状：结构化 `{what, why}` 和一句话 `"导出 4K：底图未稳"`。
+ * 两种都收，但**没有理由的一律要留痕**（why 落成"（没写理由）"），
+ * 免得"砍了但不说为什么"被当成合格取舍。
+ */
+function normalizeTradeoffs(raw: any): DraftTradeoff[] {
+  const arr = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : [])
+  const out: DraftTradeoff[] = []
+  for (const x of arr) {
+    if (x == null) continue
+    if (typeof x === 'string') {
+      const s = x.trim()
+      if (!s) continue
+      // "A：因为B" / "A: B" / "A——B" 都拆成 what + why
+      const m = s.match(/^(.{1,80}?)\s*[：:——]\s*(.+)$/)
+      if (m) out.push({ what: m[1].trim(), why: m[2].trim() })
+      else out.push({ what: s, why: '（没写理由）' })
+      continue
+    }
+    if (typeof x === 'object') {
+      const what = String((x as any).what || (x as any).title || (x as any).item || '').trim()
+      const why = String((x as any).why || (x as any).reason || '').trim()
+      if (!what) continue
+      out.push({ what, why: why || '（没写理由）' })
+    }
+  }
+  return out
 }
 
 /**
@@ -176,10 +221,36 @@ export interface ValidAsk {
   why: string
 }
 
+/**
+ * 规划里的一件「取舍」（2026-12-07）。
+ *
+ * 为什么必须单独成一个字段：`stages[]` 原来只有五段（标题/做什么/怎么/照抄/判据），
+ * 是**纯并列清单** —— 没有任何地方能写下"这件我建议砍掉，因为它不值"。
+ * 形状装不下取舍，模型就只会产出"该做的事有哪几件"（= 待办清单），不会变成规划。
+ * 卡 `task-20261027-003` 在两个月前就把这条列成门槛，一直没做。
+ */
+export interface DraftTradeoff {
+  /** 砍掉 / 暂缓的对象（项目、阶段、功能、卡） */
+  what: string
+  /** 为什么砍（不许空 —— 没理由的砍等于拍脑袋） */
+  why: string
+}
+
 export interface ValidDraftStage {
   id: string
   title: string
   what: string
+  /**
+   * 为什么**是现在**做这一步（2026-12-07）。必填。
+   *
+   * 这是"顺序"的唯一载体：编号 P0/P1 只是装饰，`orderWhy` 才是"凭什么它排前面"。
+   * 缺失 or 只是照抄 `what`（复述）→ 该阶段丢弃，不许混过去。
+   */
+  orderWhy: string
+  /** 建议砍掉什么 + 理由；空数组 = 明说"这版没有要砍的" */
+  cuts: DraftTradeoff[]
+  /** 先不做什么 + 理由；空数组 = 明说"这版没有要暂缓的" */
+  notNow: DraftTradeoff[]
   approach: string[]
   copy: string[][]
   criteria: string[]
@@ -216,6 +287,24 @@ export interface PlanDraftDeps {
   writeFile?: (file: string, content: string) => void
   appendTrace?: (rec: any) => void
   now?: string
+  /**
+   * 读上一版被挑出的问题（2026-12-07 · 回灌）。
+   * 缺省读真实 `_drafts/`；测试用它注入，免得为了测"带不带"去写一整个数据根。
+   */
+  readPrior?: (project: string) => PriorRebuttal | null
+  /**
+   * 「这份草案没法在本进程里被反驳」的理由（2026-12-07）。
+   *
+   * 病根：`plan_submit` 传入的 `callLlm` 每次都回**同一份 agent 草案**，
+   * 于是第二轮把草案 JSON 当反驳结果解析 → 三个数组全空 → 落成
+   * 「已反驳：逐条看过，没发现复述 / 空依据 / 不该做」。
+   * **那是一次没人做的核对，却被写成了结论**。而且下一轮回灌会把它读成
+   * 「上一版没问题」，把"没有历史"与"挑过没问题"混成一件事。
+   *
+   * 设了它 → **不调第二轮**，直接把 rebuttal 标成 `failed` 并写明理由；
+   * 草案上落「未反驳」，回灌也不会把它当结论带下去。
+   */
+  noRebuttal?: string
 }
 
 export interface PlanDraftResult {
@@ -232,6 +321,18 @@ export interface PlanDraftResult {
   alreadyGreen?: number
   stages?: ValidDraftStage[]
   dropped?: DraftDrop[]
+  /** 第二轮「反驳自己」的结果（2026-12-07）；`failed` 为真 = 没跑成，别当已核对 */
+  rebuttal?: PlanRebuttal | null
+  /**
+   * 这一次**带进了上一版被挑出的问题**没有（2026-12-07 · 回灌）。
+   * null = 没有历史草案 / 上一版没跑第二轮 / 上一版「未反驳」→ 不许自称带了。
+   */
+  priorRebuttal?: PriorRebuttal | null
+  /**
+   * 回灌**有没有生效**的机器判据（2026-12-07）：上一版被挑的毛病，这一版还犯不犯。
+   * `hasBaseline: false` = 没得比（没历史 / 上一版未反驳），**不许读成"改好了"**。
+   */
+  carryover?: CarryoverCheck
   missingCitations?: number
   usage?: DraftUsage
   model?: string
@@ -349,7 +450,11 @@ export function buildPlanDraftPrompt(input: PlanDraftInput): { system: string; u
     '你是“方寸”的作战计划起草器。只输出一个 JSON 对象，不要 Markdown 代码围栏、不要解释。',
     '形状：{"constitution":[{"kind":"已定|待定|冲突|作废","text":"...","cites":["decision:D-xxx"]}],'
       + '"asks":[{"ask":"...","why":"..."}],"asksNote":"（没有新问题时写理由）",'
-      + '"stages":[{"id":"P0","title":"...","what":"...","approach":["..."],"copy":[["抄哪块","落到哪","不抄什么","怎么算抄到位"]],"criteria":["cmd: ..."],"cites":["task:xxx"]}]}',
+      + '"stages":[{"id":"P0","title":"...","what":"...",'
+      + '"orderWhy":"为什么是现在做这一步（必填，不许照抄 what）",'
+      + '"cuts":[{"what":"建议砍掉什么","why":"为什么砍"}],'
+      + '"notNow":[{"what":"先不做什么","why":"为什么先不做"}],'
+      + '"approach":["..."],"copy":[["抄哪块","落到哪","不抄什么","怎么算抄到位"]],"criteria":["cmd: ..."],"cites":["task:xxx"]}]}',
     '硬规则：',
     '1) 每条 stage 的 cites 至少 1 个，且只能从“可用依据”里原样选；引不出依据的条目不要输出。依据有 task: / ledger: / git: / decision: / ruling: 五类。',
     '2) criteria 每条必须以 cmd: / str: / num: / file: 开头，且写成可执行的机器形式（cmd 给命令，str 给相对路径+含\'原文\'，num 给路径+指标+比较+数字，file 给路径）。',
@@ -367,7 +472,29 @@ export function buildPlanDraftPrompt(input: PlanDraftInput): { system: string; u
       + '不许既不问、也不说理由。',
     '10) criteria 不许写“现在就已经满足”的东西：一个早就存在的文件只是存在，不构成验收。'
       + '判据要指向本次要产出/改动的东西，或者一个现在会失败的检查。',
+    '11) **每张 stage 必须有 orderWhy**：一句话说清「为什么是现在做这一步」，而不是「这一步是什么」。'
+      + '把 what 原样抄一遍不算 —— 那是复述，会被整条丢掉。顺序不是靠 P0/P1 的编号，是靠这个理由。',
+    '12) **cuts 必须给**：这版建议砍掉什么、为什么砍。如果你认为没有该砍的，写空数组 []。'
+      + '**不许沉默省略** —— 只列该做的事、一字不提砍什么，就是待办清单，不是规划。',
+    '13) **notNow 必须给**：哪些事这版先不做、为什么先不做。没有也写 []。'
+      + '这一栏是“克制”的正面，缺了它，计划会越滚越大。',
   ].join('\n')
+  // ── 上一版被挑出的问题（2026-12-07）────────────────────────────────
+  // 没有就不写整节。`priorRebuttal === null` 与"上一版没问题"是两件事，绝不能混。
+  const priorLines = rebuttalIssueLines(input.priorRebuttal)
+  const priorSection = priorLines.length
+    ? [
+      '',
+      '## 上一版被挑出的问题',
+      `（来源：上一份草案 \`${input.priorRebuttal?.from || '（未记录文件）'}\` 的第二轮「反驳自己」；这是评审结论，不是项目现在的状态）`,
+      ...priorLines.map((l) => `- ${l}`),
+      input.priorRebuttal?.verdict ? `- 上一版总评：${input.priorRebuttal.verdict}` : '',
+      '',
+      '**这一轮不许在相同的地方再犯**：上面每一条都要么真的改掉，要么在对应阶段的',
+      'orderWhy / approach / cites 里写清为什么不认这条 —— 装作没看见等于没读。',
+      '（这些话是上一版的评审结论，不是本项目的现状事实；不要把它们当成新的证据或新阶段。）',
+    ].filter((x) => x !== '').join('\n')
+    : ''
   const user = [
     `项目：${input.projectName || input.project}（${input.project}）`,
     input.definition ? `\n产品定义 / 契约原文：\n${String(input.definition).slice(0, 4000)}` : '\n（没有产品定义原文）',
@@ -387,11 +514,345 @@ export function buildPlanDraftPrompt(input: PlanDraftInput): { system: string; u
       + '（照做，或写清为什么不照做）。装看不见等于没读。',
     '用户答过的验收线在证据里标成 [ruling:<卷>:<题号>]：相关阶段的 criteria 必须把那条线'
       + '原样搬进来并 cite 它，不许改写成语义相近的空话。',
+    priorSection,
   ].join('\n')
   return { system, user }
 }
 
 /** 从模型输出里抠出 JSON（容忍 ```json 围栏 / 前后废话） */
+/**
+ * 第二轮「反驳自己」（2026-12-07 · 卡 task-20261027-003 第四条门槛）。
+ *
+ * 为什么必须单开一轮：第一版草案是同一次调用里顺着自己写出来的，**它永远看起来都对**。
+ * 10-27 那张卡写明「否则它只会把第一版合理化」，两个月没做。
+ *
+ * 三条硬边界：
+ *   · **只挑问题，不许重写计划** —— 允许它改计划，就等于又让它自说自话一轮；
+ *   · 第二轮失败 / 坏 JSON → **标 `failed`，不许当"没问题"**（假装核对通过比不核对更坏）；
+ *   · 说"没问题"也要落痕 —— 那是结论，不是缺失。
+ */
+export interface PlanRebuttal {
+  /** 复述：把你已经知道的话又说了一遍，没有新判断 */
+  restate: Array<{ stage: string; why: string }>
+  /** 没依据：cites 引了，但理由撑不住 */
+  unsupported: Array<{ stage: string; claim: string; why: string }>
+  /** 根本不该做：它自己都不信这是现在该做的 */
+  shouldNot: Array<{ stage: string; why: string }>
+  /** 一句话总评 */
+  verdict: string
+  /** 第二轮没跑成（调用失败 / 坏 JSON）—— 调用方据此显示"未反驳"，不许冒充通过 */
+  failed?: boolean
+  /** 失败原因 */
+  error?: string
+}
+
+export interface PlanRebuttalInput {
+  stages: ValidDraftStage[]
+  /** 原始草案文本（扔回去让它读） */
+  markdown: string
+}
+
+/** 第二轮的系统提示：只挑问题，不许重写。 */
+export const PLAN_REBUTTAL_SYSTEM = [
+  '你是「方寸」规划草案的**反驳者**。你要做的是挑毛病，不是重写计划。',
+  '下面这份草案是刚才起草出来的。**同一个脑子写的东西会自我合理化**，所以现在只问你三件事：',
+  '① **复述**：哪一条其实只是把项目里已有的说法又说了一遍，没有新判断？（尤其 orderWhy 只是换个说法讲 what）',
+  '② **没依据**：哪一条的结论撑不住它引的依据？（cites 是真的，但推不出这个结论）',
+  '③ **不该做**：哪一条你自己都不相信它是"现在该做的"？',
+  '',
+  '硬规则：',
+  '- **绝对不许重写、改写、补充计划**。你只能标记问题，不能产出新版本。',
+  '- 指不出任何问题时，三个数组都给空数组 []，并在 verdict 里说清"检查了哪几方面、为什么认为没问题"。',
+  '- 每条问题必须指到具体阶段 id，并写清"为什么这算问题"，不许只说"不够好"。',
+  '- 不要笼统评价整份计划；只逐条挑。',
+  '',
+  '只输出一个 JSON 对象，不要 Markdown 围栏、不要解释：',
+  '{"restate":[{"stage":"P0","why":"..."}],"unsupported":[{"stage":"P0","claim":"...","why":"..."}],'
+    + '"shouldNot":[{"stage":"P0","why":"..."}],"verdict":"..."}',
+].join('\n')
+
+/** 解析第二轮返回；坏结构一律判失败（不许当"没问题"）。 */
+export function parseRebuttal(text: string): PlanRebuttal {
+  const empty: PlanRebuttal = { restate: [], unsupported: [], shouldNot: [], verdict: '' }
+  const shape = inspectJson(String(text || ''))
+  if (shape.kind) {
+    return { ...empty, failed: true, error: `反驳结果不是可解析的 JSON（${shape.kind}）` }
+  }
+  let obj: any
+  try { obj = JSON.parse(shape.body) } catch (e: any) {
+    return { ...empty, failed: true, error: `反驳结果 JSON 解析失败：${e?.message || e}` }
+  }
+  if (!obj || typeof obj !== 'object') {
+    return { ...empty, failed: true, error: '反驳结果不是对象' }
+  }
+  const arr = (v: any) => (Array.isArray(v) ? v : [])
+  const str = (v: any) => String(v == null ? '' : v).trim()
+  return {
+    restate: arr(obj.restate)
+      .filter((x: any) => x && (str(x.stage) || str(x.why)))
+      .map((x: any) => ({ stage: str(x.stage), why: str(x.why) })),
+    unsupported: arr(obj.unsupported)
+      .filter((x: any) => x && (str(x.stage) || str(x.why) || str(x.claim)))
+      .map((x: any) => ({ stage: str(x.stage), claim: str(x.claim), why: str(x.why) })),
+    shouldNot: arr(obj.shouldNot)
+      .filter((x: any) => x && (str(x.stage) || str(x.why)))
+      .map((x: any) => ({ stage: str(x.stage), why: str(x.why) })),
+    verdict: str(obj.verdict),
+  }
+}
+
+/**
+ * 把第二轮结果渲染进草案 markdown。
+ *
+ * 三种状态都要能被读出来，不许混：
+ *   · 没跑成 → 「未反驳」+ 原因（**不冒充已核对**）
+ *   · 跑了没挑出问题 → 「已反驳：未发现…」+ 它的 verdict
+ *   · 挑出了问题 → 逐条列出
+ */
+export function renderRebuttalSection(r: PlanRebuttal | null | undefined): string[] {
+  const out: string[] = []
+  out.push('## 第二轮：反驳自己', '')
+  if (!r) {
+    out.push('- ⚠ 未反驳：这一版**没跑第二轮**，下面的取舍只有起草者自己的判断（不要当成已核对）。', '')
+    return out
+  }
+  if (r.failed) {
+    out.push(`- ⚠ 未反驳：第二轮没跑成（${r.error || '未知原因'}）—— 下面这一版**未经反驳**，别当成已核对。`, '')
+    return out
+  }
+  const n = r.restate.length + r.unsupported.length + r.shouldNot.length
+  if (!n) {
+    out.push(`- 已反驳：逐条看过，**没发现复述 / 空依据 / 不该做**。${r.verdict ? `（${r.verdict}）` : ''}`, '')
+    return out
+  }
+  if (r.restate.length) {
+    out.push(`- **复述**（把已有的说法又讲了一遍，没有新判断）：`)
+    for (const x of r.restate) out.push(`  - ${x.stage || '?'} —— ${x.why || '（没写理由）'}`)
+  }
+  if (r.unsupported.length) {
+    out.push(`- **没依据**（引了依据，但推不出这个结论）：`)
+    for (const x of r.unsupported) out.push(`  - ${x.stage || '?'}${x.claim ? `「${x.claim}」` : ''} —— ${x.why || '（没写理由）'}`)
+  }
+  if (r.shouldNot.length) {
+    out.push(`- **不该做**（它自己也不信这是现在该做的）：`)
+    for (const x of r.shouldNot) out.push(`  - ${x.stage || '?'} —— ${x.why || '（没写理由）'}`)
+  }
+  if (r.verdict) out.push('', `- 总评：${r.verdict}`)
+  out.push('')
+  return out
+}
+/**
+ * 上一版被挑出的问题（2026-12-07 · 卡 `规划闭环第一步…f486536b` 的「下一轮从这里开始」）。
+ *
+ * 病根：第二轮的反驳结论**只写进草案 markdown** —— 下一轮规划看不见它，
+ * 于是每一版都从零开始被挑同样的毛病（复述 / 空依据 / 不该做），第二轮等于白跑。
+ * 这里把上一版的结论读回来、拼进这一轮的提示词，让"被挑过什么"变成下一代输入。
+ *
+ * 三条硬边界：
+ *   · **只读已落盘的草案**：没有历史草案 / 上一版没跑第二轮 / 上一版标了「未反驳」→ 返回 null，
+ *     **绝不编一条"上一版问题"**（那比不带更坏：模型会去改一个根本不存在的毛病）；
+ *   · 只认**同一项目**的草案（文件名 = `<项目>-<日期>` 双重认定，不与别的项目串味）；
+ *   · 带回去的是**原文**，不改写、不总结 —— 模型要看到上一版到底被怎么说。
+ */
+export interface PriorRebuttal {
+  /** 来源草案文件名（不含目录，只用于让人看清这条从哪来） */
+  from: string
+  restate: Array<{ stage: string; why: string }>
+  unsupported: Array<{ stage: string; claim: string; why: string }>
+  shouldNot: Array<{ stage: string; why: string }>
+  verdict: string
+  /**
+   * 这一份的历史结论本身可信吗（2026-12-07）。
+   *
+   * `readPriorRebuttal` 遇到「未反驳」一律返回 null，所以正常路径拿不到 `failed`。
+   * 但对照函数是**公开纯函数**，调用方（测试 / 离线核对）可能自己拼一个"没跑成"的历史进来 ——
+   * 那时必须有地方能标出来，否则它会被当成"上一版零问题"，把"没得比"读成"改好了"。
+   */
+  failed?: boolean
+}
+
+const REBUTTAL_HEAD = '## 第二轮：反驳自己'
+
+/**
+ * 从一份**已渲染的草案 markdown** 里把第二轮结论读回来。
+ *
+ * 返回 null 的三种情况都表示"没有可带的结论"，不要把它们混成"上一版没问题"：
+ *   · 没有这一节（老格式草案 / 没跑第二轮）；
+ *   · 这一节写着「未反驳」（第二轮没跑成 —— 它没说任何问题，也没有通过）；
+ *   · 这一节写着「已反驳…没发现」（跑了、零问题）→ 返回**空数组对象**，由调用方决定不带。
+ */
+export function extractRebuttalFromDraft(markdown: string): PriorRebuttal | null {
+  const text = String(markdown || '')
+  const at = text.indexOf(REBUTTAL_HEAD)
+  if (at < 0) return null
+  const seg = text.slice(at).split(/\n## /)[0]
+  // 「未反驳」= 没跑成，不是"没问题"——带回去会让模型去修一个不存在的毛病。
+  if (/未反驳/.test(seg)) return null
+  const out: PriorRebuttal = { from: '', restate: [], unsupported: [], shouldNot: [], verdict: '' }
+  let bucket: '' | 'restate' | 'unsupported' | 'shouldNot' = ''
+  for (const raw of seg.split('\n')) {
+    const t = raw.trim()
+    if (!t) continue
+    if (/^-\s*\*\*复述\*\*/.test(t)) { bucket = 'restate'; continue }
+    if (/^-\s*\*\*没依据\*\*/.test(t)) { bucket = 'unsupported'; continue }
+    if (/^-\s*\*\*不该做\*\*/.test(t)) { bucket = 'shouldNot'; continue }
+    const v = /^-\s*总评\s*[:：]\s*(.*)$/.exec(t)
+    if (v) { out.verdict = v[1].trim(); bucket = ''; continue }
+    const m = /^-\s+(P\d+|\?)\s*(.*)$/.exec(t)
+    if (!m || !bucket) continue
+    const stage = m[1]
+    const rest = m[2].trim()
+    const cm = /「([^」]*)」/.exec(rest)
+    const claim = cm ? cm[1].trim() : ''
+    const why = rest.replace(/^「[^」]*」\s*/, '').replace(/^[—–\-]+\s*/, '').trim()
+    if (bucket === 'restate') out.restate.push({ stage, why })
+    else if (bucket === 'shouldNot') out.shouldNot.push({ stage, why })
+    else out.unsupported.push({ stage, claim, why })
+  }
+  return out
+}
+
+/** 上一版问题条数（0 = 没有可带的东西） */
+export function rebuttalIssueCount(p: PriorRebuttal | null | undefined): number {
+  if (!p) return 0
+  return p.restate.length + p.unsupported.length + p.shouldNot.length
+}
+
+/** 把上一版的问题摊成提示词里的几行（原文照搬，不改写） */
+export function rebuttalIssueLines(p: PriorRebuttal | null | undefined): string[] {
+  if (!p) return []
+  const out: string[] = []
+  for (const x of p.restate) out.push(`复述 · ${x.stage || '?'} —— ${x.why || '（没写理由）'}`)
+  for (const x of p.unsupported) {
+    out.push(`没依据 · ${x.stage || '?'}${x.claim ? `「${x.claim}」` : ''} —— ${x.why || '（没写理由）'}`)
+  }
+  for (const x of p.shouldNot) out.push(`不该做 · ${x.stage || '?'} —— ${x.why || '（没写理由）'}`)
+  return out
+}
+
+/**
+ * 回灌的**对照结果**（2026-12-07 · 卡 `规划闭环第一步…f486536b` 的下一步）。
+ *
+ * 病根：上一轮的"回灌"只是把上一版的问题**写进提示词** —— 模型改没改、有没有再犯
+ * 同一个毛病，**没有任何判据**。于是"上一版被挑过"这件事仍然只是提醒，
+ * 用户能看到的只是"计划看起来更认真了"，不是"那条复述真的没了"。
+ *
+ * 这里把两轮结论**逐条对**：同阶段 + 同类毛病在本轮**又出现** → 记成"仍犯"。
+ * 三条口径（都是被反例逼出来的）：
+ *   · **阶段 + 类型都要对上**才算仍犯 —— 只按条数对，换个毛病会被算成没改；
+ *   · **没有基线就不对照** —— 上一版「未反驳」/ 没历史 → `hasBaseline: false`，
+ *     不许把"没得比"写成"改好了"（那是本卡反复禁止的假绿）；
+ *   · 只读、不改计划：这一层只出判断，写盘由 `generatePlanDraft` 一处做。
+ */
+export interface CarryoverCheck {
+  /** 有没有可比的上一次结论（false = 没历史 / 上一版未反驳） */
+  hasBaseline: boolean
+  /** 上一版一共被挑出几条 */
+  priorCount: number
+  /** 这一轮又犯了几条（同阶段 + 同类型） */
+  repeatedCount: number
+  /** 这一轮新出现、上一版没被挑过的条数 */
+  newCount: number
+  /** 逐条：仍犯的是哪几条（带上一版原文，人看得出"同一条"） */
+  repeated: Array<{ kind: 'restate' | 'unsupported' | 'shouldNot'; stage: string; why: string }>
+}
+
+type IssueKind = 'restate' | 'unsupported' | 'shouldNot'
+
+function issueRows(kind: IssueKind, r: PlanRebuttal | PriorRebuttal | null | undefined):
+Array<{ kind: IssueKind; stage: string; why: string }> {
+  if (!r) return []
+  const pick = kind === 'restate' ? r.restate : kind === 'unsupported' ? r.unsupported : r.shouldNot
+  return (Array.isArray(pick) ? pick : []).map((x: any) => ({
+    kind, stage: String(x?.stage || '').trim(), why: String(x?.why || '').trim(),
+  }))
+}
+
+/**
+ * 把上一版的问题与本轮第二轮的结论逐条对。
+ *
+ * ⚠ 判"同一条"只用 **阶段 id + 类型**，不比对文字 ——
+ *   两轮对同一个毛病的表述几乎不可能一字不差（模型每次都会换个说法），
+ *   按文字比会把"仍犯"全判成"没犯"，那比不判更坏。
+ */
+export function compareCarryover(
+  prior: PriorRebuttal | null | undefined,
+  current: PlanRebuttal | null | undefined,
+): CarryoverCheck {
+  const empty: CarryoverCheck = { hasBaseline: false, priorCount: 0, repeatedCount: 0, newCount: 0, repeated: [] }
+  // 没有基线（没历史 / 上一版未反驳 / 本轮没跑第二轮）→ 不对照，也不许说"改好了"
+  if (!prior || prior.failed || (current && current.failed)) return empty
+  const priorRows = (['restate', 'unsupported', 'shouldNot'] as IssueKind[]).flatMap((k) => issueRows(k, prior))
+  if (!priorRows.length) return empty          // 上一版零问题 = 没有可对照的毛病
+  if (!current) return empty                    // 本轮根本没跑第二轮 → 无从对照
+  const curRows = (['restate', 'unsupported', 'shouldNot'] as IssueKind[]).flatMap((k) => issueRows(k, current))
+  const key = (x: { kind: IssueKind; stage: string }) => `${x.kind}#${x.stage.toUpperCase() || '?'}`
+  const priorKeys = new Set(priorRows.map(key))
+  const repeated = curRows.filter((x) => priorKeys.has(key(x)))
+  const newCount = curRows.filter((x) => !priorKeys.has(key(x))).length
+  return {
+    hasBaseline: true,
+    priorCount: priorRows.length,
+    repeatedCount: repeated.length,
+    newCount,
+    repeated,
+  }
+}
+
+/** 对照结果的一句话（进草案顶部与界面；没有基线时说清"没得比"，不说"没问题"） */
+export function renderCarryoverLine(c: CarryoverCheck | null | undefined): string {
+  if (!c || !c.hasBaseline) return ''
+  if (!c.repeatedCount) {
+    return `✅ 上一版被挑出的 ${c.priorCount} 条，这一版**没有在相同位置（同阶段 + 同类型）再犯**`
+      + (c.newCount ? `；但新出现 ${c.newCount} 条别的毛病。` : '。')
+  }
+  const who = Array.from(new Set(c.repeated.map((x) => `${x.stage || '?'}（${x.kind === 'restate' ? '复述' : x.kind === 'unsupported' ? '没依据' : '不该做'}）`)))
+  return `⚠ 上一版被挑出的 ${c.priorCount} 条里，这一版**仍犯 ${c.repeatedCount} 条**：${who.join('、')}`
+    + (c.newCount ? `；另新出现 ${c.newCount} 条。` : '。')
+}
+
+/**
+ * 这个项目已落盘的草案（绝对路径，**新 → 旧**）。
+ *
+ * 命名口径与生成器一致：`<项目>-<YYYY-MM-DD>[-后缀].md`。
+ * 只按文件名认，不看内容 —— 免得把别的项目的草案当成本项目的"上一版"。
+ */
+export function priorDraftFiles(project: string): string[] {
+  const dir = draftsDir()
+  const pid = safeProjectId(project).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`^${pid}-\\d{4}-\\d{2}-\\d{2}(?:[-_.].*)?\\.md$`)
+  const rows: Array<{ file: string; mtime: number }> = []
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.md') || f.startsWith('.') || !re.test(f)) continue
+      const abs = path.join(dir, f)
+      try { rows.push({ file: abs, mtime: fs.statSync(abs).mtimeMs }) } catch { /* 单个读不到不挡其他 */ }
+    }
+  } catch {
+    return []
+  }
+  rows.sort((a, b) => b.mtime - a.mtime)
+  return rows.map((x) => x.file)
+}
+
+/**
+ * 上一版（同一项目最近一份草案）被挑出的问题；没有就 null。
+ *
+ * ⚠ **只取最新那一份**，不往前找"最近一份有问题"的 —— 那会把上一版说成上一版之前的东西。
+ */
+export function readPriorRebuttal(project: string): PriorRebuttal | null {
+  const [newest] = priorDraftFiles(project)
+  if (!newest) return null
+  try {
+    const r = extractRebuttalFromDraft(fs.readFileSync(newest, 'utf-8'))
+    if (!r) return null
+    return { ...r, from: path.basename(newest) }
+  } catch {
+    // 读不出来＝没有可带的（不编一条），但也不挡这一轮起草
+    return null
+  }
+}
+
 export function parsePlanDraftPayload(text: string): {
   stages: RawDraftStage[]
   constitution?: RawConstRow[]
@@ -421,6 +882,13 @@ export function parsePlanDraftPayload(text: string): {
       id: s.id ? String(s.id) : undefined,
       title: s.title ? String(s.title) : '',
       what: s.what ? String(s.what) : '',
+      // 2026-12-07：取舍三件套必须在这一层就带过来。
+      // ⚠ 这里原来是白名单拷贝，只认 what/approach/copy/criteria/cites ——
+      //   新加的形状字段如果忘了在这里透传，后面 validate 永远看不到它，
+      //   表现就是"模型明明写了，却被当成没写全丢掉"（本轮实测踩了一次）。
+      orderWhy: s.orderWhy ? String(s.orderWhy) : '',
+      cuts: (s as any).cuts,
+      notNow: (s as any).notNow,
       approach: Array.isArray(s.approach) ? s.approach.map((x: any) => String(x)) : [],
       copy: Array.isArray(s.copy) ? s.copy.map((row: any) => (Array.isArray(row) ? row.map((c: any) => String(c)) : [])) : [],
       criteria: Array.isArray(s.criteria) ? s.criteria.map((x: any) => String(x)) : [],
@@ -590,10 +1058,27 @@ export function validateDraftStages(raw: RawDraftStage[], allowed: string[], opt
       dropped.push({ title: title || '(无标题)', reason: '标题或技术方案为空' })
       continue
     }
+    // 取舍三件套（2026-12-07）：`orderWhy` 是"为什么是现在"的唯一载体，缺了这块形状就退回待办清单。
+    const orderWhy = String((s as any)?.orderWhy || '').trim()
+    if (!orderWhy) {
+      dropped.push({ title, reason: '没写「为什么是现在」（orderWhy）—— 没有理由的顺序只是编号，不是计划' })
+      continue
+    }
+    // 只把 what 原样抄进 orderWhy = 假回答，等于没回答"为什么是现在"。
+    const norm = (t: string) => t.replace(/[\s，。；、,.;:：]/g, '')
+    if (norm(orderWhy) === norm(String(s?.what || '')) && norm(orderWhy).length > 0) {
+      dropped.push({ title, reason: '「为什么是现在」只是照抄了「做什么」（复述不是理由）' })
+      continue
+    }
     n++
     stages.push({
       id: ID_RE.test(String(s.id || '')) ? String(s.id) : `P${n - 1}`,
-      title, what: String(s.what || '').trim(), approach,
+      title, what: String(s.what || '').trim(),
+      orderWhy,
+      // 没写 = 明说的空（计划可以取舍为 0，但不许不说）；不丢弃
+      cuts: normalizeTradeoffs((s as any)?.cuts),
+      notNow: normalizeTradeoffs((s as any)?.notNow),
+      approach,
       copy: copy.map((row) => {
         const cells = row.slice(0, 4)
         while (cells.length < 4) cells.push('—')
@@ -651,6 +1136,20 @@ export function renderPlanDraft(
   lines.push(`> 草案：方寸按 ${srcs.join(' + ') || '（没有输入）'} 起草，**未冻结**。`)
   lines.push('> 通过 / 打回由人在项目页裁决；生成器没有"通过"能力。', '')
 
+  // ── 上一版被挑出的问题（2026-12-07 · 第二轮结论回灌）────────────────
+  // 只有真带上了才写这一节。没带就**一个字都不写** —— 不能写一句"（无）"，
+  // 那会被下一轮读成"上一版没问题"，与"没有历史"混成一件事。
+  const priorLines = rebuttalIssueLines(input.priorRebuttal)
+  if (priorLines.length) {
+    lines.push(`## 上一版被挑出的问题（本轮已带）`, '')
+    lines.push(`> 来自 \`${String(input.priorRebuttal?.from || '上一份草案')}\` 的第二轮结论；`
+      + '这一版起草时已把它们放进提示词，要求在相同位置不许再犯。')
+    lines.push('')
+    for (const l of priorLines) lines.push(`- ${l}`)
+    if (input.priorRebuttal?.verdict) lines.push('', `- 上一版总评：${input.priorRebuttal.verdict}`)
+    lines.push('')
+  }
+
   // ── 宪法（一页结论）───────────────────────────────────────────────
   // H2（D-065）选的形状是「宪法 + 产线 + 判据」；只给阶段卡等于没产出旗帜。
   const cons = opts.constitution || []
@@ -696,6 +1195,28 @@ export function renderPlanDraft(
     lines.push(`### ${s.id} · ${s.title}`, '')
     lines.push('- 状态: 待裁决')
     if (s.what) lines.push(`- 做什么: ${s.what}`)
+    // 2026-12-07：取舍三件套。顺序不是靠编号，是靠这三行把理由写出来。
+    //
+    // ⚠ 这里对 `cuts`/`notNow`/`orderWhy` 做**防御性读取**：经 `validateDraftStages` 进来的
+    //   一定有这三样，但渲染是公开导出，手搓 stage 的调用方（老测试、旧格式回放）没有。
+    //   直接 `s.cuts.length` 会让整份草案崩在一行上（本轮实测踩过），
+    //   缺字段时按"明说的空"渲染，比 crash 诚实。
+    const cuts = Array.isArray((s as any).cuts) ? (s as any).cuts as DraftTradeoff[] : []
+    const notNow = Array.isArray((s as any).notNow) ? (s as any).notNow as DraftTradeoff[] : []
+    const orderWhy = String((s as any).orderWhy || '').trim()
+    lines.push(`- 为什么是现在: ${orderWhy || '（未写 —— 这一格不合格，提请裁决时会被打回）'}`)
+    if (cuts.length) {
+      lines.push('- 建议砍掉:')
+      for (const c of cuts) lines.push(`  - ${c.what} —— 因为 ${c.why}`)
+    } else {
+      lines.push('- 建议砍掉: 这版没有要砍的（不是漏写）')
+    }
+    if (notNow.length) {
+      lines.push('- 先不做:')
+      for (const c of notNow) lines.push(`  - ${c.what} —— 因为 ${c.why}`)
+    } else {
+      lines.push('- 先不做: 这版没有要暂缓的（不是漏写）')
+    }
     lines.push('- 技术方案:')
     for (const a of s.approach) lines.push(`  - ${a}`)
     lines.push('')
@@ -752,6 +1273,19 @@ export async function generatePlanDraft(input: PlanDraftInput, deps: PlanDraftDe
       allowed,
     }
   }
+  // ── 上一版被挑出的问题回灌（2026-12-07）──────────────────────────────
+  // 必须在 `buildPlanDraftPrompt` **之前**：提示词是一次性拼好的字符串。
+  // 没有可带的 → 不设（null），提示词里不会出现这一节，也不会编一条"上一版问题"。
+  let prior: PriorRebuttal | null = null
+  try {
+    if (input.priorRebuttal !== undefined) prior = input.priorRebuttal || null
+    else prior = (deps.readPrior || readPriorRebuttal)(input.project) || null
+  } catch {
+    // 读历史失败 → 当作没有（不编），但要让它如实反映在返回值里（null）
+    prior = null
+  }
+  if (prior && !rebuttalIssueCount(prior)) prior = null
+  if (prior) input = { ...input, priorRebuttal: prior }
   const { system, user } = buildPlanDraftPrompt(input)
   const nowIso = String(deps.now || new Date().toISOString())
   const date = nowIso.slice(0, 10)
@@ -874,9 +1408,54 @@ export async function generatePlanDraft(input: PlanDraftInput, deps: PlanDraftDe
   const markdown = renderPlanDraft(input, v.stages, {
     date, model, constitution: cons.rows, asks, asksNote,
   })
+
+  // ── 第二轮：反驳自己（2026-12-07 · 卡 task-20261027-003 第四条门槛）──────
+  // 第一版是同一次调用顺着自己写的，会自我合理化。所以原样扔回去，只问三件事。
+  // **不许它改计划** —— 允许改，就只是换个姿势自说自话。
+  // 失败 / 坏 JSON 一律标 `failed`，最终草案上写"未反驳"，绝不冒充已核对。
+  let rebuttal: PlanRebuttal | null = null
+  if (deps.noRebuttal) {
+    // 见 `noRebuttal` 的注释：这里调第二轮拿到的是**同一份草案**，
+    // 把它当反驳结果解析会落一句"没发现任何问题"—— 一次没人做的核对被写成结论。
+    rebuttal = {
+      restate: [], unsupported: [], shouldNot: [], verdict: '',
+      failed: true, error: String(deps.noRebuttal),
+    }
+  } else {
+    try {
+      const r = await deps.callLlm(
+        `下面是一份刚起草的作战计划草案。请**只挑问题，不要重写**：\n\n${markdown}`,
+        PLAN_REBUTTAL_SYSTEM,
+      )
+      const t = String(r?.text || '')
+      if (r?.usage) {
+        usage = {
+          promptTokens: (usage?.promptTokens || 0) + (r.usage.promptTokens || 0),
+          completionTokens: (usage?.completionTokens || 0) + (r.usage.completionTokens || 0),
+          totalTokens: (usage?.totalTokens || 0) + (r.usage.totalTokens || 0),
+        }
+      }
+      rebuttal = parseRebuttal(t)
+    } catch (e: any) {
+      // 第二轮炸了不许拖死整份计划：草案仍然产出，但必须明说它没被反驳过。
+      rebuttal = {
+        restate: [], unsupported: [], shouldNot: [], verdict: '',
+        failed: true, error: `第二轮调用失败：${e?.message || e}`,
+      }
+    }
+  }
+  const carryover = compareCarryover(prior, rebuttal)
+  const carryoverLine = renderCarryoverLine(carryover)
+  const withRebuttal = markdown.trimEnd() + '\n\n' + renderRebuttalSection(rebuttal).join('\n')
+    + (carryoverLine
+      ? '\n## 回灌对照（上一版 → 这一版）\n\n'
+        + `- 上一版来源：\`${prior?.from || '（未记录）'}\`\n`
+        + `- ${carryoverLine}\n`
+      : '')
+
   const file = path.join(draftsDir(), `${safeProjectId(input.project)}-${date}.md`)
   try {
-    (deps.writeFile || safeWrite)(file, markdown)
+    (deps.writeFile || safeWrite)(file, withRebuttal)
   } catch (e: any) {
     return { ok: false, error: `草案写盘失败：${e?.message || e}`, allowed }
   }
@@ -897,9 +1476,15 @@ export async function generatePlanDraft(input: PlanDraftInput, deps: PlanDraftDe
   writeTrace(rec)
 
   return {
-    ok: true, file, markdown, stages: v.stages, dropped: v.dropped,
+    ok: true, file, markdown: withRebuttal, stages: v.stages, dropped: v.dropped,
     missingCitations: v.missingCitations, alreadyGreen: v.alreadyGreen,
     constitution: cons.rows, asks, asksNote,
+    rebuttal,
+    // 2026-12-07：这一版到底带没带上一版的问题，要在返回值里说清 ——
+    // 否则界面上「这次规划没犯上次的毛病」永远无从核对。
+    priorRebuttal: prior,
+    // 回灌生效没有的机器判据（没有基线时 hasBaseline=false，不冒充"改好了"）
+    carryover,
     usage, model, allowed, retried,
   }
 }

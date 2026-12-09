@@ -1,0 +1,149 @@
+/**
+ * 规划提问 → 问卷出卷规格（2026-12-07）
+ *
+ * 病根（本轮实测，不是猜）：
+ *   规划产出的 `asks` 是 `{ask, why}` —— **一个问题 + 一句理由**；
+ *   问卷要的是 `{id, ask, options:[{k,t,d}], line}` —— **≥2 个互斥选项 + 每项代价 + 验收线**。
+ *   形状装不进，于是 `planDraft` 只能把 asks 渲染成一段 Markdown 文本（见 `:665`），
+ *   问完就蒸发：下一轮模型重新猜 → 用户看到的永远是"每次都问同类问题、效果都差"。
+ *
+ * 这个模块只做一件事：把规划的问题**变成一张能答、答了能回灌的问卷**。
+ * 纯函数、零依赖 —— 用例直接喂数据断言，不经 Electron。
+ *
+ * 三条硬边界（都是用户/项目定的，不是我的口味）：
+ *   · **不许静默补选项**：显式给了 1 个选项 = 出卷规格本身有错，拒绝并点名；
+ *     只有"没给选项"（纯提问）才由这里补成互斥二选一 —— 否则等于替人编答案。
+ *   · **不许改写 ask 原文**：问卷是给人答的，改写成空话就答不出真东西。
+ *   · **题号必须可复现**：同一批问题两次出同一个 id，题库查重才认得出"这题问过了"。
+ */
+
+import type { QnDeckSpec, QnItemSpec, QnOptSpec } from './qnDeckSpec'
+
+/** 规划侧的一条提问（比 `ValidAsk` 宽：可以自带选项与验收线） */
+export interface PlanAskInput {
+  ask?: string
+  why?: string
+  /** 显式给出的互斥选项；**给了就必须 ≥2 条且每条有代价** */
+  options?: QnOptSpec[]
+  /** 显式给出的验收线 */
+  line?: string
+  /** 参照物 / 入口 */
+  look?: string
+  /** 证据来源 */
+  src?: string
+}
+
+export interface AskToDeckResult extends QnDeckSpec {
+  /** 转换失败时的说明；成功为空串 */
+  error: string
+  /** 被丢掉的问题及原因（不许静默丢弃） */
+  dropped: string[]
+}
+
+const DEFAULT_BOUNDARY = '答完点批准才生效；答案会作为验收线回灌下一轮规划。'
+
+/** 题号前缀：规划提问统一用 `Q`，与人工问卷（S/M 系列）分开，避免撞号 */
+const ID_PREFIX = 'Q'
+
+/**
+ * 稳定题号：同一句 ask 永远得到同一个号。
+ *
+ * 为什么不用顺序号（Q1/Q2…）：同一个 ask 在多轮里位置会变（有的被答掉、有的新增），
+ * 按位置编号会让老题换号 → 题库查重把它当新题 → **同一件事反复问**，正是要治的病。
+ * 所以按 ask 文本的短哈希定号。
+ */
+function stableId(ask: string, used: Set<string>): string {
+  const s = String(ask || '').trim()
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0
+  let id = ID_PREFIX + (h % 9000 + 1000)
+  // 极小概率撞号：往后顺延，保证卷内唯一
+  while (used.has(id)) id = ID_PREFIX + ((Number(id.slice(1)) + 1) % 9000 + 1000)
+  used.add(id)
+  return id
+}
+
+/** 纯提问没给选项时，补一对互斥二选一（“要做 / 不做”），不是替人编答案 */
+function defaultOptions(): QnOptSpec[] {
+  return [
+    { k: 'A', t: '要，而且现在就排进来', d: '占用本轮工期；不做完会挡住后续依赖它的卡' },
+    { k: 'B', t: '不要，先搁置', d: '省下本轮工期；但相关卡继续停在原状态，且可能反复被提起' },
+  ]
+}
+
+/**
+ * 把一批规划提问转成出卷规格。
+ *
+ * @returns 成功时 `questions` 非空、`error` 为空串；失败时 `questions` 为空、`error` 非空，
+ *          且**一条都不许落盘**（调用方据此拒绝出卷）。
+ */
+export function asksToDeckSpec(input: {
+  title: string
+  project?: string
+  asks: PlanAskInput[]
+  deck?: string
+  boundary?: string
+}): AskToDeckResult {
+  const asks = Array.isArray(input?.asks) ? input.asks : []
+  const used = new Set<string>()
+  const questions: QnItemSpec[] = []
+  const dropped: string[] = []
+  const errors: string[] = []
+
+  for (const a of asks) {
+    const ask = String(a?.ask || '').trim()
+    // 空问题必须报错，不能只塞进 dropped：调用方看 error 为空就会真落一张缺题的卷。
+    if (!ask) {
+      const msg = '有一条提问是空的（没有 ask 文本）—— 出不了题，整批拒绝'
+      errors.push(msg)
+      dropped.push(msg)
+      continue
+    }
+
+    const given = Array.isArray(a?.options) ? a.options.filter((o) => o && String(o.t || '').trim()) : []
+    if (given.length === 1) {
+      // 显式只给一个选项 = 规格错。不许补成 2 个 —— 那等于替人把"没得选"伪装成"有得选"。
+      const msg = `「${ask.slice(0, 30)}」只给了 1 个选项，出不了互斥题（问卷要求 ≥2 个）`
+      errors.push(msg)
+      dropped.push(msg)
+      continue
+    }
+    const options = given.length >= 2
+      ? given.map((o, i) => ({
+        k: String(o.k || String.fromCharCode(65 + i)).trim(),
+        t: String(o.t || '').trim(),
+        d: String(o.d || '').trim(),
+      }))
+      : defaultOptions()
+
+    const badCost = options.filter((o) => !o.d)
+    if (badCost.length) {
+      const msg = `「${ask.slice(0, 30)}」有 ${badCost.length} 个选项没写代价（问卷硬要求：没代价的选项不进卷）`
+      errors.push(msg)
+      dropped.push(msg)
+      continue
+    }
+
+    questions.push({
+      id: stableId(ask, used),
+      nav: ask.length > 14 ? ask.slice(0, 14) + '…' : ask,
+      ask,
+      options,
+      look: String(a?.look || '').trim() || undefined,
+      // why 放进【出处】：人答的时候要看见"为什么现在问这个"
+      src: String(a?.src || '').trim() || String(a?.why || '').trim() || undefined,
+      // 验收线必填：没给就落一句可执行的默认线，绝不留空
+      line: String(a?.line || '').trim() || '答了却没人照它改 = 违规；这题的答案要出现在下一轮规划的 cites 里',
+    })
+  }
+
+  return {
+    title: String(input?.title || '').trim() || '规划提问',
+    project: input?.project ? String(input.project) : undefined,
+    boundary: String(input?.boundary || '').trim() || DEFAULT_BOUNDARY,
+    deck: input?.deck ? String(input.deck).replace(/[\\/:*?"<>|]/g, '_') : undefined,
+    questions,
+    error: errors.length ? errors.join('；') : '',
+    dropped,
+  }
+}

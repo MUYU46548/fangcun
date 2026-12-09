@@ -73,6 +73,9 @@ const DESTRUCTIVE_TOOLS = new Set(['delete_task', 'rice_pool_upsert'])
  */
 const PROPOSE_TOOLS = new Set([
   'decision_propose', 'qn_propose', 'stage_plan_propose', 'smap_propose', 'memory_write', 'arch_generate',
+  // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：只写「在等谁」的关系行，
+  // 不碰卡状态、不自动解旗 —— 与 proposal 同一档（默认「读写」就能用）。
+  'flag_add',
 ])
 
 export function tierOf(name: string, args?: any): ToolTier {
@@ -115,7 +118,7 @@ export interface WriteEvent {
 export function summarizeArgs(name: string, args: any): Record<string, unknown> {
   const a = args || {}
   const out: Record<string, unknown> = {}
-  const keep = ['id', 'ids', 'title', 'status', 'project', 'priority', 'deck', 'qid', 'eid', 'stageId', 'file', 'batch', 'by', 'model', 'card', 'taskId']
+  const keep = ['id', 'ids', 'title', 'status', 'project', 'priority', 'deck', 'qid', 'eid', 'stageId', 'file', 'batch', 'by', 'model', 'card', 'taskId', 'subject', 'target', 'kind']
   for (const k of keep) {
     const v = a[k]
     if (v === undefined || v === null || v === '') continue

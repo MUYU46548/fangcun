@@ -20,7 +20,7 @@
       </h3>
       <div class="meta">
         <div><span class="k">ID</span><span class="v">{{ previewTask.id }}</span></div>
-        <div><span class="k">项目</span><span class="v">{{ previewTask.project || '—' }}</span></div>
+        <div><span class="k">项目</span><span class="v">{{ projectLabel(previewTask.project) || '—' }}</span></div>
         <div><span class="k">优先级</span><span class="v">{{ priorityLabel(previewTask.priority) }}</span></div>
         <div v-if="previewTask.assignee"><span class="k">指派</span><span class="v">{{ previewTask.assignee }}</span></div>
         <div><span class="k">时间</span><span class="v">{{ previewTimeLabel(previewTask) }}</span></div>
@@ -280,6 +280,7 @@
 <script setup lang="ts">
 import { computed, toRef } from 'vue'
 import { statusClass } from '../../shared/status'
+import { projectLabel } from '../composables/useProjectNames'
 import { extractMirror, LEN_CAVEAT } from '../../shared/planMirror'
 import { extractSmapProposal } from '../../shared/smapProposal'
 // 开工拷问（2026-11-28）：详情里显示 5 答状态；闸本身在 agent 入口，不在这里。

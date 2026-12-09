@@ -165,10 +165,8 @@
               <div class="pwc-title">{{ t.title || t.id }}</div>
               <div class="pwc-foot">
                 <span v-if="cw(t).tone" class="pwc-prio" :class="'pwc-prio-' + cw(t).tone">{{ cw(t).priority }}</span>
-                <span v-if="cw(t).blocked" class="pwc-blk"
-                  :title="'被 ' + cw(t).blockedBy + ' 个任务挡着'">被卡 {{ cw(t).blockedBy }}</span>
-                <span v-else-if="cw(t).blocks" class="pwc-blks"
-                  :title="'它挡着 ' + cw(t).blocks + ' 个任务'">挡 {{ cw(t).blocks }}</span>
+                <!-- 2026-12-06（卡 阻塞大改--阶段12…4998a755）：用户当面答「不需要这种标签」——
+                     看板不再显示「被卡 N / 挡 N」。阻塞信息只进 AI 的任务书，用户侧静默。 -->
                 <span class="pwc-f1"></span>
                 <span v-if="cardDate(t).text" class="pwc-date" :class="{ over: cardDate(t).over }"
                   :title="cardDate(t).kind === 'due' ? '截止日' : '最后更新'">{{ cardDate(t).text }}</span>

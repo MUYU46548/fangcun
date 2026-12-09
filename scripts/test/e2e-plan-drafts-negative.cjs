@@ -65,7 +65,9 @@ function main() {
 
   check('★★ 文件已逐字节还原', fs.readFileSync(SRC, 'utf-8') === original)
   const r2 = run()
-  check('★★ 还原并重编译后重新全绿（50/0）', r2.code === 0 && /RESULT 50 \/ 0/.test(r2.out),
+  // ⚠ 这里原来写死 `RESULT 50 / 0`：e2e-plan-drafts 每加一条用例，这条反例自证就假红一次
+  //   （2026-12-07 实测已经是 57/0）。判据本来是"还原后重新全绿"，不是"正好 50 条"。
+  check('★★ 还原并重编译后重新全绿', r2.code === 0 && /RESULT \d+ \/ 0/.test(r2.out) && !/^FAIL/m.test(r2.out),
     'code=' + r2.code + ' ' + (r2.out.match(/RESULT [^\n]*/) || [''])[0])
 
   console.log(`\nRESULT ${pass} pass / ${fail} fail`)

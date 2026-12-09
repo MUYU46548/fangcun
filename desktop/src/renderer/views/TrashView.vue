@@ -24,7 +24,7 @@
         <!-- 2026-11-29：144 张卡跨项目跨状态混放，只给搜索框等于让人肉翻。只列真的存在的取值 -->
         <select v-model="trashProject" class="trash-filter" data-trash-filter="project" title="按项目筛选（只列回收站里真有的项目）">
           <option value="">全部项目</option>
-          <option v-for="p in trashProjects" :key="p" :value="p">{{ p }}</option>
+          <option v-for="p in trashProjects" :key="p" :value="p">{{ projectLabel(p) }}</option>
         </select>
         <select v-model="trashStatus" class="trash-filter" data-trash-filter="status" title="按原状态筛选">
           <option value="">全部状态</option>
@@ -75,7 +75,7 @@
               <span class="trash-id">{{ it.id }}</span>
               <span class="trash-title">{{ it.title || '(无标题)' }}</span>
               <span v-if="it.status" class="st small" :class="'st-' + statusClass(it.status)">{{ it.status }}</span>
-              <span v-if="it.project" class="trash-proj">{{ it.project }}</span>
+              <span v-if="it.project" class="trash-proj">{{ projectLabel(it.project) }}</span>
             </div>
             <div class="trash-line2">
               <span class="trash-name" :title="it.name">{{ it.name }}</span>
@@ -164,7 +164,7 @@
         <div class="meta">
           <div><span class="k">文件名</span><span class="v">{{ trashPreview.item.name }}</span></div>
           <div><span class="k">ID</span><span class="v">{{ trashPreview.item.id }}</span></div>
-          <div><span class="k">项目</span><span class="v">{{ trashPreview.item.project || '—' }}</span></div>
+          <div><span class="k">项目</span><span class="v">{{ projectLabel(trashPreview.item.project) || '—' }}</span></div>
           <div><span class="k">大小</span><span class="v">{{ trashPreview.item.bytes || 0 }} B</span></div>
           <div><span class="k">删于</span><span class="v">{{ trashPreview.item.mtime ? relativeTime(trashPreview.item.mtime) : '—' }}</span></div>
         </div>
@@ -188,6 +188,7 @@ import { computed, onMounted, ref } from 'vue'
 // U1=A（2026-11-11 拍板）：手搓按钮收进 ui 基座（本刀迁 3 个类名：trash-refresh / trash-btn / batch-mode-btn）。
 import Button from '../components/ui/Button.vue'
 import { relativeTime } from '../../shared/time'
+import { projectLabel } from '../composables/useProjectNames'
 import { statusClass } from '../../shared/status'
 import { renderBody } from '../markdown'
 import { filterTrash, distinctValues } from '../../shared/trashFilter'

@@ -15,7 +15,7 @@
   <div class="plan-view">
     <div class="plan-head">
       <h3>作战计划</h3>
-      <span class="plan-sub">决定下一段做什么：通过（冻结）→ 跑验收 → 确认这一段做完</span>
+      <span class="plan-sub">现在 / 接下来 / 以后 —— 下一步做什么、为什么</span>
       <span v-if="totalStages" class="plan-count" data-plan-count
         title="已冻结 = 已裁决通过、还没推进；待做 = 未完成 / 待裁决 / 未填状态">
         已完成 {{ counts.done }} · 已冻结 {{ counts.frozen }} · 待做 {{ counts.open }}
@@ -30,49 +30,104 @@
     </div>
 
     <!-- 2026-12-02（暮雨：「作战计划页的那堆东西我根本看不懂，我到现在都不知道那些到底是做什么的」）：
-         首屏先回答三件事 —— 这页干什么 / 现在是哪张卡 / 下一步点哪。下面原有内容一块不动。 -->
-    <div class="plan-now" data-plan-now>
-      <div class="plan-now-what"><b>这一页干什么：</b>排下一段活，并把一段活验收成「完成」。一张阶段卡 = 一段活；「判据」= 这段活的验收条件。</div>
-      <div v-if="nowStage" class="plan-now-row">
-        <span class="plan-now-k">现在</span>
-        <Button variant="ghost" size="sm" :title="'滚到这张卡'" @click="scrollToStage(nowStage.key)">{{ nowStage.label }}</Button>
-        <span class="plan-now-k">你下一步点</span>
-        <span class="plan-now-next">{{ nowStage.next }}</span>
+         首屏先回答三件事 —— 这页干什么 / 现在是哪张卡 / 下一步点哪。
+         2026-12-06（用户：「作战计划要深度重做，我可以看懂而且真正有用，不要天天判据判据判据」）：
+         默认视图改成**现在 / 接下来 / 以后**三栏（照抄 `docs/小样-推荐执行-20261206.html`）：
+         每张卡只写「做什么 / 为什么 / 做完算什么样」；判据收进「AI 自检」药丸；
+         技术方案 / 照抄点 / 判据原文退到下面的「全部阶段」，不展开就看不到。 -->
+    <div class="plan-lanes" data-plan-now data-plan-lanes>
+      <p class="plan-lead">这一页干什么：告诉你现在做哪段、下一步点哪。判据是 AI 的自检，不用你读。</p>
+
+      <div class="plan-lane plan-lane-now">
+        <div class="plan-lane-h"><span class="plan-lane-dot"></span>现在</div>
+        <article v-if="nowFull" class="plan-card plan-card-hot">
+          <div class="plan-card-top">
+            <span class="plan-id">{{ nowFull.stage.id }}</span>
+            <span class="plan-status" :class="'ps-' + statusKey(nowFull.status)">{{ nowFull.status || '未填状态' }}</span>
+            <span class="plan-hill" :class="hillOf(nowFull.status).cls">{{ hillOf(nowFull.status).text }}</span>
+            <span class="plan-check-pill">AI 自检 · {{ nowFull.checksText }}</span>
+          </div>
+          <h4 class="plan-card-title">{{ nowFull.stage.title }}</h4>
+          <p class="plan-card-line"><b>为什么现在</b>{{ nowFull.why }}</p>
+          <p class="plan-card-line"><b>做完算什么样</b>{{ doneText(nowFull) }}</p>
+          <div v-if="nowFull.stage.missing.length" class="plan-card-miss">
+            这段还缺 {{ nowFull.stage.missing.join(' / ') }} —— 先补齐才能通过
+          </div>
+          <div class="plan-hero-acts plan-acts">
+            <Button v-if="nowFull.isPending" variant="success" size="tool" class="plan-act-pass"
+              :disabled="busy || nowFull.stage.missing.length > 0"
+              :title="nowFull.stage.missing.length ? '缺块不能通过' : '同意这一段，冻结后 AI 才能开工'"
+              @click="verdict(nowFull.doc, nowFull.stage, 'pass')">✓ 通过（冻结）</Button>
+            <Button v-if="nowFull.isPending" class="plan-act-reject" variant="danger" size="sm" :disabled="busy"
+              @click="openText(nowFull.doc, nowFull.stage, 'reject')">↩ 打回</Button>
+            <Button v-if="nowFull.isPending" class="plan-act-amend" variant="ghost" size="sm" :disabled="busy"
+              @click="openText(nowFull.doc, nowFull.stage, 'amend')">✎ 改一句</Button>
+            <Button v-if="!nowFull.isPending" class="plan-run-checks" variant="ghost" size="sm" :disabled="runBusy"
+              title="跑这一段的验收条件（不写任何文件）" @click="runChecks(nowFull.doc, nowFull.stage)">⚙ 跑验收</Button>
+            <Button v-if="!nowFull.isPending && nowFull.status !== '完成'" class="plan-run-advance" variant="primary" size="sm"
+              :disabled="runBusy || !canAdvanceNow(nowFull.stage)"
+              :title="!canAdvanceNow(nowFull.stage) ? '先跑验收' : '全过后把这一段记成完成'"
+              @click="advance(nowFull.doc, nowFull.stage)">✓ 确认这一段做完</Button>
+            <Button v-if="canDispatchStage(nowFull.stage)" class="plan-dispatch-stage" variant="primary" size="sm"
+              :disabled="busy" title="把这一格做成施工单，发给 DSH 开工（会开新会话，可能产生真实费用）"
+              @click="dispatchStage(nowFull.doc, nowFull.stage)">▶ 交给 DSH 做这一格</Button>
+          </div>
+          <div v-if="textTarget && textTarget.file === nowFull.doc.file && textTarget.stageId === nowFull.stage.id" class="plan-text plan-hero-text">
+            <textarea class="plan-ta font-[inherit]" v-model="text" rows="2"
+              :aria-label="textTarget.action === 'reject' ? '打回理由' : '修改内容'"
+              :placeholder="textTarget.action === 'reject' ? '打回理由（必填）：哪里不成立、要改成什么样' : '改哪一句、改成什么'"></textarea>
+            <div class="plan-text-acts">
+              <Button variant="ghost" size="tool" @click="closeText()">取消</Button>
+              <button class="pri" :disabled="busy || !text.trim()" @click="submitText()">
+                {{ textTarget.action === 'reject' ? '确认打回' : '确认修改' }}
+              </button>
+            </div>
+          </div>
+          <div v-if="memoPending || draftRows.length" class="plan-hero-jumps">
+            <button v-if="memoPending" class="plan-jump" @click="openMemos">{{ memoPending }} 条规划备忘待读（规划产物，不是任务卡，所以看板里看不到）→</button>
+            <button v-if="draftRows.length" class="plan-jump" @click="openDrafts">{{ draftRows.length }} 份草案等你提成阶段卡 →</button>
+          </div>
+        </article>
+        <article v-else class="plan-card plan-card-empty">
+          <b>这个计划已经走完</b>
+          <p>没有等你推进的阶段。新增阶段会在「参考 / 草案」里出现。</p>
+        </article>
       </div>
-      <div v-else class="plan-now-row plan-now-none">没有等你推进的阶段 —— 所有卡都已完成，或还没有计划卡。</div>
-      <!-- 2026-12-03（暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」）：
-           规划备忘用 type=plan-memo，**刻意不进任务列表**（它不是任务），所以看板上永远看不到它。
-           原来入口只在页面最底下那段，等于没有。这里在首屏直接点名 + 一跳到那段。 -->
-      <div v-if="memoPending || draftRows.length" class="plan-now-row">
-        <span class="plan-now-k">另有</span>
-        <button v-if="memoPending" class="plan-jump" @click="openMemos">
-          {{ memoPending }} 条规划备忘待读（规划产物，不是任务卡，所以看板里看不到）→
-        </button>
-        <button v-if="draftRows.length" class="plan-jump" @click="openDrafts">
-          {{ draftRows.length }} 份草案等你提成阶段卡 →
-        </button>
+
+      <div class="plan-lane plan-lane-next">
+        <div class="plan-lane-h"><span class="plan-lane-dot"></span>接下来</div>
+        <article v-for="p in nextStages" :key="p.doc.file + '::' + p.s.id" class="plan-card plan-card-sm"
+          role="button" tabindex="0" :data-plan-next="p.s.id"
+          title="点开这一段的技术方案 / 照抄点 / 判据"
+          @click="openStage(p.doc, p.s)"
+          @keydown.enter.prevent="openStage(p.doc, p.s)"
+          @keydown.space.prevent="openStage(p.doc, p.s)">
+          <div class="plan-card-top">
+            <span class="plan-id">{{ p.s.id }}</span>
+            <span class="plan-hill" :class="hillOf(p.s.status).cls">{{ hillOf(p.s.status).text }}</span>
+          </div>
+          <h4 class="plan-card-title">{{ p.s.title }}</h4>
+          <p class="plan-card-line"><b>为什么排这里</b>{{ whyNext(p.s) }}</p>
+          <p class="plan-card-line plan-card-sub">做完算什么样：{{ doneOf(p.s) }}</p>
+        </article>
+        <p v-if="!nextStages.length" class="plan-card plan-card-empty">这一段之后没有别的未收口阶段。</p>
       </div>
-    </div>
-          <!-- 2026-11-03：这一页只回答“这张卡能不能冻结”，但用户还得知道**冻了之后去哪推**。
-         把整条回路写在这里（不新增页面、不改动作）：裁决 → 冻结 → 日志页看今天推哪格 →
-         回来点「⚙ 跑验收」→ 全过后点「✓ 确认这一段做完」。
-         ⚠ 2026-12-03：上面这句原来是「跑判据 / 推进这一格」—— **那是旧按钮名**，界面上早就改成
-            「跑验收 / 确认这一段做完」了。用户说"我也不知道点哪里"，一半就是这种"文案指着一个不存在的按钮"。 -->
-    <div class="plan-how" :class="{ folded: !howOpen }">
-      <button v-if="!howOpen" class="plan-how-toggle" @click="howOpen = true">
-        怎么用 · 网页怎么推一格 + agent 怎么起草<span class="plan-how-more">展开</span>
-      </button>
-      <template v-else>
-        <div class="plan-how-body">
-          <b>推定一格：</b>没冻结的格子推不动 —— 通过 = 冻结，打回必须写理由（三块不齐不给通过）。
-          冻结后到日志页顶部看“今天推哪一格”，回这里点「⚙ 跑验收」，全过后点「✓ 确认这一段做完」。
-          <br>
-          <b>让 agent 起草：</b>它调 <code>stage_plan_propose</code> 写进来的卡一定是「待裁决」，
-          仍要你点「通过（冻结）」才算数；缺块会被直接拒收。
+
+      <div class="plan-lane plan-lane-later">
+        <div class="plan-lane-h"><span class="plan-lane-dot"></span>以后</div>
+        <div class="plan-later">
+          <b>{{ counts.done }} 段已完成</b>
+          <p>{{ counts.frozen }} 段已冻结 · {{ counts.open }} 段待做；这里只放「还没到看的时候」的东西，不占现在。</p>
+          <button class="plan-later-more" @click="allOpen = !allOpen">
+            {{ allOpen ? '收起全部阶段' : '展开全部阶段（' + totalStages + '）' }}
+          </button>
         </div>
-        <button class="plan-how-toggle" @click="howOpen = false">收起</button>
-      </template>
+      </div>
     </div>
+
+    <!-- 2026-12-06：原来的 `v-if="false"` 两块（plan-now 首屏条 / plan-how 怎么用）整块删掉 ——
+         它们是半成品改造留下的死代码，新的三栏已经回答了同一件事（现在哪张 / 下一步点哪 / 怎么推）。
+         死代码留着会让下一个人以为"这里还有一个入口"。 -->
 
     <!-- 2026-11-03：裁决后的即时回执。原先只有页面底部一行 msg（滚远了看不见），
          用户点完“通过”完全不知道成没成。现在顶部常驻一条，并顺手给“记成决策卡”。 -->
@@ -92,6 +147,68 @@
          首屏那两个跳转（另有一份草案 / N 条备忘待读）会把它展开并滚过去。
          ⚠ 收起 ≠ 删掉：里面三块全都还在 DOM 里（v-show），展开就齐。
          ⚠ 「待裁决清单」**不进来**：那是动作，不是参考，它留在阶段卡前面。 -->
+    <!-- 规划备忘（2026-11-26 · 用户拍板"定向规划需要规划备忘，任务卡承载不了"）：
+         定向规划的产物不是阶段卡（硬塞会逼出假照抄点/判据），也不该沉在 310 张任务卡里。
+         数据仍是 task-data/ 下的任务卡（不新开存储），但用 type=plan-memo / 标签「规划备忘」认出来，
+         任务列表默认过滤；这里单独成段，阅读状态走 plan_memo_status（不借任务状态）。
+
+         ⚠ 2026-12-07 移出「参考」折叠区（暮雨：「规划备忘根本不知道在哪里看，使用手册也没写」）：
+         它原来在三层折叠里（作战计划页 → 参考区收起 → 备忘再收起），**等于没有入口**。
+         而它不是"参考"——参考是投入产出账那种"回头看一眼"，**这一块是等你签字的方案**。
+         现在提到页面上、默认展开（只有几条，不会撑长），并补了页内跳转回来。 -->
+    <div v-if="memos.length" class="plan-memos" data-plan-memos>
+      <div class="plan-pending-head">
+        <b>{{ memos.length }} 条规划备忘</b>
+        <span class="plan-pending-hint">等你裁决的方案：采纳 → 变成能派的活；过期 → 不再相关</span>
+        <span v-if="memoPending" class="pd-ok">{{ memoPending }} 条待读</span>
+        <Button variant="ghost" size="sm" @click="memosOpen = !memosOpen">{{ memosOpen ? '收起' : '展开' }}</Button>
+      </div>
+      <template v-if="memosOpen">
+        <div v-for="m in memos" :key="'pm-' + m.id" class="pm-row" :data-plan-memo="m.id">
+          <div class="pm-main">
+            <span class="pm-status" :class="'pms-' + memoStatusKey(m.memoStatus)">{{ m.memoStatus }}</span>
+            <!-- 方案拷问（2026-12-05）：规划备忘是方案，送审前要答六问。这里**只标红、不弹框** ——
+                 闸在 agent 入口（MCP），人不需要写作业。 -->
+            <span class="pm-iq" :class="memoIq(m).ok ? 'ok' : 'warn'" data-plan-memo-iq
+              :title="memoIq(m).ok ? '方案拷问：六答齐全' : '方案拷问缺：' + memoIq(m).missing.join('、')">
+              {{ memoIq(m).ok ? '拷问 6/6' : '缺 ' + memoIq(m).missing.length + ' 问' }}
+            </span>
+            <span class="pm-title">{{ m.title }}</span>
+            <span class="pm-meta">{{ m.mode || '规划' }} · {{ projectLabel(m.project) || '未归属' }} · {{ memoDay(m.updated || m.created) }}</span>
+          </div>
+          <!-- 第二行（2026-12-05 版式重做）：结论占左边、计数与操作占右边。
+               结论不再当"注脚条"夹在标题和按钮之间；按钮也不再和标题抢一行。 -->
+          <div class="pm-sub">
+            <div v-if="summaryOf(m).conclusion" class="pm-sum" data-plan-memo-sum :title="summaryOf(m).excluded.join('\n')">
+              <span class="pm-sum-k">结论</span>
+              <span class="pm-sum-t">{{ summaryOf(m).conclusion }}</span>
+              <span v-if="summaryOf(m).excluded.length" class="pm-sum-n">排除 {{ summaryOf(m).excluded.length }}</span>
+              <span v-if="summaryOf(m).questions.length" class="pm-sum-n">待拍板 {{ summaryOf(m).questions.length }}</span>
+            </div>
+            <div class="pm-acts">
+              <Button variant="ghost" size="tool" @click="toggleMemo(m.id)">{{ memoOpen[m.id] ? '收起正文' : '看正文' }}</Button>
+              <Button v-if="m.memoStatus !== '已采纳'" variant="ghost" size="tool" :disabled="memoBusy"
+                @click="setMemoStatus(m.id, '已采纳')">采纳</Button>
+              <Button v-if="m.memoStatus !== '已过期'" variant="ghost" size="tool" :disabled="memoBusy"
+                @click="setMemoStatus(m.id, '已过期')">过期</Button>
+              <Button v-if="m.memoStatus !== '待读'" variant="ghost" size="tool" :disabled="memoBusy"
+                @click="setMemoStatus(m.id, '待读')">标回待读</Button>
+              <Button variant="ghost" size="tool" @click="emit('open-task', m.id)">打开卡</Button>
+            </div>
+          </div>
+          <!-- 正文跟着自己的卡片（2026-12-05）：原来是一串 body 排在所有行后面，展开后看起来像挂错了地方 -->
+          <div v-show="memoOpen[m.id]" class="pm-body" :data-plan-memo-body="m.id">
+            <div v-if="!memoIq(m).ok" class="pm-iq-detail" data-plan-memo-iq-detail>
+              方案拷问缺：{{ memoIq(m).missing.join('、') || '（六条都在）' }}<template
+                v-if="memoIq(m).weak.length">；太虚：{{ memoIq(m).weak.map((w) => w.key).join('、') }}</template>
+            </div>
+            <div v-if="m.focus" class="pm-focus">焦点：{{ m.focus }}</div>
+            <div class="pm-text markdown" v-html="renderBody(m.body || '（正文为空）')"></div>
+          </div>
+        </div>
+      </template>
+    </div>
+
     <section class="plan-ref" :class="{ folded: !refOpen }" data-plan-ref>
       <button class="plan-ref-head" data-plan-ref-head :class="{ on: refOpen }"
         :title="refOpen ? '收起参考区（投入产出账 / 规划备忘 / 草案）' : '展开参考区：投入产出账 / 规划备忘 / 草案'"
@@ -131,7 +248,7 @@
             <div class="pd-head">
               <b>{{ d.file }}</b>
               <span class="pd-meta">{{ d.stages.length }} 格 · 齐 {{ pdReadyCount(d) }} 格 · 宪法 {{ d.constitution.length }} 行 · 待问 {{ d.asks.length }} 条</span>
-              <span class="pd-proj">{{ d.project }}</span>
+              <span class="pd-proj">{{ projectLabel(d.project) }}</span>
               <span v-if="pdReadyCount(d) > 0" class="pd-ok">可提成 {{ pdReadyCount(d) }} 格</span>
               <span v-else class="pd-miss">暂不可提（缺判据）</span>
               <Button variant="ghost" size="tool" @click="toggleDraftFile(d.file)">
@@ -186,62 +303,6 @@
       </div>
     </div>
 
-    <!-- 规划备忘（2026-11-26 · 用户拍板"定向规划需要规划备忘，任务卡承载不了"）：
-         定向规划的产物不是阶段卡（硬塞会逼出假照抄点/判据），也不该沉在 310 张任务卡里。
-         数据仍是 task-data/ 下的任务卡（不新开存储），但用 type=plan-memo / 标签「规划备忘」认出来，
-         任务列表默认过滤；这里单独成段，阅读状态走 plan_memo_status（不借任务状态）。 -->
-    <div v-if="memos.length" class="plan-memos" data-plan-memos>
-      <div class="plan-pending-head">
-        <b>{{ memos.length }} 条规划备忘</b>
-        <span class="plan-pending-hint">定向规划的产物，不是任务；任务列表默认不显示它们</span>
-        <span v-if="memoPending" class="pd-ok">{{ memoPending }} 条待读</span>
-        <Button variant="ghost" size="sm" @click="memosOpen = !memosOpen">{{ memosOpen ? '收起' : '展开' }}</Button>
-      </div>
-      <template v-if="memosOpen">
-        <div v-for="m in memos" :key="'pm-' + m.id" class="pm-row" :data-plan-memo="m.id">
-          <div class="pm-main">
-            <span class="pm-status" :class="'pms-' + memoStatusKey(m.memoStatus)">{{ m.memoStatus }}</span>
-            <!-- 方案拷问（2026-12-05）：规划备忘是方案，送审前要答六问。这里**只标红、不弹框** ——
-                 闸在 agent 入口（MCP），人不需要写作业。 -->
-            <span class="pm-iq" :class="memoIq(m).ok ? 'ok' : 'warn'" data-plan-memo-iq
-              :title="memoIq(m).ok ? '方案拷问：六答齐全' : '方案拷问缺：' + memoIq(m).missing.join('、')">
-              {{ memoIq(m).ok ? '拷问 6/6' : '缺 ' + memoIq(m).missing.length + ' 问' }}
-            </span>
-            <span class="pm-title">{{ m.title }}</span>
-            <span class="pm-meta">{{ m.mode || '规划' }} · {{ m.project || '未归属' }} · {{ memoDay(m.updated || m.created) }}</span>
-          </div>
-          <!-- 第二行（2026-12-05 版式重做）：结论占左边、计数与操作占右边。
-               结论不再当"注脚条"夹在标题和按钮之间；按钮也不再和标题抢一行。 -->
-          <div class="pm-sub">
-            <div v-if="summaryOf(m).conclusion" class="pm-sum" data-plan-memo-sum :title="summaryOf(m).excluded.join('\n')">
-              <span class="pm-sum-k">结论</span>
-              <span class="pm-sum-t">{{ summaryOf(m).conclusion }}</span>
-              <span v-if="summaryOf(m).excluded.length" class="pm-sum-n">排除 {{ summaryOf(m).excluded.length }}</span>
-              <span v-if="summaryOf(m).questions.length" class="pm-sum-n">待拍板 {{ summaryOf(m).questions.length }}</span>
-            </div>
-            <div class="pm-acts">
-              <Button variant="ghost" size="tool" @click="toggleMemo(m.id)">{{ memoOpen[m.id] ? '收起正文' : '看正文' }}</Button>
-              <Button v-if="m.memoStatus !== '已采纳'" variant="ghost" size="tool" :disabled="memoBusy"
-                @click="setMemoStatus(m.id, '已采纳')">采纳</Button>
-              <Button v-if="m.memoStatus !== '已过期'" variant="ghost" size="tool" :disabled="memoBusy"
-                @click="setMemoStatus(m.id, '已过期')">过期</Button>
-              <Button v-if="m.memoStatus !== '待读'" variant="ghost" size="tool" :disabled="memoBusy"
-                @click="setMemoStatus(m.id, '待读')">标回待读</Button>
-              <Button variant="ghost" size="tool" @click="emit('open-task', m.id)">打开卡</Button>
-            </div>
-          </div>
-          <!-- 正文跟着自己的卡片（2026-12-05）：原来是一串 body 排在所有行后面，展开后看起来像挂错了地方 -->
-          <div v-show="memoOpen[m.id]" class="pm-body" :data-plan-memo-body="m.id">
-            <div v-if="!memoIq(m).ok" class="pm-iq-detail" data-plan-memo-iq-detail>
-              方案拷问缺：{{ memoIq(m).missing.join('、') || '（六条都在）' }}<template
-                v-if="memoIq(m).weak.length">；太虚：{{ memoIq(m).weak.map((w) => w.key).join('、') }}</template>
-            </div>
-            <div v-if="m.focus" class="pm-focus">焦点：{{ m.focus }}</div>
-            <div class="pm-text markdown" v-html="renderBody(m.body || '（正文为空）')"></div>
-          </div>
-        </div>
-      </template>
-    </div>
 
 
     <!-- 投入产出账（0.6.0 P5）—— 只显示取得到的格子；每个数字旁边都有“它证明不了什么”。
@@ -293,7 +354,7 @@
          而日志页的每日推进面只认“已冻结”，于是 7 张等裁决的卡在界面上等于不存在
          （暮雨原话：“待裁决的东西在哪里？没看见”）。这里给一个显式出口：
          几张、哪几张、缺什么，点一下滚过去。 -->
-    <div v-if="pendingStages.length" class="plan-pending" data-plan-pending>
+    <div v-if="pendingStages.length && !(nowFull && nowFull.isPending && pendingStages.length === 1)" class="plan-pending" data-plan-pending>
       <div class="plan-pending-head">
         <b>{{ pendingStages.length }} 张阶段卡等你裁决</b>
         <span class="plan-pending-hint">没冻结的格子推不动 —— 点“通过（冻结）”或“打回”；“改一句”会退回重写</span>
@@ -329,7 +390,10 @@
       这个项目下暂时没有计划卡 —— 点上面的“全部”看别的项目
     </div>
 
-    <div v-for="doc in visibleDocs" :key="doc.file" class="plan-doc">
+    <!-- 2026-12-06：原来的「全部阶段」独立开关条删掉 —— 「以后」栏里已经有一模一样的开关，
+         两个按钮管同一件事只会让人不知道点哪个。展开后阶段卡直接接在三栏下面。 -->
+
+    <div v-for="doc in visibleDocs" :key="doc.file" class="plan-doc" v-show="allOpen">
       <div class="plan-doc-head">
         <b>{{ doc.title || doc.file }}</b>
         <span class="plan-file">{{ doc.file }}</span>
@@ -491,6 +555,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { renderBody } from '../markdown'
 import { useWasteLedger } from '../composables/useWasteLedger'
+import { projectLabel } from '../composables/useProjectNames'
 import { linesToList, listToLines, missingOf, normalizeCopyRows, parseCopyTable, tableToText } from '../../shared/draftEdit'
 import { explainCriteria, foldPlan } from '../../shared/criteriaExplain'
 import { readUiPref, saveUiPref } from '../prefs'
@@ -728,13 +793,23 @@ const counts = computed(() => {
   return { done, frozen, open }
 })
 /** 现在该看哪张 + 下一步点哪（2026-12-02：用户原话“我根本看不懂…不知道那些是做什么的”）。
- *  优先级：未完成（上次推进失败，要重跑）> 已冻结（已裁决通过，下一步跑判据）> 待裁决（要人拍板）。
+ *  优先级：待裁决（只有人能做的，排最前）> 未完成（上次推进失败，要重跑）> 已冻结（已裁决通过，下一步跑判据）。
  *  只在**当前筛选**里找；跨项目时按计划卡顺序取第一张，并把项目名带出来。 */
-const nowStage = computed(() => {
+function todayLocal(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+/** 2026-12-06（用户：「作战计划要深度重做，我可以看懂而且真正有用，不要天天判据判据判据」）：
+ *  默认视图只回答四件事 —— 现在做哪段 / 你要做什么 / 这段做完算什么样 / AI 自检过了没。
+ *  机器判据退到「全部阶段」里，用户不展开就看不到。 */
+const allOpen = ref(false)
+const nowFull = computed(() => {
+  const isPendingStatus = (st: string): boolean =>
+    st === '待裁决' || st === '待裁决（未冻结）' || st === '未冻结' || !st
   const rank = (st: string): number => {
-    if (st === '未完成') return 0
-    if (st === '已冻结') return 1
-    if (st === '待裁决' || st === '待裁决（未冻结）' || st === '未冻结' || !st) return 2
+    if (isPendingStatus(st)) return 0       // 只有人能做的，排最前
+    if (st === '未完成') return 1
+    if (st === '已冻结') return 2
     return 9
   }
   let best: { rank: number; doc: Doc; stage: Stage; status: string } | null = null
@@ -747,23 +822,102 @@ const nowStage = computed(() => {
     }
   }
   if (!best) return null
-  const next = best.status === '未完成'
-    ? '点「✓ 确认这一段做完」重跑验收；全过就写成「完成」。'
-    : best.status === '已冻结'
-      ? '点「⚙ 跑验收」看结果；全过后点「✓ 确认这一段做完」。'
-      : '点「✓ 通过（冻结）」或「↩ 打回」（打回要写理由）。'
-  const title = String(best.stage.title || '').trim()
-  const short = title.length > 22 ? title.slice(0, 22) + '…' : title
-  return {
-    key: best.doc.file + '::' + best.stage.id,
-    label: `${projectOf(best.doc)} · ${best.stage.id} ${short}（${best.status || '未填状态'}）`,
-    next,
-  }
+  const run = runOf(best.doc, best.stage)
+  const total = run ? run.results.length : (best.stage.criteria || []).length
+  const passed = run ? run.results.filter((x: any) => x.state === 'pass').length : 0
+  const failed = run ? run.results.filter((x: any) => x.state === 'fail').length : 0
+  const pending = isPendingStatus(best.status)
+  const checksText = pending
+    ? '等你点头后才跑'
+    : !run
+      ? '还没跑'
+      : run.loading
+        ? '正在跑…'
+        : run.error
+          ? '没跑成：' + run.error
+          : run.blocked
+            ? `${passed}/${total} 通过 · 还有 ${failed} 条没过`
+            : `${passed}/${total} 通过`
+  // 「做完算什么样」只给人话：取前 3 条判据的**译文**（不显示机器原文）。
+  const donePlain = (best.stage.criteria || [])
+    .slice(0, 3)
+    .map((c: any) => explained(String(c)).plain)
+    .filter(Boolean)
+  const action = pending
+    ? '看一眼：同意就点「通过（冻结）」；不同意就点「打回」写一句哪里不对'
+    : best.status === '完成'
+      ? '不用你动 —— 这段已经收口'
+      : '点「跑验收」；全过后点「确认这一段做完」'
+  const why = String(best.stage.what || '').trim()
+    || (pending ? 'AI 提了这一段，等你点头它才开始做' : '它是计划里还没收口的第一段')
+  return { ...best, run, total, passed, failed, checksText, isPending: pending, action, why, donePlain }
 })
-function todayLocal(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+/**
+ * 「接下来」栏（2026-12-06 · 小样三栏）：当前筛选里、除「现在」以外还没收口的阶段，最多 3 段。
+ *
+ * 为什么不再只取「同一份计划里现在之后的那几张」：
+ * 三栏要回答"整条路排到哪"，而用户手上是跨项目的（司天 / 绒花墨坊 / 方寸）。
+ * 排序：已冻结（只等执行）→ 未完成（要重跑）→ 其余（还没排）；同档按文件名 + 阶段号，
+ * 同一份数据永远同一个顺序（不靠"谁先读到"）。
+ */
+const nextStages = computed(() => {
+  const n = nowFull.value
+  const out: Array<{ doc: Doc; s: Stage }> = []
+  for (const d of visibleDocs.value) {
+    for (const s of d.stages) {
+      if (isDone(s)) continue
+      if (n && d.file === n.doc.file && s.id === n.stage.id) continue
+      out.push({ doc: d, s })
+    }
+  }
+  const rank = (s: Stage): number => {
+    const st = String(s.status || '').trim()
+    if (st === '已冻结') return 0
+    if (st === '未完成') return 1
+    return 2
+  }
+  out.sort((a, b) => rank(a.s) - rank(b.s)
+    || a.doc.file.localeCompare(b.doc.file)
+    || String(a.s.id).localeCompare(String(b.s.id)))
+  return out.slice(0, 3)
+})
+
+/** 上坡 / 下坡（Basecamp Hill Chart 的照抄）：待裁决 = 还在解问题，已冻结 = 只剩执行 */
+function hillOf(status: string): { text: string; cls: string } {
+  const st = String(status || '').trim()
+  if (st === '已冻结' || st === '未完成') return { text: '下坡 · 只剩执行', cls: 'down' }
+  return { text: '上坡 · 还在解问题', cls: 'up' }
 }
+
+/** 这一段的「做完算什么样」：取前 2 条判据的**人话**；没有判据就退到做什么 / 一句默认，不编 */
+function doneOf(s: Stage): string {
+  const plains = (s.criteria || [])
+    .slice(0, 2)
+    .map((c: any) => explained(String(c)).plain)
+    .filter(Boolean)
+  if (plains.length) return plains.join('；')
+  const what = String(s.what || '').trim()
+  if (what) return what
+  return '按这一段的自检项逐条验；全过才算完'
+}
+function doneText(n: NonNullable<typeof nowFull.value>): string {
+  return n.donePlain.length ? n.donePlain.join('；') : doneOf(n.stage)
+}
+
+/** 「接下来」每张卡的一句「为什么排这里」—— 按状态说人话，不讲日期也不讲判据 */
+function whyNext(s: Stage): string {
+  const st = String(s.status || '').trim()
+  if (st === '待裁决' || st === '待裁决（未冻结）' || st === '未冻结') return '也等你拍板；`现在` 那段收口后接它。'
+  if (st === '未完成') return '上次没收口；重跑验收就能收口。'
+  if (st === '已冻结') return '方向已经定了，只等跑验收收口。'
+  return '还没排到；先看「现在」那段。'
+}
+function openStage(doc: Doc, s: Stage): void {
+  allOpen.value = true
+  foldKey.value = { ...foldKey.value, [stageKey(doc, s)]: true }
+  void nextTick(() => scrollToStage(stageKey(doc, s)))
+}
+
 function flash(key: string): void {
   flashKey.value = key
   if (flashTimer) clearTimeout(flashTimer)
@@ -823,7 +977,10 @@ interface MemoRow {
   created: string; updated: string; body: string
 }
 const memos = ref<MemoRow[]>([])
-const memosOpen = ref(false)
+// 2026-12-07：默认**展开**（原 false）。它是等你签字的方案，不是参考资料 ——
+// 用户原话「规划备忘根本不知道在哪里看」，再收起来就等于没有入口。
+// 只有几条，不会把首屏撑长；真嫌长可以手动收起（这是用户的自由，不是默认替他藏）。
+const memosOpen = ref(true)
 const memoOpen = ref<Record<string, boolean>>({})
 const memoBusy = ref(false)
 const memoPending = computed(() => memos.value.filter((m) => m.memoStatus === '待读').length)
@@ -913,8 +1070,6 @@ const draftDecks = ref<{ deck: string; project: string }[]>([])
 const draftDeck = ref('')
 const draftBusy = ref(false)
 const draftMsg = ref('')
-/** 「怎么用」那段说明默认收起（读一次就够的东西不该每次占三行） */
-const howOpen = ref(false)
 
 /**
  * 草案行：**一份草案一行、全部平铺**（2026-11-25 改，卡 `a399b8e2`）。

@@ -48,6 +48,44 @@ const store = {
    * `__fcTest.setPendingDispatches([...])` 造一条。
    */
   pendingDispatches: [],
+  /**
+   * 派单回执（2026-12-08 · 卡 1207-1）。默认 4 条、四种状态各一条 ——
+   * 只给"跑完"的话，界面四态的配色与「读不到 ≠ 没派过」这条一条都验不到。
+   * 用 `__fcTest.setDispatchReceipts([...])` 改。
+   */
+  dispatchReceipts: [
+    {
+      at: '2026-12-07T08:24:42.756Z', project: 'demo', kind: 'work',
+      sessionId: 'fangcun-dispatch-demo-done', file: 'dispatch-demo-20261207082442.md',
+      stageId: 'P0', planFile: 'demo.md', logId: '',
+      status: '跑完', reason: '会话跑完，最后一轮已收口（结束原因：stop）',
+      conclusion: '这一格做完了：判据 N/M 全绿。', turns: 3,
+      sessionFile: 'C:/Users/x/.dsh/sessions/--demo--/fangcun-dispatch-demo-done/session.v4.jsonl.zstd',
+    },
+    {
+      at: '2026-12-08T12:22:54.112Z', project: 'demo', kind: 'work',
+      sessionId: 'fangcun-dispatch-demo-running', file: 'dispatch-demo-20261208122254.md',
+      stageId: 'P0', planFile: 'demo.md', logId: '',
+      status: '在跑', reason: '会话还在跑（最后一轮还没收口）',
+      conclusion: '第二轮跑起来了，还没收口。', turns: 1,
+      sessionFile: 'C:/Users/x/.dsh/sessions/--demo--/fangcun-dispatch-demo-running/session.v4.jsonl.zstd',
+    },
+    {
+      at: '2026-12-06T02:00:00.000Z', project: 'demo', kind: 'work',
+      sessionId: 'fangcun-dispatch-demo-gone', file: 'dispatch-demo-20261206020000.md',
+      stageId: 'P1', planFile: 'demo.md', logId: '',
+      status: '读不到', reason: '找不到会话存档（不是「跑完了」）—— 会话可能被清理过，或换个项目目录',
+      conclusion: '', turns: 0, sessionFile: '',
+    },
+    {
+      at: '2026-12-05T02:00:00.000Z', project: 'demo', kind: 'work',
+      sessionId: 'fangcun-dispatch-demo-failed', file: 'dispatch-demo-20261205020000.md',
+      stageId: 'P1', planFile: 'demo.md', logId: '',
+      status: '失败', reason: '上游拒收请求 3 次（INVALID_REQUEST），会话一轮都没跑起来',
+      conclusion: '', turns: 0,
+      sessionFile: 'C:/Users/x/.dsh/sessions/--demo--/fangcun-dispatch-demo-failed/session.v4.jsonl.zstd',
+    },
+  ],
   /** 诊断页“生成派单密钥”测试用：true = 插件状态里密钥还没生成 */
   dshSecretMissing: false,
   // 记忆层（2026-11-17）· 夹具默认给**真形状的三条**：
@@ -91,6 +129,18 @@ const store = {
       confidence: 0.7, importance: 4, pinned: false, legacy: false,
       evidence: '用户通过前不算数。',
       file: 'memory/incidents/d.md', tags: ['待审批'],
+    },
+    // 2026-12-09（用户第 4 条：「方寸内依然有大量 project-3 等我看不懂的东西」）：
+    // 真库里 107 条记忆的项目值是 Hermes slug `project-2`（= 绒花墨坊）。
+    // 夹具必须有一条真 slug，否则"记忆行显示登记表名"这条断言没有对象可验。
+    {
+      id: 'mem-20261209-01', type: '教训', scope: '', project: 'project-2',
+      time: '2026-12-09T09:00:00+08:00', status: '有效', impact: '中',
+      claim: '内部项目 id 不许直接印在界面上：project-2 是 slug，用户认的是它的名字。',
+      title: '界面不印内部项目 id', summary: '显示层统一走 projectLabel。',
+      confidence: 0.8, importance: 4, pinned: false, legacy: false,
+      evidence: '方寸内依然有大量 project-3 等我看不懂的东西，我根本不知道那是什么项目。',
+      file: 'memory/lessons/e.md', tags: ['界面', '项目'],
     },
   ],
   memoryOverview: {
@@ -448,6 +498,8 @@ const ok = (extra) => Object.assign({ ok: true }, extra || {})
 const MEMORY_PROJECT_CATALOG = [
   { id: 'dsh-fangcun', name: '方寸-DSH插件' },
   { id: 'fangcun-base', name: '方寸' },
+  // 2026-12-09：Hermes 沿用的 slug —— 真 registry 里 project-2 = 绒花墨坊、project-3 = 明鉴
+  { id: 'project-2', name: '绒花墨坊' },
   { id: 'rosa-chuangzuo', name: 'ROSA 创作' },
   { id: 'sitian', name: '司天' },
 ]
@@ -994,6 +1046,24 @@ contextBridge.exposeInMainWorld('tegula', {
     return { ok: true, items: Array.isArray(store.pendingDispatches) ? store.pendingDispatches.slice() : [] }
   },
   /**
+   * 派单回执（2026-12-08 · 卡 1207-1）：与真 preload 同名同形状。
+   *
+   * 夹具里放**四种状态各一条**（跑完 / 在跑 / 失败 / 读不到）——
+   * 只放一条"跑完"的话，界面那四态的配色与文案一条都验不到；
+   * 而「读不到 ≠ 没派过」正是这一单最容易做错的地方。
+   * 用 `__fcTest.setDispatchReceipts()` 改。
+   */
+  dispatchReceipts: (projectId) => {
+    rec('dispatchReceipts', [projectId])
+    const all = Array.isArray(store.dispatchReceipts) ? store.dispatchReceipts : []
+    const pid = String(projectId || '')
+    const rows = all.filter((r) => !pid || String(r.project) === pid)
+      // ⚠ 必须与真服务同一口径：**按派单时刻倒序**（`buildReceipts` 末尾就是这么排的）。
+      //   桩不倒序的话，界面上"最后一次"会取到最老的那条 —— 那是假红，也是假绿。
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    return { ok: true, rows, total: rows.length, truncated: false }
+  },
+  /**
    * 同步阶段流（2026-10-25 卡 004）：与真 preload 同名同形状，返回退订函数。
    * ⚠ 假桩必须与真桩同步（少一条 → 视图里 onSyncProgress 是 undefined，
    *   `syncPhase` 永远空 → 断言会看到“同步中”，把"没接线"误当成"降级正确"）。
@@ -1021,7 +1091,14 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('blockersOverview')
     return {
       ok: true,
-      flags: [{ id: 'flag-1', subject: 'task-demo-002', kind: 'waiting', note: '等接口', target: 'demo2', since: '2026-11-25T00:00:00.000Z', by: 'human', closed: '' }],
+      // 2026-12-06（阻塞 v9 · 卡 `方寸--推荐执行…` 步骤 3）：target 指向「演示项目」而不是 demo2 ——
+      // demo2 只有一张「待验收」的卡，取不到「下一张」，那条"点卡名就打开它"就永远验不到。
+      // 演示项目有「待办」卡（task-demo-001 高），下一张才有东西可点。
+      flags: [
+        { id: 'flag-1', subject: 'task-demo-002', kind: 'waiting', note: '等接口', target: 'demo', since: '2026-11-25T00:00:00.000Z', by: 'human', closed: '' },
+        // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：AI 从正文抽出后写回的旗 —— 界面必须标「AI 推的」
+        { id: 'flag-ai-1', subject: 'task-demo-005', kind: 'waiting', note: '正文写着：等裁决后再动手（第 12 行第 2 句）', target: '人:暮雨', since: '2026-12-08T00:00:00.000Z', by: 'ai', closed: '' },
+      ],
       flagCount: 2,
       closedCount: 1,
       weekly: { demo: { text: '修阻塞页', at: '2026-12-01T00:00:00.000Z' } },
@@ -1038,6 +1115,47 @@ contextBridge.exposeInMainWorld('tegula', {
   flagAdd: (input) => { rec('flagAdd', [input]); return { ok: true, flag: { id: 'flag-new', ...input } } },
   flagClose: (id) => { rec('flagClose', [id]); return { ok: true } },
   setWeekly: (input) => { rec('setWeekly', [input]); return { ok: true } },
+  // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：正文写着在等（AI 推断）——
+  // 三条夹具：能挂旗的 / 认不出在等谁的 / 已写回可撤销的。
+  blockersInferred: () => {
+    rec('blockersInferred')
+    return {
+      ok: true,
+      total: 4,
+      rows: [
+        {
+          key: 'task-demo-006#12#2#abc', cardId: 'task-demo-006', cardTitle: '国名排法对照',
+          project: 'demo', quote: '放入问卷 `sitian-观感` 里，等裁决后再动手。', line: 12, sentence: 2,
+          keyword: '等裁决/确认', blockerId: '', blockerTitle: '',
+          target: '外部:问卷 sitian-观感', targetWhy: '句子里点了问卷「sitian-观感」',
+          state: 'new', how: '', ref: '', promotedAt: '',
+        },
+        {
+          key: 'task-demo-007#5#1#def', cardId: 'task-demo-007', cardTitle: '编辑器观感',
+          project: 'demo', quote: '等那边回话。', line: 5, sentence: 1,
+          keyword: '等裁决/确认', blockerId: 'task-demo-004', blockerTitle: '9 天没动的卡',
+          target: '', targetWhy: '', state: 'new', how: '', ref: '', promotedAt: '',
+        },
+        {
+          key: 'task-demo-005#20#3#ghi', cardId: 'task-demo-005', cardTitle: '依赖 three 的星系图',
+          project: 'demo', quote: '依赖 `three@0.128.0`（钉死，升级会漂观感）', line: 20, sentence: 3,
+          keyword: '依赖', blockerId: '', blockerTitle: '',
+          target: '外部:three@0.128.0', targetWhy: '句子里写着依赖「three@0.128.0」',
+          state: 'promoted', how: 'flag', ref: 'flag-ai-1', promotedAt: '2026-12-08T00:00:00.000Z',
+        },
+        // 认不出在等谁、也指不回卡 → 只许显示提示，不许给写回按钮
+        {
+          key: 'task-demo-008#8#1#jkl', cardId: 'task-demo-008', cardTitle: '不知道在等谁',
+          project: 'demo', quote: '等那边回话，再动手。', line: 8, sentence: 1,
+          keyword: '等…再动手', blockerId: '', blockerTitle: '',
+          target: '', targetWhy: '', state: 'new', how: '', ref: '', promotedAt: '',
+        },
+      ],
+    }
+  },
+  blockerPromoteInferred: (input) => { rec('blockerPromoteInferred', [input]); return { ok: true, how: 'flag', ref: 'flag-new' } },
+  blockerDismissInferred: (input) => { rec('blockerDismissInferred', [input]); return { ok: true } },
+  blockerUndoInferred: (input) => { rec('blockerUndoInferred', [input]); return { ok: true } },
   // 路线图夹具（2026-10-23 补）：此前一律 `{ projects: [] }` —— 于是路线图页在测试里
   // 永远停在“暂无路线图数据”，项目/批次/任务/下一步**四种渲染逻辑一条都没被验过**。
   // 拆组件时把它搬丢了，测试照样全绿。现在按 main/data/tasks.ts 的 RoadmapProject 真实形状给。
@@ -3187,6 +3305,18 @@ contextBridge.exposeInMainWorld('tegula', {
   // ── 方寸自绘架构图桩（2026-10-30，卡 task-20261030-002）──────────────
   // 图模型照真身字段造：节点=目录、边=import/ipc/bridge、证据与缺项都有内容 ——
   // 断言要验的是“界面有没有把证据和缺项**摆出来**”，不是"能不能跑通"。
+  // 2026-12-06（用户：「天天提示我有 DSH 草稿还没收，根本没做收件箱入口」）：
+  // 收件箱要有东西，顶栏那枚「草稿 N」才验得到 —— 夹具给 2 张，断言点得开、逐张列出来。
+  archInbox: () => {
+    rec('archInbox')
+    return {
+      ok: true,
+      items: [
+        { nonce: 'arch-e2e-1', title: '[架构草稿] 演示项目 · 第 1 张', project: 'demo', at: '2026-12-06T02:00:00.000Z', file: '' },
+        { nonce: 'arch-e2e-2', title: '[架构草稿] 演示项目 · 第 2 张', project: 'demo', at: '2026-12-06T01:00:00.000Z', file: '' },
+      ],
+    }
+  },
   archGet: (projectId, opts) => {
     cloneGuard('archGet', [projectId, opts])
     rec('archGet', [projectId, opts])
@@ -3292,6 +3422,17 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('archExport', [projectId, opts])
     return { ok: true, path: 'C:/mock/demo/docs/方寸架构图-演示项目.html' }
   },
+  // 2026-12-07「图在哪」：存成文件 + 打开。桩里必须给真路径形状，界面要把它显示出来。
+  archSaveArtifact: (projectId, opts) => {
+    cloneGuard('archSaveArtifact', [projectId, opts])
+    rec('archSaveArtifact', [projectId, opts])
+    return { ok: true, path: 'C:/mock/data/docs/架构图/' + String(projectId || 'p') + '-' + String((opts && opts.mode) || 'code') + '.html' }
+  },
+  archOpenArtifact: (projectId, opts) => {
+    cloneGuard('archOpenArtifact', [projectId, opts])
+    rec('archOpenArtifact', [projectId, opts])
+    return { ok: true, path: 'C:/mock/data/docs/架构图/' + String(projectId || 'p') + '-' + String((opts && opts.mode) || 'code') + '.html' }
+  },
   // ── 整理体检桩（2026-10-30，卡 20261025-006）：两批清理候选一起回 ──
   cleanupScan: (days) => {
     rec('cleanupScan', [days])
@@ -3377,6 +3518,9 @@ contextBridge.exposeInMainWorld('tegula', {
   ] } },
   decisionAdd: (input) => { rec('decisionAdd', [input]); return { ok: true, id: 'D-004' } },
   decisionSetStatus: (id, status, note) => { rec('decisionSetStatus', [id, status, note]); return { ok: true, message: `${id} → ${status}` } },
+  // 决策待审批通知同步（2026-12-09 · 卡 bc08cefc）：真 IPC 会按真实待审批数推/消解。
+  // 桩只记录调用 —— 断言要看的是"界面开/关提醒时有没有真的通知主进程"。
+  decisionNotifyPending: () => { rec('decisionNotifyPending'); return { ok: true, created: false, resolved: 0, count: 0 } },
   // 2026-11-28：决策 → 施工单（开单弹窗用；真 IPC 同款 Promise）
   decisionOpenTask: (input) => {
     rec('decisionOpenTask', [input])
@@ -3467,6 +3611,11 @@ contextBridge.exposeInMainWorld('__fcTest', {
   setPendingDispatches: (list) => {
     store.pendingDispatches = Array.isArray(list) ? list.slice() : []
     return store.pendingDispatches.length
+  },
+  /** 造/清「派单回执」（2026-12-08 · 卡 1207-1）：传数组 = 覆盖，零参 = 清空 */
+  setDispatchReceipts: (list) => {
+    store.dispatchReceipts = Array.isArray(list) ? list.slice() : []
+    return store.dispatchReceipts.length
   },
   /** 2026-11-21：把“派单密钥还没生成”这个形态造出来，验主动修复按钮 */
   setDshSecretMissing: (v) => { store.dshSecretMissing = v !== false; return store.dshSecretMissing },

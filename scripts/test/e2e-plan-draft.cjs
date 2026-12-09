@@ -109,19 +109,23 @@ console.log('\n== ② 解析：容忍围栏，坏 JSON 明确报错 ==')
 
 console.log('\n== ③ 校验：引不出依据的建议一律不进草案 ==')
 {
+  // 2026-12-07：`orderWhy` 成了必填（取舍形状，用户拍板"方寸必须做规划"）。
+  // 这套用例测的是「依据真实 / 判据可机检 / 照抄点非空」三道闸，
+  // 本不该因为没写 orderWhy 而红 —— 所以给每个 fixture 补一句理由，保住它原本的测点。
+  const WHY = '编辑器被这一块卡住，不先解它后面全是白改'
   const good = {
-    id: 'P0', title: '收口判据执行器', what: '四类判据真跑', approach: ['主进程 runner'],
+    id: 'P0', title: '收口判据执行器', what: '四类判据真跑', orderWhy: WHY, approach: ['主进程 runner'],
     copy: [['CI checks', '判据结果', '并行调度', '四类各一条真跑']],
     criteria: ['cmd: node scripts/test/e2e-checks.cjs 退出码 0'],
     cites: ['task:t1', 'ledger:spend'],
   }
   const v = validateDraftStages([
     good,
-    { title: '没依据', approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: [] },
-    { title: '编来源', approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: ['task:nope'] },
-    { title: '没机检判据', approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['看起来不错'], cites: ['ledger:spend'] },
-    { title: '已冻结违规', what: '这一格已冻结', approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: ['ledger:spend'] },
-    { title: '照抄点空', approach: ['x'], copy: [], criteria: ['cmd: node x.js'], cites: ['ledger:spend'] },
+    { title: '没依据', orderWhy: WHY, approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: [] },
+    { title: '编来源', orderWhy: WHY, approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: ['task:nope'] },
+    { title: '没机检判据', orderWhy: WHY, approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['看起来不错'], cites: ['ledger:spend'] },
+    { title: '已冻结违规', what: '这一格已冻结', orderWhy: WHY, approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: ['ledger:spend'] },
+    { title: '照抄点空', orderWhy: WHY, approach: ['x'], copy: [], criteria: ['cmd: node x.js'], cites: ['ledger:spend'] },
   ], ALLOWED)
   check('★ 只有依据真实 + 判据可机检 + 照抄点非空的留下', v.stages.length === 1 && v.stages[0].title === '收口判据执行器')
   check('★★ 没引用 / 引用不存在 → missingCitations 如实计数（2）', v.missingCitations === 2, String(v.missingCitations))
@@ -139,6 +143,7 @@ async function main() {
   fs.writeFileSync(traceFile, '', 'utf-8')
   setTraceFilePathForTest(traceFile)
 
+  const WHY = '编辑器被这一块卡住，不先解它后面全是白改'
   const payload = {
     // 2026-11-10：宪法页 + 本轮要先问的问题 是硬要求（H2 三件套 / V1 机器版）
     constitution: [
@@ -149,14 +154,18 @@ async function main() {
     stages: [
       {
         id: 'P0', title: '判据执行器收口', what: '把四类前缀真跑起来',
+        // 2026-12-07：orderWhy 成了必填（取舍形状）
+        orderWhy: WHY,
+        cuts: [{ what: '把判据结果做成图表', why: '现在只需要红绿，图表没人看' }],
+        notNow: [{ what: '并行调度优化', why: '判据本身还没跑对，先别提并行' }],
         approach: ['main/checks/runner.ts 真执行', '未知前缀归 unknown'],
         copy: [['CI checks', '单条判据结果', '并行调度', '四类各一条真跑']],
         criteria: ['cmd: node scripts/test/e2e-checks.cjs 退出码 0', "str: desktop/src/shared/checkSpec.ts 含 'parseCheckLine'"],
         cites: ['task:t1', 'ledger:spend'],
       },
-      { title: '无依据的凑数建议', approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: [] },
-      { title: '乱引来源', approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: ['task:ghost'] },
-      { title: '想自动冻结', approach: ['已冻结'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: ['ledger:output'] },
+      { title: '无依据的凑数建议', orderWhy: WHY, approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: [] },
+      { title: '乱引来源', orderWhy: WHY, approach: ['x'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: ['task:ghost'] },
+      { title: '想自动冻结', orderWhy: WHY, approach: ['已冻结'], copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node x.js'], cites: ['ledger:output'] },
     ],
   }
   const result = await generatePlanDraft(INPUT, {
@@ -193,9 +202,14 @@ async function main() {
 
   const traceLines = fs.readFileSync(traceFile, 'utf-8').split('\n').filter(Boolean)
   const rec = traceLines.map((l) => JSON.parse(l)).find((r) => r.trigger === 'plan-draft:demo')
-  check('★★ 一次生成在 ai-trace.jsonl 留一条含 total_tokens 的记录',
-    !!rec && rec.ok === true && rec.total_tokens === 300 && rec.prompt_tokens === 100 && rec.completion_tokens === 200,
+  // 2026-12-07：本轮加了「第二轮反驳自己」——一次生成现在是**两次模型调用**，
+  // 用量必须累加（300 → 600），否则花销记少一半。这条断言跟着改语义，不是放宽：
+  // ① 仍只留**一条** trace（不许变成两条记账）；② 用量必须是两轮之和。
+  check('★★ 一次生成在 ai-trace.jsonl 留一条含 total_tokens 的记录（两轮之和）',
+    !!rec && rec.ok === true && rec.total_tokens === 600 && rec.prompt_tokens === 200 && rec.completion_tokens === 400,
     JSON.stringify(rec))
+  check('★ 反驳轮也算进花销（不是只记第一轮）',
+    !!rec && rec.total_tokens === 600, rec && rec.total_tokens)
   check('★ 留痕恰好一条（不和 chatDetailed 的重复计费）', tracedCount === 1 && traceLines.length === 1, String(tracedCount))
   check('★ 用量的模型名在记录里（花销可归因）', !!rec && rec.model === 'fake-model', rec && rec.model)
 
@@ -225,7 +239,11 @@ async function main() {
   console.log('\n== ⑦ 三条新硬闸：宪法页 / 必须先问 / 判据现状已满足 ==')
   {
     const stageOk = {
-      id: 'P0', title: '有依据的阶段', what: '为什么现在做', approach: ['x'],
+      // 2026-12-07：orderWhy 必填；这套测的是"宪法页 / 必须先问 / 判据已满足"三道闸，
+      // 不该因为没写理由而红，所以给一句真实理由保住原测点。
+      id: 'P0', title: '有依据的阶段', what: '为什么现在做',
+      orderWhy: '这一步不先做，后面的判据都立不起来',
+      approach: ['x'],
       copy: [['a', 'b', 'c', 'd']], criteria: ['cmd: node scripts/test/e2e-checks.cjs'], cites: ['task:t1'],
     }
     const cons = [{ kind: '已定', text: '先有依据再动手', cites: ['task:t1'] }]

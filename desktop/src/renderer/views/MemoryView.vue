@@ -201,7 +201,7 @@
            默认折叠，不抢首屏；剪了谁必须列 id，不只报一个数。 -->
       <details class="mem-inject" v-if="briefPreview && briefPreview.total > 0">
         <summary>
-          开工简报（{{ briefPreview.project }}）：会带 <b>{{ briefPreview.returned }}</b> 条
+          开工简报（{{ projectLabel(briefPreview.project, projectCatalog) }}）：会带 <b>{{ briefPreview.returned }}</b> 条
           <template v-if="briefPreview.dropped"> · 被剪 <b>{{ briefPreview.dropped }}</b> 条</template>
           · {{ briefPreview.chars }}/{{ briefPreview.budget }} 字（最多 {{ briefPreview.limit }} 条）
         </summary>
@@ -321,7 +321,7 @@
         </div>
         <div class="mem-i-sub">
           <span v-if="r.time" class="mem-when">{{ fmtTime(r.time) }}</span>
-          <span v-if="r.project" class="mem-proj">{{ r.project }}</span>
+          <span v-if="r.project" class="mem-proj">{{ projectLabel(r.project, projectCatalog) }}</span>
           <span v-if="r.source" class="mem-source" :title="'来源：' + r.source">来源 {{ r.source }}</span>
           <span class="mem-conf" title="可信度：你亲口说的/已核实的高，AI 推断的低">可信 {{ confidencePct(r.confidence) }}</span>
           <span class="mem-imp-num" title="重要度 1–5">重要 {{ r.importance }}/5</span>
@@ -368,7 +368,7 @@
         </div>
         <div v-if="openedRow" class="mem-detail-meta">
           <span class="mem-badge" :class="'is-' + badgeKey(openedRow.type)">{{ openedRow.type || '—' }}</span>
-          <span v-if="openedRow.project">{{ openedRow.project }}</span>
+          <span v-if="openedRow.project">{{ projectLabel(openedRow.project, projectCatalog) }}</span>
           <span>可信 {{ confidencePct(openedRow.confidence) }}</span>
           <span>重要 {{ openedRow.importance }}/5</span>
           <span>{{ openedRow.status }}</span>
@@ -424,6 +424,11 @@
           <b>一句话</b>：以后搜索和开工提示只看这句，要能单独看懂。
           <b>原文</b>：贴当时的事实或原话，越长越好，不用压缩。
           这不是待办，也不是日志 —— 它记的是“发生过什么、哪条规矩是拿损失换来的”。
+          <br>
+          <!-- 2026-12-06（用户：「待审批搞不了，我写一条测试记忆自动入库」）：说清两种来源的差别，
+               否则"自己写的直接进库"看起来像闸坏了。 -->
+          <b>谁写的决定它落哪</b>：你自己在这里记的<b>直接生效</b>（你就是审批人）；
+          agent / DSH 记的才落「待审批」，要你点通过才生效 —— 那一列在上方「待审批 N」。
         </div>
         <div class="mem-edit-row">
           <label><span class="mem-lb">类型<b>*</b></span>
@@ -583,7 +588,7 @@
           <div class="mem-walk-claim">{{ walkCurrent.claim }}</div>
           <div class="mem-walk-meta">
             <span>{{ walkCurrent.type || '—' }}</span>
-            <span v-if="walkCurrent.project">{{ walkCurrent.project }}</span>
+            <span v-if="walkCurrent.project">{{ projectLabel(walkCurrent.project, projectCatalog) }}</span>
             <span v-if="walkCurrent.source" class="mem-walk-src" :title="'来源：' + walkCurrent.source">来源 {{ walkCurrent.source }}</span>
             <span>可信 {{ Math.round(Number(walkCurrent.confidence || 0) * 100) }}%</span>
           </div>
@@ -678,6 +683,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
+import { projectLabel } from '../composables/useProjectNames'
 
 /** App 的置顶条「去审批」传进来的非零序号：切到「待审批」筛选 */
 const props = defineProps<{ focusPending?: number }>()
@@ -891,7 +897,8 @@ const projectCountsEffective = computed<Record<string, number>>(() =>
 const filterProjectOptions = computed<Array<{ value: string; label: string; count: number }>>(() => {
   const rows = registryProjects.value.map((p) => ({
     value: p.id,
-    label: p.name && p.name !== p.id ? `${p.name}（${p.id}）` : p.id,
+    // 2026-12-09（用户第 4 条）：筛选下拉只给人名 —— id 是内部 slug，印在这里＝又一排看不懂的东西
+    label: p.name && p.name !== p.id ? p.name : p.id,
     count: Number(projectCounts.value[p.id]) || 0,
   }))
   const extras = unregisteredProjects.value.map((v) => ({
@@ -909,7 +916,7 @@ const crossHint = computed(() => {
   const count = Number(projectCountsEffective.value[MEMORY_CROSS]) || 0
   if (!count) return null
   const hit = registryProjects.value.find((p) => p.id === f)
-  return { count, name: hit ? `${hit.name}（${hit.id}）` : f }
+  return { count, name: hit ? hit.name : projectLabel(f) }
 })
 function onProjectFilterChange(): void {
   // 换项目时回到严格筛（不要带着上一个项目的「含跨项目」状态）

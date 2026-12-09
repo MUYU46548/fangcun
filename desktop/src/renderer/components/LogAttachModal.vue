@@ -76,7 +76,7 @@
           <span class="la-text">
             <span class="la-title">{{ row.log.title || row.log.id }}</span>
             <span class="la-sub">
-              <span>{{ row.log.project || '未归属' }}</span>
+              <span>{{ projectLabel(row.log.project) || '未归属' }}</span>
               <span v-if="row.log.agentName">🤖 {{ row.log.agentName }}</span>
               <span>{{ ctl.formatDate(row.log.created) }}</span>
               <span class="la-id">{{ row.log.id }}</span>
@@ -102,6 +102,8 @@
 </template>
 
 <script setup lang="ts">
+import { projectLabel } from '../composables/useProjectNames'
+
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
 /** 拆分守卫反查锚点 */

@@ -414,8 +414,27 @@ function main() {
       /管辖地[：:]\s*不约定/.test(chSrc))
   }
 
-  // ── F. 首屏说明不许写成小作文（2026-12-01 · 11-29 第 2 条）────────────
-  //
+  // ── G. 花钱动作必须指路「DSH 设置 → 通用 → 权限默认档」（2026-12-06 · 用户真机报缺）──
+  // 为什么放在这个守卫里：这句话原来只写在 App.dispatchToDsh 的 detail，日志页那条派单走的是
+  // 另一个 detail，于是用户在日志页永远看不到。挪进 CostConfirmModal = 所有花钱动作共用一处，
+  // 以后再加派单入口也漏不掉。判据是"源码里这个字符串在"，不是"应该会显示"。
+  {
+    const modal = fs.readFileSync(path.join(REPO, 'desktop/src/renderer/components/CostConfirmModal.vue'), 'utf-8')
+    check('★★ 花钱确认弹窗里有「DSH 设置 → 通用 → 权限默认档」指路（所有派单共用一行）',
+      /权限默认档/.test(modal) && /data-cost-perm/.test(modal),
+      modal.includes('权限默认档') ? 'ok' : 'CostConfirmModal 里没有这句话')
+  }
+
+  // ── H. 用户手册必须能搜到「挂旗」「架构图」两件事（2026-12-06 · 用户：「手册肯定没有」）──
+  {
+    const guide = fs.readFileSync(path.join(REPO, 'desktop/src/renderer/utils/userGuide.ts'), 'utf-8')
+    check('★★ 手册有「挂旗」一节，且关键词能搜到（searchGuide 按 keywords 匹配）',
+      /id: 'blockers'/.test(guide) && /keywords:[^\n]*'挂旗'/.test(guide), '')
+    check('★★ 手册有「架构图」一节（扫描图 / 草稿 / 收件箱 三件事）',
+      /id: 'arch'/.test(guide) && /keywords:[^\n]*'架构图'/.test(guide), '')
+  }
+
+  // ── F. 首屏说明不许写成小作文（2026-12-01 · 11-29 第 2 条）────────────  //
   // 暮雨原话：「一堆让人啼笑皆非的低质量文案，各种不说人话，各种多余的话乱写。」
   // 上一轮只防了 Markdown 标记，不防「长、绕、把首屏占掉」—— 记忆页导语 5 句两行半，
   // 架构图页脚一大段开发者解释。判据：**首屏固定说明** ≤80 字；完整解释放 `title` / 折叠。

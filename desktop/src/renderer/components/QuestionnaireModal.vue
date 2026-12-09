@@ -67,7 +67,7 @@
             </div>
             <select class="qn-proj-sel" v-model="listProject" title="按项目筛卷（只列真出现过的项目）">
               <option value="">全部项目</option>
-              <option v-for="p in deckProjects" :key="'qp-' + p" :value="p">{{ p }}</option>
+              <option v-for="p in deckProjects" :key="'qp-' + p" :value="p">{{ projectLabel(p) }}</option>
             </select>
           </div>
           <!-- 搜索态：平铺结果 + 说清「哪一段命中了」，不用再猜为什么这卷在列表里 -->
@@ -75,7 +75,7 @@
             <button v-for="d in searchRows" :key="'s-' + d.deck" class="qn-deck" @click="openDeck(d.deck)">
               <span class="qd-main">
                 <b>{{ d.title || d.deck }}</b>
-                <span class="qd-badge" v-if="d.project">{{ d.project }}</span>
+                <span class="qd-badge" v-if="d.project">{{ projectLabel(d.project) }}</span>
                 <span class="qd-badge" v-for="(w, wi) in (searchHits[d.deck] || [])" :key="wi" :class="{ bad: w === '卷名' }">{{ w }}</span>
                 <span class="qd-badge ok" v-if="d.approved">已批准</span>
                 <span class="qd-badge bad" v-if="d.voided">已作废</span>
@@ -159,7 +159,7 @@
                   <span v-if="batchMode" class="qd-check">{{ batchSel.includes(d.deck) ? '☑' : '☐' }}</span>
                   <span class="qd-main">
                     <b>{{ d.title || d.deck }}</b>
-                    <span class="qd-badge" v-if="d.project">{{ d.project }}</span>
+                    <span class="qd-badge" v-if="d.project">{{ projectLabel(d.project) }}</span>
                     <span class="qd-badge" v-if="d.layer">{{ d.layer }}</span>
                     <span class="qd-badge ok" v-if="d.approved">已批准</span>
                     <span class="qd-badge bad" v-if="d.voided">已作废</span>
@@ -183,7 +183,7 @@
               <button v-for="d in archivedDecks" :key="'ar-' + d.deck" class="qn-deck" @click="openDeck(d.deck)">
                 <span class="qd-main">
                   <b>{{ d.title || d.deck }}</b>
-                  <span class="qd-badge" v-if="d.project">{{ d.project }}</span>
+                  <span class="qd-badge" v-if="d.project">{{ projectLabel(d.project) }}</span>
                   <span class="qd-badge" v-if="d.archived">历史卷</span>
                 </span>
                 <span class="qd-meta">{{ d.answered }} / {{ d.total }} 题</span>
@@ -550,6 +550,7 @@
 <script setup lang="ts">
 // UI 基座 · 第一刀迁移（2026-11-07）：本轮新增的三个按钮走 components/ui/Button.vue
 import Button from './ui/Button.vue'
+import { projectLabel } from '../composables/useProjectNames'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 列表分组口径（2026-11-11）：待答 / 已处理 / 历史卷三条的判定在纯函数里，e2e 能直接断言
 import { groupDecks } from '../../shared/deckGroups'

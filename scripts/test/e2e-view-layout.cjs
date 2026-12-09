@@ -48,16 +48,22 @@ function compile() {
 
 const V = compile()
 
-/** 与 App.vue 的 `views` 表同序的 18 个页签（这里独立写一份，防"实现改了测试跟着改"的自证循环） */
-const ALL = ['active', 'ask', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects', 'blockers',
-  'roadmap', 'calendar', 'archive', 'trash', 'launchpad', 'decisions', 'skills',
+/** 与 App.vue 的 `views` 表同序的 19 个页签（这里独立写一份，防"实现改了测试跟着改"的自证循环） */
+const ALL = ['active', 'ask', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects',
+  // 2026-12-06：推荐执行插在「项目」之后（用户定的位置）
+  'today',
+  'blockers', 'roadmap', 'calendar', 'archive', 'trash', 'launchpad', 'decisions', 'skills',
   // 2026-11-20：插件单开一页（技能页瘦身的另一半）
   'plugins', 'services']
 
 console.log('=== 一、常量口径 ===')
 check('★ 下限是 7（2026-10-25 暮雨定的那条，不许悄悄改）', V.MIN_VISIBLE === 7, String(V.MIN_VISIBLE))
-check('★ 上限是 12（2026-12-03 暮雨拍板；12 = 页签 18 个里至少留 6 个在「更多」里）',
-  V.MAX_VISIBLE === 12, String(V.MAX_VISIBLE))
+// 2026-12-07：12 → 13（暮雨实测后拍板）。
+//   原话：「可以把窗口拖到很小，而且小到一定程度似乎就无法继续变窄了，恰好能容下」。
+//   依据：窗口有最小宽度，最窄时 13 个仍容得下；且 `#bar` 本就有 `flex-wrap: wrap`，
+//   真折了也只是多占一行，按钮 `flex: none` 不会压字变形 —— 换行不是故障。
+check('★ 上限是 13（2026-12-07 暮雨实测拍板；原 12）',
+  V.MAX_VISIBLE === 13, String(V.MAX_VISIBLE))
 check('★ 上限 > 下限（写反了就是"怎么配都不合法"）', V.MAX_VISIBLE > V.MIN_VISIBLE)
 check('★★ 上限不许低于默认布局的可见数 —— 否则默认值自己就越界（第一稿就是这样被抓出来的）',
   ALL.length - V.defaultLayout().hidden.length <= V.MAX_VISIBLE,
@@ -89,8 +95,12 @@ console.log('\n=== 三、normalizeLayout：坏数据不许毁掉用户成果 ===
     ['launchpad', 'skills', 'plugins', 'services'].every((x) => d.hidden.includes(x)),
     JSON.stringify(d.hidden))
   // 2026-12-03 暮雨定：日常 = 看板/待办/记忆/日志/项目/日历/决策/归档/回收站 + 成本（10 个）。
-  const DAILY_VISIBLE = ['active', 'todos', 'memory', 'logs', 'projects', 'calendar', 'decisions', 'archive', 'trash', 'cost']
-  check('★★ 默认布局 = 用户 2026-12-03 点名的 10 个（9 个常用 + 成本留）',
+  // 2026-12-06 加「推荐执行」= 11 个（用户拍板：今天 → 推荐执行，放第一个）。
+  // 2026-12-07 加「规划」（原「路线图」，用户：「如果路线图真的变成规划，它值得这个位置」）
+  //            = 12 个；紧跟 `today` 之后 —— 两者都是"接下来干什么"。
+  const DAILY_VISIBLE = ['active', 'todos', 'memory', 'logs', 'projects', 'today', 'roadmap',
+    'calendar', 'decisions', 'archive', 'trash', 'cost']
+  check('★★ 默认布局 = 用户 2026-12-03 点名的 10 个（9 个常用 + 成本留）+ 推荐执行 + 规划（2026-12-07）',
     DAILY_VISIBLE.every((id) => !d.hidden.includes(id))
       && d.hidden.length === ALL.length - DAILY_VISIBLE.length,
     JSON.stringify(d.hidden))
@@ -185,6 +195,7 @@ console.log('\n=== 四、toggleVisible：越界给人话，不是默默不改 ==
 console.log('\n=== 五、顺序：不重不漏，用户排的在前 ===')
 {
   const seq = V.resolveOrder({ order: ['logs', 'active'], hidden: [], preset: 'custom' }, ALL)
+  // 没提到的按源码顺序跟：源码表首项仍是 `active`，所以 logs/active 之后第一个未被排过的就是 `ask`。
   check('★★ 用户排过的在前、没提到的按源码顺序跟在后面',
     seq[0] === 'logs' && seq[1] === 'active' && seq[2] === 'ask', seq.slice(0, 4).join(','))
   check('★★ 结果不重不漏（长度等于全部页签数）', seq.length === ALL.length, seq.length + ' vs ' + ALL.length)

@@ -14,6 +14,8 @@ import * as logsService from './services/logs'
 import * as planAttachments from './services/planAttachments'
 // 2026-12-05（卡 阻塞 v8）：挂旗 / 停摆 / 项目本周 —— 数据层在 services/blockFlags
 import * as blockFlags from './services/blockFlags'
+// 2026-12-09（卡 阻塞大改--阶段12…4998a755 待办第 1 条）：正文抽到的依赖的写回 / 撤销
+import * as blockerInfer from './services/blockerInfer'
 // 记忆层（2026-11-17）：界面读口。写口暂不开 —— 原文逐字录入靠 agent 落盘，
 // 界面上「新建记忆」会诱导随手写摘要，那正好破坏这条记忆的价值。
 import * as memoryService from './services/memory'
@@ -43,6 +45,8 @@ import { listPendingDispatches } from './services/dispatchPending'
 import { observePendingTakeover, rejectedNames, startTakeoverWatch } from './services/dispatchTakeover'
 import { configureDispatchSecretDir, ensureDispatchSecret, resolveDispatchSecretPath } from './services/dispatchSign'
 import { buildDispatchHealth, writeDispatchSettings } from './services/dispatchConfig'
+// 2026-12-08（卡 1207-1）：派单回执 —— 派完能查到结论（逐帧解 zstd 会话存档）
+import * as receipts from './services/dispatchReceipt'
 import * as brief from './services/brief'
 import * as prefs from './services/prefs'
 import * as projectTiers from './services/projectTiers'
@@ -425,6 +429,11 @@ export function registerIpcHandlers(): void {
   guardedHandle('flags:add', (_e, input?: any) => blockFlags.addFlag(input || {}))
   guardedHandle('flags:close', (_e, id?: string) => blockFlags.closeFlag(String(id || '')))
   guardedHandle('flags:setWeekly', (_e, input?: any) => blockFlags.setWeekly(String(input?.project || ''), String(input?.text || '')))
+  // 正文写着在等（AI 推断）→ 写回 / 忽略 / 撤销。写回只在人点了才发生（问卷 S2=B）。
+  guardedHandle('blockers:inferred', (_e, opts?: any) => blockerInfer.listInferred(opts || {}))
+  guardedHandle('blockers:promoteInferred', (_e, input?: any) => blockerInfer.promoteInferred(input || {}))
+  guardedHandle('blockers:dismissInferred', (_e, input?: any) => blockerInfer.dismissInferred(input || {}))
+  guardedHandle('blockers:undoInferred', (_e, input?: any) => blockerInfer.undoInferred(input || {}))
 
   // ── Plan System ─────────────────────────────────────────────────────
   guardedHandle('createPlan', (_event, fields: any) => {
@@ -1003,8 +1012,11 @@ export function registerIpcHandlers(): void {
       // logId 只用于「派单成功后把这条日志标进行中」（2026-11-24 暮雨第 1 条）。
       // 老调用方不传 = 与之前逐字一致（零破坏）。
       // opts.allowDirty 只是旧参数（2026-12-02 起脏工作区在安全闸里一律放行，不再需要界面确认）。
+      // 2026-12-08（卡 1207-1）：`opts.receipt` 带上「这一单为哪一阶段派的」——
+      // 只有规划页的阶段派单会传；项目级派单不传，回执索引里那两格就是空。
       return contextPack.dispatchMessageToDsh(
         String(projectId || ''), kind, String(message || ''), Date.now(), consumer, String(logId || ''), opts,
+        (opts && opts.receipt) || undefined,
       )
     } catch (e: any) {
       return { ok: false, error: e?.message || String(e) }
@@ -1058,6 +1070,24 @@ export function registerIpcHandlers(): void {
       return writeDispatchSettings(patch)
     } catch (e: any) {
       return { ok: false, error: e?.message || String(e) }
+    }
+  })
+
+  /**
+   * 派单回执（2026-12-08 · 卡 `1207-1-派单回执…478e07a6`）。
+   *
+   * 「派完之后那个阶段到底做成什么样」—— 规划页每个阶段行据此显示
+   * 「上次派单 MM-DD · 结论：…」。**只读**：只读 audit / 索引 / 会话存档，
+   * 一个字节都不写会话目录（缓存写在 `.dispatch-dsh/receipts-cache.json`）。
+   */
+  guardedHandle('dispatch:receipts', async (_event, projectId?: string) => {
+    try {
+      const r = await receipts.receiptsOfProjectDetailed(String(projectId || ''))
+      // `truncated` 必须带出去：界面要能说「只算了最近 N 单」，不许静默截断。
+      return { ok: true, rows: r.rows, total: r.total, truncated: r.truncated }
+    } catch (e: any) {
+      // 读不到 ≠ 没派过：把原因带出去，界面据此写「读不到」，不写 0
+      return { ok: false, error: e?.message || String(e), rows: [], total: 0, truncated: false }
     }
   })
 
@@ -2073,6 +2103,80 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
   })
   // 导出：用户点“导出 HTML”→ 选保存位置 → 才写盘（默认落在该仓库 docs/ 下，
   // 但**写这个动作是用户做的**，方寸不自动往项目仓库写）。
+  /**
+   * 「这张图在哪」—— 2026-12-07（暮雨：「架构图依然是废物功能，我还是不知道画完的图在哪里，
+   * 什么都看不到。又浪费钱。每次点进去只叫我重新画。」）
+   *
+   * 病根三条，全在「图只活在内存里」：
+   *   ① 生成完只落 `arch-last.json`（JSON，人打不开），**没有可双击的 HTML**；
+   *   ② 「通过」是渲染层的一个 ref（`archApproved`），**关窗就丢**；
+   *   ③ 而导出又要求先「通过」→ 于是「画完 → 关窗 → 再进来」永远只剩"请再画一次"。
+   *
+   * 这条通道补第 ①+②：把**当前这张图**直接写成独立 HTML，落到数据目录的
+   * `docs/架构图/<项目>-<图种>.html`（数据目录内的固定位置，不写用户项目仓库）。
+   * 不弹保存框（弹框=要用户再点一次，又要他记路径）；返回**绝对路径**给界面显示。
+   *
+   * 为什么落数据目录而不是项目仓库：`arch:export` 那条是"用户自己选位置导出到项目 docs"，
+   * 是**交付**动作；这里的自动落盘是**回放/自证**动作，属于方寸自己的数据，不能污染别人仓库。
+   */
+  const archArtifactPath = (pid: string, mode?: any): string => {
+    const root = path.join(data.getDataDir(), 'docs', '架构图')
+    const safePid = String(pid || '').replace(/[\\/:*?"<>|]/g, '_')
+    const safeMode = normalizeArchMode(mode)
+    return path.join(root, `${safePid}-${safeMode}.html`)
+  }
+  guardedHandle('arch:saveArtifact', (_e, projectId: string, opts?: any) => {
+    const pid = String(projectId || '')
+    const mode = normalizeArchMode(opts?.mode)
+    const rec = readArchRec(pid, mode)
+    if (!rec || !rec.graph || !Array.isArray(rec.graph.nodes)) {
+      return { ok: false, error: '现在没有可保存的图（还没成功生成过）' }
+    }
+    const review = rec.review || evaluateArchGraph(rec.graph)
+    if (review && !review.ok) {
+      return { ok: false, error: '这张图还有校验没过，先重画或剔除问题节点：' + review.text }
+    }
+    try {
+      const abs = archArtifactPath(pid, mode)
+      fs.mkdirSync(path.dirname(abs), { recursive: true })
+      fs.writeFileSync(abs, renderArchHtml(rec.graph), 'utf8')
+      // 把「图存在哪 + 什么时候画的」写回记录：下次开面板直接能说"再看这张 / 打开文件"。
+      const all = readArchLast()
+      const key = `${pid}::${mode}`
+      if (all[key]) {
+        all[key] = { ...all[key], artifact: abs, artifactAt: new Date().toISOString() }
+        try {
+          fs.mkdirSync(path.dirname(archLastPath()), { recursive: true })
+          fs.writeFileSync(archLastPath(), JSON.stringify(all, null, 2), 'utf-8')
+        } catch { /* 记录失败不影响文件已落盘 */ }
+      }
+      return { ok: true, path: abs }
+    } catch (e: any) {
+      return { ok: false, error: '写入失败：' + (e?.message || e) }
+    }
+  })
+
+  /**
+   * 打开已落盘的那张架构图。
+   *
+   * 只认**方寸自己算出来的那个路径**（`archArtifactPath`），不接渲染层传进来的任意路径 ——
+   * 否则等于开了一条「渲染层给什么就开什么」的通用 shell.openPath，那是提权口子。
+   */
+  guardedHandle('arch:openArtifact', async (_e, projectId: string, opts?: any) => {
+    const pid = String(projectId || '')
+    const mode = normalizeArchMode(opts?.mode)
+    const abs = archArtifactPath(pid, mode)
+    if (!fs.existsSync(abs)) {
+      return { ok: false, error: '这张图还没存成文件（先点「存成文件」）' }
+    }
+    try {
+      const err = await shell.openPath(abs)
+      return err ? { ok: false, error: err } : { ok: true, path: abs }
+    } catch (e: any) {
+      return { ok: false, error: e?.message || String(e) }
+    }
+  })
+
   guardedHandle('arch:export', async (_event, projectId: string, opts?: any) => {
     const pid = String(projectId || '')
     const mode = normalizeArchMode(opts?.mode)
@@ -2130,10 +2234,28 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
   const readArchLast = (): Record<string, any> => {
     try { return JSON.parse(fs.readFileSync(archLastPath(), 'utf-8')) || {} } catch { return {} }
   }
+  /**
+   * 落「上次结果」——**不许拿失败记录盖掉一张好图**。
+   *
+   * 2026-12-07（暮雨：「架构图依然是废物功能，我还是不知道画完的图在哪里，什么都看不到。
+   * 又浪费钱。每次点进去只叫我重新画」）：`arch:generate` 的 catch 分支会写一条
+   * `{failKind:'call_failed'}`，而这条记录**没有 graph**。原来它是无条件覆盖的 ——
+   * 一次调用失败，就把上一次已经生成、已经通过校验的图从回放里抹掉。
+   * 盘上实测 `fangcun-base` / `memory-sanctuary` 两格都只剩失败记录、图没了。
+   *
+   * 所以：新记录**没有 graph**（失败 / 取消 / 只报了状态）时，保留旧记录的 graph，
+   * 只更新「上次怎么了」那几个字段。有 graph 的正常覆盖。
+   */
   const writeArchLast = (pid: string, rec: any, mode?: any): void => {
     try {
       const all = readArchLast()
-      all[`${pid}::${normalizeArchMode(mode)}`] = rec
+      const key = `${pid}::${normalizeArchMode(mode)}`
+      const prev = all[key]
+      const hasNewGraph = rec && rec.graph && Array.isArray(rec.graph.nodes)
+      const hasPrevGraph = prev && prev.graph && Array.isArray(prev.graph.nodes)
+      all[key] = (!hasNewGraph && hasPrevGraph)
+        ? { ...prev, ...rec, graph: prev.graph, review: prev.review, quality: prev.quality, usable: prev.usable, project: prev.project, repo: prev.repo }
+        : rec
       fs.mkdirSync(path.dirname(archLastPath()), { recursive: true })
       fs.writeFileSync(archLastPath(), JSON.stringify(all, null, 2), 'utf-8')
     } catch { /* 落盘失败不该挡住本次结果 */ }

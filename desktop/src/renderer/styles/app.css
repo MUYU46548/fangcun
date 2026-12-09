@@ -821,8 +821,6 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .pwc-prio-high { background: var(--danger-soft); color: var(--danger-text); border: 1px solid var(--danger-line); }
 .pwc-prio-mid { background: var(--warning-line); color: var(--warn-text); border: 1px solid var(--warning-line); }
 .pwc-prio-low { background: var(--info-soft); color: var(--ink); border: 1px solid var(--info-line); }
-.pwc-blk { flex: none; font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 5px; background: var(--danger-soft); color: var(--danger-text); }
-.pwc-blks { flex: none; font-size: 12px; padding: 1px 6px; border-radius: 5px; background: var(--tint); color: var(--accent); }
 .pwc-date { flex: none; font-size: 12px; color: var(--muted); }
 .pwc-date.over { color: var(--danger); font-weight: 600; }
 .pwc-proj { flex: none; font-size: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--border); padding: 1px 6px; border-radius: 8px; white-space: nowrap; }
@@ -1361,9 +1359,8 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .body-text { font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 
 /* Project view */
-.alertbar { display: flex; align-items: center; gap: 10px; background: var(--danger-soft); border: 1px solid var(--danger-line); border-radius: 12px; padding: 8px 14px; margin-bottom: 12px; font-size: 14px; }
-.alertbar .ico { flex: none; }
-.alertbar b { color: var(--danger-text); }
+/* 2026-12-06（卡 阻塞大改--阶段12…4998a755）：`.alertbar`（项目页「N 个任务存在阻塞依赖」红条）
+   已随用户「直接删，不换成任何状态行」的拍板一并删除。别再给它写样式。 */
 .pvgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; width: 100%; }
 .tile { position: relative; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 8px 15px; cursor: pointer; transition: box-shadow 0.15s, transform 0.15s; overflow: hidden; box-shadow: var(--shadow-card); }
 .tile:hover { box-shadow: var(--el-2); transform: translateY(-1px); }
@@ -1806,7 +1803,19 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .ask-acc-btn { height: 24px; padding: 0 8px; font-size: 12px; flex: none; }
 /* ⚠ 行样式做成共用；但类名必须分开 —— 月报表断言按 `.ask-report-row` 数"两个月两行"，
    账户口径套同一个类会数到 3 行（与上面 `.ask-report` 同一个坑，今天第二次）。 */
-.ask-report-row, .ask-acc-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; margin-top: 8px; font-size: 14px; }
+/* 月报表：四列栅格（2026-12-09 · 卡 bacb4e30 第 4 条）。
+   原来是一行 flex + flex-wrap：明细一长，金额就掉到第二行，和下一个月的行错位
+   （截图 docs/执行日志/_attachments/…bacb4e30/before/cost-overview.png 底部）。
+   现在月份 / 次数 / 明细 / 金额各占一列，金额列 `auto` + 不换行，任何字数都停在右边同一条线上。
+   ⚠ `.ask-acc-row` 还是老 flex 布局（投入产出账还在用它，别顺手改）。 */
+.ask-report-row {
+  display: grid;
+  grid-template-columns: 68px 92px minmax(0, 1fr) auto;
+  column-gap: 12px; row-gap: 2px;
+  align-items: baseline;
+  margin-top: 8px; font-size: 14px;
+}
+.ask-acc-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; margin-top: 8px; font-size: 14px; }
 .arr-m { flex: 0 0 68px; font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
 .arr-c { flex: 0 0 auto; color: var(--ink); }
 .arr-t { flex: 1 1 auto; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -1863,6 +1872,8 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .ub-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* 月报表里的金额（2026-10-25 卡 005）：没有金额时写“未折算”而不是 0 元 */
 .arr-cost { flex: 0 0 auto; color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+/* 栅格里金额列靠右、不换行（2026-12-09）：`auto` 列 + nowrap 才不会把「未折算」挤到下一行 */
+.ask-report-row .arr-cost { justify-self: end; white-space: nowrap; text-align: right; }
 .arr-cost em { margin-left: 5px; font-style: normal; font-size: 12px; font-weight: 400; color: var(--muted); }
 .arr-cost.none { color: var(--muted); font-weight: 400; }
 /* 外部上报单列（2026-10-25 卡 005）：它既没法复验也不含本机上下文，颜色上与本地实测区分开 */
@@ -2109,14 +2120,47 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .proj-row-id { margin-left: auto; font-size: 12px; color: var(--muted); flex: none; }
 .proj-row-desc { width: 100%; font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
 
-/* Toast */
-#toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 9999; padding: 8px 16px; border-radius: 10px; font-size: 14px; font-weight: 600; box-shadow: var(--el-3); pointer-events: none; opacity: 0; transition: opacity 0.3s, transform 0.3s; max-width: 90vw; text-align: center; }
-#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* Toast
+   2026-12-07（暮雨：「凡是涉及视觉的东西永远丑而且不自知」）—— 这一条被真截图抓了个正着。
+   改前实测四个毛病（图：docs/shots/toast-before.png）：
+     ① **压在顶栏上**：`top:16px` 居中，正好盖住「← 返回 / ↻ 撤销」——提示把能点的按钮遮了；
+     ② 整句 **14px + font-weight:600**，一条 1800 字的派单回执变成一堵加粗长带；
+     ③ **居中 + 两行**：第二行只有半句，两边全是空的，读起来像段落被折断；
+     ④ 成功/失败/信息**只差一层底色**，最高等级信息（派单成功）看着和"已复制"一样重。
+   改法（只动这一个组件，不碰别的）：
+     · 挪到**右下角**：顶部是导航与撤销条的地盘，右下是"事后回执"该待的地方；
+     · **左对齐、限宽 420px**：长句按阅读方向折行，不再被居中拉成风筝；
+     · 正文降到 13px / 常规字重，**只有关键词加粗**（`<b>` 由调用方给，样式在这里收口）；
+     · 左侧加一条 3px 色条区分等级（成功绿 / 失败红 / 信息紫），不再只靠底色深浅；
+     · 出现/消失改为**淡入 + 轻微上浮**，不弹跳。 */
+#toast {
+  /* 2026-12-09（用户截图第 10/11 条：「这个位置最近经常弹提示，很挡视野，很烦。
+     以前是顶部中间横幅反而干净。」）—— 从右下角搬回**顶部中间**。
+     顶栏中间本来就是空的（左边是页名、右边是图标），压上去三秒比挡在操作区强。 */
+  position: fixed; top: 16px; left: 50%; right: auto; bottom: auto;
+  transform: translate(-50%, -6px);
+  z-index: 9999;
+  padding: 10px 14px 10px 13px;
+  border-radius: 10px;
+  border-left-width: 3px; border-left-style: solid;
+  font-size: 13px; font-weight: 400; line-height: 1.65;
+  text-align: left;
+  /* 2026-12-07：派单回执分两行（主句 + 补充事实），靠 `\n` 断行 —— 不让它挤成一坨 */
+  white-space: pre-line;
+  max-width: min(420px, calc(100vw - 32px));
+  box-shadow: var(--el-3);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+#toast b, #toast strong { font-weight: 600; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
 /* 2026-11-05 第 5 条之后撤销条在**左下角**，与 toast 不再抢同一个位置 ——
-   `#toast.has-undo { top: 70px }` 那条规则随之退休（留着只会让 toast 无缘无故跳一格）。 */
-#toast.success { background: var(--success-soft); color: var(--ok-text); border: 1px solid var(--success); }
-#toast.error { background: var(--danger-soft); color: var(--danger-text); border: 1px solid var(--danger-line); }
-#toast.info { background: var(--tint); color: var(--accent); border: 1px solid var(--accent-soft); }
+   `#toast.has-undo { top: 70px }` 那条规则随之退休（留着只会让 toast 无缘无故跳一格）。
+   2026-12-07：toast 已挪到右下角，与左下角撤销条彻底分开，这条历史包袱可以彻底删了。 */
+#toast.success { background: var(--success-soft); color: var(--ok-text); border: 1px solid var(--success); border-left-color: var(--success); }
+#toast.error { background: var(--danger-soft); color: var(--danger-text); border: 1px solid var(--danger-line); border-left-color: var(--danger); }
+#toast.info { background: var(--tint); color: var(--accent); border: 1px solid var(--accent-soft); border-left-color: var(--accent); }
 
 /* 撤销条（2026-10-21 暮雨第 1 条）——
    与 toast 的分工：toast 说“发生了什么”，这条给“还撤不撤得回”。所以它：
@@ -2387,7 +2431,12 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .vl-shell { position: fixed; inset: 0; background: rgba(60,65,80,0.42); z-index: 70;
   display: flex; align-items: center; justify-content: center; padding: 24px; }
 .vl-box { background: var(--card); border-radius: 12px; box-shadow: var(--el-3);
-  width: min(760px, 96vw); max-height: 88vh; overflow: auto; padding: 18px 20px 14px; display: flex;
+  /* 2026-12-07：760 → 860。上限提到 13、默认 12 之后，「顶栏（会显示在外面）」那一区
+     的 12 个块在 760 宽下会折第二个块到第二行（`· 成本` 单独一行），
+     而**它画的是"改完会变成的样子"** —— 折行会让人误以为顶栏也折了。
+     加宽到 860 让 12 个块一行排完；窗口窄时仍受 96vw 与 flex-wrap 兜底，
+     折行只是"多占一行"，不会挤坏。 */
+  width: min(860px, 96vw); max-height: 88vh; overflow: auto; padding: 18px 20px 14px; display: flex;
   flex-direction: column; gap: 12px; }
 .vl-head h3 { margin: 0 0 4px; font-size: 16px; }
 .vl-sub { font-size: 12px; color: var(--muted); line-height: 1.6; }
@@ -2487,13 +2536,15 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .bl-error { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
   color: var(--warning); background: var(--warning-soft); border: 1px solid var(--warning-line); }
 .bl-layer { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px;
-  background: var(--card); box-shadow: var(--shadow-card); }
+  background: var(--card); box-shadow: var(--shadow-card); max-width: 1100px; }
 .bl-layer-head { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
 .bl-layer-head em { font-style: normal; font-weight: 400; font-size: 12px; color: var(--muted); }
 .bl-empty { font-size: 14px; color: var(--muted); padding: 4px 0; }
 .bl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 0; border-top: 1px dashed var(--border); }
 .bl-row:first-of-type { border-top: 0; }
-.bl-days { flex: none; min-width: 48px; font-size: 12px; color: var(--warning-text); font-variant-numeric: tabular-nums; }
+/* 天数不用橙色（2026-12-06 用户：「天数别用橙色」）—— 「>21 天该问」那条橙色提示还在，
+   天数本身只是事实，不需要报警色；橙色留给真的需要动作的那一格。 */
+.bl-days { flex: none; min-width: 48px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .bl-title { font-size: 14px; color: var(--ink); }
 .bl-id { font-size: 12px; color: var(--muted); }
 .bl-ask { font-size: 12px; color: var(--warning-text); border: 1px solid var(--warning-line);
@@ -2510,24 +2561,189 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .bl-input { flex: 1; min-width: 160px; height: 30px; padding: 0 8px; font: inherit; font-size: 14px;
   color: var(--ink); background: var(--tint-2); border: 1px solid var(--border); border-radius: 6px; }
 .bl-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* ── 阻塞 v9（2026-12-06）：主清单 = 在等谁 ─────────────────────────────
+   一行 = 一面旗：A 在等 B → 下一张可推的卡；停摆/本周/谁挡谁收进下面的「其它」折叠。 */
+.bl-wait { padding: 10px 0; border-top: 1px dashed var(--border); }
+.bl-wait:first-of-type { border-top: 0; }
+.bl-wait-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.bl-wait .bl-days { margin-left: 0; }
+.bl-wait-next { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.bl-next-k { font-size: 12px; color: var(--muted); }
+.bl-next-card { padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px;
+  color: var(--accent); cursor: pointer; text-align: left; min-height: 28px; }
+.bl-next-card:hover { text-decoration: underline; }
+.bl-next-go { color: var(--muted); }
+.bl-next-none { font-size: 12px; color: var(--muted); }
+.bl-wait-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.bl-more { margin: 0 0 14px; padding: 10px 12px; border: 1px dashed var(--border);
+  border-radius: 12px; background: var(--tint-3); max-width: 1100px; }
+.bl-more-sum { cursor: pointer; font-size: 14px; color: var(--muted); min-height: 28px; }
+.bl-more-sum:hover { color: var(--ink); }
+.bl-more .bl-layer { margin: 10px 0 0; background: var(--card); }
+/* 2026-12-06：这一页第一句「挂旗是什么」——加它是因为用户真机上手时看不出这页在管什么 */
+.bl-explain { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--tint-3);
+  border: 1px solid var(--border); font-size: 14px; line-height: 1.7; color: var(--ink); }
+.bl-explain b { color: var(--accent); font-weight: 700; }
+/* 挂旗小表单：点「🚩 挂旗」后原地展开，不弹窗（弹窗会被当成又一个确认框） */
+.bl-flagform { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%;
+  margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--tint); border: 1px dashed var(--border); }
+.bl-flagform .bl-input { flex: 1 1 180px; min-width: 140px; }
+
+/* ── 正文写着在等（AI 推断 · 2026-12-09 卡 阻塞大改--阶段12…4998a755）──────
+   用户原话「阻塞还是废物功能根本用不了」：抽出来的依赖必须看得见、带出处、
+   一眼知道是 AI 推的，并且写回后能一键撤。基线（AGENTS.md 界面施工纪律）：
+   字号 ≥ 13 正文、可点元素 ≥ 28、焦点可见、左色条不靠颜色单独传意（还有「AI 推的」四个字）。 */
+.bl-ai-tag { font-size: 12px; color: var(--accent); border: 1px solid var(--accent);
+  background: var(--tint-2); padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
+.bl-inf { padding: 8px 0 8px 10px; border-top: 1px dashed var(--border); border-left: 3px solid var(--accent);
+  margin-left: 0; }
+.bl-inf:first-of-type { border-top: 0; }
+.bl-inf.is-promoted { border-left-color: var(--success); opacity: .82; }
+.bl-inf-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.bl-inf-title { font-size: 14px; color: var(--ink); font-weight: 600; }
+.bl-inf-quote { font-size: 13px; color: var(--ink); }
+.bl-inf-src { font-size: 12px; color: var(--muted); }
+.bl-inf-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.bl-inf-done { font-size: 13px; color: var(--muted); }
+.bl-inf-hint { font-size: 12px; color: var(--warning-text); }
+.bl-flagform-k { font-size: 12px; color: var(--muted); }
+/* ── 推荐执行（2026-12-06 · 跨项目短清单）──────────────────────────────
+   形状照抄 `docs/小样-推荐执行-20261206.html`：
+   一条推荐先做（带「为什么是它」）+ 最多 3 条建议事项 + 在等谁 + 这次不看折叠。
+   字号只用三档：16 标题 / 14 正文 / 12 次要（与本页守卫同一条线）。 */
+.today-view { width: 100%; max-width: 1100px; margin: 0; padding: 16px 14px 40px; font-size: 14px; color: var(--ink); }
+.today-head { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+.today-head-main { flex: 1; min-width: 0; }
+.today-head h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; }
+.today-sub { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.today-error { margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--danger-line);
+  border-radius: 10px; background: var(--danger-soft); color: var(--danger-text); font-size: 14px; }
+.today-hero { margin: 0 0 18px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 16px;
+  background: linear-gradient(135deg, var(--card) 0%, var(--tint-2) 100%); box-shadow: var(--shadow-card); }
+.today-hero-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.today-eyebrow { font-weight: 700; color: var(--accent); letter-spacing: .06em; }
+.today-chip { padding: 2px 7px; border-radius: 6px; background: var(--tint); color: var(--accent); font-size: 12px; }
+.today-status { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.today-ago { margin-left: auto; font-size: 12px; color: var(--muted); }
+.today-hero-title { margin: 10px 0 8px; font-size: 16px; line-height: 1.45; font-weight: 700; }
+.today-why { margin: 0 0 14px; font-size: 14px; line-height: 1.7; }
+.today-why b { margin-right: 6px; color: var(--muted); font-weight: 700; }
+.today-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); }
+.today-empty { margin: 0 0 18px; padding: 18px 20px; border: 1px dashed var(--border); border-radius: 14px;
+  background: var(--tint-3); font-size: 14px; }
+.today-empty b { font-size: 16px; }
+.today-empty-sub { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+.today-sec { margin: 0 0 18px; }
+.today-sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.today-sec-head b { font-size: 16px; }
+.today-sec-head span { font-size: 12px; color: var(--muted); }
+.today-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; margin-bottom: 8px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card); font: inherit;
+  font-size: 14px; color: var(--ink); cursor: pointer; text-align: left; min-height: 58px; }
+.today-row:hover { border-color: var(--accent-soft); }
+.today-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.today-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.today-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.today-row-title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-row-why { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-row-meta { display: flex; align-items: center; gap: 8px; flex: none; font-size: 12px; color: var(--muted); }
+.today-row-ago { color: var(--muted); }
+.today-tag { padding: 2px 7px; border-radius: 6px; font-size: 12px; background: var(--tint); color: var(--accent); }
+.today-arrow { font-size: 16px; color: var(--muted); }
+/* 状态色：推荐先做 / 建议事项共用一套（tk-* 只挂在本页，别跨页复用） */
+.today-dot.tk-unblock, .today-status.tk-unblock { background: var(--accent); color: var(--on-solid); }
+.today-tag.tk-unblock { background: var(--tint); color: var(--accent); }
+.today-dot.tk-decide { background: var(--warning); }
+.today-status.tk-decide { background: var(--warning-soft); color: var(--warn-text); }
+.today-tag.tk-decide { background: var(--warning-soft); color: var(--warn-text); }
+.today-dot.tk-verify { background: var(--success); }
+.today-status.tk-verify { background: var(--success-soft); color: var(--ok-text); }
+.today-tag.tk-verify { background: var(--success-soft); color: var(--ok-text); }
+.today-dot.tk-doing { background: var(--info); }
+.today-status.tk-doing { background: var(--info-soft); color: var(--info-text); }
+.today-tag.tk-doing { background: var(--info-soft); color: var(--info-text); }
+.today-dot.tk-rework { background: var(--danger); }
+.today-status.tk-rework { background: var(--danger-soft); color: var(--danger-text); }
+.today-tag.tk-rework { background: var(--danger-soft); color: var(--danger-text); }
+.today-dot.tk-next { background: var(--muted); }
+.today-status.tk-next { background: var(--tint); color: var(--accent); }
+.today-tag.tk-next { background: var(--tint); color: var(--accent); }
+.today-wait { margin: 0 0 14px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; background: var(--card); }
+.today-wait-head { margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .06em; }
+.today-wait-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; margin-bottom: 6px; }
+.today-wait-who { font-weight: 700; }
+.today-wait-in { color: var(--muted); }
+.today-wait-note { font-size: 12px; color: var(--muted); }
+.today-wait-next { margin-left: auto; font-size: 12px; color: var(--accent); }
+.today-wait-empty { margin: 0; font-size: 14px; color: var(--muted); }
+.today-wait-more { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.today-fold { margin-top: 14px; }
+.today-fold-btn { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent;
+  font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; min-height: 28px; text-align: left; }
+.today-fold-act { color: var(--accent); }
+.today-fold-body { margin-top: 8px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; background: var(--tint-3); }
+.today-fold-note { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+.today-fold-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 0; border: 0;
+  background: transparent; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; text-align: left; }
+.today-fold-row:hover .today-fold-title { text-decoration: underline; }
+.today-fold-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-fold-proj { font-size: 12px; color: var(--muted); }
+@media (max-width: 900px) { .today-wait-next { margin-left: 0; } }
 /* 作战计划（0.6.0 P1）：三块缺一即红；三个动作恰好三个 */
 /* 2026-12-05（版式）：作战计划原来 max-width:1080 + 居中，左右各留 ~170 空白，
    与上方「阻塞依赖 / 新建项目」全宽条对不齐；改成与其他视图一致的全宽 + 14 边距。 */
 .plan-view { width: 100%; max-width: none; margin: 0; padding: 12px 14px 40px; }
 /* 全宽后长文一行 ~140 字读不动：文字块限 1100，仍左对齐（不再整页居中留白） */
-.plan-now, .plan-how, .plan-ref, .plan-pending { max-width: 1100px; }
+.plan-ref, .plan-pending { max-width: 1100px; }
 .plan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }.plan-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
 .plan-sub { font-size: 14px; color: var(--muted); }
-/* 2026-12-02：首屏三问 —— 这页干什么 / 现在是哪张 / 下一步点哪。
-   用户原话：「作战计划页的那堆东西我根本看不懂，我到现在都不知道那些到底是做什么的。」
-   只加一块，原有内容一块不动；字号只两档（13 正文 / 12 辅助），不再往下掉。 */
-.plan-now { margin: 0 0 12px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
-  background: var(--tint); color: var(--ink); font-size: 14px; line-height: 1.6; }
-.plan-now-what b { color: var(--accent); }
-.plan-now-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 5px; }
-.plan-now-k { font-size: 12px; color: var(--muted); }
-.plan-now-next { color: var(--ink); }
-.plan-now-none { color: var(--muted); font-size: 14px; }
+/* ── 2026-12-06 深度重做：现在 / 接下来 / 以后 三栏 ─────────────────────
+   形状照抄 `docs/小样-推荐执行-20261206.html`（用户拍板：「比之前好多了。可以先按这个来」）。
+   每张卡只写三句：做什么 / 为什么（现在或排这里）/ 做完算什么样；
+   判据收进「AI 自检」药丸，技术方案 / 照抄点 / 判据原文退到「全部阶段」。 */
+/* ⚠ 这句是 `.plan-lanes` 的**第一个 grid 子项**：不跨列的话它自己占第一格，
+   把「现在」挤到第二列、「以后」挤到第二行 —— 2026-12-06 截图里就是这么崩的。 */
+.plan-lead { grid-column: 1 / -1; max-width: 1320px; margin: 0 0 14px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.plan-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; max-width: 1320px; }
+.plan-lane { min-width: 0; }
+.plan-lane-later { min-width: 0; }
+.plan-lane-h { display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
+  font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .06em; }
+.plan-lane-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.plan-lane-now .plan-lane-dot { background: var(--accent); }
+.plan-lane-next .plan-lane-dot { background: var(--info); }
+.plan-card { padding: 14px; margin: 0 0 10px; min-width: 0; font-size: 14px; color: var(--ink);
+  border: 1px solid var(--border); border-radius: 14px; background: var(--card); box-shadow: var(--shadow-card); }
+.plan-card-hot { border-color: var(--accent-soft); background: linear-gradient(180deg, var(--card), var(--tint-2)); }
+.plan-card-sm { cursor: pointer; }
+.plan-card-sm:hover { border-color: var(--accent-soft); }
+.plan-card-sm:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.plan-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; }
+.plan-hill { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.plan-hill.up { background: var(--warning-soft); color: var(--warn-text); }
+.plan-hill.down { background: var(--success-soft); color: var(--ok-text); }
+.plan-check-pill { margin-left: auto; padding: 2px 8px; border-radius: 999px;
+  background: var(--bg); color: var(--muted); font-size: 12px; }
+.plan-card-title { margin: 0 0 8px; font-size: 16px; line-height: 1.45; font-weight: 700; color: var(--ink); }
+.plan-card-line { margin: 0 0 6px; font-size: 14px; line-height: 1.65; }
+.plan-card-line b { margin-right: 6px; color: var(--muted); font-weight: 700; }
+.plan-card-sub { font-size: 12px; color: var(--muted); }
+.plan-card-miss { margin: 8px 0 0; padding: 6px 9px; border-radius: 8px;
+  background: var(--danger-soft); color: var(--danger-text); font-size: 12px; }
+.plan-card-empty { margin: 0 0 10px; padding: 14px; color: var(--muted); }
+.plan-card-empty b { display: block; margin-bottom: 4px; font-size: 16px; color: var(--ink); }
+.plan-card-empty p { margin: 0; font-size: 14px; line-height: 1.65; }
+.plan-later { padding: 14px; border: 1px dashed var(--border); border-radius: 12px;
+  background: var(--tint-3); font-size: 14px; color: var(--muted); }
+.plan-later b { display: block; margin-bottom: 4px; font-size: 16px; color: var(--ink); }
+.plan-later p { margin: 0 0 8px; font-size: 14px; line-height: 1.65; }
+.plan-later-more { padding: 0; border: 0; background: transparent; font: inherit;
+  font-size: 14px; color: var(--accent); cursor: pointer; min-height: 28px; }
+.plan-later-more:hover { text-decoration: underline; }
+.plan-hero-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.plan-hero-jumps { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.plan-hero-text { margin-top: 10px; }
+@media (max-width: 1000px) { .plan-lanes { grid-template-columns: 1fr; } }
 /* 2026-12-03：首屏「另有 N 条规划备忘待读 / N 份草案」—— 它们不在看板里，
    所以必须在第一屏点名，并且点一下就滚到那一块（原来只在页面最底下，等于没有入口）。 */
 .plan-jump { padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px;
@@ -2549,41 +2765,10 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-ref .plan-ref-act { flex: none; font-size: 12px; color: var(--accent); }
 .plan-ref-body { padding-top: 10px; }
-/* 推进条（2026-12-02）：跨页签常驻的一行只读进度。
-   为什么要常驻：用户原话「整个方寸里没有任何一处能让我看做到哪一步」——
-   它必须不点开任何页面就能看见，所以放在顶栏下面、任务条上面。
-   只做一行（不换行成块）：换行就变成又一条"大字横幅"，那是他讨厌的东西。 */
-.progress-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 5px 12px; margin: 0; font-size: 12px; line-height: 1.6;
-  background: var(--tint); border-bottom: 1px solid var(--border); color: var(--ink);
-  cursor: pointer; }
-.progress-strip:hover { background: var(--tint-3); }
-.progress-strip .ps-label { font-size: 12px; font-weight: 700; color: var(--accent);
-  border: 1px solid var(--accent-soft); border-radius: 999px; padding: 0 7px; }
-.progress-strip .ps-text { color: var(--ink); }
-.progress-strip .ps-next { color: var(--muted); }
-.progress-strip .ps-go { margin-left: auto; color: var(--accent); font-size: 12px; }
-/* 2026-12-03：常驻条必须能收（用户：「永远消不掉，纯烦人」）。
-   28×28 触达，hover 才显形 —— 平时不抢"去计划页处理 →"的注意力。 */
-.progress-strip .ps-x { flex: none; width: 28px; height: 28px; padding: 0; margin-left: 4px;
-  border: 1px solid transparent; border-radius: 6px; background: transparent;
-  color: var(--muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
-.progress-strip .ps-x:hover { color: var(--ink); background: var(--card); border-color: var(--border); }
-/* 缺数据时**不装作正常**：左侧标签变警示色，title 里写清缺什么 */
-.progress-strip.ps-missing .ps-label { color: var(--warning); border-color: var(--warning); }
-.plan-how { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
-  background: var(--tint); color: var(--ink); font-size: 14px; line-height: 1.75; }
-.plan-how b { color: var(--accent); }
-/* 折叠态（2026-11-12）：说明只在需要时展开 —— 首屏留给"还有哪几格等我"。 */
-.plan-how.folded { padding: 0; border-style: dashed; background: transparent; }
-.plan-how-toggle {
-  width: 100%; text-align: left; cursor: pointer; font: inherit; font-size: 14px;
-  color: var(--muted); background: transparent; border: 0; padding: 7px 10px;
-  display: flex; align-items: center; gap: 8px;
-}
-.plan-how-toggle:hover { color: var(--ink); }
-.plan-how-more { margin-left: auto; font-size: 12px; color: var(--accent); }
-.plan-how-body { padding: 0 10px 8px; }
+/* 推进条（2026-12-02 建 / 2026-12-09 删）：用户拍板「删除，本来就是废物功能」。
+   样式随组件一起下线 —— 留一段死样式，下次改顶栏的人还会以为它还在。 */
+/* 2026-12-06：`.plan-how*` 整组删掉 —— 它对应的模板块（v-if="false" 的「怎么用」）这轮已删，
+   样式留着只会让下一个人以为界面上还有那个折叠条。 */
 /* 草案行（2026-11-25 改）：**一份草案一行、全部平铺**。
    原来按项目分组（.pd-group 那一套），暮雨 2026-11-19 反馈「fangcun-base 那一组
    太难找了，三分钟才打开」—— 分组让他要先猜项目再展开。现在行内直接给
@@ -2640,7 +2825,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
   padding: 0 0 0 8px; border-left: 2px solid var(--line-2);
   font-size: 13px; color: var(--ink); }
 .pm-sum-k { flex: none; font-size: 12px; color: var(--muted); }
-.pm-sum-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-sum-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .pm-sum-n { flex: none; font-size: 12px; color: var(--muted); border: 1px solid var(--border);
   background: transparent; padding: 0 6px; border-radius: 999px; }
 /* 方案拷问（2026-12-05）：缺几问一眼看见 —— 只标红，不弹框（闸在 agent 入口） */
@@ -2942,6 +3127,39 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 }
 .aq-btn:disabled .aq-n { color: var(--muted); background: var(--info-soft); }
 .aq-hint { color: var(--muted); font-size: 12px; margin-left: auto; }
+
+/* 真规划阶段（2026-12-08 · 卡 1207-1/2/3）
+   为什么单开一块而不是复用 .rp-batch：批次的形状是"几条卡 + 进度"，阶段的形状是
+   "一段要做什么 + 派过没有 + 派给谁做" —— 复用那套只会又变回"按前缀算的 4 档"。 */
+.roadmap-plan { margin-bottom: 14px; }
+.rm-plan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.rm-plan-head b { font-size: 13px; font-weight: 700; color: var(--ink); }
+.rm-plan-head em { font-size: 12px; font-style: normal; color: var(--muted); }
+.rm-plan-proj { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--shadow-card); }
+.rm-plan-projname { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+.rm-plan-file { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.rm-plan-trunc { font-size: 12px; font-style: normal; color: var(--warn-text); }
+.rm-stage { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; font-size: 13px; }
+.rm-stage + .rm-stage { margin-top: 2px; }
+.rm-stage:hover { background: var(--tint); }
+.rm-stage-id { font-weight: 700; color: var(--accent); min-width: 30px; }
+.rm-stage-title { color: var(--ink); flex: 1 1 240px; min-width: 0; }
+.rm-stage-done .rm-stage-title { color: var(--muted); text-decoration: line-through; }
+.rm-stage-review { background: var(--warning-soft); border-color: var(--warning-line); }
+.rm-stage-frozen { background: var(--success-soft); border-color: var(--success); }
+/* 回执四态：跑完 / 在跑 / 失败 / 读不到（颜色只用来分组，判定看文字）
+   ⚠ 这里是 13px 不是 11px：全局基线要求正文 ≥13（ui-loop 的硬判据），
+     第一版写 11 是在开一个"没人该看的小字"的口子（截图目检抓到的）。 */
+.rm-stage-receipt { font-size: 13px; color: var(--muted); flex: 1 1 320px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-stage-receipt.rr-done { color: var(--ok-text); }
+.rm-stage-receipt.rr-running { color: var(--warn-text); }
+.rm-stage-receipt.rr-failed { color: var(--danger-text); }
+.rm-stage-receipt.rr-unknown { color: var(--muted); font-style: italic; }
+.rm-stage-receipt.rr-none { color: var(--muted); opacity: .8; }
+.rm-stage-go { flex: 0 0 auto; }
 
 /* Roadmap view */
 .roadmap-view { flex: 1; display: flex; flex-direction: column; padding: 14px; overflow-y: auto; }
@@ -3404,6 +3622,12 @@ button[data-cost]::after {
   background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: 8px;
   padding: 7px 10px; color: var(--warn-text);
 }
+/* 2026-12-06：权限指路（所有花钱动作共用一行）。用 info 色 —— 它不是警告，是"这一步由谁决定"。 */
+#cost-confirm-modal .hint.hint-perm {
+  background: var(--info-soft); border: 1px solid var(--info-line); border-radius: 8px;
+  padding: 7px 10px; color: var(--info-text);
+}
+#cost-confirm-modal .hint.hint-perm b { color: var(--info-text); }
 #cost-confirm-modal .chk { display: block; margin-top: 10px; font-size: 12px; color: var(--muted); }
 
 /* Policy（方针区） */
@@ -5496,6 +5720,26 @@ button[data-cost]::after {
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 12px; font-weight: 700; color: var(--ink);
 }
+/* ── 架构草稿收件箱（2026-12-06）─────────────────────────────────────────
+   顶栏「草稿 N」+ 浮层清单。用户原话：「天天提示我有 DSH 草稿还没收，根本没做收件箱入口」。 */
+.arch-inbox-chip { display: inline-flex; align-items: center; gap: 6px; }
+.arch-inbox-chip .arch-inbox-n {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--accent); color: var(--on-solid); font-size: 12px; font-weight: 700; line-height: 18px;
+}
+/* z-index 同 .todo-pop：reka-ui 会读走它写外层 wrapper，不写会被看板列压住 */
+.arch-inbox-pop { min-width: 300px; max-width: 420px; padding: 6px; z-index: 62;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--el-3); }
+.arch-inbox-pop .aip-head { padding: 6px 8px 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.arch-inbox-pop .aip-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 14px; color: var(--ink); text-align: left; cursor: pointer;
+}
+.arch-inbox-pop .aip-row:hover { background: var(--tint); }
+.arch-inbox-pop .aip-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arch-inbox-pop .aip-go { flex: none; font-size: 12px; color: var(--accent); }
 .todo-pop .todo-t { flex: 1 1 auto; }
 .todo-pop .todo-go { flex: none; font-size: 12px; color: var(--accent); }
 .mem-pick { display: inline-flex; align-items: center; margin-right: 2px; cursor: pointer; }
