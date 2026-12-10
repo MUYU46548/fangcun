@@ -216,7 +216,7 @@ def build(pack, exc, quotes_list):
 
 def render(project, qs, today):
     L = []
-    L.append('# %s · %s：%d 题（规则扫出来的，不含模型出的软问题）' % (project, today, len(qs)))
+    L.append('# %s · %s：%d 题（规则扫硬事实 + 模型补方向题）' % (project, today, len(qs)))
     L.append('')
     L.append('**项目**：%s' % project)
     L.append('**使用边界**：这卷只定「现状里这几条硬事实怎么办」；答完由 agent 落成决定或已排除，不直接派活。')
@@ -232,10 +232,38 @@ def render(project, qs, today):
     return '\n'.join(L)
 
 
+def load_soft(path):
+    """模型补的软问题（2026-12-10 · 决定 B1=C 的模型那半边）。
+
+    方寸不自带模型，所以这里不调模型：模型（DSH 里的 agent）读现状包后把题写成 JSON，
+    再由本脚本合并进卷。JSON 形如：
+      [{"nav":"方向","ask":"...","opts":[["A","...","代价..."],["B","...","代价..."]],
+        "src":"现状包 §1","line":"选 A 之后什么情况算违规"}]
+    """
+    if not path or not os.path.isfile(path):
+        return []
+    try:
+        rows = json.load(io.open(path, encoding='utf-8'))
+    except Exception as e:
+        print('软问题 JSON 读不了：%s' % e)
+        return []
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        ask = str(r.get('ask') or '').strip()
+        opts = r.get('opts') or []
+        if not ask or len(opts) < 2:
+            continue
+        out.append(q('S%02d' % (len(out) + 1), str(r.get('nav') or '方向'), ask,
+                     [(str(o[0]), str(o[1]), str(o[2])) for o in opts if len(o) >= 3],
+                     str(r.get('src') or '模型读现状包'), str(r.get('line') or '答完后这条必须能落成决定或已排除，否则算没锁死')))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--project', required=True)
     ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--soft', default='', help='模型补的软问题 JSON（可选）')
     ap.add_argument('--data', default=ROOT, help='数据根（默认仓库根，其下有 task-data/）')
     args = ap.parse_args()
 
@@ -245,6 +273,7 @@ def main():
         return 2
 
     qs = build(pack, excluded_text(), quotes(args.data))
+    qs.extend(load_soft(args.soft))
     if not qs:
         print('没有硬问题可问（现状包里的硬事实都已被排除/答过）—— 剩下的要靠模型补软问题。')
         return 0
