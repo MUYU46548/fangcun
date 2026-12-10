@@ -357,6 +357,38 @@ def main():
     n_pkg = pre_src.count('"desktop", "pkg"')
     check("★ 守卫：release-precheck.py 两处都查 desktop/pkg", n_pkg == 2, f"count={n_pkg}")
 
+    # ── 10. 欠账底数：JSON 编码对不上时不许拿 `?` 冒充数字（2026-12-10）──
+    # 现场：check-promises.py 按 cp936 写 JSON，release-precheck.py 按 UTF-8 解 →
+    # 中文键全成替换字符 → 四个 `?` 还照样 OK。这里用假子进程复现两种编码。
+    def fake_promises_repo(tag, encoding):
+        _, w = make_repo(tag)
+        scripts = os.path.join(w, "scripts")
+        os.makedirs(scripts)
+        with open(os.path.join(scripts, "check-promises.py"), "w", encoding="utf-8") as f:
+            f.write(
+                "import json, sys\n"
+                "payload = {'ok': True, 'inventory': {'未完成卡': 7, '日志下一步': 3,"
+                " '计划卡待办': 2, '合计': 12}, 'nextSteps': {'仍未接': 0}, 'problems': []}\n"
+                "sys.stdout.buffer.write(json.dumps(payload, ensure_ascii=False).encode(%r))\n" % encoding
+            )
+        git("add", "-A", cwd=w)
+        git("commit", "-q", "-m", "fake promises", cwd=w)
+        return w
+
+    w13 = fake_promises_repo("promises-gbk", "cp936")
+    rc, out = precheck(w13)
+    check("★ 欠账底数：子进程按 cp936 输出时明说“读不出来”，不许拿 ? 冒充",
+          "欠账底数读不出来" in out and "欠账底数：未完成卡 ?" not in out,
+          f"rc={rc} out={out[-400:]}")
+    check("★ 欠账底数：读不出来时点名缺了哪些键（不是一句空话）",
+          "缺键" in out and "未完成卡" in out, out[-300:])
+
+    w14 = fake_promises_repo("promises-utf8", "utf-8")
+    rc, out = precheck(w14)
+    check("★ 欠账底数：UTF-8 正常时逐项报真数（7 / 3 / 2 / 12）",
+          "未完成卡 7" in out and "日志下一步 3" in out and "计划卡 2" in out and "合计 12" in out,
+          f"rc={rc} out={out[-400:]}")
+
     print(f"\n通过 {PASS} / 失败 {FAIL}")
     return 1 if FAIL else 0
 

@@ -391,11 +391,22 @@ def check_promises(repo):
         return E_OK, [f"欠账体检跑不起来（{type(e).__name__}: {e}）—— 不等于没有欠账"]
     inv = data.get("inventory") or {}
     ns = data.get("nextSteps") or {}
-    lines.append(
-        "欠账底数：未完成卡 %s · 日志下一步 %s · 计划卡 %s · 合计 %s"
-        % (inv.get("未完成卡", "?"), inv.get("日志下一步", "?"),
-           inv.get("计划卡待办", "?"), inv.get("合计", "?"))
-    )
+    required = ("未完成卡", "日志下一步", "计划卡待办", "合计")
+    missing = [k for k in required if k not in inv]
+    if missing:
+        # 2026-12-10 · 原来这里打印四个 `?` 还照样 OK —— 闸门自己不报数还报通过。
+        # 缺键 = 子进程输出编码/解析对不上（check-promises 曾按 cp936 写、这里按 UTF-8 解），
+        # 必须说“读不出来”，不许拿 `?` 冒充数字，也不许静默。
+        lines.append(
+            "欠账底数读不出来（check-promises 的 JSON 缺键：%s）—— 不等于没有欠账"
+            % "、".join(missing)
+        )
+        lines.append("⚠ 欠账体检自身读数可疑：输出编码/解析对不上，别把这条当“0 欠账”")
+    else:
+        lines.append(
+            "欠账底数：未完成卡 %s · 日志下一步 %s · 计划卡 %s · 合计 %s"
+            % (inv["未完成卡"], inv["日志下一步"], inv["计划卡待办"], inv["合计"])
+        )
     undisposed = ns.get("仍未接")
     if undisposed:
         lines.append(

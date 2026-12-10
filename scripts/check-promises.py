@@ -39,6 +39,17 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# 2026-12-10 · 发版体检「欠账底数 ?」的真因：
+# 本脚本的 `--json` 走 `print()`，默认按控制台/管道编码（本机 cp936）写出；
+# 而 `release-precheck.py` 按 UTF-8 解子进程 stdout → 中文键全变替换字符，
+# `inv.get("未完成卡")` 全部落空 → 四个 `?` 还照样 OK。
+# 这里钉死 UTF-8（与 release-precheck.py 第 41 行同一做法）；纯 ASCII 控制台不受影响。
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:  # noqa: BLE001 —— 没有 stdout（pythonw）/ 老版本 Python 就保持原样
+    pass
+
+
 
 def _console_safe(text):
     """把控制台打不出的字符降级，别让"闸报了欠账"变成"闸自己崩了"。
