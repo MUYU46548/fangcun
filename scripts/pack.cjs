@@ -166,6 +166,20 @@ function main() {
     }
   }
 
+  // ⓪b README 版本闸（2026-12-10 · 卡 `readme-写当前版本-079而真源是-0de18800` 的「还没做」第一条）：
+  //    那道 check 原来只是一条"要人记得跑"的守卫 —— 忘了就永远绿。发版前必须过，所以钉在这里，
+  //    与版本体检同一个位置、同一种失败方式（红就退出 1，不许"打了包才发现 README 在撒谎"）。
+  {
+    const rp = spawnSync(process.execPath, [path.join(__dirname, 'test', 'check-readme-version.cjs')], {
+      cwd: path.resolve(__dirname, '..'), stdio: 'inherit',
+    })
+    if (rp.status !== 0) {
+      log('✗ README 的「当前版本 / 实测项数」和真源对不上。修：改 README.md 那几行'
+        + '（node scripts/test/check-readme-version.cjs 会指名差在哪），再打')
+      process.exit(1)
+    }
+  }
+
   // ① 清掉上一轮的暂存目录
   //    ⚠ 2026-11-07 实测补：**"被占 1 个文件"就足够让这一轮必挂** ——
   //    electron-builder 自己在 `win-unpacked.tmp\resources\default_app.asar` 上会 unlink，
