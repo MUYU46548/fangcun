@@ -285,7 +285,18 @@ def main():
         return 0
 
     os.makedirs(os.path.join(ROOT, DECK_DIR), exist_ok=True)
-    path = os.path.join(ROOT, DECK_DIR, '%s-%s-规则题.md' % (dt.date.today().strftime('%m%d'), args.project))
+    # ⚠ 2026-12-10 栽过：把新题塞进**已批准**的卷里，界面按「已批准」归组，用户刷新也看不到。
+    # 规矩：已答过 / 已批准的卷一个字都不许改；新题另起一卷（-2 / -3 …）。
+    base = '%s-%s' % (dt.date.today().strftime('%m%d'), args.project)
+    stem, i = base, 1
+    while True:
+        cand = os.path.join(ROOT, DECK_DIR, '%s.md' % stem)
+        ans = os.path.join(ROOT, DECK_DIR, '%s.answers.json' % stem)
+        if not os.path.exists(cand) and not os.path.exists(ans):
+            break
+        i += 1
+        stem = '%s-%d' % (base, i)
+    path = os.path.join(ROOT, DECK_DIR, '%s.md' % stem)
     with io.open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
     print('已写 %s（%d 题 · %d 字）' % (path, len(qs), len(text)))
