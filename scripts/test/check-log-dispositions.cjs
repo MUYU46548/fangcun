@@ -74,6 +74,32 @@ function mutateFirst(fn) {
   return r
 }
 
+/**
+ * 找一条**真的被算进核销数**的行（2026-12-10 修）。
+ *
+ * 原来是"第一条能解析的行"—— 但文件里 166 行只有 156 行被计入（重复 / 序号对不上真实条目 /
+ * 已过期的旧账都能解析却不算数）。拿那种行造坏，核销数根本不动，于是 ①②④ 三条反例
+ * **红得毫无意义**：不是"闸没咬住"，是"反例打在了死行上"。
+ *
+ * 判据：把它的 evidence 改坏，核销数应该 -1；不变就换下一行。
+ */
+function findLiveRow() {
+  const lines = orig.trim().split(/\r?\n/).filter(Boolean)
+  for (let i = 0; i < lines.length; i++) {
+    let row = null
+    try { row = JSON.parse(lines[i]) } catch { continue }
+    if (!row || !row.log || !Number.isInteger(Number(row.n))) continue
+    const probe = Object.assign({}, row, { evidence: '已做' })
+    const tmp = lines.slice()
+    tmp[i] = JSON.stringify(probe)
+    fs.writeFileSync(P, tmp.join('\n') + '\n', 'utf8')
+    const r = runStats()
+    restore()
+    if (r.agent === base.agent - 1) return { idx: i, row }
+  }
+  return null
+}
+
 let failed = 0
 function check(name, cond, detail = '') {
   if (cond) console.log('PASS  ' + name)
@@ -86,16 +112,33 @@ check('基线：两个数都读得出来（读成 0/NaN 就是读坏了）',
   Number.isFinite(base.agent) && Number.isFinite(base.uncovered) && base.agent > 0,
   JSON.stringify(base))
 
+// ── 找一条**真的被计入**的行（否则反例打空：2026-12-10 实测，拿死行造坏 → 数不动 → 假红）──
+const live = findLiveRow()
+check('基线：找得到一条"改坏它核销数就会 -1"的核销行（找不到 = 反例打不到真身）',
+  !!live, live ? ('第 ' + (live.idx + 1) + ' 行 · ' + live.row.log + ' #' + live.row.n) : '166 行里没有一条验得动')
+
+/** 改**那条活行**的某个字段，跑一次，还原 */
+function mutateLive(fn) {
+  const lines = orig.trim().split(/\r?\n/).filter(Boolean)
+  const row = JSON.parse(lines[live.idx])
+  fn(row)
+  lines[live.idx] = JSON.stringify(row)
+  fs.writeFileSync(P, lines.join('\n') + '\n', 'utf8')
+  const r = runStats()
+  restore()
+  return r
+}
+
 // ── ① 证据太短 ─────────────────────────────────────────────────────────
 {
-  const r = mutateFirst((row) => { row.evidence = '已做' })
+  const r = live ? mutateLive((row) => { row.evidence = '已做' }) : {}
   check('① 证据少于门槛 → 不算核销（核销 -1、欠账 +1）',
     r.agent === base.agent - 1 && r.uncovered === base.uncovered + 1, JSON.stringify(r))
 }
 
 // ── ② 类别不在白名单 ───────────────────────────────────────────────────
 {
-  const r = mutateFirst((row) => { row.kind = '随便写的' })
+  const r = live ? mutateLive((row) => { row.kind = '随便写的' }) : {}
   check('② 类别不在白名单 → 不算核销（核销 -1、欠账 +1）',
     r.agent === base.agent - 1 && r.uncovered === base.uncovered + 1, JSON.stringify(r))
 }
@@ -111,7 +154,7 @@ check('基线：两个数都读得出来（读成 0/NaN 就是读坏了）',
 
 // ── ④ 序号指向不存在的条目 ────────────────────────────────────────────
 {
-  const r = mutateFirst((row) => { row.n = 9999 })
+  const r = live ? mutateLive((row) => { row.n = 9999 }) : {}
   check('④ 序号指向不存在的条目 → 不生效（核销 -1、欠账 +1）',
     r.agent === base.agent - 1 && r.uncovered === base.uncovered + 1, JSON.stringify(r))
 }

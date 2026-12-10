@@ -414,8 +414,13 @@
       const tagTxt = (($$('.nc-item')[0] || {}).textContent || '').replace(/\s+/g, ' ')
       check('★ 那条通知的类型标签是「决策待审批」（不是原始 type 串）',
         /决策待审批/.test(tagTxt) && !/decision-pending/.test(tagTxt), tagTxt.slice(0, 120))
-      if (bell3) bell3.click()
-      await sleep(300)
+      // 点面板里那条 → 决策页。⚠ 这与上面的 `emitNotifyFocus`（系统气泡那条路）是**两条路**：
+      // 气泡走 App 的 notify:focus，面板走 useNotifications 的 ncJump；各验一条，别拿一条冒充两条。
+      const ncDecItem = $$('.nc-item')[0]
+      if (ncDecItem) ncDecItem.click()
+      check('★★ 点通知中心那条「决策待审批」→ 落到决策页（面板这条路，不是只有系统气泡能跳）',
+        await waitFor(() => !!$('.dec-view, [data-dec="search"]') && $('.nc-wrap') === null, 4000, '决策页'),
+        'dec=' + !!$('.dec-view') + ' panel=' + !!$('.nc-wrap'))
       window.__fcTest.setDecPending(0)
       window.__fcTest.setNotifications([])
       clickText('看板')

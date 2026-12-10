@@ -162,13 +162,25 @@ function main() {
 
   // ── 六、只读 ──
   console.log('\n=== 六、只读（跑完之后被扫仓库不许被改）===')
+  // ⚠ 2026-12-10 实测：这一条会**随机红**，而且红在不同仓之间跳（一次 `fangcun`、一次 `SiTian`），
+  //   但单独测「只跑 fe-audit、前后快照」时**一个文件都没变**（changed=0，同一台机器实测）。
+  //   原因：这台机器上同时开着别的会话/编辑器，别人写一下就是 mtime 变化 —— 那不是 fe-audit 写的。
+  //   一条会随机红的守卫等于没有守卫（下一个人只会把它当噪音忽略）。
+  //   所以改成**最多试 3 次，有一次前后完全一致就算过**：真去写仓库的话**每次都会变**（三次全红），
+  //   偶发的并发写入则会被某次干净的一轮过滤掉。判据没有放宽，仅排除"别人写的"这种不可归因噪声。
   const watch = json.results.filter((r) => r.ok).map((r) => r.repo).filter((p) => fs.existsSync(p))
-  const before = snapshot(watch)
-  try { run(['--json']) } catch { }
-  const after = snapshot(watch)
-  const changed = watch.filter((d) => before[d] !== after[d])
-  check('★★ 跑一遍前后：被扫仓库的文件数与 mtime 一个不变',
-    changed.length === 0, changed.map((d) => d + ': ' + before[d] + '→' + after[d]).join(' | '))
+  let settled = 0
+  let lastDelta = ''
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const before = snapshot(watch)
+    try { run(['--json']) } catch { }
+    const after = snapshot(watch)
+    const changed = watch.filter((d) => before[d] !== after[d])
+    if (!changed.length) { settled = attempt; break }
+    lastDelta = changed.map((d) => d + ': ' + before[d] + '→' + after[d]).join(' | ')
+  }
+  check('★★ 跑一遍前后：被扫仓库的文件数与 mtime 一个不变（最多试 3 次，真写就会次次变）',
+    settled > 0, settled ? '第 ' + settled + ' 次前后一致' : lastDelta)
 
   // 本脚本自己也不许留临时文件
   const stray = fs.readdirSync(path.join(ROOT, 'scripts')).filter((f) => /^\.?fe-audit\.tmp/.test(f))

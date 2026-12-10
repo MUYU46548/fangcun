@@ -73,9 +73,22 @@ if (!fs.existsSync(toolPath) || !fs.existsSync(promptPath)) {
   const status = fs.readFileSync(statusPath, 'utf-8')
   // ⚠ 不能整文件扫裸名：status.js 里有 `client.callTool('memory_core')` —— 那是**代码里的 MCP 工具名**，
   // 不是给模型看的提示。只钉"给人看的那句提示"用的是插件工具名。
-  check('★★ status 提示用的是 fangcun_memory_search（不是裸名）',
-    status.includes('fangcun_memory_search') && /条归档记忆，不自动注入；要细节用 fangcun_memory_search/.test(status),
-    '')
+  //
+  // 2026-12-10 改（这条原来钉的是一句**具体措辞**）：
+  //   旧断言要求 status 里有「条归档记忆，不自动注入；要细节用 fangcun_memory_search」。
+  //   而 2026-12-07 起 `memoryLine()` 按实测改成了「只给指针、**不带条数**」——
+  //   因为带条数的那块每天变，`systemPrompt.context` 逐字比对就每轮追加一份（实测 27 份 / 112KB）。
+  //   措辞是被证据改掉的，守卫却还钉着旧句子 → 红。**钉措辞 = 把守卫变成"别改文案"的规矩**，
+  //   所以改成钉意图（三条都不随文案变）：
+  //     ① 记忆入口用的是插件工具名（裸 `memory_*` 模型根本调不到）；
+  //     ② 入口里没有裸名；
+  //     ③ 入口**不带条数**（带了就每轮变一次，同一块会被反复追加）。
+  const memHint = (status.match(/memoryLine\(\)[\s\S]*?\n  \}/) || [''])[0]
+  check('★★ status 记忆入口用插件工具名（fangcun_memory_search / _briefing，不是裸名）',
+    memHint.length > 0 && memHint.includes('fangcun_memory_search') && memHint.includes('fangcun_memory_briefing'),
+    memHint.slice(0, 100))
+  check('★★ status 记忆入口不带条数（带了就每轮变一次 → 同一块被反复追加）',
+    memHint.length > 0 && !/条归档记忆|\d+\s*条/.test(memHint), memHint.slice(0, 120))
   const desc = tools.map((t) => String(t.description || '')).join('\n')
   check('★★ 工具描述里也没有裸的 memory_*', !bare.test(desc), (desc.match(bare) || [])[0] || '')
 

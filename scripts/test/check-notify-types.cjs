@@ -79,6 +79,14 @@ const TIMER_ALLOW = {
   'desktop/src/main/services/idleReminder.ts':
     '2026-10-17 拍板：挂机提醒是独立机制（一次挂机最多弹一次 / 只系统通知 / 不写通知中心库），'
     + '刻意不进 notifier 的 60s 扫描；并进去会变成“一堆噪音”',
+  // 2026-12-10 补：这个 setInterval（1.5s）**不是通知**，是派单看门狗 ——
+  // 盯着 `.dispatch-dsh` 队列里的文件有没有被插件取走，取走就把那份日志标「进行中」。
+  // 为什么不并进 notifier：它要的是**秒级**（派完单立刻切去 DSH 看，回来日志得已经是进行中），
+  // 而 notifier 是 60s 一拍的通知扫描；两者周期差 40 倍，并进去要么拖慢台账、要么把通知变噪音。
+  // 它一次 `pushNotification` 都没调（上面第 ③ 条断言也证明了这点）。
+  'desktop/src/main/services/dispatchTakeover.ts':
+    '2026-12-10：派单看门狗（1.5s）—— 不是通知；盯队列文件被取走 → 日志标「进行中」。'
+    + '要秒级、与 notifier 的 60s 通知扫描不是一件事；本文件零 pushNotification',
 }
 const intervals = mainTs
   .filter((p) => /setInterval\s*\(/.test(fs.readFileSync(p, 'utf-8')))

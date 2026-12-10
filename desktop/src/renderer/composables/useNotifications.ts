@@ -316,6 +316,8 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     if (t === 'deck-undelivered') return '去决策页开施工单'
     if (t === 'skill-drift') return '去重新安装技能'
     if (t === 'memory-pending') return '去记忆页审批'
+    // 2026-12-10（卡 bc08cefc）：决策待审批 → 决策页「待审批」那一列
+    if (t === 'decision-pending') return '去决策页审批'
     return null
   }
 
@@ -384,6 +386,12 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     }
     // 技能副本落后：去设置页（技能区有「重新安装」）
     if (t === 'skill-drift') { ctx.openSettings(); return }
+    // 2026-12-10（卡 bc08cefc）：决策待审批 → 决策页（与系统气泡点击走同一个落点）
+    if (t === 'decision-pending') {
+      if (ctx.openDecisions) ctx.openDecisions()
+      else { ctx.navigateTo('decisions'); ctx.toast('去决策页「待审批」那一列处理', 'info') }
+      return
+    }
   }
 
   async function ncClickItem(n: any): Promise<void> {
