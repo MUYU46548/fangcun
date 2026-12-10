@@ -150,7 +150,7 @@ def cmd_hermes_sync(args):
         return
     try:
         out = subprocess.run(["hermes", "project", "list"],
-                             capture_output=True, text=True, timeout=30,
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                              creationflags=_NOWIN)
     except Exception as e:
         print(f"调用 hermes 失败: {e}")
@@ -174,7 +174,7 @@ def cmd_hermes_sync(args):
         name = p.get("name") or pid
         r = subprocess.run(
             ["hermes", "project", "create", name, repo, "--slug", pid],
-            capture_output=True, text=True, timeout=30, creationflags=_NOWIN)
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, creationflags=_NOWIN)
         if r.returncode == 0:
             print(f"[ok]   注册 {pid} -> {name} ({repo})")
         else:

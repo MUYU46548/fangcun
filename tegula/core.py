@@ -3194,7 +3194,7 @@ def _active_hermes_profile():
     # 解析 `hermes profile list`：当前 profile 行以 ◆ 标记
     try:
         out = subprocess.run(["hermes", "profile", "list"],
-                             capture_output=True, text=True, timeout=30,
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
                              creationflags=_NOWIN)
     except Exception:
         return None
@@ -4740,7 +4740,7 @@ def _read_port_file():
             try:
                 r = subprocess.run(
                     ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-                    capture_output=True, text=True, timeout=5,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
                     creationflags=_NOWIN
                 )
                 # tasklist 找不到进程时输出 "信息: 没有运行的任务匹配指定标准。"
@@ -4785,7 +4785,7 @@ def _diagnose_port_conflict(port):
                 # 获取进程名
                 r2 = subprocess.run(
                     ["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"],
-                    capture_output=True, text=True, timeout=5,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
                     creationflags=_NOWIN
                 )
                 pname = pid
@@ -5208,7 +5208,7 @@ def _scan_git_remote(repo):
     # 检查是否有远程
     try:
         r = subprocess.run(["git", "remote", "get-url", "origin"],
-                            capture_output=True, text=True, timeout=10, cwd=repo,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, cwd=repo,
                             creationflags=_NOWIN)
         if r.returncode != 0 or not r.stdout.strip():
             return remote
@@ -5220,7 +5220,7 @@ def _scan_git_remote(repo):
     # 检查上游分支
     try:
         r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "@{u}"],
-                            capture_output=True, text=True, timeout=10, cwd=repo,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, cwd=repo,
                             creationflags=_NOWIN)
         if r.returncode == 0 and r.stdout.strip():
             remote["upstream_branch"] = r.stdout.strip()
@@ -5230,7 +5230,7 @@ def _scan_git_remote(repo):
     # ahead/behind
     try:
         r = subprocess.run(["git", "rev-list", "--left-right", "--count", "@{u}...HEAD"],
-                            capture_output=True, text=True, timeout=10, cwd=repo,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, cwd=repo,
                             creationflags=_NOWIN)
         if r.returncode == 0 and r.stdout.strip():
             parts = r.stdout.strip().split()
@@ -5246,7 +5246,7 @@ def _scan_git_remote(repo):
         r = subprocess.run(
             ["git", "for-each-ref", "--format=%(push:committerdate:unix)",
              "refs/heads"],
-            capture_output=True, text=True, timeout=10, cwd=repo,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, cwd=repo,
             creationflags=_NOWIN)
         if r.returncode == 0 and r.stdout.strip() and r.stdout.strip() != "0":
             push_ts = int(r.stdout.strip())
@@ -5309,26 +5309,26 @@ def scan_project_status(p):
     if repo and os.path.isdir(os.path.join(repo, ".git")):
         try:
             r = subprocess.run(["git", "log", "--since=7 days ago", "--oneline"],
-                                capture_output=True, text=True, timeout=10, cwd=repo,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, cwd=repo,
                                 creationflags=_NOWIN)
             commits = [l for l in r.stdout.strip().splitlines() if l.strip()]
             s["git"]["recent_commits"] = len(commits)
 
             r = subprocess.run(["git", "log", "-1", "--format=%ct"],
-                                capture_output=True, text=True, timeout=10, cwd=repo,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, cwd=repo,
                                 creationflags=_NOWIN)
             if r.stdout.strip():
                 days_ago = int((time.time() - int(r.stdout.strip())) / 86400)
                 s["git"]["last_commit_days"] = days_ago
 
             r = subprocess.run(["git", "status", "--porcelain"],
-                                capture_output=True, text=True, timeout=10, cwd=repo,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, cwd=repo,
                                 creationflags=_NOWIN)
             changes = [l for l in r.stdout.strip().splitlines() if l.strip()]
             s["git"]["uncommitted"] = len(changes)
 
             r = subprocess.run(["git", "branch", "--show-current"],
-                                capture_output=True, text=True, timeout=10, cwd=repo,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, cwd=repo,
                                 creationflags=_NOWIN)
             s["git"]["active_branch"] = r.stdout.strip()
         except Exception:
