@@ -458,6 +458,8 @@ export interface MonthUsage {
     date: string
     calls: number
     new_input_tokens: number
+    /** 当天缓存重读 token（2026-12-10：逐日也要能算「含缓存合计」，否则台账求和 ≠ 大数） */
+    cache_read_tokens: number
     completion_tokens: number
     total_tokens: number
   }>
@@ -489,7 +491,7 @@ export function usageByMonth(months = 3): MonthUsage[] {
   const zero = parseAmount('0') ?? 0n
 
   // 累加期用一个内部类型带 BigInt 和；出参时摘掉（MonthUsage 里不该有 bigint，过不了 IPC 克隆）
-  type DayAcc = { date: string; calls: number; new_input_tokens: number; completion_tokens: number; total_tokens: number }
+  type DayAcc = { date: string; calls: number; new_input_tokens: number; cache_read_tokens: number; completion_tokens: number; total_tokens: number }
   type MonthAcc = MonthUsage & {
     _costSum: bigint; _extCalls: number; _unattrCalls: number; _days: Map<string, DayAcc>
   }
@@ -542,14 +544,18 @@ export function usageByMonth(months = 3): MonthUsage[] {
       const dayKey = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`
       let day = cur._days.get(dayKey)
       if (!day) {
-        day = { date: dayKey, calls: 0, new_input_tokens: 0, completion_tokens: 0, total_tokens: 0 }
+        day = { date: dayKey, calls: 0, new_input_tokens: 0, cache_read_tokens: 0, completion_tokens: 0, total_tokens: 0 }
         cur._days.set(dayKey, day)
       }
       day.calls++
       if (hasTok(x)) {
         if (typeof x.prompt_tokens === 'number' && Number.isFinite(x.prompt_tokens)) {
           const p = num(x.prompt_tokens)
-          day.new_input_tokens += p - Math.min(p, cacheReadOf(x))
+          const c = Math.min(p, cacheReadOf(x))
+          day.new_input_tokens += p - c
+          // 2026-12-10：缓存也要按天记 —— 成本页改成「新输入 + 缓存重读 + 输出」一条口径，
+          // 逐日缺这一格就会出现「台账之和 ≠ 概览大数」那种账（2026-12-02 栽过一次）。
+          day.cache_read_tokens += c
         }
         day.completion_tokens += num(x.completion_tokens)
         day.total_tokens += num(x.total_tokens)

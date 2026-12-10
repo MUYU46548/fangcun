@@ -11,19 +11,23 @@
  *  ② **预测用已发生日均**，不是"最后一天"也不是"最近三天" —— 后者在有一天没调用时会画出断崖；
  *  ③ **今天之后才预测**：预测点从 `elapsed + 1` 起，不和实测线重叠；
  *  ④ **重置日认不出就用月末**（1–28 之外一律回月末），绝不编一个"下月 6 号"。
+ *
+ * ⑤ **token 口径（2026-12-10 · 问卷 S4=B）**：进来的 `tokens` 已经是
+ *    「新输入 + 缓存重读 + 输出」（= prompt + completion）。缓存照样花钱，所以曲线、环、
+ *    台账必须和概览大数用同一份数 —— 这一层只算数，**不允许**自己再把缓存剔掉。
  */
 
 export interface CostDay {
   /** YYYY-MM-DD（本地日） */
   date: string
-  /** 该日 token（新输入 + 输出） */
+  /** 该日 token（口径 ⑤：新输入 + 缓存重读 + 输出） */
   tokens: number
 }
 
 export interface CostForecastInput {
   /** 'YYYY-MM' */
   month: string
-  /** 本月已发生的每天（缺日不补：缺 = 那天没有记录） */
+  /** 本月已发生的每天（缺日不补：缺 = 那天没有记录）；token 见口径 ⑤ */
   days: CostDay[]
   /** 本月 token 预算；0 = 未设 */
   budget: number

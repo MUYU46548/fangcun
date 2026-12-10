@@ -9,8 +9,11 @@
   · 用户找账要翻到问答页最底下（而且得先知道它在下面）；
   · 问答页被一张报表撑长，第一屏的“问一句”反而不像主角。
 
-  ## 口径（**一个字都没改**，只是搬家）
+  ## 口径（2026-12-10 起：缓存重读**计入**用量）
 
+  · token 用量 = 新输入 + 缓存重读 + 输出（= 供应商报的 prompt + completion）。
+    用户第 4 条原话「缓存不计有什么用？最多的就是缓存。而且缓存照样花钱」，
+    问卷 `1209-选型-成本页11条收尾` S4 拍板 = B：大数 / 预算百分比 / 预测线**一起**改，不许只改一边；
   · 只累加供应商真的返回了 token 用量的调用；没报数字的只计数，不拿字符数折算；
   · 金额只转述记录里已有的标注（供应商自报 / 用户自填 / 未折算），方寸不内置单价表；
   · 读不到订阅的 5 小时 / 周 / 月配额 —— 不编额度，只给本机实测与按天外推；
@@ -53,20 +56,20 @@
         </div>
         <div class="usage-cards">
           <div class="usage-card" data-ucard="tokens">
-            <div class="uc-label">{{ isCurrentMonth ? '本月 TOKEN（新输入 + 输出）' : (currentValue.month + ' TOKEN · 本月还没有调用') }}</div>
+            <div class="uc-label">{{ isCurrentMonth ? '本月 TOKEN（含缓存重读）' : (currentValue.month + ' TOKEN · 本月还没有调用') }}</div>
             <div class="uc-big">{{ fmtTok(currentTokens) }}</div>
             <div class="uc-sub">
-              新输入 {{ fmtTok(currentValue.new_input_tokens) }} · 输出 {{ fmtTok(currentValue.completion_tokens) }}
+              新输入 {{ fmtTok(currentNewInput) }} · 缓存重读 {{ fmtTok(currentCache) }} · 输出 {{ fmtTok(currentCompletion) }}
               <!-- 2026-12-09（用户截图第 4 条：「缓存不计有什么用？最多的就是缓存。而且缓存照样花钱。」）
-                   原来这里写「缓存重读 X 不计」—— 那句等于告诉用户"缓存不用管"，是错的。
-                   现在把缓存摆成一个真数字，并把「含缓存合计」也算出来；大数仍是新输入+输出
-                   （预算/曲线都按它算），要不要把缓存并进预算口径是另一件事，不在这里偷偷改。 -->
-              <em v-if="currentValue.cache_read_tokens">缓存重读 {{ fmtTok(currentValue.cache_read_tokens) }} · 含缓存合计 {{ fmtTok(tokensWithCache) }}</em>
+                   文案先改成「含缓存合计」；2026-12-10 按问卷 S4=B 真正并入口径：
+                   大数 / 预算百分比 / 曲线 / 台账 / 14 天柱全部 = 新输入 + 缓存重读 + 输出，
+                   三块拆开摆着，读者能自己加出上面那个数。 -->
+              <em v-if="currentCache">缓存占 {{ cacheShare }}%，已算进大数 / 预算 / 曲线</em>
             </div>
             <div class="uc-spark" aria-label="每日 token 柱">
               <i v-for="d in currentDays" :key="'t' + d.date" data-uday="tokens"
                 :style="{ height: dayPct(d) }"
-                :title="d.date + ' · ' + fmtTok(dayMain(d)) + ' tokens'"></i>
+                :title="d.date + ' · ' + fmtTok(sumTok(d)) + ' tokens'"></i>
             </div>
           </div>
           <div class="usage-card" data-ucard="calls">
@@ -132,7 +135,7 @@
               未设预算。未设 ≠ 没超支；设了才画环。
             </div>
             <div class="ub-trend">
-              <div class="ub-trend-h">近 14 天 token（新输入 + 输出）</div>
+              <div class="ub-trend-h">近 14 天 token（含缓存重读）</div>
               <svg class="ub-bars" viewBox="0 0 280 80" preserveAspectRatio="none" aria-label="近 14 天 token 柱">
                 <rect v-for="(d, i) in last14" :key="d.date" :x="4 + i * 19.5" :y="barY(d)" width="14"
                       :height="barH(d)" rx="2" class="ub-bar" :class="{ empty: !d.tokens }"
@@ -252,7 +255,10 @@
         <div class="ask-report-row" v-for="m in ctl.usageMonths" :key="m.month">
           <span class="arr-m">{{ m.month }}</span>
           <span class="arr-c">{{ m.calls }} 次<em v-if="m.fail">（失败 {{ m.fail }}）</em></span>
-          <span class="arr-t">新输入 <b>{{ Number(m.new_input_tokens || 0).toLocaleString() }}</b> · 输出 {{ Number(m.completion_tokens || 0).toLocaleString() }}<em>· total {{ Number(m.total_tokens || 0).toLocaleString() }} 为副列（含缓存重读 {{ Number(m.cache_read_tokens || 0).toLocaleString() }}）</em><em v-if="m.token_calls < m.calls">· {{ m.calls - m.token_calls }} 次没给数字，只计数</em><em v-if="m.external_calls" class="arr-ext">· 其中 {{ m.external_calls }} 笔是外部上报<em v-if="(m.unattributed_pct || 0) > 0">，未归因 {{ m.unattributed_pct }}%</em></em></span>
+          <!-- 2026-12-10（问卷 S4=B）：月报行也改成同一条口径 ——
+               新输入 / 缓存 / 输出 三块拆开 + 一行「合计」，合计 = 概览大数。
+               原来写「total 1300 为副列（含缓存重读 20）」，等于让读者自己去猜哪个才是花掉的量。 -->
+          <span class="arr-t">新输入 <b>{{ Number(m.new_input_tokens || 0).toLocaleString() }}</b> · 缓存 <b>{{ Number(m.cache_read_tokens || 0).toLocaleString() }}</b> · 输出 {{ Number(m.completion_tokens || 0).toLocaleString() }}<em>· 合计 {{ sumTok(m).toLocaleString() }}</em><em v-if="m.token_calls < m.calls">· {{ m.calls - m.token_calls }} 次没给数字，只计数</em><em v-if="m.external_calls" class="arr-ext">· 其中 {{ m.external_calls }} 笔是外部上报<em v-if="(m.unattributed_pct || 0) > 0">，未归因 {{ m.unattributed_pct }}%</em></em></span>
           <!-- 金额（2026-10-25 卡 005）：**没有就是“未折算”**，不写 0 元。
                “未折算”后面带上笔数 —— 否则那一行看起来像"全月只花这么点"。 -->
           <span class="arr-cost" :class="{ none: !m.cost_calls }">
@@ -267,18 +273,21 @@
           <span class="cl-sub">只列有记录的日子；「—」= 那天没有调用，不是 0 次。</span>
         </div>
         <table class="cl-table" data-cost-ledger>
-          <thead><tr><th>日期</th><th class="n">调用</th><th class="n">新输入</th><th class="n">输出</th><th class="n">合计</th><th class="n">累计</th><th v-if="budgetTokens > 0">占预算</th></tr></thead>
+          <!-- 2026-12-10（问卷 S4=B）：加「缓存」一列 —— 合计 = 新输入 + 缓存 + 输出，
+               读者能在同一行上自己加；不摆这一列，账就只在嘴上含缓存。 -->
+          <thead><tr><th>日期</th><th class="n">调用</th><th class="n">新输入</th><th class="n">缓存</th><th class="n">输出</th><th class="n">合计</th><th class="n">累计</th><th v-if="budgetTokens > 0">占预算</th></tr></thead>
           <tbody>
             <tr v-for="row in ledgerRows" :key="row.date" :data-cl-day="row.date">
               <td class="cl-date">{{ row.date.slice(5) }}</td>
               <td class="n">{{ row.calls || '—' }}</td>
               <td class="n">{{ row.new_input ? fmtTok(row.new_input) : '—' }}</td>
+              <td class="n">{{ row.cache ? fmtTok(row.cache) : '—' }}</td>
               <td class="n">{{ row.completion ? fmtTok(row.completion) : '—' }}</td>
               <td class="n"><b>{{ row.tokens ? fmtTok(row.tokens) : '—' }}</b></td>
               <td class="n">{{ row.cum ? fmtTok(row.cum) : '—' }}</td>
               <td v-if="budgetTokens > 0" class="cl-pct">{{ pctText(row.pct) }}</td>
             </tr>
-            <tr v-if="!ledgerRows.length"><td :colspan="budgetTokens > 0 ? 7 : 6" class="cl-empty">本月还没有调用记录</td></tr>
+            <tr v-if="!ledgerRows.length"><td :colspan="budgetTokens > 0 ? 8 : 7" class="cl-empty">本月还没有调用记录</td></tr>
           </tbody>
         </table>
       </div>
@@ -290,7 +299,7 @@
       <div class="cost-diff">
         <div class="cd-row">
           <div class="cd-t">本机可见：方寸自己发起的调用</div>
-          <div class="cd-m">ai-trace · {{ currentValue ? currentValue.calls : 0 }} 次 · 有据（新输入 + 输出）</div>
+          <div class="cd-m">ai-trace · {{ currentValue ? currentValue.calls : 0 }} 次 · 有据（含缓存重读）</div>
           <div class="cd-v">{{ fmtTok(currentTokens) }}<small>tokens</small></div>
         </div>
         <div class="cd-row warn">
@@ -337,18 +346,30 @@ const tab = ref<'overview' | 'ledger' | 'diff'>('overview')
 // 只画本机实测；方寸拿不到订阅的 5h/周/月限额，**不编额度**。
 const currentValue = computed(() => ((ctl.usageMonths || [])[0] || null) as any)
 const currentDays = computed(() => ((currentValue.value && currentValue.value.days) || []) as any[])
-const dayMain = (d: any) => (Number(d && d.new_input_tokens) || 0) + (Number(d && d.completion_tokens) || 0)
-const currentTokens = computed(() => (currentValue.value ? dayMain(currentValue.value) : 0))
 /**
- * 含缓存的总量（2026-12-09 · 用户截图第 4 条：「缓存不计有什么用？最多的就是缓存。而且缓存照样花钱。」）
+ * 用量的**唯一**口径：新输入 + 缓存重读 + 输出（= 供应商报的 prompt + completion）。
  *
- * 只是**多摆一个数**：大数 / 预算 / 曲线仍按「新输入 + 输出」算（那是已经稳定的口径，
- * 8 条断言都钉着它）。把缓存并进预算口径会改预算百分比与外推线，属于口径变更，要单独拍板。
+ * 2026-12-10 · 问卷 `1209-选型-成本页11条收尾` S4 拍板 = B。用户第 4 条原话：
+ * 「缓存不计有什么用？最多的就是缓存。而且缓存照样花钱。」所以缓存不再是"另列一个数"，
+ * 而是和大数、预算百分比、预测线、台账、近 14 天柱共用同一条口径 ——
+ * 只改大数不改分母就是两套账（S4 的验收线点名不许）。
+ *
+ * 日、月两种记录都带这三个字段（`usageByMonth` 的 `days[]` 也有 `cache_read_tokens`），
+ * 所以一个函数喂所有地方，求和天然对得上。
  */
-const tokensWithCache = computed(() => currentTokens.value
-  + Number((currentValue.value && currentValue.value.cache_read_tokens) || 0))
-const maxDay = computed(() => Math.max(1, ...currentDays.value.map(dayMain)))
-const dayPct = (d: any) => `${Math.max(2, Math.min(100, dayMain(d) / maxDay.value * 100))}%`
+const sumTok = (d: any) =>
+  (Number(d && d.new_input_tokens) || 0)
+  + (Number(d && d.cache_read_tokens) || 0)
+  + (Number(d && d.completion_tokens) || 0)
+const currentTokens = computed(() => (currentValue.value ? sumTok(currentValue.value) : 0))
+/** 大数的三块拆开摆（读者能自己加出上面那个数）；缓存单列占比，因为它常常是最大的一块 */
+const currentNewInput = computed(() => Number((currentValue.value && currentValue.value.new_input_tokens) || 0))
+const currentCache = computed(() => Number((currentValue.value && currentValue.value.cache_read_tokens) || 0))
+const currentCompletion = computed(() => Number((currentValue.value && currentValue.value.completion_tokens) || 0))
+const cacheShare = computed(() =>
+  (currentTokens.value > 0 ? Math.round(currentCache.value / currentTokens.value * 100) : 0))
+const maxDay = computed(() => Math.max(1, ...currentDays.value.map(sumTok)))
+const dayPct = (d: any) => `${Math.max(2, Math.min(100, sumTok(d) / maxDay.value * 100))}%`
 const maxCalls = computed(() => Math.max(1, ...currentDays.value.map((d) => Number(d.calls) || 0)))
 const callsPct = (d: any) => `${Math.max(2, Math.min(100, (Number(d.calls) || 0) / maxCalls.value * 100))}%`
 const elapsedDays = computed(() => {
@@ -413,7 +434,7 @@ const dayMap = computed<Record<string, number>>(() => {
     for (const d of (month && month.days) || []) {
       const key = String(d && d.date || '')
       if (!key) continue
-      map[key] = (map[key] || 0) + dayMain(d)
+      map[key] = (map[key] || 0) + sumTok(d)
     }
   }
   return map
@@ -468,7 +489,8 @@ function saveReset(): void { applyReset(resetInput.value) }
 // ── 月度曲线与预测（纯逻辑在 shared/costForecast.ts，这里只做几何映射）──────
 const forecast = computed(() => buildCostForecast({
   month: String(currentValue.value?.month || localMonthKey()),
-  days: currentDays.value.map((d: any) => ({ date: String(d?.date || ''), tokens: dayMain(d) })),
+  // 2026-12-10：与概览大数同一条口径（含缓存重读）—— 曲线和环不许各算一套
+  days: currentDays.value.map((d: any) => ({ date: String(d?.date || ''), tokens: sumTok(d) })),
   budget: budgetTokens.value,
   resetDay: resetDay.value,
 }))
@@ -534,22 +556,27 @@ const areaPath = computed(() => {
 
 // ── 台账：逐日明细 ─────────────────────────────────────────────────────
 const ledgerRows = computed(() => {
-  const rows: Array<{ date: string; calls: number; new_input: number; completion: number; tokens: number; cum: number; pct: number | null }> = []
+  // 累计必须按**日期**累加（2026-12-10 发现）：原来照 `currentDays` 的来序累加，
+  // 来序一乱（夹具是 [昨天, 今天, 01, 02, 03]，外部上报也按会话顺序写），
+  // 「累计」就会 110 → 110 → 90 地往回跳 —— 那一列直接变成假数。
+  const asc = [...currentDays.value].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+  const rows: Array<{ date: string; calls: number; new_input: number; cache: number; completion: number; tokens: number; cum: number; pct: number | null }> = []
   let cum = 0
-  for (const d of currentDays.value) {
-    const tokens = dayMain(d)
+  for (const d of asc) {
+    const tokens = sumTok(d)
     cum += tokens
     rows.push({
       date: String(d.date || ''),
       calls: Number(d.calls) || 0,
       new_input: Number(d.new_input_tokens) || 0,
+      cache: Number(d.cache_read_tokens) || 0,
       completion: Number(d.completion_tokens) || 0,
       tokens,
       cum,
       pct: budgetTokens.value > 0 ? (cum / budgetTokens.value) * 100 : null,
     })
   }
-  return rows.sort((a, b) => (a.date < b.date ? 1 : -1))
+  return rows.reverse()
 })
 function pctText(v: number | null): string {
   if (v === null) return '—'

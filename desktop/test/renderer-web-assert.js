@@ -9411,8 +9411,12 @@
         const curMonthU = `${nowU.getFullYear()}-${String(nowU.getMonth() + 1).padStart(2, '0')}`
         const prevU = new Date(nowU.getFullYear(), nowU.getMonth() - 1, 1)
         const prevMonthU = `${prevU.getFullYear()}-${String(prevU.getMonth() + 1).padStart(2, '0')}`
-        check('★ 按月列（两个月两行，月份跟着今天走，token 带千分位）',
-          rp.indexOf(curMonthU) >= 0 && rp.indexOf(prevMonthU) >= 0 && rp.indexOf('1,300') >= 0, rp.slice(0, 80))
+        // 2026-12-10（问卷 S4=B）：月报行改成和概览同一条口径（新输入 / 缓存 / 输出 + 合计），
+        // 原来那句「total 1,300 为副列（含缓存重读 20）」不再出现 —— 一行里两个"合计"就是两套账。
+        check('★★ 月报行按月列，合计 = 新输入 + 缓存 + 输出（与概览大数同一条口径）',
+          rp.indexOf(curMonthU) >= 0 && rp.indexOf(prevMonthU) >= 0
+            && rp.indexOf('新输入 70') >= 0 && rp.indexOf('缓存 20') >= 0
+            && rp.indexOf('输出 40') >= 0 && rp.indexOf('合计 130') >= 0, rp.slice(0, 140))
         check('★ 没给用量数字的那次明说“只计数”（不拿字符数折算 token）',
           rp.indexOf('没给数字') >= 0, rp.slice(0, 100))
 
@@ -9430,8 +9434,12 @@
           check('★★ 月报不在「消耗概览」里（夹在图卡与预算卡中间那处已搬走），在「逐日明细」里',
             overviewRows === 0 && ledgerRows0 >= 2, 'overview=' + overviewRows + ' ledger=' + ledgerRows0)
           const ucTxt = (($('#board.cost-view [data-ucard="tokens"]') || {}).textContent || '').replace(/\s+/g, ' ')
-          check('★★ 缓存不再写「不计」（含缓存合计摆出来；大数口径仍不变）',
-            ucTxt.indexOf('不计') < 0 && ucTxt.indexOf('含缓存合计') >= 0, ucTxt.slice(0, 90))
+          // 2026-12-10（问卷 S4=B）：缓存不再是"另列一个数"——大数标题写「含缓存重读」，
+          // 下面把三块拆开（新输入 70 / 缓存重读 20 / 输出 40），读者能自己加出大数。
+          check('★★ 大数口径写「含缓存重读」，并拆成新输入 / 缓存 / 输出三块（不再有「不计」）',
+            ucTxt.indexOf('不计') < 0 && ucTxt.indexOf('含缓存重读') >= 0
+              && ucTxt.indexOf('新输入 70') >= 0 && ucTxt.indexOf('缓存重读 20') >= 0
+              && ucTxt.indexOf('输出 40') >= 0, ucTxt.slice(0, 140))
           const ubTxt0 = (($('#board.cost-view [data-usage-budget]') || {}).textContent || '').replace(/\s+/g, ' ')
           check('★ 未设预算那句压短了，但「未设 ≠ 没超支」这句判断还在（不许因为短就删判断）',
             ubTxt0.indexOf('未设 ≠ 没超支') >= 0, ubTxt0.slice(0, 90))
@@ -9484,8 +9492,10 @@
           check('★ 明说不是限额、不编订阅额度、不按 token 估钱',
             uc.indexOf('不是限额') >= 0 && uc.indexOf('不编额度') >= 0
               && uc.indexOf('不按 token 估钱') >= 0, uc.slice(0, 160))
-          check('★ 本月大数来自真数据（新输入 70 + 输出 40 = 110）',
-            uc.indexOf('110') >= 0, uc.slice(0, 120))
+          // 2026-12-10（问卷 S4=B）：大数 = 新输入 70 + 缓存重读 20 + 输出 40 = 130。
+          // 原来钉的是 110（不含缓存）—— 那条旧口径必须一起改掉，不许两套并存。
+          check('★ 本月大数是含缓存的真数据（70 + 20 + 40 = 130，不是只算 110）',
+            uc.indexOf('130') >= 0 && uc.indexOf('缓存占 15%') >= 0, uc.slice(0, 160))
         }
 
         // ── Token 预算可视化（2026-11-21 · 暮雨：“用户如果自设 token 预算可以图像化体现”）
@@ -9528,15 +9538,17 @@
           check('★★ 保存预算真过 prefs 桥（键 fc_usage_budget_tokens = 200）',
             window.__fcTest.calls().some((c) => c.name === 'prefsSet' && c.args && c.args[0] === BUDGET_KEY && Number(c.args[1]) === 200),
             JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'prefsSet').map((c) => c.args)))
-          check('★★ 预算 200 / 本月已用 110 → 55%（数字来自真数据，不是写死）',
-            !!ring && ring.getAttribute('data-pct') === '55' && ring.getAttribute('data-budget-state') === 'ok',
+          // 2026-12-10（问卷 S4=B）：百分比跟着换成含缓存口径 —— 130/200 = 65%。
+          // 只改大数不改分母的写法（110/200=55%）在这里会红。
+          check('★★ 预算 200 / 本月已用 130 → 65%（分母也用含缓存口径，不是只改大数）',
+            !!ring && ring.getAttribute('data-pct') === '65' && ring.getAttribute('data-budget-state') === 'ok',
             JSON.stringify({ pct: ring && ring.getAttribute('data-pct'), state: ring && ring.getAttribute('data-budget-state') }))
 
           await setBudget(100)
           const ring2 = $('#board.cost-view [data-budget-ring]')
-          check('★★ 超支时 state=over、弧封顶 100%、文案写“超 110%”（不出现负的剩余）',
+          check('★★ 超支时 state=over、弧封顶 100%、文案写“超 130%”（不出现负的剩余）',
             !!ring2 && ring2.getAttribute('data-pct') === '100' && ring2.getAttribute('data-budget-state') === 'over'
-            && ubText().indexOf('超 110%') >= 0,
+            && ubText().indexOf('超 130%') >= 0,
             JSON.stringify({ pct: ring2 && ring2.getAttribute('data-pct'), text: ubText().slice(0, 120) }))
 
           const clear = $$('#board.cost-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '清除')
@@ -9562,6 +9574,15 @@
               !!actual && /^M/.test(String(actual.getAttribute('d') || '')), actual && String(actual.getAttribute('d')).slice(0, 40))
             check('★ 图上写着 100% 预算（不是只有一条没标注的线）',
               !!fc && (fc.textContent || '').indexOf('100%') >= 0)
+            // 2026-12-10（问卷 S4=B）：曲线标题里的「本月已用 X%」必须和预算环同一个分母
+            // （夹具 130/200 = 65%）。只改大数、曲线仍按 110 算的话这条会红。
+            const ringPctNow = (() => {
+              const r = $('#board.cost-view [data-budget-ring]')
+              return r ? r.getAttribute('data-pct') : null
+            })()
+            check('★★ 曲线与预算环用同一分母（含缓存口径：两边都是 65%）',
+              ringPctNow === '65' && !!fc && (fc.textContent || '').indexOf('65%') >= 0,
+              JSON.stringify({ ring: ringPctNow, title: fc ? (fc.textContent || '').replace(/\s+/g, ' ').slice(0, 80) : '' }))
           }
           {
             const tabs = $$('#board.cost-view [data-cost-tab]')
@@ -9589,10 +9610,43 @@
               const heads = $$('#board.cost-view [data-cost-ledger] thead th').map((th) => (th.textContent || '').trim())
               // 预算设没设看环在不在（未设预算时不画环）；列数必须跟着一致 ——
               // 没设预算还渲染一整列破折号，就是"看起来坏了"的那一处。
+              // 2026-12-10（问卷 S4=B）：加了一列「缓存」，所以 7/6 → 8/7。
               const hasBudget = !!$('#board.cost-view [data-budget-ring]')
               check('★ 台账列数与预算状态一致（没设预算时整列「占预算」不渲染）',
-                heads.length === (hasBudget ? 7 : 6) && (hasBudget || heads.indexOf('占预算') < 0),
+                heads.length === (hasBudget ? 8 : 7) && (hasBudget || heads.indexOf('占预算') < 0),
                 'budget=' + hasBudget + ' heads=' + heads.join('|'))
+              check('★ 台账有「缓存」列（合计 = 新输入 + 缓存 + 输出，同一行能自己对上）',
+                heads.indexOf('缓存') >= 0, heads.join('|'))
+              // 加了一列最容易撑破容器 —— 判据是"表不横向溢出"，不是"看着还行"。
+              {
+                const tbl = $('#board.cost-view [data-cost-ledger]')
+                const box = tbl && tbl.parentElement
+                check('★ 台账 8 列（带「占预算」）不横向溢出',
+                  !!tbl && !!box && tbl.scrollWidth <= box.clientWidth + 2,
+                  JSON.stringify({ tbl: tbl && tbl.scrollWidth, box: box && box.clientWidth }))
+              }
+              // 2026-12-10（问卷 S4=B）两条硬账：① 每行三块之和 = 该行合计；
+              // ② 最老那天的累计 = 概览大数 130（逐日之和 = 月汇总）。少一条就是两套账。
+              {
+                const trs = $$('#board.cost-view [data-cost-ledger] tbody tr')
+                const numOf = (s) => (String(s).trim() === '—' ? 0 : Number(String(s).replace(/,/g, '')) || 0)
+                const bad = trs.filter((tr) => {
+                  const tds = Array.prototype.slice.call(tr.querySelectorAll('td'))
+                  if (tds.length < 7) return false
+                  return numOf(tds[2].textContent) + numOf(tds[3].textContent) + numOf(tds[4].textContent)
+                    !== numOf(tds[5].textContent)
+                })
+                check('★★ 台账每行：新输入 + 缓存 + 输出 = 合计', bad.length === 0, '不符行=' + bad.length)
+                const newest = trs[0]
+                const cumOf = (tr) => (tr ? numOf(Array.prototype.slice.call(tr.querySelectorAll('td'))[6].textContent) : 0)
+                check('★★ 最新一天的「累计」= 概览大数 130（逐日之和 = 月汇总，含缓存）',
+                  cumOf(newest) === 130, String(cumOf(newest)))
+                // 累计按日期走：显示是倒序，累计只能一路变小（2026-12-10 实抓到 110 → 90 往回跳，
+                // 根因是按来序累加；这条钉住"来序再乱也不许写假数"）。
+                const cums = trs.map(cumOf)
+                check('★ 累计随日期倒序单调不增（来序变了也不许往回跳）',
+                  cums.every((v, i) => i === 0 || v <= cums[i - 1]), cums.join('|'))
+              }
             }
             await clickTab('diff')
             // 2026-12-02 问卷 S3=A：**不做对账，只报本机可见用量**。
@@ -9664,6 +9718,9 @@
             chanTxt.indexOf('只比 token') >= 0 && chanTxt.indexOf('证明不了什么') >= 0)
           check('★★ 总计行明说“不跨渠道合计”（不做跨渠道金额对比）',
             chanTxt.indexOf('不跨渠道合计') >= 0)
+          // 千分位（2026-12-10）：原来在月报行上钉，月报改口径后没有大数了，
+          // 这条挪到跨渠道表 —— 它同样用 toLocaleString 渲染 token，别让格式化失去守卫。
+          check('★ 跨渠道表 token 带千分位（4,500 不是 4500）', chanTxt.indexOf('4,500') >= 0, chanTxt.slice(0, 140))
           check('★ 没给 token 数字的那次单列“没给数字”', chanTxt.indexOf('没给数字') >= 0)
           // 切换渠道筛选 → 真重读且只剩一行
           window.__fcTest.reset()

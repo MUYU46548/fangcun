@@ -148,6 +148,18 @@ async function main() {
     check('★ 月报缓存重读 = 900、total 仍为副列', !!m && m.cache_read_tokens === 900 && m.total_tokens === 1520,
       JSON.stringify(m && { c: m.cache_read_tokens, t: m.total_tokens }))
     check('★★ 月报未归因 = 50%', !!m && m.unattributed_pct === 50, String(m && m.unattributed_pct))
+    // 2026-12-10（成本页问卷 S4=B）：成本页的口径是「新输入 + 缓存重读 + 输出」，
+    // 而它按**天**算，所以逐日也必须带缓存 —— 否则台账求和永远对不上大数。
+    const dayCache = !!m && Array.isArray(m.days)
+      ? m.days.reduce((s, d) => s + (Number(d.cache_read_tokens) || 0), 0)
+      : -1
+    check('★★ 逐日也带缓存重读，且逐日之和 = 月汇总（900）',
+      dayCache === 900, String(dayCache))
+    const daySum = !!m && Array.isArray(m.days)
+      ? m.days.reduce((s, d) => s + (Number(d.new_input_tokens) || 0) + (Number(d.cache_read_tokens) || 0) + (Number(d.completion_tokens) || 0), 0)
+      : -1
+    check('★★ 逐日「新输入 + 缓存 + 输出」之和 = 月报同口径合计（1020）',
+      daySum === 1020, String(daySum))
   }
 
   console.log('')
