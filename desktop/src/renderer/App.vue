@@ -544,13 +544,6 @@
       <span class="pagehead-hint">{{ pageheadHint }}</span>
     </div>
 
-    <!-- 今天先点（2026-12-10 · 批次 3 / log_20261210100524_uhnsza）：
-         主界面收敛 = 排优先级，不是删入口（用户：「主界面永远不会空出来」）。
-         只新增这一条，看板列 / 卡 / 筛选 / 页签一个都不动（D-20261210-02）。
-         排序口径复用 shared/todayBrief.ts，与「推荐执行」同一套。 -->
-    <FocusBand v-if="curView === 'active'" :refresh-key="tasks"
-      @open-task="openTaskById" @goto-plan="gotoPlanFromBand" @goto-today="switchView('today')" />
-
     <!-- 看板横幅（超期归档 + 驳回返工台 + 待验收欠条）：已切到 components/BoardBanners.vue
          （App.vue 拆分第二刀，2026-10-30）。状态仍在 App，组件只接 props / 发事件。 -->
     <BoardBanners v-if="curView === 'active'"
@@ -998,7 +991,6 @@ import { useBackup } from './composables/useBackup'
 import { useAsk } from './composables/useAsk'
 import ArchDiagram from './components/ArchDiagram.vue'
 import BoardBanners from './components/BoardBanners.vue'
-import FocusBand from './components/FocusBand.vue'
 import NotificationCenter from './components/NotificationCenter.vue'
 import TaskPreview from './components/TaskPreview.vue'
 import AboutModal from './components/AboutModal.vue'
