@@ -118,12 +118,18 @@ def excluded_matcher(exc_text):
     return hit
 
 
-def build(pack, exc, quotes_list):
-    """把事实变成问题。每条都要：能锁死一件事、选项带代价、有验收线。"""
+def build(pack, exc, quotes_list, project=''):
+    """把事实变成问题。每条都要：能锁死一件事、选项带代价、有验收线。
+
+    ⚠ 2026-12-10 推司天时实测：`verify.py` / `desktop/package.json` 是**方寸式仓库**的关键文件，
+      司天没有它们不代表缺东西；给别的项目出题时跳过这两条，否则会问"要不要建 verify.py"
+      这种本项目根本不适用的问题（出废题）。
+    """
     qs = []
     hits = []
     n = 0
     is_excluded = excluded_matcher(exc)
+    FANGCUN_ONLY_FILES = {'verify.py', 'desktop/package.json'}
 
     def nid():
         nonlocal n
@@ -169,6 +175,8 @@ def build(pack, exc, quotes_list):
 
     # ③ 关键文件缺失
     for f in re.findall(r'- (\S+\.md|\S+\.py|\S+\.json)\s+——\s+(.+?)（\*\*不存在\*\*）', pack):
+        if project and project != 'fangcun-base' and f[0] in FANGCUN_ONLY_FILES:
+            continue
         if seen(f[0]):
             continue
         qs.append(q(nid(), '缺文件',
@@ -272,7 +280,8 @@ def main():
         print('读不到现状包：task-data/现状包/%s.md —— 先跑 scripts/state-pack.py' % args.project)
         return 2
 
-    qs = build(pack, excluded_text(), quotes(args.data))
+    quote_rows = quotes(args.data) if args.project == 'fangcun-base' else []
+    qs = build(pack, excluded_text(), quote_rows, args.project)
     qs.extend(load_soft(args.soft))
     if not qs:
         print('没有硬问题可问（现状包里的硬事实都已被排除/答过）—— 剩下的要靠模型补软问题。')

@@ -100,6 +100,10 @@ def key_files(repo):
 
 def verify_state(repo, guards=False):
     out = []
+    if not os.path.isfile(os.path.join(repo, 'verify.py')):
+        out.append('这个项目没有 `verify.py` —— 不是红，是这套数据层基线不适用')
+        out.append('守卫：**未跑**（这套基线只服务方寸式仓库）')
+        return out
     code, t = run([sys.executable, 'verify.py'], repo, timeout=600)
     tail = [l for l in t.splitlines() if l.strip()][-2:]
     out.append('verify.py：退出 %d · %s' % (code, ' / '.join(tail)[:160]))
@@ -132,13 +136,17 @@ QUOTES_FILE = os.path.join(DATA_DIR, '用户原话.jsonl')
 PACK_DIR = os.path.join(DATA_DIR, '现状包')
 
 
-def load_quotes(repo, days=21, limit=30):
+def load_quotes(data, days=21, limit=30, project=''):
     """对话原话（2026-12-10 新增）：今天的骂在 DSH 对话里，日志里抓不到。
 
-    `docs/用户原话.jsonl` 一行一条：{at, kind, topic, text, src, by}。
+    `task-data/用户原话.jsonl` 一行一条：{at, kind, topic, text, src, by}。
     只读；没有这个文件就明说"没有"，不假装日志那 2 条就是全部。
+    ⚠ 这份 jsonl 目前只记方寸自己的规划对话；给别的项目出包时**不许拿它冒充**
+      那个项目的原话（2026-12-10 推司天时实测：会把 15 条方寸的骂塞进司天的包）。
     """
-    p = os.path.join(repo, QUOTES_FILE)
+    if project and project != 'fangcun-base':
+        return ['（这个项目还没有对话原话通道 —— `用户原话.jsonl` 目前只记方寸规划对话，不拿方寸的话冒充它的）']
+    p = os.path.join(data, QUOTES_FILE)
     if not os.path.isfile(p):
         return ['（没有 `%s` —— 对话原话这条通道还没建）' % QUOTES_FILE.replace(os.sep, '/')]
     cutoff = dt.datetime.now() - dt.timedelta(days=days)
@@ -202,20 +210,59 @@ def user_quotes(repo, days=21, limit=30):
     return out
 
 
+def registry_repo(data, project):
+    """从数据根的 `registry.yaml` 找项目仓库根（单行 YAML，足够）。
+
+    2026-12-10：原来只认 `--repo`，给别的项目出包时得手敲路径；
+    而 `--data` 又不存在 —— 用户原话/已排除会被去项目仓库里找，找不到就写"没有"。
+    """
+    reg = os.path.join(data, 'registry.yaml')
+    if not os.path.isfile(reg):
+        return ''
+    try:
+        text = io.open(reg, encoding='utf-8', errors='replace').read()
+    except Exception:
+        return ''
+    m = re.search(r'-\s*id:\s*%s\b(.*?)(?=\n\s*-\s*id:|\Z)' % re.escape(project), text, re.S)
+    if not m:
+        return ''
+    rm = re.search(r'^\s*repo:\s*(\S+)', m.group(1), re.M)
+    return rm.group(1).strip().strip("'\"") if rm else ''
+
+
+def excluded_section(data):
+    """已排除（全局表，不按项目分）—— 出题前必须先查的方向。"""
+    p = os.path.join(data, 'task-data', '已排除.md')
+    if not os.path.isfile(p):
+        return ['  - （还没有这张表 —— 规划重做第一批的交付物之一；现在不造假数据。）']
+    lines = io.open(p, encoding='utf-8', errors='replace').read().splitlines()
+    out = ['  - 来源：`task-data/已排除.md`（全局表，不按项目分；出题前必须查）']
+    for line in lines:
+        if line.strip().startswith('- 2026-'):
+            out.append('  ' + line.strip())
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--project', required=True)
-    ap.add_argument('--repo', default=ROOT)
-    ap.add_argument('--out', default='')
+    ap.add_argument('--repo', default='', help='项目仓库根；不给就从 registry.yaml 查')
+    ap.add_argument('--data', default=ROOT, help='数据根（默认方寸仓库，其下有 task-data/ 与 registry.yaml）')
+    ap.add_argument('--out', default='', help='默认 <数据根>/task-data/现状包/<项目>.md')
     ap.add_argument('--days', type=int, default=21)
     ap.add_argument('--guards', action='store_true', help='跑守卫（慢，10 分钟+）')
     args = ap.parse_args()
-    repo = os.path.abspath(args.repo)
+    data = os.path.abspath(args.data)
+    repo = os.path.abspath(args.repo) if args.repo else (registry_repo(data, args.project) or (ROOT if args.project == 'fangcun-base' else ''))
+    if not repo:
+        print('找不到项目 %s 的仓库根 —— 传 --repo，或在 registry.yaml 里登记 repo' % args.project)
+        return 2
+    out = args.out or os.path.join(data, 'task-data', '现状包', '%s.md' % args.project)
 
     L = []
     L.append('# 现状包 · %s' % args.project)
     L.append('')
-    L.append('> 生成于 %s · 仓库 `%s`' % (dt.datetime.now().strftime('%Y-%m-%d %H:%M'), repo))
+    L.append('> 生成于 %s · 项目仓库 `%s` · 数据根 `%s`' % (dt.datetime.now().strftime('%Y-%m-%d %H:%M'), repo, data))
     L.append('> **这份包里没有一张卡。** 卡的定位是 AI 自己的记事本（2026-12-10 决定 H1），不是规划的输入。')
     L.append('')
     L.append('## 1. 代码事实（`git`）')
@@ -228,21 +275,19 @@ def main():
     L.extend(verify_state(repo, args.guards))
     L.append('')
     L.append('## 4a. 用户原话 · 对话（最近 %d 天，逐字）' % args.days)
-    L.extend(load_quotes(repo, args.days))
+    L.extend(load_quotes(data, args.days, project=args.project))
     L.append('')
     L.append('## 4b. 用户原话 · 日志（最近 %d 天，逐字）' % args.days)
     L.extend(user_quotes(repo, args.days))
     L.append('')
     L.append('## 5. 已排除')
-    L.append('  - （还没有这张表 —— 批次 1 的交付物之一。现在不造假数据。）')
+    L.extend(excluded_section(data))
     L.append('')
     text = '\n'.join(L) + '\n'
-    if args.out:
-        with io.open(args.out, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(text)
-        print('已写 %s（%d 字）' % (args.out, len(text)))
-    else:
-        sys.stdout.write(text)
+    os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
+    with io.open(out, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    print('已写 %s（%d 字）' % (out, len(text)))
     return 0
 
 
