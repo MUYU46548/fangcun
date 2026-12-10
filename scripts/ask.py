@@ -82,18 +82,67 @@ def q(qid, nav, ask, opts, src, line):
     return {'id': qid, 'nav': nav, 'ask': ask, 'opts': opts, 'src': src, 'line': line}
 
 
+def _norm(s):
+    """归一：去掉标点与空白，只留字。中英混排的标点一刀切。"""
+    return re.sub(r'[\s，。、；：""\u201c\u201d\x27\x27（）()【】\[\]—\-…!！?？.·]', '', s or '')
+
+
+def _shingles(s, k=10):
+    s = _norm(s)
+    k = min(k, len(s))
+    if k < 6:
+        return set()
+    return {s[i:i + k] for i in range(0, max(0, len(s) - k + 1))}
+
+
+def excluded_matcher(exc_text):
+    """排除表匹配器（2026-12-10 修）。
+
+    上一版是 `key in exc` —— key 是 `verify-红` 这种内部 slug，表里写的是人话，
+    **永远匹配不上**，等于这张表没接上。现在改成 10 字滑窗重叠：
+    新问题文本与表中任一条有 10 字以上的连续重叠 = 撞上已排除。
+    """
+    table = _norm(exc_text)
+
+    def hit(text):
+        t = _norm(text)
+        if len(t) < 6:
+            return False
+        if t in table:
+            return True
+        for sh in _shingles(t):
+            if sh and sh in table:
+                return True
+        return False
+
+    return hit
+
+
 def build(pack, exc, quotes_list):
     """把事实变成问题。每条都要：能锁死一件事、选项带代价、有验收线。"""
     qs = []
+    hits = []
     n = 0
+    is_excluded = excluded_matcher(exc)
 
     def nid():
         nonlocal n
         n += 1
         return 'Q%02d' % n
 
-    def seen(key):
-        return key and (key in exc)
+    # slug → 人话（排除表里写的是人话，slug 永远匹配不上；这里是补丁）
+    PROBE = {
+        'verify-红': '验证基线现在是红的先怎么办',
+        '未提交改动': '有文件没提交怎么处置',
+    }
+
+    def seen(key, ask_text=''):
+        """撞上已排除 → True（跳过出题），并记下跳过原因。"""
+        probe = ask_text or PROBE.get(key, key) or ''
+        if is_excluded(probe):
+            hits.append(str(probe)[:60])
+            return True
+        return False
 
     # ① verify.py 红（注意：超时会是 -1，不是 1 —— 2026-12-10 实测栽过）
     m = re.search(r'verify\.py：退出 (-?\d+) · (.*)', pack)
@@ -150,7 +199,7 @@ def build(pack, exc, quotes_list):
         if not txt:
             continue
         key = txt[:20]
-        if seen(key):
+        if seen(key, txt):
             continue
         qs.append(q(nid(), '否定落点',
                     '你说过：%s —— 这条要不要落成决定？' % txt[:80],
