@@ -28,6 +28,7 @@
 import argparse
 import datetime as dt
 import io
+import json
 import os
 import re
 import subprocess
@@ -121,6 +122,44 @@ def verify_state(repo, guards=False):
 
 QUOTE = re.compile(r'^[>*\-\s]*[*"\u201c「]?(暮雨|用户|暮雨老师)[\u201d」]?\s*[:：]\s*(.+)$')
 
+QUOTES_FILE = os.path.join('docs', '用户原话.jsonl')
+
+
+def load_quotes(repo, days=21, limit=30):
+    """对话原话（2026-12-10 新增）：今天的骂在 DSH 对话里，日志里抓不到。
+
+    `docs/用户原话.jsonl` 一行一条：{at, kind, topic, text, src, by}。
+    只读；没有这个文件就明说"没有"，不假装日志那 2 条就是全部。
+    """
+    p = os.path.join(repo, QUOTES_FILE)
+    if not os.path.isfile(p):
+        return ['（没有 `%s` —— 对话原话这条通道还没建）' % QUOTES_FILE.replace(os.sep, '/')]
+    cutoff = dt.datetime.now() - dt.timedelta(days=days)
+    rows = []
+    for line in io.open(p, encoding='utf-8', errors='replace').read().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            r = json.loads(line)
+        except Exception:
+            continue
+        at = str(r.get('at') or '')[:10]
+        try:
+            d = dt.datetime.strptime(at, '%Y-%m-%d')
+        except Exception:
+            d = None
+        if d and d < cutoff:
+            continue
+        rows.append((at, str(r.get('kind') or ''), str(r.get('topic') or ''), str(r.get('text') or '')))
+    if not rows:
+        return ['（%d 天内没有对话原话记录）' % days]
+    rows.sort(key=lambda x: x[0], reverse=True)
+    out = []
+    for at, kind, topic, text in rows[:limit]:
+        out.append('  - %s · [%s] %s\n    %s' % (at, kind or '-', topic, text))
+    return out
+
 
 def user_quotes(repo, days=21, limit=30):
     """从 docs/执行日志 里抓用户原话（逐字，不摘要）。"""
@@ -181,7 +220,10 @@ def main():
     L.append('## 3. 验证现状（跑出来的，不是记下的）')
     L.extend(verify_state(repo, args.guards))
     L.append('')
-    L.append('## 4. 用户原话（最近 %d 天，逐字）' % args.days)
+    L.append('## 4a. 用户原话 · 对话（最近 %d 天，逐字）' % args.days)
+    L.extend(load_quotes(repo, args.days))
+    L.append('')
+    L.append('## 4b. 用户原话 · 日志（最近 %d 天，逐字）' % args.days)
     L.extend(user_quotes(repo, args.days))
     L.append('')
     L.append('## 5. 已排除')
