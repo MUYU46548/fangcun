@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""出题（规则半边）：把现状包里的**硬事实**变成能答的问题。
+
+## 为什么先做规则半边（用户 2026-12-10 的决定）
+
+- **B1=C**：出题 = 规则扫硬问题 + 模型补软问题。规则这半边**不需要模型**，所以先做；
+- **A1=C**：规划 = 先出问题，答完才出决定；
+- **B5=A**：每个选项必须写代价；**B6=A+B**：每题必须有验收线（违规条件 + 后续动作）；
+- **B7=A**：出题前必须查已问/已排除，撞上就换题（本脚本先查 `task-data/已排除.md` 与历史问卷）。
+
+## 输入输出
+
+- 读：`task-data/现状包/<项目>.md`（state-pack.py 产出的那份）
+- 写：`task-data/questionnaires/<日期>-<slug>.md`（方寸问卷页直接能答的格式）
+
+## 现在能出的题（硬事实 → 一问）
+
+| 事实 | 问题 |
+|---|---|
+| `verify.py` 红 | 先修哪一条 |
+| 未提交改动 N 个 | 怎么处置（提交/丢弃/留着） |
+| 关键文件不存在 | 建不建 |
+| 没有「已排除」表 | 现在建还是先不建 |
+| 对话原话里有 [否定] | 这条要不要落成决定 |
+
+用法：
+  python scripts/ask.py --project fangcun-base
+  python scripts/ask.py --project fangcun-base --dry      # 只打印不落盘
+"""
+import argparse
+import datetime as dt
+import io
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+DATA = 'task-data'
+
+EXCLUDED_FILE = os.path.join(DATA, '已排除.md')
+QUOTES_FILE = os.path.join(DATA, '用户原话.jsonl')
+PACK_DIR = os.path.join(DATA, '现状包')
+DECK_DIR = os.path.join(DATA, 'questionnaires')
+
+MAX_Q = 50
+
+
+def read_pack(project):
+    p = os.path.join(PACK_DIR, '%s.md' % project)
+    if not os.path.isfile(p):
+        return None
+    return io.open(p, encoding='utf-8', errors='replace').read()
+
+
+def excluded_text():
+    p = os.path.join(ROOT, EXCLUDED_FILE)
+    if not os.path.isfile(p):
+        return ''
+    return io.open(p, encoding='utf-8', errors='replace').read()
+
+
+def quotes(repo_root, limit=8):
+    p = os.path.join(repo_root, QUOTES_FILE)
+    if not os.path.isfile(p):
+        return []
+    out = []
+    for line in io.open(p, encoding='utf-8', errors='replace').read().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            out.append(json.loads(line))
+        except Exception:
+            continue
+    return out[:limit]
+
+
+def q(qid, nav, ask, opts, src, line):
+    return {'id': qid, 'nav': nav, 'ask': ask, 'opts': opts, 'src': src, 'line': line}
+
+
+def build(pack, exc, quotes_list):
+    """把事实变成问题。每条都要：能锁死一件事、选项带代价、有验收线。"""
+    qs = []
+    n = 0
+
+    def nid():
+        nonlocal n
+        n += 1
+        return 'Q%02d' % n
+
+    def seen(key):
+        return key and (key in exc)
+
+    # ① verify.py 红（注意：超时会是 -1，不是 1 —— 2026-12-10 实测栽过）
+    m = re.search(r'verify\.py：退出 (-?\d+) · (.*)', pack)
+    if m and m.group(1) != '0':
+        key = 'verify-红'
+        if not seen(key):
+            qs.append(q(nid(), '验证基线',
+                         '`verify.py` 现在是红的（%s）。先怎么办？' % m.group(2).strip()[:90],
+                         [('A', '先修这条再往下', '把它当成挡路石，先修。代价：可能本来是环境的锅（比如 hermes 不可达），修不动就卡住。'),
+                          ('B', '先记下来，继续别的', '写进现状包当已知红灯，先做别的。代价：红会一直红，以后分不清哪些是新坏。'),
+                          ('C', '先查是不是环境问题', '先确认是代码坏还是环境坏（hermes/网络）。代价：多花一次排查。')],
+                         '现状包 §3 验证现状', '选 B 的话，这条红灯必须写进现状包当已知项；选完还红着却没人记 = 违规。'))
+
+    # ② 未提交改动
+    m = re.search(r'未提交改动：(\d+) 个文件', pack)
+    if m and int(m.group(1)) > 0:
+        if not seen('未提交改动'):
+            qs.append(q(nid(), '未提交改动',
+                        '现在有 %s 个文件没提交。怎么处置？' % m.group(1),
+                        [('A', '提交', '把这一批落成一次提交。代价：可能混进别人正在改的东西（今天就撞过一次）。'),
+                         ('B', '丢弃', '全丢掉。代价：不可恢复，除非确认是垃圾。'),
+                         ('C', '先看清是什么', '逐个看 diff 再定。代价：慢。')],
+                        '现状包 §1 代码事实', '选 A 必须逐个确认是自己的工作；出现"提交了别人的改动"= 违规。'))
+
+    # ③ 关键文件缺失
+    for f in re.findall(r'- (\S+\.md|\S+\.py|\S+\.json)\s+——\s+(.+?)（\*\*不存在\*\*）', pack):
+        if seen(f[0]):
+            continue
+        qs.append(q(nid(), '缺文件',
+                    '`%s` 不存在（%s）。要建吗？' % (f[0], f[1].strip()),
+                    [('A', '要建', '现在就补上。代价：可能是这个项目本来就不需要它。'),
+                     ('B', '不要', '这项目用不上。代价：以后每个 agent 都要问一遍同样的问题。'),
+                     ('C', '先问为什么没有', '先查它是被删了还是从来没建。代价：多一步。')],
+                    '现状包 §2 关键文件', '选 B 必须写进「已排除」，否则下一个 agent 会再问一次。'))
+
+    # ④ 没有「已排除」表
+    if not os.path.isfile(os.path.join(ROOT, EXCLUDED_FILE)):
+        qs.append(q(nid(), '已排除表',
+                    '`task-data/已排除.md` 还不存在 —— 没有它，同一个方向会被反复重提。现在建吗？',
+                    [('A', '现在建', '建一张空表，之后每次否决都往里写。代价：要维护。'),
+                     ('B', '先不建', '等有否决了再说。代价：下一轮又是零继承。'),
+                     ('C', '用别的地方存', '存进现有决策台账里。代价：决策和排除混在一起，分不清。')],
+                    '决定 E1=A（已排除独立成表）', '选 A：表必须存在且能被 state-pack 读到；选 B：下一轮出现"重复提已否决方向"= 违规。'))
+
+    # ⑤ 对话原话里的否定
+    for i, r in enumerate(quotes_list):
+        if r.get('kind') != '否定':
+            continue
+        txt = str(r.get('text') or '').strip()
+        if not txt:
+            continue
+        key = txt[:20]
+        if seen(key):
+            continue
+        qs.append(q(nid(), '否定落点',
+                    '你说过：%s —— 这条要不要落成决定？' % txt[:80],
+                    [('A', '落成决定', '写死成一条决定（带失效条件）。代价：以后要推翻得走流程。'),
+                     ('B', '转成问题', '还不确定，先变成一个问题再问。代价：多一轮。'),
+                     ('C', '只是当时的情绪', '不落。代价：下次我可能重新犯。')],
+                    '用户原话 · %s' % str(r.get('at') or ''),
+                    '选 C 必须写进「已排除」（"这条不是要求"），否则下一轮会被当成要求。'))
+        if len(qs) >= MAX_Q:
+            break
+
+    return qs
+
+
+def render(project, qs, today):
+    L = []
+    L.append('# %s · %s：%d 题（规则扫出来的，不含模型出的软问题）' % (project, today, len(qs)))
+    L.append('')
+    L.append('**项目**：%s' % project)
+    L.append('**使用边界**：这卷只定「现状里这几条硬事实怎么办」；答完由 agent 落成决定或已排除，不直接派活。')
+    L.append('')
+    for x in qs:
+        L.append('## %s %s' % (x['id'], x['nav']))
+        L.append(x['ask'])
+        for k, t, d in x['opts']:
+            L.append('- **%s. %s**——%s' % (k, t, d))
+        L.append('【出处】%s' % x['src'])
+        L.append('【验收线】%s' % x['line'])
+        L.append('')
+    return '\n'.join(L)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--project', required=True)
+    ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--data', default=ROOT, help='数据根（默认仓库根，其下有 task-data/）')
+    args = ap.parse_args()
+
+    pack = read_pack(args.project)
+    if pack is None:
+        print('读不到现状包：task-data/现状包/%s.md —— 先跑 scripts/state-pack.py' % args.project)
+        return 2
+
+    qs = build(pack, excluded_text(), quotes(args.data))
+    if not qs:
+        print('没有硬问题可问（现状包里的硬事实都已被排除/答过）—— 剩下的要靠模型补软问题。')
+        return 0
+
+    today = dt.date.today().strftime('%Y-%m-%d')
+    text = render(args.project, qs, today)
+    if args.dry:
+        sys.stdout.write(text)
+        return 0
+
+    os.makedirs(os.path.join(ROOT, DECK_DIR), exist_ok=True)
+    path = os.path.join(ROOT, DECK_DIR, '%s-%s-规则题.md' % (dt.date.today().strftime('%m%d'), args.project))
+    with io.open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+    print('已写 %s（%d 题 · %d 字）' % (path, len(qs), len(text)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
