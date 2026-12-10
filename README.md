@@ -10,7 +10,7 @@
 ## 下载安装
 
 到 [Releases](https://github.com/MUYU46548/fangcun/releases) 下载最新版 `Fangcun-Setup.<版本>.exe`（NSIS 安装包，Windows x64），双击安装即可。同 appId 覆盖安装，无需先卸载。
-当前版本 **0.9.16**（版本号真源只有 `desktop/package.json` 一处）；每一版改了什么见 [Releases 的说明](https://github.com/MUYU46548/fangcun/releases)。
+当前版本 **0.9.17**（版本号真源只有 `desktop/package.json` 一处）；每一版改了什么见 [Releases 的说明](https://github.com/MUYU46548/fangcun/releases)。
 
 > ⚠ 本仓库**不再随版本控制发布 `docs/`**（执行日志、派工单、交接记录里有真实项目名与本机路径）。
 > 所以下面凡是提到"手册 / 免责声明"的地方，入口都在**应用内**，不是仓库里的文件链接。
@@ -155,9 +155,9 @@ python tegula.py status  # 项目健康状态（git 活动 + 任务关联）
 
 | 层 | 命令 | 作用 |
 |---|---|---|
-| 数据层 | `python verify.py` | 解析 / 渲染 / 乐观锁 / 备份 / 老 YAML 写法（**351 项**，0.9.16 实测） |
+| 数据层 | `python verify.py` | 解析 / 渲染 / 乐观锁 / 备份 / 老 YAML 写法（跑一次看当天数字） |
 | 主进程 e2e | `node scripts/test/e2e-*.cjs` | 备份、通知、数据根、日志、派单契约、记忆、问卷、回收站、MCP 契约… |
-| 渲染层 DOM | `node scripts/test/e2e-renderer-web.cjs` | 无头浏览器跑真实构建产物（多视图、设置页、技能页、决策卡、右键菜单、导入防呆、草案提成、备份主通道…，**1726 项**，0.9.16 实测）；`--shots` 顺带出真机截图 |
+| 渲染层 DOM | `node scripts/test/e2e-renderer-web.cjs` | 无头浏览器跑真实构建产物（多视图、设置页、技能页、决策卡、右键菜单、导入防呆、草案提成、备份主通道…；跑一次看当天数字）；`--shots` 顺带出真机截图 |
 | 静态守卫 | `node scripts/test/check-*.cjs` / `check-*.py` | 僵尸按钮 / 未声明标识符 / 按钮样式 / 主题对比度 / 界面文案 / UI 基座 / 技能版本漂移 / 决策卡两侧一致 / **派单工具面** / **日志欠账核销** |
 
 改完必跑：`verify.py` + 相关 e2e + 相关 `check-*` 守卫；改渲染层再跑一次 `e2e-renderer-web`
