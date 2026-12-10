@@ -25,7 +25,11 @@ const { execFileSync } = require('child_process')
 const REPO = path.resolve(__dirname, '..', '..')
 const CLAIMS = path.join(REPO, 'memory', 'claims')
 const BASELINE = path.join(__dirname, 'memory-quality-baseline.json')
-const MAX_CLAIM = 120
+// 2026-12-10 用户拍板：**判据放宽到 200**（= 文档里的"硬上限"，`scripts/memory.py` 的 `CLAIM_HARD` 也是 200）。
+// 原来的 120 是"目标值"（memory/README.md：「≤120 字（硬上限 200）」），拿目标值当硬闸 →
+// agent 按工具描述写 ≤200、守卫按 120 判，五天漏了 9 条，而写入口一次都没拦。
+// 现在两侧同一个数：目标仍是 120（提示语里说），**判据只认 200**。
+const MAX_CLAIM = 200
 const MULTI = /另外|还有一件事|第二件事|顺便|此外|再补一句/
 const REF = /详见|见上文|如上所述|参见|见下/
 
