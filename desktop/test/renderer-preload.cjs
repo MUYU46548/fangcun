@@ -3515,11 +3515,24 @@ contextBridge.exposeInMainWorld('tegula', {
   // 规划走 dispatchDsh(project, 'plan')；MCP plan_draft 是另一条（D-153 弱支持保留）。
   // 决策卡（2026-10-12）：本地 CRUD 桩，假数据供视图用例断言
   // ⚠ 2026-10-14：三条各自带上“项目”（含一条刻意留空）—— 项目筛选与项目字段的断言靠它
-  decisionList: () => { rec('decisionList'); return { ok: true, items: [
-    { id: 'D-001', 内容: '司天不发版，唯一目标=标注+导出真图', 日期: '2026-10-11', 状态: '有效', 项目: '司天', 出处: '10-11 09:42 四答定调②', 备注: '', 更新: '' },
-    { id: 'D-002', 内容: '启动台死因 10-14 前裁决', 日期: '2026-09-14', 状态: '已撤销', 项目: '绒花墨坊', 出处: '台账 #4', 备注: '被 10-12 快照复盘取代', 更新: '' },
-    { id: 'D-003', 内容: '方寸 AI 规划整包一次交齐', 日期: '2026-10-12', 状态: '已合并', 出处: '12:21 群指令', 备注: '并入 10-14 交付计划', 更新: '' },
-  ] } },
+  decisionList: () => {
+    rec('decisionList')
+    const rows = [
+      { id: 'D-001', 内容: '司天不发版，唯一目标=标注+导出真图', 日期: '2026-10-11', 状态: '有效', 项目: '司天', 出处: '10-11 09:42 四答定调②', 备注: '', 更新: '' },
+      { id: 'D-002', 内容: '启动台死因 10-14 前裁决', 日期: '2026-09-14', 状态: '已撤销', 项目: '绒花墨坊', 出处: '台账 #4', 备注: '被 10-12 快照复盘取代', 更新: '' },
+      { id: 'D-003', 内容: '方寸 AI 规划整包一次交齐', 日期: '2026-10-12', 状态: '已合并', 出处: '12:21 群指令', 备注: '并入 10-14 交付计划', 更新: '' },
+    ]
+    // 2026-12-10（卡 bc08cefc 驳回返工）：夹具里原来**一条待审批都没有**，
+    // 于是「待我处理 → 决策待审批 N」整条路零覆盖（写了也没人跑）。测试用
+    // `__fcTest.setDecPending(n)` 注入，默认 0 —— 既有断言的数字不受影响。
+    for (let i = 0; i < Number(store.decPending || 0); i++) {
+      rows.push({
+        id: 'D-P0' + String(i + 1).padStart(2, '0'), 内容: '待审批的决策 ' + (i + 1),
+        日期: '2026-12-10', 状态: '待审批', 项目: '', 出处: 'fixture', 备注: '', 更新: '',
+      })
+    }
+    return { ok: true, items: rows }
+  },
   decisionAdd: (input) => { rec('decisionAdd', [input]); return { ok: true, id: 'D-004' } },
   decisionSetStatus: (id, status, note) => { rec('decisionSetStatus', [id, status, note]); return { ok: true, message: `${id} → ${status}` } },
   // 决策待审批通知同步（2026-12-09 · 卡 bc08cefc）：真 IPC 会按真实待审批数推/消解。
@@ -3611,6 +3624,8 @@ contextBridge.exposeInMainWorld('__fcTest', {
   },
   /** 2026-11-21：给“近 14 天柱”补两根今天的柱（截图/目检用；默认关，旧断言不受影响） */
   setUsageRecent: (v) => { store.usageRecent = v !== false; return store.usageRecent },
+  /** 2026-12-10（卡 bc08cefc 驳回返工）：造 N 条「待审批」决策，验「待我处理 → 决策待审批」那条路 */
+  setDecPending: (n) => { store.decPending = Math.max(0, Math.floor(Number(n) || 0)); return store.decPending },
   /** 造/清「队列里还躺着的派单」（2026-12-03）：传数组 = 覆盖，零参 = 清空 */
   setPendingDispatches: (list) => {
     store.pendingDispatches = Array.isArray(list) ? list.slice() : []

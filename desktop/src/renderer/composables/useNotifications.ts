@@ -64,6 +64,11 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     'skill-drift': { icon: 'storage', label: '技能副本落后', glyph: '🧩' },
     // 2026-11-20：agent 起草的记忆等你点头；不点就永远是“待审批”
     'memory-pending': { icon: 'approve', label: '记忆待审批', glyph: '🧠' },
+    // 2026-12-10（卡 bc08cefc 驳回返工）：决策待审批这一路**没有类型标签** ——
+    // 通知中心里那条只剩原始 type（`decision-pending`）或者空白，按类型筛也找不到它。
+    // 既然要「有效利用已有的通知」，先让它像一条正常通知（复用 approve 的图标与配色，
+    // 不新开 icon 面，免得 nc-t-*/nc-av-* 两套主题色还得跟着加）。
+    'decision-pending': { icon: 'approve', label: '决策待审批', glyph: '⚖' },
   }
   const ncOpen = ref(false)
   const ncReady = ref(false)

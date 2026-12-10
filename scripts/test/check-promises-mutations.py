@@ -18,19 +18,56 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 ok = True
 
 
+def _console_safe(text):
+    """把控制台打不出的字符降级 —— **反例自证自己也会坏**。
+
+    2026-12-10 实测（默认 Windows 控制台 = GBK/cp936）：`case()` 的 FAIL 行里
+    有 `→`（U+2192），`detail` 里还可能带 U+FFFD（子进程按 cp936 写、父进程按
+    utf-8 读时的替身字符）—— 两个都编不进 GBK，于是"某条反例没咬住"这件事
+    **以 traceback 的形式出现**，看不出是哪一条，比没有守卫还糟。
+
+    只降级打不出的字符，中文原样保留；输出重定向到文件/管道（utf-8）时行为不变。
+    与 `scripts/check-promises.py` 的 `_console_safe` 同一套口径。
+    """
+    enc = getattr(sys.stdout, 'encoding', None) or 'utf-8'
+    try:
+        text.encode(enc)
+        return text
+    except (UnicodeEncodeError, LookupError):
+        pass
+    fallback = {'\u2192': '->', '\u2717': 'x', '\u2713': 'v', '\u26a0': '!', '\ufffd': '?'}
+    out = []
+    for ch in str(text):
+        try:
+            ch.encode(enc)
+            out.append(ch)
+        except (UnicodeEncodeError, LookupError):
+            out.append(fallback.get(ch, '?'))
+    return ''.join(out)
+
+
+def say(text=''):
+    """打印一行，经 `_console_safe` 降级。所有结论行走这里。"""
+    print(_console_safe(text))
+
+
 def case(name, cond, detail=''):
     global ok
     if cond:
-        print('PASS  ' + name)
+        say('PASS  ' + name)
     else:
         ok = False
-        print('FAIL  ' + name + ('  → ' + detail if detail else ''))
+        say('FAIL  ' + name + ('  → ' + detail if detail else ''))
 
 
 def run_check(cwd=None):
+    # 子进程 stdout 显式 UTF-8：只写 encoding='utf-8' 是**半个修法** ——
+    # 那只管父进程怎么读，子进程仍按控制台/区域编码写，GBK 机器上读回来就是乱码
+    # （case ① 会因此假红）。2026-12-10 实测确认。
     p = subprocess.run([sys.executable, 'scripts/check-promises.py', '--check'],
                        cwd=cwd or ROOT, capture_output=True, text=True,
-                       encoding='utf-8', errors='replace', timeout=180)
+                       encoding='utf-8', errors='replace', timeout=180,
+                       env=dict(os.environ, PYTHONIOENCODING='utf-8'))
     return p.returncode, (p.stdout or '') + (p.stderr or '')
 
 
@@ -78,6 +115,6 @@ case('③ 真 task-data 完好（反例不许伤数据）', n_md > 300, 'task-da
 case('③ 没有残留的备份目录',
      not os.path.isdir(os.path.join(ROOT, 'task-data.bak-promise-test')))
 
-print('')
-print('RESULT ' + ('反例全对' if ok else '有反例没咬住'))
+say('')
+say('RESULT ' + ('反例全对' if ok else '有反例没咬住'))
 sys.exit(0 if ok else 1)

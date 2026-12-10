@@ -9275,7 +9275,18 @@ onMounted(() => {
   memPollTimer = setInterval(() => { void loadMemoryPending() }, 10000)
   // 决策待审批（2026-12-03 · 暮雨：「决策待批…永远不会通知我去看，我根本不知道里面已经攒了三条」）：
   // 原来只有决策页自己那一列，**别的页面完全看不到**。顶栏给个角标，与记忆/问卷同一套形状。
+  //
+  // 2026-12-10 返工（驳回理由：「已有的通知功能不有效利用算不上解决」）：
+  // 原来只在 启动 / 点通知 / 离开决策页 这三个点刷 —— 主进程写进一条决策后，只要人一直待在
+  // 别的页，这个数就永远是旧值，跟"攒着没人告诉"没区别。现在补两路，都走**已有的**通知机制：
+  //   ① 通知变更即时刷（主进程每次落盘都推，agent 用 decision_propose 写的那条也算）；
+  //   ② 30 秒兜底（事件丢了/老 preload 也能收敛，与问卷 15s / 记忆 10s 同一类兜底）。
   void refreshDecPending()
+  setInterval(() => { void refreshDecPending() }, 30000)
+  try {
+    const onNc = (window as any).tegula?.onNotificationsChanged
+    if (typeof onNc === 'function') onNc(() => { void refreshDecPending() })
+  } catch { /* 老 preload 没有这条通道：兜底轮询照样工作 */ }
   // 派单排队（2026-12-03）：进应用先读一次队列，之后 20 秒一次 ——
   // 「有派单躺在队里没人取」这件事必须自己冒出来，不能等用户想起来去点刷新。
   void refreshPendingDispatches()

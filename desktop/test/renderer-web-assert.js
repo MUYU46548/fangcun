@@ -365,6 +365,63 @@
       }
     }
 
+    // ── 卡 bc08cefc 驳回返工（2026-12-10）：决策待批要「真被看见」─────────────────
+    // 用户驳回原话：「角标烦人而且不解决问题，已有的通知功能不有效利用算不上解决。」
+    // 查出来两个真缺口（都不是"再加个角标"能解决的）：
+    //   ① 夹具里**一条待审批决策都没有** → 「待我处理 → 决策待审批 N」这条路零覆盖，
+    //      写了断言也从没跑过（"写了但从没执行"正是 e2e-renderer-web 存在的原因）；
+    //   ② `decPending` 只在 启动 / 点通知 / 离开决策页 三个点刷 —— 主进程写进一条决策后，
+    //      只要人一直待在别的页，那个数就永远是旧值，等于"攒着也没人告诉"。
+    // 判据：主进程推一次「通知变更」（真机每次落盘都推），不用进决策页，这个数自己就变；
+    //       点那一行直达决策页；通知中心里它有正经类型名，不是裸的 `decision-pending`。
+    {
+      window.__fcTest.setDecPending(2)
+      const subs = window.__fcTest.emitNotificationsChanged()
+      check('★ 渲染层订阅了「通知变更」（决策数要跟着主进程落盘走，不靠人进决策页）',
+        subs >= 1, 'subs=' + subs)
+      const chip2 = $('[data-todo-chip]')
+      if (chip2) chip2.click()
+      await sleep(300)
+      const rowText = () => $$('.todo-pop .todo-row')
+        .map((r) => (r.getAttribute('data-todo-row') || '') + '=' + (r.textContent || '').replace(/\s+/g, ' ').trim())
+        .join(' | ').slice(0, 220)
+      check('★★ 主进程落盘后不用进决策页 →「待我处理」里自己出现「决策待审批 2」',
+        await waitFor(() => {
+          const r = $$('.todo-pop .todo-row').find((x) => x.getAttribute('data-todo-row') === 'decisions')
+          return !!r && /决策待审批/.test(r.textContent || '') && /2/.test(r.textContent || '')
+        }, 4000, '待我处理 → 决策待审批 2'), rowText())
+      const decRow = $$('.todo-pop .todo-row').find((x) => x.getAttribute('data-todo-row') === 'decisions')
+      if (decRow) decRow.click()
+      check('★★ 点「决策待审批」行 → 直达决策页（不是丢进某个列表让人再找）',
+        await waitFor(() => !!$('.dec-view, [data-dec="search"]'), 4000, '决策页'),
+        'dec=' + !!$('.dec-view'))
+      // 通知中心：这一路此前没有类型名（NC_TYPE_META 里缺 `decision-pending`），
+      // 面板里显示的会是裸 type、类型筛也认不出它是「决策待审批」。
+      window.__fcTest.setNotifications([{
+        id: 'nc-dec-1', type: 'decision-pending', level: 'warning',
+        title: '有 2 条决策待审批', body: '最新：待审批的决策 2', sourceId: 'D-P001', key: 'D-P001',
+        read: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      }])
+      clickText('看板')
+      await sleep(300)
+      const bell3 = $('.nc-bell')
+      if (bell3) bell3.click()
+      await sleep(500)
+      const typeSel = $('.nc-type-sel')
+      const optTxt = typeSel ? [...typeSel.options].map((o) => (o.textContent || '').trim()).join(' | ') : ''
+      check('★★ 通知中心按类型筛里写着「决策待审批」，不是裸的 decision-pending',
+        /决策待审批/.test(optTxt) && !/decision-pending/.test(optTxt), optTxt)
+      const tagTxt = (($$('.nc-item')[0] || {}).textContent || '').replace(/\s+/g, ' ')
+      check('★ 那条通知的类型标签是「决策待审批」（不是原始 type 串）',
+        /决策待审批/.test(tagTxt) && !/decision-pending/.test(tagTxt), tagTxt.slice(0, 120))
+      if (bell3) bell3.click()
+      await sleep(300)
+      window.__fcTest.setDecPending(0)
+      window.__fcTest.setNotifications([])
+      clickText('看板')
+      await sleep(300)
+    }
+
 
       // ── 同步状态胶囊：阶段 + 耗时（2026-10-25 卡 004）────────────────────────
       // 暮雨原话：“Git 同步转圈依然很抽象，能不能搞个进度条或者额外的转圈动画？
