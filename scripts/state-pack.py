@@ -23,7 +23,9 @@
 
 用法：
   python scripts/state-pack.py --project fangcun-base --repo .
-  python scripts/state-pack.py --project fangcun-base --repo . --out docs/现状包-方寸.md
+  python scripts/state-pack.py --project fangcun-base --repo . --out task-data/现状包/方寸.md
+
+产出与用户原话**都写在 `task-data/`（数据根）**——用户数据不进开发源码仓库。
 """
 import argparse
 import datetime as dt
@@ -122,7 +124,12 @@ def verify_state(repo, guards=False):
 
 QUOTE = re.compile(r'^[>*\-\s]*[*"\u201c「]?(暮雨|用户|暮雨老师)[\u201d」]?\s*[:：]\s*(.+)$')
 
-QUOTES_FILE = os.path.join('docs', '用户原话.jsonl')
+# 用户数据一律进**数据根**（`task-data/`），不进开发源码仓库。
+# 2026-12-10 用户原话：「入库？那种东西属于用户数据，根本不该进开发源码仓库。」
+# 方寸的既有规矩也是这条：task-data 与代码分割，任务内容永不入 git。
+DATA_DIR = 'task-data'
+QUOTES_FILE = os.path.join(DATA_DIR, '用户原话.jsonl')
+PACK_DIR = os.path.join(DATA_DIR, '现状包')
 
 
 def load_quotes(repo, days=21, limit=30):
