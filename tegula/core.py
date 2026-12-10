@@ -1464,6 +1464,8 @@ def load_tasks(project=None, view="active"):
     tasks = []
     if not os.path.isdir(base):
         return tasks
+    # ⚠ 口径与 `scripts/converge.py::collect` 同一本账（2026-12-10 卡 ff627358）：
+    #   只数根目录 *.md，跳过 `_` 开头的模板/索引；archive/.trash 不混进来。
     for fn in sorted(os.listdir(base)):
         if not fn.endswith(".md") or fn.startswith("_"):
             continue

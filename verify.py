@@ -1997,6 +1997,34 @@ try:
     _gl2 = [g for g in teg.gate_list() if g.get("title") == "九件门"]
     check("★ 010 关闭状态也落盘（重启后不会又变成 open）",
           len(_gl2) == 1 and _gl2[0].get("status") == "closed", str(_gl2)[:160])
+
+    # 收敛账口径与看板同源（2026-12-10 · 卡 `方寸自己的数说不清…ff627358`）
+    # 三条反例：模板 `_template.md` 不算卡 / archive 不进活跃未结 / 多行 `项目:` 要认得。
+    import importlib.util as _ilu
+    _cv_spec = _ilu.spec_from_file_location("fc_converge", os.path.join(ROOT, "scripts", "converge.py"))
+    _cv = _ilu.module_from_spec(_cv_spec)
+    _cv_spec.loader.exec_module(_cv)
+    _old_cv_td = _cv.TASK_DIR
+    _cv.TASK_DIR = _q_dir
+    try:
+        with open(os.path.join(_q_dir, "_template.md"), "w", encoding="utf-8") as f:
+            f.write("---\n标题: 模板\n状态: 待办\n---\n")
+        os.makedirs(os.path.join(_q_dir, "archive"), exist_ok=True)
+        with open(os.path.join(_q_dir, "archive", "task-20990101-960.md"), "w", encoding="utf-8") as f:
+            f.write("---\n标题: 旧账\n状态: 待办\n---\n")
+        with open(os.path.join(_q_dir, "task-20990101-961.md"), "w", encoding="utf-8") as f:
+            f.write("---\n标题: 多行项目\n项目:\n  - fangcun-base\n状态: 待办\n---\n")
+        _rows = _cv.collect()
+        _ids = [r["id"] for r in _rows]
+        check("★★ 收敛账不把 `_template.md` 算成卡（与看板 load_tasks 同口径）",
+              "_template" not in _ids, str(_ids)[:200])
+        check("★★ 收敛账不把 archive 里的旧账算进活跃未结",
+              "task-20990101-960" not in _ids, str(_ids)[:200])
+        _one = [r for r in _rows if r["id"] == "task-20990101-961"]
+        check("★★ 收敛账认得多行 `项目:` 列表（--project 不漏卡）",
+              bool(_one) and "fangcun-base" in _one[0]["projects"], str(_one)[:200])
+    finally:
+        _cv.TASK_DIR = _old_cv_td
 finally:
     teg.REGISTRY_PATH, teg.TASK_DIR = _old_reg17, _old_td17
 

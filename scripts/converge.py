@@ -47,17 +47,32 @@ KILLED = '已取消'
 
 
 def fm(text):
-    """只读 frontmatter 的 `键: 值`（不解析嵌套，够用）。"""
+    """只读 frontmatter 的 `键: 值`（不解析嵌套，够用）。
+
+    ⚠ 2026-12-10：`项目` 有**两种真身写法** —— 单行 `[a, b]` 与多行
+    `项目:` 换行 `  - a`。旧版只认单行，多行卡的 `项目` 读成空串，
+    `--project fangcun-base` 会漏掉它（实测 task-20261106-001）。
+    这里顺手把缩进的 `- item` 收进上一个键（只收一层，够 frontmatter 用）。
+    """
     if not text.startswith('---'):
         return {}
     end = text.find('\n---', 3)
     if end < 0:
         return {}
     out = {}
+    current = ''
     for line in text[3:end].splitlines():
         m = re.match(r'^([\w\u4e00-\u9fa5-]+):\s*(.*)$', line)
         if m:
-            out[m.group(1)] = m.group(2).strip().strip("'\"")
+            current = m.group(1)
+            out[current] = m.group(2).strip().strip("'\"")
+            continue
+        mm = re.match(r'^\s+-\s*(.+)$', line)
+        if mm and current:
+            val = mm.group(1).strip().strip("'\"")
+            if val:
+                prev = out.get(current) or ''
+                out[current] = (prev + ', ' + val).strip(', ') if prev else val
     return out
 
 
@@ -76,44 +91,57 @@ def parse_time(s):
         return None
 
 
-def collect():
-    """递归读卡（`task-data/` 下除了 `.backup` / `.trash`）。
+def project_list(d):
+    """`项目` 可能是 `fangcun-base` 或 `[fangcun-base, sitian]`（真身两种写法都出现过）。
 
-    ⚠ 2026-12-10 实测：只看顶层会**少算一大截**（顶层 178 待办，递归 287）——
-    `archive/` 里还有没结的卡，看板数的是递归那本账。账不对，"净减"就是假的。
+    2026-12-10：`fm` 不做 YAML 解析，列表会原样留在字符串里；只取第一个会让
+    `--project fangcun-base` 漏掉"多项目卡"（实测差 2 张）。这里显式拆开，
+    过滤按**属于**算，展示按第一个算。
+    """
+    raw = str(d.get('项目') or d.get('project') or '').strip().strip("'\"")
+    if raw.startswith('[') and raw.endswith(']'):
+        raw = raw[1:-1]
+    parts = [p.strip().strip("'\"") for p in raw.split(',')]
+    return [p for p in parts if p] or ['(未标项目)']
+
+
+def collect():
+    """只读 `task-data/` **根目录**的卡（与 `tegula/core.py::load_tasks` 同一本账）。
+
+    2026-12-10 实测对不上的真因（卡 `方寸自己的数说不清…ff627358`）：
+      · `_template.md` 这类 `_` 开头的模板/索引**不是卡** —— 看板 `load_tasks` 跳过它，
+        旧版这里递归扫 `.md`，把它算成一张"未结"（converge 247 vs 看板 246）；
+      · `archive/` / `.trash` 是旧账与回收站，不混进"活跃未结"；要看归档单独数；
+      · 别再加回递归：`plans/` / `questionnaires/` 里的 md 只要有 `状态` 就会被当成卡。
     """
     rows = []
     if not os.path.isdir(TASK_DIR):
         return rows
-    for dirpath, dirs, files in os.walk(TASK_DIR):
-        # `.backup` / `.trash` 是缓存与回收站。
-        # ⚠ `archive` 在这里**排除**：带上它会多出约 110 张"未结"（都是旧账）。
-        # ⚠ 但本脚本的"未结"和看板仍然对不上（2026-12-10：脚本 fangcun-base=80，看板=226）——
-        #   看板还数了别的东西（分项目归属 / 归档 / 驳回的算法不同）。**这个差必须先查清**，
-        #   在那之前本脚本只用来比"速率"（同一口径下的净减），别拿它的绝对值当验收判据。
-        dirs[:] = [d for d in dirs if d not in ('.backup', '.trash', 'archive')]
-        for name in files:
-            if not name.endswith('.md'):
-                continue
-            path = os.path.join(dirpath, name)
-            try:
-                with open(path, encoding='utf-8') as f:
-                    text = f.read()
-            except Exception:
-                continue
-            d = fm(text)
-            status = (d.get('状态') or d.get('status') or '').strip()
-            if not status:
-                continue
-            proj = (d.get('项目') or d.get('project') or '(未标项目)').strip()
-            rows.append({
-                'id': d.get('id') or os.path.splitext(name)[0],
-                'project': proj,
-                'status': status,
-                'created': parse_time(d.get('创建')),
-                'updated': parse_time(d.get('更新')),
-                'reject': bool((d.get('驳回理由') or '').strip()),
-            })
+    for name in sorted(os.listdir(TASK_DIR)):
+        if not name.endswith('.md') or name.startswith('_'):
+            continue
+        path = os.path.join(TASK_DIR, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding='utf-8') as f:
+                text = f.read()
+        except Exception:
+            continue
+        d = fm(text)
+        status = (d.get('状态') or d.get('status') or '').strip()
+        if not status:
+            continue
+        projects = project_list(d)
+        rows.append({
+            'id': d.get('id') or os.path.splitext(name)[0],
+            'project': projects[0],
+            'projects': projects,
+            'status': status,
+            'created': parse_time(d.get('创建')),
+            'updated': parse_time(d.get('更新')),
+            'reject': bool((d.get('驳回理由') or '').strip()),
+        })
     return rows
 
 
@@ -137,7 +165,7 @@ def main():
 
     by = {}
     for r in rows:
-        if args.project and r['project'] != args.project:
+        if args.project and args.project not in r['projects']:
             continue
         by.setdefault(r['project'], []).append(r)
     if not by:
@@ -181,7 +209,7 @@ def main():
     # 拖最久的 5 条（全库）—— "没人碰"比"做不完"更该先看
     allopen = [r for r in rows
                if r['status'] not in (DONE, KILLED)
-               and (not args.project or r['project'] == args.project)
+               and (not args.project or args.project in r['projects'])
                and r['updated']]
     allopen.sort(key=lambda r: r['updated'])
     if allopen:
