@@ -3198,8 +3198,11 @@
       const ph = inputs.map((i) => i.getAttribute('placeholder') || '')
       return inputs.length >= 2 && ph.some((x) => x.includes('本周未更新'))
     })(), $$('main.blockers-view .bl-input').map((i) => i.getAttribute('placeholder')).join(' | '))
+    // 2026-12-10（卡 `多源阻塞` c33f05b8）：夹具现在是 **3 条链**（两个活源 + 一个终态源）。
+    // 原来这里是 === 1，因为夹具只有一条源 —— 那条断言把「多源」这条反例永远钉在了不可能出现的位置。
     check('★ 完整阻塞链降级为折叠证据（还能核对「谁挡谁」）',
-      $$('main.blockers-view .chain-card').length === 1, '')
+      $$('main.blockers-view .chain-card').length === 3,
+      'chain-card=' + $$('main.blockers-view .chain-card').length)
     // 2026-12-06（用户：「阻塞根本看不懂怎么用，不知道挂旗是什么意思」）：
     // ① 页面第一句必须解释挂旗；② 点「挂旗」先问「在等谁」，填完才落一条 waiting（不是无目标的 parked）。
     check('★★ 阻塞页第一屏解释「挂旗是什么」（不是只有数据没有说明）',
@@ -11567,6 +11570,19 @@
       check('★★ 直接阻塞源做成可点胶囊（夹具：卡住别人的演示任务）',
         blkChips.length >= 1 && /卡住别人的演示任务/.test(blkChips[0].textContent || ''),
         blkChips.map((c) => (c.textContent || '').trim()).join('|'))
+      // 2026-12-10（卡 `多源阻塞` c33f05b8）：**两个活源都要在**，终态源不算。
+      // 判据是条数 + 点名（不是"看着有"）：夹具故意给 3 条链，其中一条 status=完成。
+      {
+        const texts = blkChips.map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim())
+        check('★★ 被两个源同时挡住时，两个胶囊都在（不是只显示一个）',
+          blkChips.length === 2
+            && texts.some((t) => t.includes('卡住别人的演示任务'))
+            && texts.some((t) => t.includes('第二个源')),
+          texts.join(' | '))
+        check('★★ 源是终态（完成/驳回/已取消）时不算「还挡着」，不产胶囊',
+          !texts.some((t) => t.includes('已完成的源')),
+          texts.join(' | '))
+      }
       if (blkChips[0]) blkChips[0].click()
       const blkJumped = await waitFor(
         () => (($('#rmodal h3') || {}).textContent || '').indexOf('卡住别人的演示任务') >= 0,

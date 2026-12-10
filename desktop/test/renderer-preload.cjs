@@ -1079,12 +1079,29 @@ contextBridge.exposeInMainWorld('tegula', {
   // 拆视图组件时页是空的也照样全绿。现在给一条真形状的链（源卡 + 被它挡住的卡）。
   getBlockerChains: () => {
     rec('getBlockerChains')
-    return [{
-      id: 'task-demo-002',
-      title: '卡住别人的演示任务',
-      status: '待办',
-      blockedTasks: [{ id: 'task-demo-001', title: '被挡住的演示任务', status: '待办' }],
-    }]
+    // 2026-12-10（卡 `多源阻塞` c33f05b8）：**两条**源挡同一张卡 + 一条**终态**源。
+    // 原来只有一条源，于是「被两个源同时挡住」这条反例从来没被验过（断言还写死了 .chain-card === 1）；
+    // 终态那条则证明「已完成的卡不算还挡着」（`App.vue#previewBlockers` 的 closed 过滤）。
+    return [
+      {
+        id: 'task-demo-002',
+        title: '卡住别人的演示任务',
+        status: '待办',
+        blockedTasks: [{ id: 'task-demo-001', title: '被挡住的演示任务', status: '待办' }],
+      },
+      {
+        id: 'task-demo-007',
+        title: '第二个源：也挡着同一张卡',
+        status: '进行中',
+        blockedTasks: [{ id: 'task-demo-001', title: '被挡住的演示任务', status: '待办' }],
+      },
+      {
+        id: 'task-demo-008',
+        title: '已完成的源（不该算挡着）',
+        status: '完成',
+        blockedTasks: [{ id: 'task-demo-001', title: '被挡住的演示任务', status: '待办' }],
+      },
+    ]
   },
   // 阻塞 v8（2026-12-05 · 规划备忘 …a7a73999）：三层夹具 —— 停摆 2/5、挂着 1 面旗、本周一条
   blockersOverview: () => {
