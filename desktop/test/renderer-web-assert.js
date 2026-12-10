@@ -12503,6 +12503,41 @@
       }
     }
 
+      // ── 看板首屏「今天先点」（2026-12-10 · 批次 3 / log_20261210100524_uhnsza）──
+      // 用户原话「主界面永远不会空出来，每天一堆页面等着我看」——
+      // 判据：看板首屏先给三条（1 主 + 2 建议）、每条带为什么、第一条能点开、看板列仍在它下面。
+      {
+        await openViewTab('看板')
+        check('★ 能切回看板（焦点条断言的前置）',
+          await waitFor(() => !!$('#board .col'), 4000, 'board cols'))
+        const band = $('[data-focus-band]')
+        check('★★ 看板首屏新增「今天先点」焦点条', !!band && /今天先点/.test(band.textContent || ''),
+          band ? (band.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '没有 [data-focus-band]')
+        const heroReady = await waitFor(() => !!$('[data-focus-task]'), 5000, 'focus hero')
+        const hero = $('[data-focus-task]')
+        check('★★ 焦点条第一条是真卡（标题 + 为什么 + 打开）',
+          heroReady && !!hero && !!hero.querySelector('.fb-title') && !!hero.querySelector('.fb-why')
+            && /打开这张/.test(hero.textContent || ''),
+          hero ? (hero.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '没有 [data-focus-task]')
+        const rows = $$('[data-focus-row]')
+        check('★ 第 2/3 件最多 2 条，每条标题非空',
+          rows.length <= 2 && rows.every((r) => !!String(((r.querySelector('.fb-row-title') || {}).textContent) || '').trim()),
+          rows.length + ' 条：' + rows.map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)).join(' | '))
+        const firstCol = $('#board .col')
+        check('★★ 焦点条在看板列上方，不盖住 / 不挤掉看板',
+          !!band && !!firstCol && band.getBoundingClientRect().bottom <= firstCol.getBoundingClientRect().top + 1,
+          band && firstCol
+            ? 'band.bottom=' + Math.round(band.getBoundingClientRect().bottom) + ' col.top=' + Math.round(firstCol.getBoundingClientRect().top)
+            : '缺元素')
+        const go = band ? [...band.querySelectorAll('button')].find((b) => /看全部推荐/.test(b.textContent || '')) : null
+        check('★ 焦点条有「看全部推荐」入口（已有入口只加不搬）', !!go)
+        if (go) {
+          go.click()
+          check('★★ 点「看全部推荐」真到推荐执行页',
+            await waitFor(() => !!$('.today-view'), 4000, 'today view'))
+        }
+      }
+
       // ── 推荐执行（2026-12-06 · 卡 `方寸--推荐执行--作战计划三栏交接下一-a8e96391`）──
       // 用户最想要的「今天该做什么」：一条推荐先做 + 3 条建议事项 + 在等谁 + 这次不看。
       // 判据：真挂上、四块都在、点「这次先不做」换下一条（不是装饰按钮）、字号 ≤3 档。
