@@ -19,7 +19,7 @@ import {
 } from './data/decisions'
 import { loadTasks } from './data/index'
 import { loadWorkOrderDrafts, openWorkOrder } from './data/workorders'
-import { deriveWorkStatus, type WorkDraft } from '../shared/decisionWork'
+import { deriveWorkStatus, extractDecisionIds, type WorkDraft } from '../shared/decisionWork'
 import * as notifier from './services/notifier'
 
 /**
@@ -36,12 +36,19 @@ export function registerDecisionIpcHandlers(): void {
     const items = loadDecisions()
     const drafts = loadWorkOrderDrafts()
     // `loadTasks('all')` 才看得到已归档的完成卡；只看 active 会把“已落地”永远算成未开工。
-    const cards = loadTasks('all').map((t: any) => ({
-      id: t.id,
-      status: String(t.fm?.status || ''),
-      title: String(t.fm?.title || ''),
-      body: String(t.body || ''),
-    }))
+    // 2026-12-10 性能修复：`deriveWorkStatus` 是「每条决策 × 每张卡」调用；
+    // 卡正文抽 id 在这里**只算一次**（此前每对都重跑正则，498 张卡时
+    // 一次 `decision:list` 卡几十秒，装机后表现为全界面点不动）。
+    const cards = loadTasks('all').map((t: any) => {
+      const body = String(t.body || '')
+      return {
+        id: t.id,
+        status: String(t.fm?.status || ''),
+        title: String(t.fm?.title || ''),
+        body,
+        ids: extractDecisionIds(body),
+      }
+    })
     return {
       ok: true as const,
       items: items.map((d) => ({

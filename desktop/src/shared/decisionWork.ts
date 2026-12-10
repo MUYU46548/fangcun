@@ -45,6 +45,16 @@ export interface WorkCardLite {
   status: string
   title?: string
   body?: string
+  /**
+   * 2026-12-10 性能修复：卡正文抽出的决策 id。
+   *
+   * `decision:list` 是「每条决策 × 每张卡」算关联；如果每对都重新跑一遍
+   * `extractDecisionIds`，就是 O(决策数 × 卡数) 次正则 —— 本机 498 张卡时
+   * 主进程一次 `decision:list` 要卡几十秒（装机后表现为全界面点不动）。
+   * 调用方在载入卡时**算一次**放进这里，`deriveWorkStatus` 直接复用；
+   * 缺省时才回退到现场解析（保持纯函数对老调用方的兼容）。
+   */
+  ids?: string[]
 }
 
 export interface WorkStatus {
@@ -84,7 +94,7 @@ export function deriveWorkStatus(
   d: { id: string; 状态?: string; 落地?: string },
   cards: WorkCardLite[],
 ): WorkStatus {
-  const linked = (cards || []).filter((c) => extractDecisionIds(String(c.body || '')).includes(d.id))
+  const linked = (cards || []).filter((c) => (c.ids ?? extractDecisionIds(String(c.body || ''))).includes(d.id))
   const ids = linked.map((c) => c.id)
   if (String(d.落地 || '').trim().startsWith('不做')) return { state: 'dropped', cardIds: ids }
   if (linked.some((c) => String(c.status || '') === '完成')) return { state: 'done', cardIds: ids }
