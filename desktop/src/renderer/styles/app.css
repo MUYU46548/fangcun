@@ -5750,6 +5750,15 @@ button[data-cost]::after {
   padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.6;
   color: var(--warn-text); background: var(--warning-soft); border: 1px solid var(--warning);
 }
+.mem-edit-draft {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.6;
+  color: var(--ink); background: var(--accent-soft); border: 1px solid var(--accent);
+}
+.mem-draft-discard {
+  flex: none; padding: 0; border: 0; background: transparent; color: var(--accent);
+  font: inherit; text-decoration: underline; cursor: pointer;
+}
 .mem-batch-edit, .mem-reject { max-width: 760px; }
 
 :root[data-theme='dark'] {

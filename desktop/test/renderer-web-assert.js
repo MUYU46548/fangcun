@@ -12115,6 +12115,51 @@
         }
       }
 
+      // 2026-12-11（用户：切出去复制文本，回来输入全没，永无法恢复）：
+      // 编辑框草稿必须落 localStorage；关掉再开还能捡回来。
+      if (newBtn) {
+        try { localStorage.removeItem('fc_mem_edit_draft_v1') } catch { /* ignore */ }
+        const newBtnDraft = $$('.memory-view button').find((b) => (b.textContent || '').indexOf('记一条') >= 0)
+        if (newBtnDraft) newBtnDraft.click()
+        await sleep(300)
+        const tas2 = $$('.memory-view .mem-edit .mem-ta')
+        const claim2 = tas2.find((x) => Number(x.rows) < 6) || tas2[0]
+        const ev2 = tas2.find((x) => Number(x.rows) >= 6) || tas2[1]
+        const inps2 = $$('.memory-view .mem-edit .mem-inp')
+        const src2 = inps2.find((x) => (x.getAttribute('placeholder') || '').indexOf('谁说的') >= 0)
+          || inps2[inps2.length - 1]
+        claim2.value = '切出去也不能丢的草稿'
+        claim2.dispatchEvent(new Event('input', { bubbles: true }))
+        ev2.value = '这段原文必须在重新打开后还在。'
+        ev2.dispatchEvent(new Event('input', { bubbles: true }))
+        src2.value = 'e2e-draft'
+        src2.dispatchEvent(new Event('input', { bubbles: true }))
+        await sleep(300)
+        const cancelB = $$('.memory-view .mem-edit button').find((b) => (b.textContent || '').trim() === '取消')
+        check('★ 草稿测试：编辑框有取消按钮', !!cancelB)
+        if (cancelB) {
+          cancelB.click()
+          await sleep(250)
+          const newBtn2 = $$('.memory-view button').find((b) => (b.textContent || '').indexOf('记一条') >= 0)
+          if (newBtn2) newBtn2.click()
+          await sleep(350)
+          const claim3 = $$('.memory-view .mem-edit .mem-ta').find((x) => Number(x.rows) < 6)
+          const ev3 = $$('.memory-view .mem-edit .mem-ta').find((x) => Number(x.rows) >= 6)
+          check('★★ 关掉再开：一句话还在（输入不再丢）',
+            !!claim3 && String(claim3.value) === '切出去也不能丢的草稿',
+            claim3 ? String(claim3.value) : 'no textarea')
+          check('★★ 关掉再开：原文还在',
+            !!ev3 && String(ev3.value) === '这段原文必须在重新打开后还在。',
+            ev3 ? String(ev3.value) : 'no textarea')
+          check('★★ 恢复草稿有明示（不是悄悄恢复）', !!$('.memory-view .mem-edit-draft'))
+          const discard = $('.memory-view .mem-draft-discard')
+          if (discard) discard.click()
+          await sleep(150)
+          const cancel2 = $$('.memory-view .mem-edit button').find((b) => (b.textContent || '').trim() === '取消')
+          if (cancel2) cancel2.click()
+        }
+      }
+
       // 待审批（2026-11-19）：agent 提案默认不可见；勾上后通过/驳回
       //
       // 判据不是"界面上有个复选框"，而是：**默认看不见 → 勾上看得见 → 点通过真走状态通道**。

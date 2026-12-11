@@ -417,6 +417,10 @@
         :aria-label="formFile ? '改这一条记忆' : '记一条记忆'"
         @keydown.ctrl.enter.prevent="saveEdit(false)" @keydown.esc="cancelEdit">
         <h3>{{ formFile ? '改这一条记忆' : '记一条记忆' }}</h3>
+        <div v-if="draftRestored" class="mem-edit-draft">
+          <span>已恢复上次未保存的草稿（切页或关窗都没丢）</span>
+          <button type="button" class="mem-draft-discard" @click="discardDraft">丢弃草稿</button>
+        </div>
         <div v-if="formFile && formStatus === '待审批'" class="mem-edit-pending">
           待审批 · 通过前可以改；点「保存并通过」= 一次完成修改 + 转正。
         </div>
@@ -1028,11 +1032,65 @@ function resetForm(): void {
   }
 }
 
-function openNew(): void {
-  formFile.value = ''
-  formStatus.value = ''
+// 2026-12-11（用户：“切出去复制文本，回来输入全没，永无法恢复”）：
+// 编辑框草稿落 localStorage；切页/关窗/重开都还能捡回来。只在有内容时存，保存成功后清。
+const DRAFT_KEY = 'fc_mem_edit_draft_v1'
+const draftRestored = ref(false)
+let draftTimer: ReturnType<typeof setTimeout> | null = null
+function draftHasContent(f: any): boolean {
+  return ['claim', 'evidence', 'source'].some((k) => String(f?.[k] || '').trim())
+}
+function readDraft(): { file: string; form: any; at: number } | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY)
+    if (!raw) return null
+    const d = JSON.parse(raw)
+    return d && d.form && typeof d.form === 'object' ? d : null
+  } catch { return null }
+}
+function writeDraft(): void {
+  if (!editing.value) return
+  if (!draftHasContent(form.value)) {
+    try { localStorage.removeItem(DRAFT_KEY) } catch { /* 隐私模式：存不了就保持原状 */ }
+    return
+  }
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      file: formFile.value,
+      form: { ...form.value },
+      at: Date.now(),
+    }))
+  } catch { /* 隐私模式：存不了就保持原状 */ }
+}
+function scheduleDraft(): void {
+  if (draftTimer) clearTimeout(draftTimer)
+  draftTimer = setTimeout(writeDraft, 150)
+}
+function clearDraft(): void {
+  if (draftTimer) { clearTimeout(draftTimer); draftTimer = null }
+  try { localStorage.removeItem(DRAFT_KEY) } catch { /* ignore */ }
+  draftRestored.value = false
+}
+function discardDraft(): void {
+  clearDraft()
   resetForm()
   editErr.value = ''
+}
+watch(form, scheduleDraft, { deep: true })
+
+function openNew(): void {
+  const d = readDraft()
+  formFile.value = ''
+  formId.value = ''
+  formStatus.value = ''
+  editErr.value = ''
+  if (d && d.file === '' && draftHasContent(d.form)) {
+    form.value = { ...form.value, ...d.form }
+    draftRestored.value = true
+  } else {
+    resetForm()
+    draftRestored.value = false
+  }
   editing.value = true
 }
 
@@ -1164,6 +1222,13 @@ async function openEdit(r: any): Promise<void> {
       approvalNote: String(r.approvalNote || ''),
     }
     editErr.value = ''
+    const d = readDraft()
+    if (d && d.file === r.file && draftHasContent(d.form)) {
+      form.value = { ...form.value, ...d.form }
+      draftRestored.value = true
+    } else {
+      draftRestored.value = false
+    }
     editing.value = true
   } catch (e: any) {
     editErr.value = '读不到原文：' + (e?.message || e)
@@ -1171,11 +1236,13 @@ async function openEdit(r: any): Promise<void> {
 }
 
 function cancelEdit(): void {
+  writeDraft()
   editing.value = false
   editErr.value = ''
   formFile.value = ''
   formId.value = ''
   formStatus.value = ''
+  draftRestored.value = false
 }
 
 async function saveEdit(approve = false): Promise<void> {
@@ -1247,6 +1314,7 @@ async function saveEdit(approve = false): Promise<void> {
       // 2026-11-29：显示名被归一成项目 id 时说一句，别让用户以为写错了
       notice.value = projectNote + (notice.value ? ' ' + notice.value : '')
     }
+    clearDraft()
     editing.value = false
     formFile.value = ''
     formId.value = ''
@@ -1737,7 +1805,7 @@ function onWalkKey(e: KeyboardEvent): void {
   else if (e.key === 'Escape') { e.preventDefault(); closeWalk() }
 }
 onMounted(() => { window.addEventListener('keydown', onWalkKey) })
-onBeforeUnmount(() => { window.removeEventListener('keydown', onWalkKey) })
+onBeforeUnmount(() => { writeDraft(); window.removeEventListener('keydown', onWalkKey) })
 
 async function saveNotify(): Promise<void> {
   try {

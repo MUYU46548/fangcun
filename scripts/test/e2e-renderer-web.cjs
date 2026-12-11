@@ -446,6 +446,8 @@ function main() {
       ['记忆', '', 'memory-recurrence', 'memrec'],
       // 2026-12-01：逐条审阅（可就地编辑）+ 架构图 100% 放大（用户：太小、不能放大）
       ['记忆', '', 'memory-walk', 'memwalk'],
+      // 2026-12-11：记忆编辑草稿恢复（切出去复制文本再回来，输入不丢）
+      ['记忆', '', 'memory-draft', 'memdraft'],
       ['项目', '', 'arch-zoom', 'archzoom'],
       // 2026-11-18：记忆页的写入框（暮雨“记忆页必须开放写”）。要看的是：
       // 四个必填项都在、正文是大文本框、底部保存/取消在视线内。
@@ -1030,6 +1032,27 @@ function main() {
   const wb = all('.memory-view .mem-search button').find((b) => /逐条审阅/.test(b.textContent || ''))
   if (wb) wb.click()
   await sleep(600)
+` : ''}
+  ${extra === 'memdraft' ? `
+  // 2026-12-11：记忆编辑草稿恢复（切出去复制文本再回来，输入不丢）
+  const nb = all('.memory-view button').find((b) => /记一条/.test(b.textContent || ''))
+  if (nb) nb.click()
+  await sleep(350)
+  const tas = all('.memory-view .mem-edit .mem-ta')
+  const claim = tas.find((x) => Number(x.rows) < 6) || tas[0]
+  const ev = tas.find((x) => Number(x.rows) >= 6) || tas[1]
+  const inps = all('.memory-view .mem-edit .mem-inp')
+  const src = inps.find((x) => (x.getAttribute('placeholder') || '').indexOf('谁说的') >= 0) || inps[inps.length - 1]
+  if (claim) { claim.value = '切出去也不能丢的草稿'; claim.dispatchEvent(new Event('input', { bubbles: true })) }
+  if (ev) { ev.value = '这段原文必须在重新打开后还在。'; ev.dispatchEvent(new Event('input', { bubbles: true })) }
+  if (src) { src.value = 'e2e-draft'; src.dispatchEvent(new Event('input', { bubbles: true })) }
+  await sleep(300)
+  const cancel = all('.memory-view .mem-edit button').find((b) => (b.textContent || '').trim() === '取消')
+  if (cancel) cancel.click()
+  await sleep(250)
+  const nb2 = all('.memory-view button').find((b) => /记一条/.test(b.textContent || ''))
+  if (nb2) nb2.click()
+  await sleep(400)
 ` : ''}
   ${extra === 'apui' ? `
   // 外观形态（2026-10-30 卡 004）：设置 → 通用 → 滚到“外观形态”
