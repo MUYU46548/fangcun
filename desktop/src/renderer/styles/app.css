@@ -849,6 +849,9 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
    顺带把 `#board` 的 14px 内边距**底部去掉**：那 14px 让底栏下方永远留一条灰边，
    "底栏托底"就成了悬空。左右上保留（与顶栏拉开），底部交给底栏自己贴到底。 */
 #board.help-view { align-items: stretch; padding-bottom: 0; }
+/* 2026-12-11：顶部“规划”页是纵向单栏（项目条 + 四块），不能吃 #board 的横排规则 ——
+   否则四块会被当成第 3 个 flex 子项挤到右半边（1440 截图实测左半边全空）。 */
+#board.ph-view { display: block; overflow-x: hidden; }
 /* scrollbar-gutter: stable —— 2026-10-31 第 2 条（切项目/切摆法宽度不许跳）。
    `#board` 内容是纵向滚动的：条目多时出现滚动条会把内容区挤窄 ~17px，
    切到条目少的项目滚动条又消失 → 整页宽度忽宽忽窄。预留滚动条槽位，宽度恒定。 */

@@ -780,7 +780,8 @@
          主从那两枚「交给 DSH 做这一格」原样保留，这里是**第二个入口**，不是搬家。
          ⚠ 这条注释里不写派单函数名：`e2e-dispatch-click-only` 对模板区是**逐行文本扫**，
            认名字不认注释 —— 提一次名字就会被判成"无人点击的派单调用点"。 -->
-    <RoadmapView v-if="curView === 'roadmap'" @open-task="openTaskById" @dispatch-stage="dispatchStage" />
+    <PlanningHomeView v-if="curView === 'roadmap'" :projects="projectStats"
+      @dispatch-plan="dispatchNewPlanning" @open-questions="openQuestionnaire" @notify="showToast" />
 
     <!-- Edit modal -->
     <TaskEditModal v-if="editTask_" :ctl="taskEditCtl" />
@@ -1036,7 +1037,7 @@ import SkillsView from './views/SkillsView.vue'
 // 插件（2026-11-20 · 暮雨：“插件的分量已经很重了，我觉得完全可以从技能分立出去单干”）——
 // DSH 插件状态 + MCP 接入材料从技能页整块搬走，技能页只剩“提示词”。
 import PluginsView from './views/PluginsView.vue'
-import RoadmapView from './views/RoadmapView.vue'
+import PlanningHomeView from './views/PlanningHomeView.vue'
 import TrashView from './views/TrashView.vue'
 // 已取消（2026-11-27）：独立页面 —— 不再往看板旁边挤一列
 // 2026-11-28：它成为**看板的子页**（顶栏不再有它的页签，入口在看板页头 `.board-subnav`）
@@ -1823,10 +1824,10 @@ const todoView = ref<'list' | 'grid'>(readUiPref<'list' | 'grid'>(TODO_VIEW_KEY,
 // 项目页签的摆法（2026-09-29 用户口径：“项目页签两种视图都要，做成用户可自选切换选项”；
 //   2026-10-05 Q2 新增第四种“在途一屏”—— 立项契约 ② 验收线之①）。
 // ⚠ 默认仍是**旧的项目墙** —— 方寸铁律“加视图一律新增可选、旧的保留、旧视图永远是默认”。
-const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'plan' | 'planning' | 'layer'>(
+const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'plan' | 'layer'>(
   readUiPref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'plan' | 'layer' | 'competitor'>(PV_VIEW_KEY, 'tiles'))
 /** 项目页签全部摆法的合法取值（切视图时校验用；顺带让 setViewMode 保持紧凑） */
-const PV_VIEWS: string[] = ['tiles', 'overview', 'planning', 'master', 'trip', 'tier', 'mismatch', 'rice', 'plan', 'layer', 'competitor']
+const PV_VIEWS: string[] = ['tiles', 'overview', 'master', 'trip', 'tier', 'mismatch', 'rice', 'plan', 'layer', 'competitor']
 
 
 /** 当前页签可选的视图（空数组 = 这个页签没有多视图，页头整条不渲染） */
@@ -1843,9 +1844,6 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
   if (curView.value === 'projects') return [
     { v: 'tiles', label: '▦ 项目墙', hint: '现状：一格一个项目，四个数字（进行中/总数/完成率/最近活动）' },
     { v: 'overview', label: '▤ 概览卡', hint: '状态分布条 + 最近动态 + 阻塞/方针/结构地图缺口，一眼看出项目卡在哪' },
-    // 2026-12-11（卷 1210-规划重做-50题 A1=C / S01「项目页新增」）：
-    // 新的规划入口只做「现状包 → 出题 → 你答 → 决定/已排除 → 跑判据」，不产阶段卡。
-    { v: 'planning', label: '◫ 规划', hint: '现状包 → 出题 → 你答 → 决定/已排除 → 跑判据；只新增，不搬走旧入口；这一页不产阶段卡' },
     { v: 'master', label: '◧ 主从', hint: '左侧常驻项目列表（带迷你进度），右侧摊开所选项目的详情；项目多了更顺手' },
     { v: 'trip', label: '◉ 在途一屏', hint: '一行一个在途项目：终态 / 当前步骤 / 下一步 / 卡在谁 / 健康度；缺值写“未填”，不编内容' },
     // 2026-10-25 暮雨：“放进项目页签里面就好。这玩意纯属小玩具”+“我丢的参考图里的梯度榜”
@@ -3202,7 +3200,7 @@ function loadViewData(v: string) {
   } else if (v === 'blockers') {
     loadBlockerChains()
   } else if (v === 'roadmap') {
-    // 数据由组件自己 onMounted 拉（views/RoadmapView.vue）—— 这里显式空着，别掉到 else 白跑 loadAll
+    // 数据由组件自己 onMounted 拉（views/PlanningHomeView.vue）——这里显式空着，别掉到 else 白跑 loadAll
   } else if (v === 'todos') {
     loadTodos()
   } else if (v === 'ideas') {
@@ -9178,8 +9176,6 @@ const projectsCtl = reactive({
   draftMissionNow,
   saveNoteEdit, cancelNoteEdit, openNoteEdit, toggleDoc, loadTripBoard, openProjectLogs,
   openAiDoc, openPlans, copyContextPack, dispatchToDsh,
-  // 2026-12-11：项目页「规划」新入口（现状包 → 出题；不产阶段卡）
-  dispatchNewPlanning, openQuestionnaire,
   // 规划派单弹窗（2026-11-26）：定向 / 全项目二选一，不再一点就发全项目
   openPlanDialog,
   // 阶段卡派工（2026-12-06 · P23）：只带这一格的施工单

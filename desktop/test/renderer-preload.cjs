@@ -3530,6 +3530,64 @@ contextBridge.exposeInMainWorld('tegula', {
   llmTestConnection: () => ok(),
   // AI 规划写回层（2026-10-12 → 2026-11-20 按 D-149 删除）：桩随通道一起删了。
   // 规划走 dispatchDsh(project, 'plan')；MCP plan_draft 是另一条（D-153 弱支持保留）。
+  // 新规划总览（2026-12-11）：顶部“规划”页与项目页详情共用。
+  // 顶部页先拿所有项目计数；详情再按项目拿四块。夹具里 demo 有现状包/1 卷待答/2 条决定。
+  planningOverviewAll: (projects) => {
+    rec('planningOverviewAll', [projects])
+    const items = {}
+    for (const id of (Array.isArray(projects) ? projects : [])) {
+      const pid = String(id)
+      items[pid] = {
+        project: pid,
+        packExists: pid === 'demo',
+        packGeneratedAt: pid === 'demo' ? '2026-12-10 20:00' : '',
+        pending: pid === 'demo' ? 1 : 0,
+        answered: pid === 'demo' ? 2 : 0,
+        decisions: pid === 'demo' ? 2 : 0,
+        machine: pid === 'demo' ? 1 : 0,
+        exclusions: 3,
+      }
+    }
+    return { ok: true, items }
+  },
+  planningOverview: (project) => {
+    const pid = String(project || '')
+    rec('planningOverview', [pid])
+    return {
+      ok: true,
+      project: pid,
+      pack: {
+        exists: pid === 'demo',
+        path: 'E:/demo/task-data/现状包/demo.md',
+        relPath: 'task-data/现状包/demo.md',
+        generatedAt: pid === 'demo' ? '2026-12-10 20:00' : '',
+        bytes: pid === 'demo' ? 2048 : 0,
+        excerpt: pid === 'demo' ? '演示现状包' : '',
+      },
+      decisions: {
+        total: pid === 'demo' ? 2 : 0,
+        machine: pid === 'demo' ? 1 : 0,
+        green: pid === 'demo' ? 1 : 0,
+        red: 0,
+        manual: pid === 'demo' ? 1 : 0,
+        latestAt: pid === 'demo' ? '2026-12-11T00:00:00Z' : '',
+        items: pid === 'demo' ? [
+          { id: 'D-20261211-01', title: '演示决定一', project: pid, judges: [{ kind: 'cmd', body: 'true' }], source: '演示', whenChange: '演示', state: 'green' },
+          { id: 'D-20261211-02', title: '演示决定二', project: pid, judges: [], source: '演示', whenChange: '演示', state: 'manual' },
+        ] : [],
+      },
+      exclusions: { total: 3 },
+      paths: { decisions: 'E:/demo/task-data/决定.md', exclusions: 'E:/demo/task-data/已排除.md' },
+      questionnaires: {
+        total: pid === 'demo' ? 1 : 0,
+        pending: pid === 'demo' ? 1 : 0,
+        answered: pid === 'demo' ? 0 : 0,
+        decks: pid === 'demo' ? [
+          { deck: '1211-demo', title: '演示卷', total: 2, answered: 1, approved: false, voided: false, approvedAt: '' },
+        ] : [],
+      },
+    }
+  },
   // 决策卡（2026-10-12）：本地 CRUD 桩，假数据供视图用例断言
   // ⚠ 2026-10-14：三条各自带上“项目”（含一条刻意留空）—— 项目筛选与项目字段的断言靠它
   decisionList: () => {

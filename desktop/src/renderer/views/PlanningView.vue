@@ -9,7 +9,7 @@
 <template>
   <div class="pv-planning" data-planning-view>
     <div class="plp-head">
-      <div class="plp-title">
+      <div class="plp-title" v-if="!headless">
         <h3>规划</h3>
         <p class="plp-sub">现状包 → 出题 → 你答 → 决定 / 已排除 → 跑判据</p>
       </div>
@@ -19,7 +19,7 @@
         </Button>
         <Button size="sm" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
         <Button size="sm" variant="outline" @click="$emit('open-questions')">去问卷页</Button>
-        <Button size="sm" variant="ghost" :disabled="loading" @click="load">刷新</Button>
+        <Button v-if="!headless" size="sm" variant="ghost" :disabled="loading" @click="load">刷新</Button>
       </div>
     </div>
 
@@ -108,7 +108,7 @@ interface Overview {
   questionnaires: { total: number; pending: number; answered: number; decks: { deck: string; title: string; total: number; answered: number; approved: boolean; voided: boolean; approvedAt: string }[] }
 }
 
-const props = defineProps<{ project?: string; projectName?: string }>()
+const props = defineProps<{ project?: string; projectName?: string; headless?: boolean }>()
 const emit = defineEmits<{
   (e: 'dispatch-plan', p: { id: string; name?: string }): void
   (e: 'open-questions'): void

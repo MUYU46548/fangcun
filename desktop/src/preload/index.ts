@@ -454,6 +454,7 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   decisionNotifyPending: () => ipcRenderer.invoke('decisionNotifyPending'),
   /** 新规划总览（2026-12-11）：现状包 / 问卷 / 决定 / 已排除，只读 */
   planningOverview: (project: string) => ipcRenderer.invoke('planning:overview', project),
+  planningOverviewAll: (projects: string[]) => ipcRenderer.invoke('planning:overviewAll', projects),
 
   // Launchpad
   policyGet: (projectId: string) => ipcRenderer.invoke('policy:get', projectId),

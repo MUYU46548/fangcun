@@ -8371,116 +8371,34 @@
       String((($('.cross-suggest .cs-item') || {}).textContent || '')).indexOf('卡住项目') >= 0,
       String((($('.cross-suggest .cs-item') || {}).textContent || '')))
 
-    // ③ 阶段里程碑（suggestMilestones）
-    // 2026-12-08：页签**改过名**，断言跟着改（这条从改名的 12-07 起一直是红的，把整段规划页断言拖死）。
-    //   `路线图` → `规划`（用户：「如果路线图真的变成规划，它值得这个位置」，12-07 定的）
-    check('能切到“规划”页签（原「路线图」，2026-12-07 改名并从「更多」提进「日常」）', await openViewTab('规划'))
-    await sleep(800)
-    check('★ 路线图页渲染出阶段里程碑（suggestMilestones 通道接回）',
-      await waitFor(() => !!$('.rms-strip'), 4000, '里程碑条'),
-      'items=' + $$('.rms-strip .rms-item').length)
-    check('  里程碑文案来自主进程（含“阶段”字样）',
-      String((($('.rms-item') || {}).textContent || '')).indexOf('阶段') >= 0,
-      String((($('.rms-item') || {}).textContent || '')))
-
-    // ── 路线图本体（2026-10-23 补：此前夹具恒为 `{projects:[]}`，这四种渲染一条都没验过）──
-    check('★★ 路线图**不是空的**（项目块渲染出来，不再停在“暂无路线图数据”）',
-      !!$('.roadmap-view .roadmap-project') && !$('.roadmap-view .empty-state'),
-      'projects=' + $$('.roadmap-view .roadmap-project').length)
-    // 2026-11-03：getRoadmapTrend 从“只产一个点”改成真按天回算，并接到这一页上
-    check('★★ 路线图有近 14 天趋势（折线 + 当天数字，通道不再是死的）',
-      !!$('.roadmap-view .rp-trend') && $$('.roadmap-view .rp-spark-line').length === 2
-      && /近 14 天/.test((($('.roadmap-view .rp-trend') || {}).textContent) || '')
-      && /活跃 \d+ · 完成 \d+/.test((($('.roadmap-view .rp-trend') || {}).textContent) || ''),
-      (($('.roadmap-view .rp-trend') || {}).textContent || '没有 .rp-trend'))
-    check('★ 趋势真调 getRoadmapTrend(14)（不是拿别的数硬画）',
-      window.__fcTest.calls().some((c) => c.name === 'getRoadmapTrend' && c.args && c.args[0] === 14),
-      JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'getRoadmapTrend').map((c) => c.args)))
-    const rpEl = $('.roadmap-view .roadmap-project')
-    check('★ 项目名 + 健康度标签（active → “活跃”，映射不是硬编码在模板里）',
-      !!rpEl && ((rpEl.querySelector('.rp-name') || {}).textContent || '').trim() === '演示项目'
-      && ((rpEl.querySelector('.rp-health') || {}).textContent || '').trim() === '活跃',
-      rpEl ? ((rpEl.querySelector('.rp-name') || {}).textContent || '') + '/' + ((rpEl.querySelector('.rp-health') || {}).textContent || '') : '(无)')
-    const rbEls = $$('.roadmap-view .rp-batch')
-    check('★ 批次卡片：done/total 与状态 class 都来自数据（完成 2/2、进行 2 条）',
-      rbEls.length === 2
-      && ((rbEls[0].querySelector('.rb-count') || {}).textContent || '').trim() === '2/2'
-      && /rb-completed/.test(rbEls[0].className)
-      && /rb-active/.test(rbEls[1].className),
-      JSON.stringify(rbEls.map((b) => ((b.querySelector('.rb-count') || {}).textContent || '').trim() + '|' + b.className)))
-    check('★ 任务状态胶囊的 class 来自 shared/status（完成→st-done、进行中→st-doing）',
-      $$('.roadmap-view .rb-task .st').map((x) => x.className).join('|').indexOf('st-done') >= 0
-      && $$('.roadmap-view .rb-task .st').map((x) => x.className).join('|').indexOf('st-doing') >= 0,
-      JSON.stringify($$('.roadmap-view .rb-task .st').map((x) => x.className)))
-    const rpActs = $$('.roadmap-view .rp-action')
-    check('★ “下一步”列出行动项，高优先级标红（st-review）',
-      rpActs.length === 2 && /st-review/.test(rpActs[0].className + ' ' + ((rpActs[0].querySelector('.st') || {}).className || '')),
-      JSON.stringify(rpActs.map((a) => (a.textContent || '').trim())))
-
-    // ── 真规划阶段 + 派单回执（2026-12-08 · 卡 1207-1/2/3）─────────────────
-    //
-    // 这一节钉的是**用户那句「规划页派完不知道结果」**：阶段必须来自计划卡，
-    // 回执必须四态分开、没派过要明说、已冻结才给派单按钮，而且旧批次视图不能因此消失。
-    check('★★ 规划页有「作战计划的阶段」块（真阶段，不是按标题前缀算的 4 档）',
-      !!$('.roadmap-plan [data-rm-plan]') || !!$('.roadmap-plan[data-rm-plan]') || !!$('[data-rm-plan]'),
-      'planBlocks=' + $$('[data-rm-plan]').length)
-    check('★★ 阶段行数 = 计划卡里的真阶段数（demo.md 2 段 + demo2.md 1 段 = 3）',
-      $$('[data-rm-stage]').length === 3,
-      'stages=' + $$('[data-rm-stage]').map((x) => x.getAttribute('data-rm-stage')).join(','))
-    check('★★ 真调了 plansGet（阶段数据来自计划卡，不是猜的）',
-      window.__fcTest.calls().some((c) => c.name === 'plansGet'),
-      JSON.stringify(window.__fcTest.calls().map((c) => c.name).filter((n) => /plan/i.test(n))))
-    check('★★ 真调了 dispatchReceipts（回执来自会话存档，不是编的）',
-      window.__fcTest.calls().some((c) => c.name === 'dispatchReceipts'),
-      JSON.stringify(window.__fcTest.calls().map((c) => c.name).filter((n) => /dispatch/i.test(n))))
-
-    // 回执：每行显示**最后一次**派单（派过几次单独标）。
-    // 夹具里 demo.md 的 P0 派过两次（12-06 跑完 / 12-08 在跑）→ 行上是「在跑（共 2 次）」；
-    // P1 是「读不到」；demo2 的 P0 一次没派 → 「没派过」。
-    {
-      const rows = $$('[data-rm-stage]')
-      const text = (el) => String((el || {}).textContent || '')
-      const all = rows.map(text).join('\n')
-      check('★★ 派过的阶段显示「上次派单 · 状态 · 结论」（用户要看的就是这句）',
-        /上次派单 \d{2}-\d{2} · 在跑（共 2 次）：/.test(all) && /第二轮跑起来了/.test(all),
-        all.slice(0, 200))
-      check('★★ 同一阶段派过两次要显示「共 2 次」（不是只留最后一条）',
-        /共 2 次/.test(all), all.slice(0, 200))
-      check('★★ 在跑态明说「在跑」', /· 在跑/.test(all), all.slice(0, 200))
-      check('★★ 读不到 ≠ 没派过：读不到的行带原因（不是"跑完了"）',
-        /· 读不到/.test(all) && /找不到会话存档/.test(all), all.slice(0, 240))
-      // 反例自证：没派过的阶段（demo2 的 P0）必须明说「没派过」，不能留白
-      const noReceipt = rows.filter((r) => r.getAttribute('data-rm-stage') === 'P0' && /第二个项目的阶段卡/.test(text(r)))
-      check('★★ 没派过的阶段明说「没派过」（不是留白让人以为丢了）',
-        noReceipt.length === 1 && /没派过/.test(text(noReceipt[0])), text(noReceipt[0]).slice(0, 120))
-      // 四态各有独立样式（跑完 / 在跑 / 失败 / 读不到）——
-      // 夹具里只摆得出两种，另两种的渲染走同一个 span + class 路径，
-      // 判定本身（含 400 那种 INVALID_REQUEST）由 `e2e-dispatch-receipt` 逐条钉着。
-      check('★★ 回执四态各有独立样式类（同一行不会"看起来都一样"）', (() => {
-        const cls = rows.map((r) => (r.querySelector('.rm-stage-receipt') || {}).className || '').join(' ')
-        return /rr-running/.test(cls) && /rr-unknown/.test(cls) && /rr-none/.test(cls)
-      })(), rows.map((r) => (r.querySelector('.rm-stage-receipt') || {}).className || '(无)').join(' | '))
-      // 反例自证：跑完态也在（派过且跑完的那条不该被吞掉）—— 夹具里 12-08 那条是"在跑"，
-      // 所以跑完态由共享逻辑覆盖（`e2e-dispatch-receipt` 的 29 条断言逐态钉着）。
-      check('★ 四态判定本身不由界面决定（界面只渲染 status 字段）', (() => {
-        const src = String(window.__fcTest.calls().map((c) => c.name).join(','))
-        return src.indexOf('dispatchReceipts') >= 0
-      })())
+    // ③ 顶部“规划”页 = 新规划流程（2026-12-11 用户驳回“项目页自创子页签”后重做）
+    check('能切到“规划”页签（原“路线图”，2026-12-07 改名）', await openViewTab('规划'))
+    await sleep(1200)
+    check('★★ 规划页是新规划流程（不是旧路线图/阶段卡空壳）',
+      !!$('[data-planning-home]') && !$('.roadmap-view') && !$('.rms-strip') && !$('.rp-trend'))
+    check('★★ 规划页有项目列表，默认选中一个有事的项目',
+      $$('[data-planning-project]').length >= 2 && !!$('[data-planning-project].on'),
+      'projects=' + $$('[data-planning-project]').length)
+    check('★★ 四块都在：现状包 / 问卷 / 决定 / 已排除',
+      !!$('[data-planning-pack]') && !!$('[data-planning-decks]') && !!$('[data-planning-decisions]') && !!$('[data-planning-excluded]'))
+    check('★★ 规划页不给“新建任务”/ 阶段卡按钮（A1/H2/H3）',
+      !$$('button').some((b) => /新建任务|派给 DSH 做这一格/.test(b.textContent || '')) && !$('[data-rm-stage]'))
+    check('★★ 真调了 planningOverviewAll（项目计数来自主进程，不是前端编的）',
+      window.__fcTest.calls().some((c) => c.name === 'planningOverviewAll'))
+    check('★★ 真调了 planningOverview（选中项目详情来自主进程）',
+      window.__fcTest.calls().some((c) => c.name === 'planningOverview'))
+    check('★★ 有“让 DSH 出题”按钮（规划入口在方寸内，A2）',
+      !!$$('button').find((b) => (b.textContent || '').indexOf('让 DSH 出题') >= 0))
+    const phChips = $$('[data-planning-project]')
+    const phOther = phChips.find((c) => !c.classList.contains('on'))
+    if (phOther) {
+      const otherId = phOther.getAttribute('data-planning-project')
+      phOther.click()
+      await sleep(700)
+      check('★ 切项目后详情跟着换（planningOverview 收到的是新项目 id）',
+        window.__fcTest.calls().some((c) => c.name === 'planningOverview' && c.args && c.args[0] === otherId),
+        'want=' + otherId)
     }
-
-    // 派单按钮：已冻结才有，而且它真的能派（与主从同一个 handler）
-    {
-      const frozen = $$('[data-rm-stage]').filter((r) => r.className.indexOf('rm-stage-frozen') >= 0)
-      const tbd = $$('[data-rm-stage]').filter((r) => /待裁决/.test(String((r.querySelector('.st') || {}).textContent || '')))
-      check('★★ 已冻结阶段有「派给 DSH 做这一格」按钮', frozen.length >= 1 && !!frozen[0].querySelector('.rm-stage-go'),
-        'frozen=' + frozen.length)
-      check('★★ 待裁决阶段**不给**派单按钮（没签字的不派，与 PlanView 同一条闸）',
-        tbd.length >= 1 && !tbd[0].querySelector('.rm-stage-go'), 'tbd=' + tbd.length)
-      const before = $$('[data-rm-stage] .rm-stage-go').length
-      check('★★ 规划页派单按钮存在（这就是「从规划页直接派」，不必先进主从）', before >= 1, 'btns=' + before)
-    }
-    check('★★ 旧批次视图没被删（「该推哪一批」这个问题还在回答）',
-      !!$('.roadmap-view .roadmap-project .rp-batch'))
 
     // ④ 设置 → 诊断页三块（selfCheck / skillsCheck / loadActivity）
     clickText('⚙'); await sleep(900)

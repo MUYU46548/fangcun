@@ -4,7 +4,7 @@
  * 背景：2026-12-10 的 50 题把规划定成
  *   现状包（真实产物）→ 出题 → 用户答 → 决定 / 已排除 → 跑判据。
  * 但这条链此前只有 Python 脚本，方寸界面上看不到，用户以为“规划功能已经能用”，
- * 实际打开项目页只有旧的「作战计划」（阶段卡）。这一层只回答三件事：
+ * 实际打开项目页只有旧的“作战计划”（阶段卡）。这一层只回答三件事：
  *   ① 这个项目有没有现状包；② 有几卷题待答/已答；③ 有几条决定、跑绿了没有。
  *
  * 边界：
@@ -41,6 +41,18 @@ export interface PlanningDeckBrief {
   approved: boolean
   voided: boolean
   approvedAt: string
+}
+
+/** 顶部“规划”页的项目一览（只给计数，不塞明细） */
+export interface PlanningSummary {
+  project: string
+  packExists: boolean
+  packGeneratedAt: string
+  pending: number
+  answered: number
+  decisions: number
+  machine: number
+  exclusions: number
 }
 
 export interface PlanningOverview {
@@ -154,9 +166,9 @@ function countExclusions(): number {
   return text.split('\n').filter((l) => /^- 2026-/.test(l.trim())).length
 }
 
-function readDecks(project: string): PlanningOverview['questionnaires'] {
+function readDecks(project: string, allDecks?: any[]): PlanningOverview['questionnaires'] {
   try {
-    const all = listDecks().decks || []
+    const all = allDecks || (listDecks().decks || [])
     const decks: PlanningDeckBrief[] = all
       .filter((d: any) => String(d.project || '') === project)
       .filter((d: any) => !d.replacedBy && !d.archived)
@@ -174,6 +186,37 @@ function readDecks(project: string): PlanningOverview['questionnaires'] {
     return { total: decks.length, pending, answered, decks }
   } catch {
     return { total: 0, pending: 0, answered: 0, decks: [] }
+  }
+}
+
+/**
+ * 顶部“规划”页用：一次给所有项目的计数。
+ * 复用同一份 `listDecks()` 与“已排除”读取，避免 17 次逐项目全量解析（2026-12-11）。
+ */
+export function getPlanningSummaries(rawProjects: string[]): { ok: boolean; items: Record<string, PlanningSummary>; error?: string } {
+  const projects = (Array.isArray(rawProjects) ? rawProjects : []).map((x) => String(x || '').trim()).filter(Boolean)
+  try {
+    const allDecks = (listDecks().decks || []) as any[]
+    const exclusions = countExclusions()
+    const items: Record<string, PlanningSummary> = {}
+    for (const project of projects) {
+      const pack = readPack(project)
+      const items0 = parseDecisions(project)
+      const decks = readDecks(project, allDecks)
+      items[project] = {
+        project,
+        packExists: pack.exists,
+        packGeneratedAt: pack.generatedAt,
+        pending: decks.pending,
+        answered: decks.answered,
+        decisions: items0.length,
+        machine: items0.filter((d) => d.judges.some((j) => j.kind === 'cmd' || j.kind === 'file')).length,
+        exclusions,
+      }
+    }
+    return { ok: true, items }
+  } catch (e: any) {
+    return { ok: false, items: {}, error: e?.message || String(e) }
   }
 }
 
