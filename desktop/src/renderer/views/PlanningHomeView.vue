@@ -37,11 +37,15 @@
       :key="detailKey + ':' + selectedId"
       :project="selectedId"
       :project-name="selectedName"
+      :project-info="selectedInfo"
       headless
       @dispatch-plan="$emit('dispatch-plan', $event)"
       @dispatch-artifact="$emit('dispatch-artifact', $event)"
       @dispatch-decision="$emit('dispatch-decision', $event)"
-      @open-questions="$emit('open-questions')"
+      @open-questions="$emit('open-questions', $event)"
+      @open-legacy-plan="$emit('open-legacy-plan', $event)"
+      @open-task="$emit('open-task', $event)"
+      @open-memory="$emit('open-memory', $event)"
       @notify="onNotify"
     />
     <div v-else class="ph-empty">还没有登记项目。</div>
@@ -53,7 +57,17 @@ import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 import PlanningView from './PlanningView.vue'
 
-interface ProjectBrief { id: string; name: string }
+interface ProjectBrief {
+  id: string
+  name: string
+  repo?: string
+  note?: string
+  statusNow?: string
+  roadmap?: string
+  taskCount?: number
+  activeTasks?: number
+  completedTasks?: number
+}
 interface Summary {
   project: string
   packExists: boolean
@@ -70,7 +84,10 @@ const emit = defineEmits<{
   (e: 'dispatch-plan', p: { id: string; name?: string }): void
   (e: 'dispatch-artifact', p: { id: string; name?: string }): void
   (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
-  (e: 'open-questions'): void
+  (e: 'open-questions', deck?: string): void
+  (e: 'open-legacy-plan', id: string): void
+  (e: 'open-task', id: string): void
+  (e: 'open-memory', id: string): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()
 
@@ -83,6 +100,21 @@ const detailKey = ref(0)
 const selectedName = computed(() => {
   const p = props.projects.find((x) => x.id === selectedId.value)
   return p?.name || selectedId.value
+})
+
+/** 项目档案（registry 里的状态 / 路线图 / 说明 + 任务计数）随规划页一起显示。 */
+const selectedInfo = computed(() => {
+  const p = props.projects.find((x) => x.id === selectedId.value)
+  if (!p) return null
+  return {
+    repo: p.repo || '',
+    note: p.note || '',
+    statusNow: p.statusNow || '',
+    roadmap: p.roadmap || '',
+    taskCount: Number(p.taskCount || 0),
+    activeTasks: Number(p.activeTasks || 0),
+    completedTasks: Number(p.completedTasks || 0),
+  }
 })
 
 function summaryOf(id: string): Summary | undefined {

@@ -99,7 +99,7 @@ async function preAckDisclaimer() {
     const key = km ? km[1] : 'fc_disclaimer_ack'
     const payload = JSON.stringify({ v: vm[1], at: Date.now() })
     await js('localStorage.setItem(' + JSON.stringify(key) + ',' + JSON.stringify(payload) + '); true')
-    // 2026-11-08：项目页“摆法”是持久化偏好（fc_pv_view）—— 上一次跑到作战计划就留在那儿，
+    // 2026-11-08：项目页“摆法”是持久化偏好（fc_pv_view）—— 上一次跑到梯度榜就留在那儿，
     // 下一次开局项目页就不是“项目墙”了，于是“项目卡片显示查看/编辑”那批断言凭空红。
     // 测试从干净默认起跑，别继承上一次的痕迹。
     await js('localStorage.removeItem("fc_pv_view"); true')
@@ -205,7 +205,7 @@ async function installClickCounter() {
 async function dispatchClickOnlySection(shot) {
   await js(`(() => { const b = [...document.querySelectorAll('nav#views .vbtn')].find(x => x.textContent.trim() === '项目'); if (b) b.click(); return !!b })()`)
   await sleep(800)
-  // 上一段可能把项目页停在作战计划/梯度榜；切回项目墙，卡片才在
+  // 上一段可能把项目页停在梯度榜；切回项目墙，卡片才在
   await js(`(() => { const b = [...document.querySelectorAll('.vsb')].find(x => (x.textContent || '').indexOf('项目墙') >= 0); if (b) b.click(); return !!b })()`)
   await sleep(400)
 
@@ -3002,224 +3002,13 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     await js(`(() => { try { window.tegula.prefsSet('fc_plan_last_ronghua', null) } catch {} ; return true })()`)
   }
 
-  // ④ 作战计划：已完成的阶段默认折叠（2026-11-08 暮雨第 8 条）
-  // “已完成的一直挂在里面，几百条信息占满页面有多恐怖。”
+  // ④ H3（2026-12-11）：项目页旧“作战计划”子页签已彻底移除
   {
     await openViewTab('项目')
     await sleep(800)
-    const switched = await js(`(() => {
-      const b = [...document.querySelectorAll('.vsb, button')].find(x => (x.textContent || '').indexOf('作战计划') >= 0)
-      if (!b) return false
-      b.click(); return true
-    })()`)
-    await sleep(1000)
-    const folded = await js(`(() => {
-      const done = document.querySelector('.plan-stage.done')
-      if (!done) return { done: false }
-      return {
-        done: true,
-        hasHint: !!done.querySelector('.plan-fold-hint'),
-        blocks: done.querySelectorAll('.plan-block').length,
-        count: (document.querySelector('[data-plan-count]') || {}).textContent || '',
-      }
-    })()`)
-    check('★★ 作战计划 · 已完成的阶段卡默认折叠（三块详情不渲染）',
-      switched && folded.done && folded.hasHint && folded.blocks === 0, JSON.stringify(folded))
-    check('★ 作战计划 · 页头给「未完成 / 已完成」两个数（不用滚到底才知道还剩多少）',
-      /已完成/.test(String(folded.count || '')), JSON.stringify(folded.count))
-    const expandBtn = await js(`(() => {
-      // 这个按钮走基座 Button（W6 冻结守卫不许新增手搓类），所以按文案找，别按自定义类
-      const b = [...document.querySelectorAll('.plan-head button')]
-        .find(x => (x.textContent || '').indexOf('展开已完成') >= 0)
-      if (!b) return false
-      b.click(); return true
-    })()`)
-    await sleep(800)
-    const expanded = await js(`(() => {
-      const done = document.querySelector('.plan-stage.done')
-      if (!done) return null
-      return {
-        blocks: done.querySelectorAll('.plan-block').length,
-        hint: (done.querySelector('.plan-fold-hint') || {}).textContent || '',
-      }
-    })()`)
-    // 2026-11-14 起折叠是**两个维度**：`showDone`（完成了没）与 `foldKey`（这一张展开没）。
-    // 「展开已完成」只负责让已完成阶段回到"可点开"的状态，单张仍默认收起 ——
-    // 所以这里要么已经直接出三块，要么再点一下它的折叠条出三块；**两者都算内容可达**。
-    // 旧断言只认第一种，把产品的第二层折叠当成"藏死"，从 11-14 起常红。
-    let blocksNow = expanded ? expanded.blocks : 0
-    let stageOpened = false
-    if (blocksNow < 3) {
-      // 第二层折叠的展开条：文案是阶段自己的 `what` 摘要（不是固定"技术方案"），
-      // 所以按元素找，别按文案找 —— 按文案找过一次，永远点不到。
-      stageOpened = await js(`(() => {
-        const done = document.querySelector('.plan-stage.done')
-        const h = done && done.querySelector('.plan-fold-hint')
-        if (!h) return false
-        h.click(); return true
-      })()`)
-      await sleep(700)
-      blocksNow = await js(`(() => {
-        const d = document.querySelector('.plan-stage.done')
-        return d ? d.querySelectorAll('.plan-block').length : 0
-      })()`)
-    }
-    check('★★ 作战计划 · 点「展开已完成」后，已完成阶段的内容真能打开（不是藏死）',
-      !!expandBtn && (blocksNow >= 3),
-      JSON.stringify({ expanded, stageOpened, blocksNow }))
-    await shot('04-作战计划-已完成折叠')
-
-    // ④b 已冻结阶段卡「交给 DSH 做这一格」（2026-12-06 · P23 · 问卷 S2=A）
-    //   验整条路：按钮只长在已冻结的格子上 → 真点击 → 走 dispatchMessageDsh(kind=work) →
-    //   任务书正文带这一格的 stageId（不是"整项目"那份任务书）。
-    {
-      const before = await js(`window.__fcTest.callCount('dispatchMessageDsh')`)
-      const target = await js(`(() => {
-        const st = [...document.querySelectorAll('.plan-stage')].find(x => {
-          const s = x.querySelector('.plan-status')
-          return s && (s.textContent || '').trim() === '已冻结'
-        })
-        if (!st) return ''
-        // ⚠ 已冻结的卡默认就是展开的（PlanView.isExpanded：冻结=施工依据，不该藏）。
-        //   只在"确实没点开"时才点折叠条 —— 点标题头会把已展开的卡收起来（第一版就是这么红的）。
-        if (!st.querySelector('.plan-dispatch-stage')) {
-          const hint = st.querySelector('.plan-fold-hint:not(.on)')
-          if (hint) hint.click()
-        }
-        return st.getAttribute('data-stage') || ''
-      })()`)
-      await sleep(600)
-      const btnScopes = await js(`(() => {
-        const frozen = [...document.querySelectorAll('.plan-stage')].filter(x => {
-          const s = x.querySelector('.plan-status')
-          return s && (s.textContent || '').trim() === '已冻结'
-        })
-        const withBtn = frozen.filter(x => !!x.querySelector('.plan-dispatch-stage'))
-        const others = [...document.querySelectorAll('.plan-stage')]
-          .filter(x => !frozen.includes(x))
-          .filter(x => !!x.querySelector('.plan-dispatch-stage'))
-        return { frozen: frozen.length, withBtn: withBtn.length, others: others.length }
-      })()`)
-      const clicked = await js(`(() => {
-        const b = document.querySelector('.plan-dispatch-stage')
-        if (!b || b.disabled) return ''
-        const st = b.closest('.plan-stage')
-        b.click()
-        return st ? (st.getAttribute('data-stage') || '') : ''
-      })()`)
-      await sleep(1500)
-      const call = await js(`(() => {
-        const c = window.__fcTest.calls().filter(x => x.name === 'dispatchMessageDsh').slice(-1)[0]
-        return c ? c.args : null
-      })()`)
-      const [tFile, tStage] = String(target || '').split('::')
-      const callText = JSON.stringify(call || [])
-      check('★★ 作战计划 · 已冻结的格子有「交给 DSH 做这一格」，别的格子没有',
-        !!target && btnScopes.frozen > 0 && btnScopes.withBtn === btnScopes.frozen && btnScopes.others === 0,
-        JSON.stringify(btnScopes))
-      check('★★★ 点它 → 真派一单 work，任务书只带这一格（stageId 与计划卡都在正文里）',
-        !!clicked && !!call && String(call[1] || '') === 'work'
-          && callText.indexOf('【方寸施工单 · 这一格】') >= 0
-          && callText.indexOf(String(tStage)) >= 0
-          && (await js(`window.__fcTest.callCount('dispatchMessageDsh')`)) === before + 1,
-        JSON.stringify({ clicked, tFile, tStage, kind: call && call[1], before }))
-    }
-
-    // ⑤（2026-11-25 · 卡 `p0-1 收口 · 规划与决策` 判据 ③）：**真点击**验「推进这一格」与「打回」
-    //
-    // 卡里原话：「`stageGate` 有数据层没界面 —— **这个说法今天被推翻了**……界面入口是有的，
-    //   真正缺的是**没有任何一次真点击验过它**（`e2e-plan-tab.cjs` 跑的是渲染层假 preload）。
-    //   所以这条要改成「真机点一次推进/打回」的验收项。」
-    //
-    // ⚠ 先点「⚙ 跑判据」再点推进：`PlanView.advance()` 在没跑过判据时会 `confirm(...)`，
-    //   而真 Electron 里 confirm 是**模态框**，会把自动化整条卡死（不是断言失败，是跑不动）。
-    //   这也是产品本来的用法顺序，正好一起验了。
-    {
-      const nAdvBefore = await js(`window.__fcTest.calls().filter(c => c.name === 'plansAdvance').length`)
-      const nVerBefore = await js(`window.__fcTest.calls().filter(c => c.name === 'plansVerdict').length`)
-
-      // ① 跑判据（不写盘）→ ② 推进
-      const ranChecks = await js(`(() => {
-        const b = document.querySelector('.plan-run-checks')
-        if (!b || b.disabled) return false
-        b.click(); return true
-      })()`)
-      await sleep(900)
-      const clicksChecks = await js(`window.__fcTest.calls().filter(c => c.name === 'plansChecks').length`)
-
-      const advTarget = await js(`(() => {
-        const b = document.querySelector('.plan-run-advance')
-        if (!b || b.disabled) return ''
-        const st = b.closest('.plan-stage')
-        const key = st ? (st.getAttribute('data-stage') || '') : ''
-        b.click()
-        return key
-      })()`)
-      await sleep(1200)
-      const advCall = await js(`(() => {
-        const c = window.__fcTest.calls().filter(x => x.name === 'plansAdvance').slice(-1)[0]
-        return c ? c.args[0] : null
-      })()`)
-      const advUi = await js(`(() => {
-        // 只认推进这一格的**回执**：页面消息条（.plan-msg）与结果块（.plan-run / .plan-run-advanced）。
-        // ⚠ 别把 .plan-verdict 算进来 —— 那是"通过 · 日期"，与这次推进无关（第一版选错了，假绿反着来）。
-        const m = document.querySelector('.plan-msg, .plan-run, .plan-run-advanced')
-        return m ? (m.textContent || '').trim().slice(0, 80) : ''
-      })()`)
-      const [advFile, advStage] = String(advTarget || '').split('::')
-      check('★★★ 真点击「▶ 推进这一格」→ 真的走到 plansAdvance（不是只改了本地状态）',
-        !!advTarget && !!advCall
-          && String(advCall.file || '') === advFile
-          && String(advCall.stageId || '') === advStage,
-        JSON.stringify({ ranChecks, clicksChecks, advTarget, advCall }))
-      check('★★★ 推进后界面说得出结果（写进"完成" / 被闸门打回，二选一，不许什么都不说）',
-        /已写成|判据没过|没推进|自检/.test(String(advUi || '')),
-        JSON.stringify({ advUi, nAdvBefore }))
-
-      // ③ 打回：点「↩ 打回」→ 弹文本框 → 必须写理由才能提交
-      const rejectOpened = await js(`(() => {
-        const st = [...document.querySelectorAll('.plan-stage')].find(x => {
-          const b = x.querySelector('.plan-act-reject')
-          return b && !b.disabled
-        })
-        if (!st) return false
-        st.querySelector('.plan-act-reject').click()
-        return true
-      })()`)
-      await sleep(500)
-      const typed = await js(`(() => {
-        const ta = document.querySelector('.plan-text .plan-ta')
-        if (!ta) return ''
-        ta.value = 'E2E 打回理由：判据不成立，请补充实际值'
-        ta.dispatchEvent(new Event('input', { bubbles: true }))
-        ta.dispatchEvent(new Event('change', { bubbles: true }))
-        return ta.value
-      })()`)
-      await sleep(300)
-      const submitted = await js(`(() => {
-        const b = document.querySelector('.plan-text-acts .pri')
-        if (!b || b.disabled) return false
-        b.click(); return true
-      })()`)
-      await sleep(1000)
-      const verCall = await js(`(() => {
-        const c = window.__fcTest.calls().filter(x => x.name === 'plansVerdict').slice(-1)[0]
-        return c ? c.args[0] : null
-      })()`)
-      check('★★★ 真点击「↩ 打回」→ 写理由 → 真的走到 plansVerdict(action=reject) 且理由被带出去',
-        rejectOpened && !!typed && submitted && !!verCall
-          && String(verCall.action || '') === 'reject'
-          && String(verCall.text || '').indexOf('E2E 打回理由') >= 0,
-        JSON.stringify({ rejectOpened, submitted, verCall, nVerBefore }))
-      await shot('04b-作战计划-推进与打回')
-    }
-    // ⚠ 摆法是持久化偏好：不切回项目墙，后面「项目卡片 / 12 页签遮罩」那批断言
-    //    会跑在作战计划页上，凭空红一片（2026-11-08 实测：连红 4 条）
-    await js(`(() => {
-      const b = [...document.querySelectorAll('.vsb')].find(x => (x.textContent || '').indexOf('项目墙') >= 0)
-      if (b) b.click(); return true
-    })()`)
-    await sleep(700)
+    const tabs = await js(`[...document.querySelectorAll('.vsb')].map(x => (x.textContent || '').trim())`)
+    check('★★ 项目页不再有旧“作战计划”子页签',
+      !tabs.some((t) => /作战计划/.test(t)), JSON.stringify(tabs))
   }
 
   // ⑤ 结构地图：待签字的提议必须看得见（2026-11-08 暮雨：“结构地图……没有任何按钮”）

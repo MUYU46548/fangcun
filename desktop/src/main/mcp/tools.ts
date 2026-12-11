@@ -35,7 +35,7 @@ import { checkIntake } from '../services/intake'
 import { archForProject } from '../services/projectArch'
 // 记忆层（2026-11-17）：暮雨「方寸要管记忆，当 DSH 的记忆层」。
 // 读口直接读源文件；写口只写 memory/，**永远不碰 task-data/**（塞进去会被 parseTask 当任务卡扫）。
-import { searchMemory, readMemory, memoryOverview, memoryBriefing, memoryCore, createMemory, organizeMemories, MEMORY_TYPES, MEMORY_CORE_BUDGET, coreBudget, searchLedgers, scanEntries } from '../services/memory'
+import { searchMemory, readMemory, memoryOverview, memoryBriefing, memoryCore, createMemory, organizeMemories, MEMORY_TYPES, MEMORY_CORE_BUDGET, coreBudget, searchLedgers, scanEntries, readProjectMemory } from '../services/memory'
 import { getPref } from '../services/prefs'
 import { generatePlanDraft } from '../llm/planDraft'
 // 2026-12-07：规划提问 → 问卷出卷规格（问题不蒸发，答案能回灌成 ruling:）
@@ -759,6 +759,22 @@ export const MCP_TOOLS: MCPTool[] = [
           type: 'boolean',
           description: 'Return the briefing even if the 「按项目开工简报」 sub-switch is off. Default false.',
         },
+      },
+      required: ['project'],
+    },
+  },
+  {
+    name: 'project_memory',
+    description: 'READ-ONLY. One-page per-project memory (memory/projects/<id>.md): what the project is, where it is now '
+      + '(latest round / open cards), verified artifacts + baselines, hard boundaries, key decisions, failed attempts, '
+      + 'next step and open risks. Draft / effective / stale states are reported separately; a missing page is explicit '
+      + '(it does NOT mean the project has no history). This is project-level memory, not the atomic claim store — '
+      + 'call it at the start of work on a project.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id, e.g. fangcun-base' },
+        maxChars: { type: 'integer', description: 'Max characters returned (default 6000, max 20000). Truncation is reported, never silent.' },
       },
       required: ['project'],
     },
@@ -2685,6 +2701,40 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             ? `其中 ${overdue.length} 条已过复核周期（>180 天）：${overdue.map((x) => x.id + ' @ ' + x.review).join('、')}`
               + ' —— 请向用户确认它还成立吗，不要当成现行规矩直接用。'
             : '要原文/证据用 memory_read({file})；简报只给 claim，不塞正文。')].filter(Boolean).join(' '),
+      }, null, 2) }] }
+    }
+
+    case 'project_memory': {
+      const off = memoryOff()
+      if (off) return off
+      const project = String(args.project || '').trim()
+      if (!project) {
+        return { content: [{ type: 'text', text: JSON.stringify({
+          ok: false, error: '需要 project', hint: '传项目 id，例如 fangcun-base。',
+        }, null, 2) }], isError: true }
+      }
+      const p = readProjectMemory(project, Number(args.maxChars) || undefined)
+      if (!p.ok) {
+        return { content: [{ type: 'text', text: JSON.stringify({
+          ok: false, error: p.error || '读不到项目记忆',
+          hint: '项目 id 只允许字母 / 数字 / 下划线 / 连字符；不要传路径。',
+        }, null, 2) }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({
+        ok: true,
+        project: p.project,
+        name: p.name,
+        status: p.status,
+        updated: p.updated,
+        review: p.review,
+        reviewAgeDays: p.reviewAgeDays,
+        stale: p.stale,
+        missing: p.missing,
+        file: p.file,
+        chars: p.chars,
+        truncated: p.truncated,
+        text: p.text,
+        hint: p.hint,
       }, null, 2) }] }
     }
 

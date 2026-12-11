@@ -21,6 +21,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
+import { execFile } from 'child_process'
 import { getDataDir, atomicWrite, loadTasks, parseRegistry } from '../data'
 import { getPref, getPrefs } from './prefs'
 import { readMemoryUsage, recordMemoryUsage } from './memoryUsage'
@@ -384,6 +385,10 @@ export function scanEntries(): MemoryEntry[] {
   const dataRoot = getDataDir()
   const rows: MemoryEntry[] = []
   for (const p of files) {
+    // 2026-12-11：`memory/projects/` 是“每项目一页项目记忆”，不是原子 claim。
+    // 它不是一条一条的事实，不能进 claim 检索/索引；否则会被当成 v1 格式拖红体检。
+    const relToMemory = path.relative(root, p).replace(/\\/g, '/')
+    if (relToMemory.startsWith('projects/')) continue
     let text = ''
     try {
       text = fs.readFileSync(p, 'utf-8')
@@ -535,6 +540,8 @@ export interface MemoryQuery {
   /** 排序：`recent` = 按记忆时间倒序（浏览用）；缺省按相关度/重要度/新鲜度加权 */
   sort?: 'recent' | 'relevance'
   limit?: number
+  /** false = 这次检索不留 usage 痕迹（全局搜索等“只读扫描”用；默认 true） */
+  record?: boolean
 }
 
 /**
@@ -636,7 +643,10 @@ export function searchMemory(q: MemoryQuery = {}): {
   // 2026-11-27（用户拍板 A）：**空 q 的列表加载不算召回**。页面一打开就把 top-10 记成
   // "刚用过"，会让新鲜度/使用强度自我固化 —— 这正是"使用率 96.4%"的假象来源。
   const recallQuery = String(q.q || '').trim()
-  try { if (recallQuery) recordMemoryUsage('search', rows.map((x) => x.id), recallQuery) } catch { /* 静默 */ }
+  // record=false：全局搜索这类“只读扫描”不能往 usage.jsonl 里塞痕迹。
+  try {
+    if (recallQuery && q.record !== false) recordMemoryUsage('search', rows.map((x) => x.id), recallQuery)
+  } catch { /* 静默 */ }
   return {
     rows,
     total: ranked.total,
@@ -1124,6 +1134,295 @@ export function memoryBriefing(project: string, limit?: number, opts: { record?:
     chars: ranked.chars,
     items,
   }
+}
+
+/**
+ * 每项目一页“项目记忆”（2026-12-11）。
+ *
+ * 与 `claims/` 的区别：
+ * - claim 是**原子**的一条事实/教训/纪律，一条一个文件，靠检索召回；
+ * - 项目记忆是**一页**项目级状态：是什么 / 现在到哪 / 已验证产物 / 不能碰 / 关键决定 /
+ *   试过但失败 / 下一步 / 未收口风险。它回答“这个项目整体到哪了”，不是“这一轮该干什么”。
+ *
+ * 为什么不能只靠实时拼：实时拼只解决“这一轮”，不会积累；项目记忆是持久页，
+ * 草稿由 agent 生成、用户改成“有效”后才算数。
+ */
+export function projectsMemoryDir(): string {
+  return path.join(memoryDir(), 'projects')
+}
+
+export interface ProjectMemoryPage {
+  ok: boolean
+  project: string
+  name: string
+  status: string
+  updated: string
+  review: string
+  reviewAgeDays: number | null
+  stale: boolean
+  missing: boolean
+  file: string
+  chars: number
+  truncated: boolean
+  text: string
+  hint: string
+  error?: string
+}
+
+/** 项目记忆超过多少天没核实就提示“可能过期”。比 claim 的 180 天短得多：
+ *  项目状态比一条教训老得快；30 天前的“现在到哪”基本不能信。 */
+export const PROJECT_MEMORY_STALE_DAYS = 30
+
+/**
+ * 读一个项目的项目记忆页。只读；缺页/草稿/过期三种状态分开说，不混成“没有记忆”。
+ *
+ * 为什么单独一个读口：`fangcun_context` 要把它放在第一屏；
+ * 如果塞进 `memory_briefing`（一条条 claim）会把“一页项目记忆”拆成碎片，失去意义。
+ */
+export function readProjectMemory(project: string, maxChars = 6000): ProjectMemoryPage {
+  const pid = String(project || '').trim()
+  const base: ProjectMemoryPage = {
+    ok: false, project: pid, name: '', status: '', updated: '', review: '',
+    reviewAgeDays: null, stale: false, missing: false, file: '', chars: 0,
+    truncated: false, text: '', hint: '',
+  }
+  if (!pid) return { ...base, error: '需要 project' }
+  // 与 read_policy / policyPath 同一约束，防路径穿越
+  if (!/^[\w-]+$/.test(pid)) {
+    return { ...base, error: '项目 id 不合法（只允许字母 / 数字 / 下划线 / 连字符）' }
+  }
+  const rel = 'memory/projects/' + pid + '.md'
+  const file = path.join(projectsMemoryDir(), pid + '.md')
+  if (!fs.existsSync(file)) {
+    return {
+      ...base, ok: true, missing: true, file: rel,
+      hint: '这个项目还没有项目记忆页。这是缺，不是“没有历史”；不要拿项目名替它编。'
+        + ' 生成草稿：python scripts/gen-project-memory.py --project ' + pid,
+    }
+  }
+  let raw = ''
+  try {
+    raw = fs.readFileSync(file, 'utf-8')
+  } catch (e: any) {
+    return { ...base, error: '读不到项目记忆：' + String((e && e.message) || e) }
+  }
+  const { fm, body } = parseFrontmatter(raw)
+  const status = String(fm['状态'] || '未标注').trim()
+  const review = String(fm['核实'] || '').trim()
+  const updated = String(fm['更新'] || '').trim()
+  const age = reviewAgeDays(review, Date.now())
+  const stale = age !== null && age > PROJECT_MEMORY_STALE_DAYS
+  const content = String(body || '').trim()
+  const cap = clamp(Math.round(numOr(maxChars, 6000)), 500, 20000)
+  const clipped = content.length > cap ? content.slice(0, cap).trimEnd() : content
+  const hints: string[] = []
+  if (status === '草稿') {
+    hints.push('状态是“草稿”：agent 生成、用户还没批；可以当线索，不能当用户拍板的规矩。')
+  } else if (status === '待审批') {
+    hints.push('状态是“待审批”：还没有生效。')
+  } else if (status === '过期') {
+    hints.push('状态是“过期”：先核实现状，不要直接当现行事实。')
+  } else if (status !== '有效') {
+    hints.push('状态未标注：按草稿用。')
+  }
+  if (stale) hints.push(`最后核实 ${age} 天前（> ${PROJECT_MEMORY_STALE_DAYS} 天），可能过期。`)
+  if (!review) hints.push('没有填“核实”日期：不知道多久没核对过。')
+  return {
+    ok: true, project: pid, name: String(fm['名称'] || ''), status, updated, review,
+    reviewAgeDays: age, stale, missing: false, file: rel, chars: content.length,
+    truncated: content.length > cap, text: clipped, hint: hints.join(' '),
+  }
+}
+
+/** 项目记忆允许的状态（与 `readProjectMemory` 的提示口径一致） */
+export const PROJECT_MEMORY_STATUSES = ['草稿', '有效', '过期'] as const
+
+function localDate(): string {
+  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
+/** 行级改 frontmatter 一个标量；没有就在闭合 `---` 前插入（D9：不整段重写）。 */
+function setFmScalar(raw: string, key: string, value: string): string {
+  // ⚠ 只能用行内空格 `[ \t]*`，不能写 `\s*`：
+  //   `核实:` 这种空值行后面紧跟换行 + 闭合 `---`，`\s*` 会跨行把 `---` 一起吃掉，
+  //   文件就变成“没有 frontmatter 的正文”（2026-12-11 项目记忆 IPC e2e 抓到）。
+  const re = new RegExp('^' + key + ':[ \\t]*.*$', 'm')
+  if (re.test(raw)) return raw.replace(re, key + ': ' + value)
+  return raw.replace(/^---\s*\r?\n([\s\S]*?)\r?\n---/m, (_m, fm) => '---\n' + fm + '\n' + key + ': ' + value + '\n---')
+}
+
+/** 项目记忆列表（记忆页“项目记忆”子页签用；只读）。 */
+export function listProjectMemories(): {
+  ok: boolean
+  total: number
+  missingDir: boolean
+  items: Array<{
+    project: string; name: string; status: string; updated: string; review: string
+    reviewAgeDays: number | null; stale: boolean; chars: number; preview: string
+  }>
+} {
+  const dir = projectsMemoryDir()
+  if (!fs.existsSync(dir)) return { ok: true, total: 0, missingDir: true, items: [] }
+  let files: string[] = []
+  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.md') && f !== 'README.md') } catch {
+    return { ok: false, total: 0, missingDir: false, items: [] }
+  }
+  const items = []
+  for (const fn of files) {
+    const id = fn.slice(0, -3)
+    const p = readProjectMemory(id, 800)
+    if (!p.ok || p.missing) continue
+    items.push({
+      project: p.project,
+      name: p.name,
+      status: p.status,
+      updated: p.updated,
+      review: p.review,
+      reviewAgeDays: p.reviewAgeDays,
+      stale: p.stale,
+      chars: p.chars,
+      preview: oneLine(p.text).replace(/#{1,6}\s*/g, '').replace(/\*\*/g, '').slice(0, 160),
+    })
+  }
+  const rank = (s: string) => (s === '有效' ? 0 : s === '草稿' ? 1 : s === '过期' ? 2 : 3)
+  items.sort((a, b) => rank(a.status) - rank(b.status) || String(a.project).localeCompare(String(b.project)))
+  return { ok: true, total: items.length, missingDir: false, items }
+}
+
+/**
+ * 用户在记忆页点“通过 / 标为过期”时改状态。
+ *
+ * ⚠ 这是**人类界面**的 IPC，不是 MCP：agent 没有这个入口，不能自批。
+ * 通过时写 `核实: 今天`；标过期也写核实日（表示“这天核过，已过期”）。
+ */
+/**
+ * 重新生成项目记忆草稿（人类界面按钮，不是 agent 写口）。
+ *
+ * ⚠ 只调项目自带的 `scripts/gen-project-memory.py`，默认 `--force` 只覆盖草稿；
+ *   生成器永不覆盖 `状态: 有效` 的页。脚本不存在 / Python 不在 PATH 时如实报错，
+ *   不假装生成成功（安装版数据根可能没有 scripts/，这时让用户去仓库跑）。
+ */
+/** 重新生成前把会被覆盖的项目记忆页复制到 `.backup/<时间戳>-pre-regen/`。
+ *  生成器只认 `--force` / `--force-valid`，这里不判断状态：备份一份只多占几 KB，
+ *  但“有效页被覆盖”是不可逆的，必须留下旧正文。 */
+function backupProjectMemoryPages(root: string, project: string, all: boolean): string {
+  const dir = path.join(root, 'memory', 'projects')
+  if (!fs.existsSync(dir)) return ''
+  const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
+  const bak = path.join(dir, '.backup', stamp + '-pre-regen')
+  const files = all
+    ? fs.readdirSync(dir).filter((f) => f.endsWith('.md') && f !== 'README.md')
+    : [project + '.md']
+  let copied = 0
+  try {
+    for (const fn of files) {
+      const src = path.join(dir, fn)
+      if (!fs.existsSync(src)) continue
+      fs.mkdirSync(bak, { recursive: true })
+      fs.copyFileSync(src, path.join(bak, fn))
+      copied++
+    }
+  } catch (e: any) {
+    // 备份失败就不生成：宁可这次点不动，也不让用户签过的正文无备份消失。
+    throw new Error('备份旧项目记忆页失败，未生成：' + String((e && e.message) || e))
+  }
+  return copied ? bak : ''
+}
+
+export function generateProjectMemory(project?: string, all = false, forceValid = false): Promise<{
+  ok: boolean; code?: number; stdout?: string; stderr?: string; error?: string; backup?: string
+}> {
+  const pid = String(project || '').trim()
+  if (!all && !/^[\w-]+$/.test(pid)) {
+    return Promise.resolve({ ok: false, error: '项目 id 不合法' })
+  }
+  const root = getDataDir()
+  // 源码运行：数据根里有 scripts/；安装版：生成器随 extraResources 进 resources/tools/。
+  // 安装版数据根通常没有 scripts/，所以不能再只认第一种（用户点“重新生成”会永远报找不到）。
+  const candidates = [path.join(root, 'scripts', 'gen-project-memory.py')]
+  const resources = String((process as any).resourcesPath || '')
+  if (resources) candidates.push(path.join(resources, 'tools', 'gen-project-memory.py'))
+  const script = candidates.find((p) => fs.existsSync(p)) || ''
+  if (!script) {
+    return Promise.resolve({ ok: false, error: '找不到生成器：' + candidates.join(' / ') + '（源码版请确认 scripts/gen-project-memory.py 在；安装版请重装 0.9.23+）' })
+  }
+  let backup = ''
+  try {
+    backup = backupProjectMemoryPages(root, pid, all)
+  } catch (e: any) {
+    return Promise.resolve({ ok: false, error: String((e && e.message) || e) })
+  }
+  // 默认只覆盖草稿；forceValid 只在用户明确点“重新生成（有效页会标回草稿）”时传。
+  const args = all ? ['--all', '--force'] : ['--project', pid, '--force']
+  if (forceValid) args.push('--force-valid')
+  // 安装版数据根可能不是生成器自己算出来的那个（数据目录可在设置里改）——显式传，免读错根。
+  args.push('--data-dir', root)
+  const cmd = String(process.env.FANGCUN_PYTHON || 'python')
+  return new Promise((resolve) => {
+    execFile(cmd, [script, ...args], {
+      cwd: root, timeout: 120000, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
+    }, (err: any, stdout: string, stderr: string) => {
+      if (err) {
+        resolve({
+          ok: false,
+          code: Number(err?.code) || 1,
+          stdout: String(stdout || ''),
+          stderr: String(stderr || ''),
+          error: String(stderr || err?.message || err || '生成失败'),
+          backup,
+        })
+      } else {
+        resolve({ ok: true, code: 0, stdout: String(stdout || ''), stderr: String(stderr || ''), backup })
+      }
+    })
+  })
+}
+
+export function setProjectMemoryStatus(project: string, status: string): {
+  ok: boolean; project?: string; status?: string; review?: string; error?: string
+} {
+  const pid = String(project || '').trim()
+  const st = String(status || '').trim()
+  if (!/^[\w-]+$/.test(pid)) return { ok: false, error: '项目 id 不合法' }
+  if (!(PROJECT_MEMORY_STATUSES as readonly string[]).includes(st)) {
+    return { ok: false, error: '状态只允许：' + PROJECT_MEMORY_STATUSES.join(' / ') }
+  }
+  const file = path.join(projectsMemoryDir(), pid + '.md')
+  if (!fs.existsSync(file)) return { ok: false, error: '这个项目还没有项目记忆页' }
+  let raw = ''
+  try { raw = fs.readFileSync(file, 'utf-8') } catch (e: any) {
+    return { ok: false, error: '读不到：' + String((e && e.message) || e) }
+  }
+  let next = setFmScalar(raw, '状态', st)
+  const review = st === '有效' || st === '过期' ? localDate() : ''
+  if (review) next = setFmScalar(next, '核实', review)
+  try { atomicWrite(file, next) } catch (e: any) {
+    return { ok: false, error: '写不回：' + String((e && e.message) || e) }
+  }
+  return { ok: true, project: pid, status: st, review }
+}
+
+/**
+ * 用户在记忆页里改项目记忆正文（保留 frontmatter；只换 body）。
+ * 这是人类界面的 IPC，不是 MCP。
+ */
+export function saveProjectMemory(project: string, body: string): { ok: boolean; error?: string } {
+  const pid = String(project || '').trim()
+  if (!/^[\w-]+$/.test(pid)) return { ok: false, error: '项目 id 不合法' }
+  const file = path.join(projectsMemoryDir(), pid + '.md')
+  if (!fs.existsSync(file)) return { ok: false, error: '这个项目还没有项目记忆页' }
+  let raw = ''
+  try { raw = fs.readFileSync(file, 'utf-8') } catch (e: any) {
+    return { ok: false, error: '读不到：' + String((e && e.message) || e) }
+  }
+  const m = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/)
+  const head = m ? m[0] : ''
+  const sep = head ? (head.endsWith('\n') ? '' : '\n') : ''
+  const next = head + sep + (head ? '\n' : '') + String(body || '').trim() + '\n'
+  try { atomicWrite(file, next) } catch (e: any) {
+    return { ok: false, error: '写不回：' + String((e && e.message) || e) }
+  }
+  return { ok: true }
 }
 
 /**

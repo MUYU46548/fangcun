@@ -1971,6 +1971,8 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .idea-badge.is-no { color: var(--danger); border-color: var(--danger); background: transparent; }
 .ms-blockers { display: block; width: 100%; margin-top: 9px; height: 28px; font-size: 12px;
   color: var(--warning); animation: numIn .4s ease both; }
+/* 2026-12-11：项目记忆入口 —— 是入口，不是状态条；不要被父级 flex 拉满整行。 */
+.ms-memory { align-self: flex-start; margin-top: 8px; }
 .ms-git { display: flex; gap: 12px; margin-top: 9px; font-size: 12px; color: var(--muted);
   animation: numIn .4s ease both; }
 .ms-git b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }

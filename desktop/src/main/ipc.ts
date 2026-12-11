@@ -57,6 +57,8 @@ import * as selfSync from './services/selfSync'
 import * as repoDocs from './services/repoDocs'
 import * as layerScan from './services/layerScan'
 import * as competitors from './services/competitors'
+// 全局搜索（2026-12-11）：四源只读搜索 —— 卡 / 日志 / 记忆 / 决策一次问完
+import * as globalSearch from './services/globalSearch'
 import { checkSkillsStatus, installSkills, installSkillsTo, autoCheckSkills, getSkillSyncStatus, listSkillsForUi, openSkillsDir, getHermesSkillsDirPath, resolveRevealTarget } from './services/skillInstaller'
 import { importSkillFromPath, listImportedSkills, pickSkillFile, pickSkillFolder, removeImportedSkill } from './services/skillImport'
 import { listServices, addManualService, removeManualService, openService, adoptUnregistered } from './services/portRegistry'
@@ -217,6 +219,12 @@ export function registerIpcHandlers(): void {
   // 解析失败的任务文件：以前是静默跳过（任务"人间蒸发"），现在交给界面显性提示
   guardedHandle('parseErrors', () => data.getParseErrors())
 
+  // ── 全局搜索（2026-12-11）──────────────────────────────────────
+  // 跨源只读：卡 / 日志 / 记忆 / 决策一次问完。不写任何文件；
+  // 单源读坏写进 errors（“读不到” ≠ “没有”），不静默当 0。
+  guardedHandle('globalSearch', (_event, q: string, opts?: any) =>
+    globalSearch.searchAll(String(q || ''), opts || {}))
+
   // ── 记忆层（2026-11-17）────────────────────────────────────────
   // 只读为主：检索 / 读原文 / 概览。写走 agent 落盘（见 services/memory.ts 顶部注释）。
   guardedHandle('memorySearch', (_event, q: any) => {
@@ -233,6 +241,19 @@ export function registerIpcHandlers(): void {
   // 开工简报预览（2026-12-02 · 卡 89ff0e4e）：只读，record:false —— 预览不许把使用强度刷上去
   guardedHandle('memoryBriefing', (_event, project: string, opts: any) =>
     memoryService.memoryBriefing(String(project || ''), opts?.limit, { record: false }))
+  // 项目记忆（2026-12-11）：记忆页“项目记忆”子页签用。
+  // 读只读；状态与正文只在用户点击时改 —— 这是人类界面 IPC，agent 没有这个入口，不能自批。
+  guardedHandle('memoryProjectList', () => memoryService.listProjectMemories())
+  guardedHandle('memoryProjectRead', (_event, project: string) =>
+    memoryService.readProjectMemory(String(project || ''), 20000))
+  guardedHandle('memoryProjectSetStatus', (_event, project: string, status: string) =>
+    memoryService.setProjectMemoryStatus(String(project || ''), String(status || '')))
+  guardedHandle('memoryProjectSave', (_event, project: string, body: string) =>
+    memoryService.saveProjectMemory(String(project || ''), String(body || '')))
+  // 2026-12-11：人类界面的“重新生成草稿”—— 只跑仓库里的生成器，失败如实返回。
+  // 第三个参数 = 连“有效”页也重生成（只由用户在详情页二次确认后触发，生成后标回草稿）。
+  guardedHandle('memoryProjectGenerate', (_event, project: string, all: boolean, forceValid: boolean) =>
+    memoryService.generateProjectMemory(String(project || ''), all === true, forceValid === true))
   // 索引是派生数据：源文件改了之后重算（界面上的"刷新"走这条）
   guardedHandle('memoryRebuild', () => memoryService.rebuildIndex())
   // ── 记忆写入（2026-11-18 暮雨：“记忆页必须开放写，不然出问题用户想改都改不了”）──

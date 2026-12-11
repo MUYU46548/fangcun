@@ -14,7 +14,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { getTaskDir } from './index'
+import { getTaskDir, loadTasks } from './index'
 import { listDecks } from './questionnaires'
 
 export interface PlanningJudge {
@@ -81,7 +81,23 @@ export interface PlanningPlan {
   approvedAt: string
   bytes: number
   excerpt: string
-  sections: { key: string; title: string; chars: number }[]
+  sections: { key: string; title: string; chars: number; text: string }[]
+}
+
+/** 项目卡一览（任务页签用）：只给规划页需要的列，不给正文。 */
+export interface PlanningCardRow {
+  id: string
+  title: string
+  status: string
+  priority: string
+  assignee: string
+  updated: string
+}
+
+export interface PlanningCards {
+  total: number
+  byStatus: Record<string, number>
+  items: PlanningCardRow[]
 }
 
 export interface PlanningOverview {
@@ -110,6 +126,8 @@ export interface PlanningOverview {
     items: PlanningDecision[]
   }
   exclusions: { total: number; items: PlanningExclusion[] }
+  /** 项目卡（任务页签）：按项目过滤、未归档；不给正文。 */
+  cards: PlanningCards
   /** 可点开的绝对路径（决定 / 已排除）；界面只做 `openFile`，不猜路径 */
   paths: { decisions: string; exclusions: string }
   questionnaires: {
@@ -204,12 +222,15 @@ function readPlan(project: string): PlanningPlan {
   const text = readText(file)
   const gm = />\s*生成于\s*([0-9-]{10}\s+[0-9:]+)/.exec(text)
   const am = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
-  const sections: { key: string; title: string; chars: number }[] = []
+  const sections: { key: string; title: string; chars: number; text: string }[] = []
   for (const block of text.split(/\n(?=## )/)) {
     const m = /^##\s+(.+)$/m.exec(block)
     if (!m) continue
     const title = m[1].trim()
-    sections.push({ key: title, title, chars: block.length })
+    // 正文：去掉标题行，压掉连续空行；单节最多 1200 字（页面只看骨架，原文点“看规划”）。
+    const rawBody = block.replace(/^##\s+.+\r?\n?/, '').trim()
+    const body = rawBody.replace(/\n{3,}/g, '\n\n').slice(0, 1200)
+    sections.push({ key: title, title, chars: rawBody.length, text: body })
   }
   const excerpt = text.split('\n')
     .filter((l) => l.trim() && !l.trim().startsWith('#') && !l.trim().startsWith('>'))
@@ -358,6 +379,35 @@ export function getPlanningSummaries(rawProjects: string[]): { ok: boolean; item
   }
 }
 
+/** 项目卡一览：用看板同一份 `loadTasks('active')`，只读、不触发任何写。 */
+function readCards(project: string): PlanningCards {
+  const out: PlanningCardRow[] = []
+  try {
+    for (const t of loadTasks('active')) {
+      const raw = (t.fm as any).project
+      const projects = Array.isArray(raw) ? raw : [raw]
+      if (!projects.some((x) => String(x || '').trim() === project)) continue
+      out.push({
+        id: String(t.id || ''),
+        title: String((t.fm as any).title || t.id || ''),
+        status: String((t.fm as any).status || ''),
+        priority: String((t.fm as any).priority || ''),
+        assignee: String((t.fm as any).assignee || ''),
+        updated: String((t.fm as any).updated || ''),
+      })
+    }
+  } catch {
+    return { total: 0, byStatus: {}, items: [] }
+  }
+  out.sort((a, b) => String(b.updated).localeCompare(String(a.updated)))
+  const byStatus: Record<string, number> = {}
+  for (const r of out) {
+    const s = r.status || '未标注'
+    byStatus[s] = (byStatus[s] || 0) + 1
+  }
+  return { total: out.length, byStatus, items: out.slice(0, 300) }
+}
+
 export function getPlanningOverview(rawProject: string): PlanningOverview {
   const project = String(rawProject || '').trim()
   const empty: PlanningOverview = {
@@ -367,6 +417,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', count: 0, error: '' },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
+    cards: { total: 0, byStatus: {}, items: [] },
     paths: { decisions: '', exclusions: '' },
     questionnaires: { total: 0, pending: 0, answered: 0, decks: [] },
   }
@@ -399,6 +450,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
         items,
       },
       exclusions: { total: exclusions.length, items: exclusions },
+      cards: readCards(project),
       paths: {
         decisions: path.join(getTaskDir(), '决定.md'),
         exclusions: path.join(getTaskDir(), '已排除.md'),

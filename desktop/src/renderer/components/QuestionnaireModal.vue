@@ -214,6 +214,23 @@
         </div>
         <div class="qn-bar"><i :style="{ width: (total ? answeredCount / total * 100 : 0) + '%' }"></i></div>
 
+        <!-- 2026-12-11（用户：已批准的问卷点了好几个，审计/锁定书根本没看见）：
+             打开已批准卷时，这三个下游动作必须常在首屏，不再藏在“结果视图”底栏和左栏小按钮里。 -->
+        <div v-if="approved && !voidedAt" class="qn-approved" data-qn-approved-actions>
+          <span class="qa-tag">已批准</span>
+          <span class="qa-sub">这一卷的下游依据：审计答案 / 需求锁定书 / 作废整卷</span>
+          <span class="qn-grow"></span>
+          <span class="qa-stat" data-qn-audit-stat>审计 {{ auditDone }}/{{ auditable.length }}<template v-if="auditRefuted"> · 推翻 {{ auditRefuted }}</template></span>
+          <Button variant="ghost" size="tool" data-qn="audit"
+            title="逐条判“仍成立 / 已被推翻”；判推翻必须写证据"
+            @click="extra = 'audit'">🔍 审计</Button>
+          <Button variant="ghost" size="tool" data-qn="lock" :disabled="lockBusy"
+            title="把已锁定 / 未决 / 否决分开列成一页下游依据"
+            @click="doLock">{{ lockBusy ? '生成中…' : '🔒 需求锁定书' }}</Button>
+          <Button variant="ghost" size="tool" data-qn="export" @click="downloadMd">⬇ 导出答卷</Button>
+          <Button variant="ghost" size="tool" @click="startVoidDeckFromBar">⌫ 作废整卷</Button>
+        </div>
+
         <!-- 卷面质量闸（2026-11-07）：没写代价的选项 = 让人在黑暗里选。
              只点名、不删选项（删了他想选就选不到），出口是「打包成重出题」让出卷人补。 -->
         <div v-if="issues.length && !voidedAt" class="qn-warn">
@@ -1003,6 +1020,15 @@ function openLockDir(): void {
   void api().questionnaireOpenDir()
 }
 
+/** 页头“作废整卷”：把底部确认框展开并滚进视线，避免按钮点了没反应。 */
+function startVoidDeckFromBar(): void {
+  voidOpen.value = true
+  void nextTick(() => {
+    const el = document.querySelector('.qn-voidbox') as HTMLElement | null
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+}
+
 
 const toast = (m: string, k = 'info') => emit('toast', m, k)
 const total = computed(() => deck.value ? deck.value.parsed.questions.length : 0)
@@ -1446,6 +1472,7 @@ const auditable = computed(() => {
   })
 })
 const auditDone = computed(() => auditable.value.filter((q) => !!audits.value[q.id]).length)
+const auditRefuted = computed(() => auditable.value.filter((q) => audits.value[q.id]?.verdict === 'refuted').length)
 
 async function approve(): Promise<void> {
   if (!deck.value || busy.value) return
@@ -1503,6 +1530,20 @@ onBeforeUnmount(() => {
 .qn-seg button.on { background: var(--accent); color:var(--on-solid); font-weight: 600; }
 .qn-bar { height: 3px; background: var(--tint-2); }
 .qn-bar i { display: block; height: 100%; background: var(--accent); transition: width .25s; }
+/* 已批准卷的下游动作条（2026-12-11）：审计 / 锁定书 / 导出 / 作废整卷常在首屏 */
+.qn-approved {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 8px 16px 0; padding: 8px 12px;
+  border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  background: var(--tint); border-radius: 8px;
+}
+.qn-approved .qa-tag {
+  flex: none; font-size: 12px; font-weight: 700; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 999px; padding: 0 8px; line-height: 20px;
+}
+.qn-approved .qa-sub { font-size: 12px; color: var(--muted); }
+.qn-approved .qa-stat { font-size: 12px; color: var(--muted); }
+.qn-approved button { min-height: 28px; }
 .qn-body { padding: 16px; overflow: auto; flex: 1; }
 .qn-empty { font-size: 12px; color: var(--muted); line-height: 2; }
 /* 搜索行（2026-11-11 问卷管理）：卷多到只能搜时，输入框要一直在、不要藏进弹层 */

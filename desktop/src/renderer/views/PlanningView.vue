@@ -11,14 +11,14 @@
     <div class="plp-head">
       <div class="plp-title" v-if="!headless">
         <h3>规划</h3>
-        <p class="plp-sub">现状包 → 出题 → 你答 → 决定 / 已排除 → 跑判据</p>
+        <p class="plp-sub">项目档案 → 计划 → 任务 → 问卷 → 决定 → 资料</p>
       </div>
       <div class="plp-actions">
         <Button size="sm" variant="primary" :disabled="!project || dispatching" @click="askDsh">
           {{ dispatching ? '派单中…' : '让 DSH 出题' }}
         </Button>
         <Button size="sm" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
-        <Button size="sm" variant="outline" @click="$emit('open-questions')">去问卷页</Button>
+        <Button size="sm" variant="outline" @click="openQuestions">去问卷页</Button>
         <Button size="sm" variant="outline" @click="copyAgentBrief">复制给 agent</Button>
         <Button v-if="!headless" size="sm" variant="ghost" :disabled="loading" @click="load">刷新</Button>
       </div>
@@ -29,108 +29,418 @@
     <p v-else-if="error" class="plp-empty plp-err">{{ error }}</p>
 
     <template v-else-if="overview">
-      <Card class="plp-plan" data-planning-plan>
-        <div class="plp-plan-head">
-          <div>
-            <div class="plp-card-h">规划产物</div>
-            <div v-if="overview.plan.exists" class="plp-line">
-              <b>{{ overview.plan.generatedAt || '已生成' }}</b>
-              <span class="plp-muted"> · {{ Math.max(1, Math.round(overview.plan.bytes / 1024)) }} KB · {{ overview.plan.sections.length }} 节</span>
-            </div>
-            <div v-else class="plp-line plp-muted">还没有规划产物 —— 点“让 DSH 生成规划”，它读现状包/决定/已排除后写一份计划文档。</div>
-            <div class="plp-line plp-converge" title="未答 = 问卷卷数；未决 = 还没跑绿/仍是人工判定的决定">未答 {{ overview.questionnaires.pending }} 卷 · 未决 {{ undecided }} 条</div>
-          </div>
-          <span class="plp-plan-state" :class="overview.plan.approved ? 'is-approved' : (overview.plan.exists ? 'is-pending' : 'is-none')">
-            {{ overview.plan.approved ? '已批准' : (overview.plan.exists ? '待批准' : '未生成') }}
-          </span>
+      <!-- 2026-12-11 第三条反馈：规划页不能只是问卷换位置。
+           这里照现有项目管理产品（WorkBuddy / Linear / Jira）的骨架抄：
+           项目档案 + 页签（概览/计划/任务/问卷/决定/资料）+ 表格。 -->
+      <div class="plp-project" data-planning-project-facts>
+        <div class="plp-project-main">
+          <b class="plp-project-name">{{ projectName || overview.project }}</b>
+          <span v-if="infoNote" class="plp-project-note">{{ infoNote }}</span>
         </div>
-        <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
-        <div class="plp-plan-actions">
-          <Button size="sm" variant="primary" :disabled="!project || generatingPlan" @click="generatePlan">
-            {{ generatingPlan ? '派单中…' : (overview.plan.exists ? '重新生成规划' : '让 DSH 生成规划') }}
-          </Button>
-          <Button v-if="overview.plan.exists" size="sm" variant="outline" @click="openFile(overview.plan.path)">看规划</Button>
-          <Button v-if="overview.plan.exists && !overview.plan.approved" size="sm" variant="primary"
-            :disabled="approving" @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
-          <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
+        <div class="plp-project-meta">
+          <span v-if="infoRepo" class="plp-chip" :title="infoRepo">仓库 {{ infoRepo }}</span>
+          <span class="plp-chip">任务 {{ cardTotal }} · 进行中 {{ cardActive }}</span>
+          <span v-if="infoStatus" class="plp-chip plp-chip-wide" :title="infoStatus">状态：{{ infoStatus }}</span>
+          <span v-if="infoRoadmap" class="plp-chip plp-chip-wide" :title="infoRoadmap">路线图：{{ infoRoadmap }}</span>
         </div>
-        <div v-if="overview.soft.exists" class="plp-soft">
-          <span class="plp-soft-badge" :class="overview.soft.reviewed ? 'is-ok' : 'is-wait'">
-            {{ overview.soft.reviewed ? '模型题已复核' : '模型题待复核' }}
-          </span>
-          <span class="plp-muted">{{ overview.soft.count }} 道</span>
-          <span v-if="overview.soft.reviewed && overview.soft.reviewedAt" class="plp-muted">· {{ overview.soft.reviewedAt }}</span>
-          <Button v-if="!overview.soft.reviewed" size="sm" variant="outline" @click="openFile(overview.soft.path)">看模型题</Button>
-          <Button v-if="!overview.soft.reviewed" size="sm" variant="primary" :disabled="approvingSoft" @click="approveSoft">
-            {{ approvingSoft ? '复核中…' : '标记模型题已复核' }}
-          </Button>
-        </div>
-        <div v-if="overview.soft.error" class="plp-soft-err">模型题读不了：{{ overview.soft.error }}</div>
-        <div class="plp-note">批准后才允许执行；规划是文档，不是阶段卡，也不是任务卡。</div>
-      </Card>
+      </div>
 
-      <div class="plp-grid">
-        <Card class="plp-card" data-planning-pack>
-          <div class="plp-card-h">现状包</div>
-          <div v-if="overview.pack.exists" class="plp-line">
-            <b>{{ overview.pack.generatedAt || '已生成' }}</b>
-            <span class="plp-muted"> · {{ Math.max(1, Math.round(overview.pack.bytes / 1024)) }} KB</span>
+      <div class="plp-tabs" data-planning-tabs role="tablist" aria-label="规划分区">
+        <button v-for="t in planTabs" :key="t.id" type="button" role="tab" class="plp-tab"
+          :class="{ on: tab === t.id }" :aria-selected="tab === t.id" @click="tab = t.id">
+          {{ t.label }}<span v-if="t.count" class="plp-tab-n">{{ t.count }}</span>
+        </button>
+      </div>
+
+      <div class="plp-next" data-planning-next>
+        <div class="plp-next-label">下一步</div>
+        <div class="plp-next-body">
+          <b>{{ nextStep.title }}</b>
+          <span>{{ nextStep.why }}</span>
+        </div>
+        <Button size="sm" variant="primary" :disabled="nextStep.busy" @click="nextStep.run()">
+          {{ nextStep.action }}
+        </Button>
+      </div>
+
+      <!-- ── 概览 ─────────────────────────────────────────── -->
+      <div v-show="tab === 'overview'" class="plp-panel" data-planning-overview>
+        <div class="plp-grid plp-grid-3">
+          <Card class="plp-card">
+            <div class="plp-card-h">任务</div>
+            <div class="plp-stat"><b>{{ cardTotal }}</b><span>张</span></div>
+            <div class="plp-note">进行中 {{ cardActive }} · 待办 {{ cardTodo }} · 待验收 {{ cardReview }}</div>
+            <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'tasks'">看任务表 →</Button>
+          </Card>
+          <Card class="plp-card">
+            <div class="plp-card-h">问卷</div>
+            <div class="plp-stat"><b>{{ overview.questionnaires.pending }}</b><span>卷待答</span></div>
+            <div class="plp-note">{{ overview.questionnaires.answered }} 卷已答 / 已批准</div>
+            <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'questions'">去答题 →</Button>
+          </Card>
+          <Card class="plp-card">
+            <div class="plp-card-h">决定</div>
+            <div class="plp-stat"><b>{{ overview.decisions.total }}</b><span>条</span></div>
+            <div class="plp-note">机检 {{ overview.decisions.machine }} · 绿 {{ overview.decisions.green }} · 未决 {{ undecided }}</div>
+            <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'decisions'">看决定 →</Button>
+          </Card>
+        </div>
+
+        <Card class="plp-card plp-overview-plan">
+          <div class="plp-card-h">规划产物</div>
+          <div v-if="overview.plan.exists" class="plp-line">
+            <b>{{ overview.plan.generatedAt || '已生成' }}</b>
+            <span class="plp-muted"> · {{ overview.plan.sections.length }} 节 · {{ overview.plan.approved ? '已批准' : '待批准' }}</span>
           </div>
-          <div v-else class="plp-line plp-muted">还没有现状包 —— 点「让 DSH 出题」，它先读仓库生成现状包，再出卷。</div>
-          <div class="plp-note">材料是真实产物（git / 关键文件 / 验证），不是任务卡。</div>
+          <div v-else class="plp-line plp-muted">还没有规划产物；去“计划”页签生成。</div>
+          <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
+          <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'plan'">看完整计划 →</Button>
         </Card>
 
-        <Card class="plp-card" data-planning-decks>
-          <div class="plp-card-h">问卷</div>
-          <div class="plp-line">
-            <b>{{ overview.questionnaires.pending }}</b> 卷待答
-            <span class="plp-muted"> · {{ overview.questionnaires.answered }} 卷已答/已批准</span>
-          </div>
-          <div v-if="overview.questionnaires.decks.length" class="plp-chips">
-            <span v-for="d in overview.questionnaires.decks.slice(0, 4)" :key="d.deck" class="plp-chip"
-              :title="d.title">{{ d.deck }} · {{ d.answered }}/{{ d.total }}</span>
-          </div>
-          <div v-else class="plp-note">这个项目还没有规划问卷。</div>
-        </Card>
-
-        <Card class="plp-card" data-planning-decisions>
-          <div class="plp-card-h">决定</div>
-          <div class="plp-line">
-            <b>{{ overview.decisions.total }}</b> 条
-            <span class="plp-muted"> · 机检 {{ overview.decisions.machine }} 条（绿 {{ overview.decisions.green }} / 红 {{ overview.decisions.red }}）</span>
-          </div>
-          <div v-if="overview.decisions.items.length" class="plp-list">
-            <div v-for="d in overview.decisions.items.slice(0, 5)" :key="d.id" class="plp-dec">
-              <span class="plp-state" :class="'is-' + d.state">{{ stateText(d.state) }}</span>
-              <span class="plp-dec-id">{{ d.id }}</span>
-              <span class="plp-dec-title" :title="d.title">{{ d.title }}</span>
-              <Button v-if="d.state === 'green'" size="tool" variant="ghost" class="plp-dec-go"
-                @click="executeDecision(d)">执行</Button>
+        <Card class="plp-card">
+          <div class="plp-card-h">最近任务</div>
+          <div v-if="cardItems.length" class="plp-list">
+            <div v-for="t in cardItems.slice(0, 6)" :key="t.id" class="plp-dec plp-task-row" @click="emit('open-task', t.id)">
+              <span class="plp-state" :class="statusClass(t.status)">{{ t.status || '未标注' }}</span>
+              <span class="plp-dec-title" :title="t.title">{{ t.title }}</span>
+              <span class="plp-muted">{{ t.priority || '—' }}</span>
             </div>
           </div>
-          <div v-else class="plp-note">答完问卷后，agent 会把答案逐题落成决定或已排除。</div>
+          <div v-else class="plp-note">这个项目还没有未归档任务卡。</div>
         </Card>
+      </div>
 
-        <Card class="plp-card" data-planning-excluded>
-          <div class="plp-card-h">已排除</div>
-          <div class="plp-line"><b>{{ overview.exclusions.total }}</b> 条 <span class="plp-muted">（全局表，不按项目分）</span></div>
-          <input v-if="overview.exclusions.total" v-model="exclusionQuery" class="plp-search"
-            placeholder="搜已排除的方向 / 理由" />
-          <div class="plp-exc-list" v-if="filteredExclusions.length">
-            <div v-for="(x, i) in filteredExclusions" :key="i" class="plp-exc">
-              <span class="plp-exc-cat">{{ x.category }}</span>
-              <span class="plp-exc-what">{{ x.what }}</span>
-              <span v-if="x.why" class="plp-exc-why">{{ x.why }}</span>
+      <!-- ── 计划 ─────────────────────────────────────────── -->
+      <div v-show="tab === 'plan'" class="plp-panel">
+        <Card class="plp-plan" data-planning-plan>
+          <div class="plp-plan-head">
+            <div>
+              <div class="plp-card-h">规划产物</div>
+              <div v-if="overview.plan.exists" class="plp-line">
+                <b>{{ overview.plan.generatedAt || '已生成' }}</b>
+                <span class="plp-muted"> · {{ Math.max(1, Math.round(overview.plan.bytes / 1024)) }} KB · {{ overview.plan.sections.length }} 节</span>
+              </div>
+              <div v-else class="plp-line plp-muted">还没有规划产物 —— 点“让 DSH 生成规划”，它读现状包/决定/已排除后写一份计划文档。</div>
+              <div class="plp-line plp-converge" title="未答 = 问卷卷数；未决 = 还没跑绿/仍是人工判定的决定">未答 {{ overview.questionnaires.pending }} 卷 · 未决 {{ undecided }} 条</div>
+            </div>
+            <span class="plp-plan-state" :class="overview.plan.approved ? 'is-approved' : (overview.plan.exists ? 'is-pending' : 'is-none')">
+              {{ overview.plan.approved ? '已批准' : (overview.plan.exists ? '待批准' : '未生成') }}
+            </span>
+          </div>
+          <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
+          <div class="plp-plan-actions">
+            <Button size="sm" variant="primary" :disabled="!project || generatingPlan" @click="generatePlan">
+              {{ generatingPlan ? '派单中…' : (overview.plan.exists ? '重新生成规划' : '让 DSH 生成规划') }}
+            </Button>
+            <Button v-if="overview.plan.exists" size="sm" variant="outline" @click="openFile(overview.plan.path)">看规划</Button>
+            <Button v-if="overview.plan.exists && !overview.plan.approved" size="sm" variant="primary"
+              :disabled="approving" @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
+            <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
+          </div>
+
+          <div v-if="overview.plan.exists && overview.plan.sections.length" class="plp-plan-sections">
+            <details v-for="(s, i) in overview.plan.sections" :key="s.key" class="plp-sec" :open="i < 2">
+              <summary class="plp-sec-h">
+                <b>{{ s.title }}</b>
+                <span class="plp-muted">{{ s.chars }} 字</span>
+              </summary>
+              <div class="plp-sec-body">{{ s.text || '（这一节为空）' }}</div>
+            </details>
+          </div>
+          <div v-else class="plp-plan-skeleton">
+            <div class="plp-skel-h">规划产物会写成这 8 节（现在还没生成）</div>
+            <div class="plp-skel-grid">
+              <div v-for="s in planSkeleton" :key="s" class="plp-skel"><b>{{ s }}</b><span>未生成</span></div>
+            </div>
+            <p class="plp-note">点“让 DSH 生成规划”：它读现状包 / 决定 / 已排除后写 <code>task-data/规划/{{ project }}.md</code>；批准后才允许执行。</p>
+          </div>
+
+          <div v-if="overview.soft.exists" class="plp-soft">
+            <span class="plp-soft-badge" :class="overview.soft.reviewed ? 'is-ok' : 'is-wait'">
+              {{ overview.soft.reviewed ? '模型题已复核' : '模型题待复核' }}
+            </span>
+            <span class="plp-muted">{{ overview.soft.count }} 道</span>
+            <span v-if="overview.soft.reviewed && overview.soft.reviewedAt" class="plp-muted">· {{ overview.soft.reviewedAt }}</span>
+            <Button v-if="!overview.soft.reviewed" size="sm" variant="outline" @click="openFile(overview.soft.path)">看模型题</Button>
+            <Button v-if="!overview.soft.reviewed" size="sm" variant="primary" :disabled="approvingSoft" @click="approveSoft">
+              {{ approvingSoft ? '复核中…' : '标记模型题已复核' }}
+            </Button>
+          </div>
+          <div v-if="overview.soft.error" class="plp-soft-err">模型题读不了：{{ overview.soft.error }}</div>
+          <div class="plp-note">批准后才允许执行；规划是文档，不是阶段卡，也不是任务卡。</div>
+        </Card>
+      </div>
+
+      <!-- ── 任务 ─────────────────────────────────────────── -->
+      <div v-show="tab === 'tasks'" class="plp-panel">
+        <Card class="plp-card plp-tasks-card" data-planning-tasks>
+          <div class="plp-tasks-head">
+            <div class="plp-card-h">项目任务 <span class="plp-muted">{{ cardTotal }} 张（未归档）</span></div>
+            <div class="plp-task-tabs">
+              <button v-for="f in cardFilters" :key="f.id" type="button" class="plp-task-tab"
+                :class="{ on: cardFilter === f.id }" @click="cardFilter = f.id">
+                {{ f.label }} {{ f.count }}
+              </button>
             </div>
           </div>
-          <div v-else-if="exclusionQuery" class="plp-note">没有命中“{{ exclusionQuery }}”的已排除记录。</div>
-          <div class="plp-note">出题前先查这里；重复提案会被拦下并引用原记录。</div>
+          <div class="plp-table-wrap">
+            <table class="plp-table">
+              <thead>
+                <tr><th>标题</th><th>状态</th><th>优先级</th><th>指派</th><th>更新</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="t in filteredCards" :key="t.id" class="plp-task-tr" @click="emit('open-task', t.id)">
+                  <td class="plp-t-title" :title="t.title">{{ t.title }}</td>
+                  <td><span class="plp-state" :class="statusClass(t.status)">{{ t.status || '未标注' }}</span></td>
+                  <td>{{ t.priority || '—' }}</td>
+                  <td>{{ t.assignee || '—' }}</td>
+                  <td class="plp-muted">{{ t.updated ? t.updated.slice(0, 10) : '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-if="!filteredCards.length" class="plp-note">这个筛选下没有任务卡。</div>
+          <div class="plp-note">点一行打开原卡；这里不改状态、不新建任务。</div>
         </Card>
+      </div>
+
+      <!-- ── 问卷 ─────────────────────────────────────────── -->
+      <div v-show="tab === 'questions'" class="plp-panel">
+        <Card class="plp-card plp-questions" data-planning-questions>
+          <div class="plp-questions-head">
+            <div class="plp-card-h">问题</div>
+            <span v-if="deckBrief" class="plp-muted">
+              {{ deckBrief.title || deckBrief.deck }} · {{ answeredCount }}/{{ questionList.length }} 已答
+              <template v-if="unansweredCount"> · 还差 {{ unansweredCount }} 题</template>
+            </span>
+          </div>
+
+          <div v-if="deckList.length" class="plp-deckbar" data-planning-decks>
+            <span class="plp-deckbar-label">卷</span>
+            <button v-for="d in deckList" :key="d.deck" type="button" class="plp-deck"
+              :class="{ on: deckBrief && d.deck === deckBrief.deck }" :title="d.title || d.deck"
+              @click="selectDeck(d.deck)">
+              <span class="plp-deck-name">{{ d.title || d.deck }}</span>
+              <span class="plp-deck-state" :class="d.voided ? 'is-void' : d.approved ? 'is-approved' : 'is-open'">
+                {{ d.voided ? '已作废' : d.approved ? '已批准' : (d.answered + '/' + d.total) }}
+              </span>
+            </button>
+          </div>
+
+          <div v-if="deckBrief && deckBrief.approved && !deckBrief.voided" class="plp-approved-bar" data-planning-approved-actions>
+            <span class="plp-approved-tag">已批准</span>
+            <span class="plp-muted">下游依据：审计答案 / 需求锁定书 / 作废整卷</span>
+            <span class="plp-approved-stat">审计 {{ auditDone }}/{{ auditableQuestions.length }}<template v-if="auditRefuted"> · 推翻 {{ auditRefuted }}</template></span>
+            <span class="plp-q-spacer"></span>
+            <Button size="tool" variant="ghost" @click="showAudit = !showAudit">
+              {{ showAudit ? '收起审计' : '审计' }}
+            </Button>
+            <Button size="tool" variant="ghost" :disabled="lockBusy" @click="lockDeck">
+              {{ lockBusy ? '生成中…' : (lockExists ? '重新生成锁定书' : '生成锁定书') }}
+            </Button>
+            <Button v-if="lockExists || lockPath" size="tool" variant="ghost" @click="openFile(lockPath)">打开锁定书</Button>
+            <Button size="tool" variant="ghost" @click="askVoidDeck">作废整卷</Button>
+          </div>
+
+          <div v-if="showAudit && deckBrief && deckBrief.approved" class="plp-audit" data-planning-audit>
+            <div v-for="q in auditableQuestions" :key="q.id" class="plp-audit-row">
+              <span class="plp-audit-id">{{ q.id }}</span>
+              <span class="plp-audit-ask">{{ q.ask }}</span>
+              <span class="plp-audit-state" :class="auditClass(q.id)">{{ auditLabel(q.id) }}</span>
+              <Button size="tool" variant="ghost" @click="startAudit(q.id)">审计这句…</Button>
+            </div>
+            <div v-if="!auditableQuestions.length" class="plp-note">这一卷没有可审计的答案（跳过 / 否决 / 反问 / 作废都不算答案）。</div>
+            <div class="plp-note">审计要写证据；判“推翻”会连带撤下这张决策卡。</div>
+          </div>
+
+          <template v-if="deckBrief">
+            <div v-if="qLoading" class="plp-note">正在读问题…</div>
+            <div v-else-if="qErr" class="plp-note plp-err">{{ qErr }}</div>
+            <template v-else>
+              <div v-if="inlineReadonly" class="plp-readonly">
+                这一卷已{{ deckBrief.approved ? '批准' : '作废' }}，答案只读；审计 / 锁定书 / 作废整卷仍可用。要改答案请去完整问卷页重开或作废后重答。
+              </div>
+              <div v-for="q in questionList" :key="q.id" class="plp-q" :class="{ 'is-readonly': inlineReadonly }" :data-q-id="q.id">
+                <div class="plp-q-head">
+                  <span class="plp-q-num">{{ q.index }}</span>
+                  <span class="plp-q-ask">{{ q.ask }}</span>
+                  <span class="plp-q-state" :class="{ 'is-open': !q.answered }">{{ q.state }}</span>
+                </div>
+                <div v-if="q.line" class="plp-q-meta">验收线：{{ q.line }}</div>
+                <div v-if="q.options.length" class="plp-q-options">
+                  <button v-for="o in q.options" :key="o.k" type="button" class="plp-opt"
+                    :data-q-opt="o.k" :class="{ on: o.selected }" :disabled="inlineReadonly || inlineBusy"
+                    @click="pickOption(q.id, o.k)">
+                    <span class="plp-opt-k">{{ o.k }}</span>
+                    <span class="plp-opt-body">
+                      <span class="plp-opt-t">{{ o.t }}</span>
+                      <span v-if="o.d" class="plp-opt-d">{{ o.d }}</span>
+                    </span>
+                  </button>
+                </div>
+                <div v-if="q.answerLabel" class="plp-q-answer">{{ q.answerLabel }}</div>
+                <div v-if="!inlineReadonly" class="plp-q-textrow">
+                  <input v-model="inlineText[q.id]" class="plp-q-text" :disabled="inlineBusy"
+                    :data-q-text="q.id"
+                    :placeholder="q.options.length ? '选项不合适？写一句你的说法' : '写一句你的答案'" />
+                  <Button size="tool" variant="ghost" :disabled="inlineBusy || !hasText(q.id)"
+                    @click="saveText(q.id, 'amend')">记下</Button>
+                  <Button size="tool" variant="ghost" :disabled="inlineBusy || !hasText(q.id)"
+                    @click="saveText(q.id, 'askback')">反问</Button>
+                </div>
+                <div v-if="!inlineReadonly" class="plp-q-actions">
+                  <Button size="tool" variant="ghost" :disabled="inlineBusy" @click="markInline(q.id, 'skip')">跳过</Button>
+                  <Button size="tool" variant="ghost" :disabled="inlineBusy" @click="markInline(q.id, 'reject')">否决</Button>
+                  <Button v-if="q.state !== '未答'" size="tool" variant="ghost" :disabled="inlineBusy"
+                    @click="startVoid(q.id)">作废</Button>
+                  <Button v-if="q.state !== '未答' && deckBrief?.approved" size="tool" variant="ghost" :disabled="inlineBusy"
+                    @click="startAudit(q.id)">审计</Button>
+                  <Button v-if="q.state !== '未答'" size="tool" variant="ghost" :disabled="inlineBusy"
+                    @click="resetInline(q.id)">清除</Button>
+                </div>
+                <div v-if="q.state !== '未答' && deckBrief?.approved" class="plp-q-actions plp-q-auditline">
+                  <span class="plp-muted">审计：{{ auditLabel(q.id) }}<template v-if="auditEvidence(q.id)"> · {{ auditEvidence(q.id) }}</template></span>
+                </div>
+                <div v-if="voidAsk && voidAsk.id === q.id" class="plp-void-ask">
+                  <span>作废原因要留下：三个月后只有这句能解释。</span>
+                  <input v-model="voidAsk.text" class="plp-q-text" placeholder="为什么这个答案现在不作数了" />
+                  <Button size="tool" variant="primary" :disabled="inlineBusy" @click="commitVoid">确认作废</Button>
+                  <Button size="tool" variant="ghost" :disabled="inlineBusy" @click="voidAsk = null">取消</Button>
+                </div>
+                <div v-if="auditAsk && auditAsk.id === q.id" class="plp-void-ask">
+                  <span>审计要留证据：这条答案现在还成立吗？</span>
+                  <input v-model="auditAsk.evidence" class="plp-q-text" placeholder="证据 / 出处 / 为什么推翻" />
+                  <Button size="tool" variant="primary" :disabled="inlineBusy" @click="commitAudit('ok')">审计成立</Button>
+                  <Button size="tool" variant="outline" :disabled="inlineBusy" @click="commitAudit('refuted')">审计推翻</Button>
+                  <Button size="tool" variant="ghost" :disabled="inlineBusy" @click="auditAsk = null">取消</Button>
+                </div>
+              </div>
+              <div v-if="qDeck?.parsed?.parked?.length" class="plp-parked">
+                还有 {{ qDeck.parsed.parked.length }} 条预埋题，等条件成熟再问：
+                <span v-for="p in qDeck.parsed.parked" :key="p.q">{{ p.q }}<template v-if="p.need">（{{ p.need }}）</template></span>
+              </div>
+              <div class="plp-q-footer">
+                <span v-if="inlineErr" class="plp-q-err">{{ inlineErr }}</span>
+                <span v-else-if="inlineNotice" class="plp-q-ok">{{ inlineNotice }}</span>
+                <span v-else class="plp-muted">选项一点就存草稿；文字答案点“记下 / 反问”才存。</span>
+                <span class="plp-q-spacer"></span>
+                <Button size="tool" variant="outline" :disabled="inlineBusy" @click="saveInline">保存草稿</Button>
+                <Button size="tool" variant="ghost" @click="exportAnswers">导出答卷</Button>
+                <Button v-if="deckBrief.approved" size="tool" variant="ghost" :disabled="lockBusy" @click="lockDeck">
+                  {{ lockBusy ? '生成中…' : '生成锁定书' }}
+                </Button>
+                <Button v-if="lockPath" size="tool" variant="ghost" @click="openFile(lockPath)">打开锁定书</Button>
+                <Button v-if="deckBrief.approved" size="tool" variant="ghost" :disabled="voidDeckBusy" @click="askVoidDeck">作废整卷</Button>
+                <Button v-if="!inlineReadonly" size="tool" variant="primary" :disabled="inlineBusy"
+                  @click="askApproveInline">提交并批准</Button>
+                <Button size="tool" variant="ghost" @click="openQuestions">去完整问卷页</Button>
+              </div>
+              <div v-if="lockMsg || lockErr" class="plp-lock-msg" :class="{ 'is-err': !!lockErr }" data-planning-lock-msg>
+                {{ lockErr || lockMsg }}
+              </div>
+              <details v-if="lockText" class="plp-lock-preview" :open="lockOpen">
+                <summary>查看锁定书正文</summary>
+                <pre>{{ lockText }}</pre>
+              </details>
+              <div v-if="voidDeckAsk" class="plp-void-ask" data-planning-void-deck>
+                <span>整卷作废要写原因；已生成的决策卡会连带撤下。</span>
+                <input v-model="voidDeckReason" class="plp-q-text" placeholder="为什么整卷不作数了" />
+                <Button size="tool" variant="primary" :disabled="voidDeckBusy" @click="commitVoidDeck">确认作废整卷</Button>
+                <Button size="tool" variant="ghost" :disabled="voidDeckBusy" @click="voidDeckAsk = false">取消</Button>
+              </div>
+              <div v-if="inlineApproveAsk" class="plp-approve-ask">
+                <span>提交后会生成决策卡；还有 {{ unansweredCount }} 题未答。确认提交这一卷？</span>
+                <Button size="tool" variant="primary" :disabled="inlineBusy" @click="approveInline">确认提交</Button>
+                <Button size="tool" variant="ghost" :disabled="inlineBusy" @click="inlineApproveAsk = false">取消</Button>
+              </div>
+            </template>
+          </template>
+          <div v-else class="plp-note">还没有问题 —— 点上面的“让 DSH 出题”，它先读现状包再出卷。</div>
+        </Card>
+      </div>
+
+      <!-- ── 决定 ─────────────────────────────────────────── -->
+      <div v-show="tab === 'decisions'" class="plp-panel">
+        <div class="plp-grid">
+          <Card class="plp-card" data-planning-decisions>
+            <div class="plp-card-h">决定</div>
+            <div class="plp-line">
+              <b>{{ overview.decisions.total }}</b> 条
+              <span class="plp-muted"> · 机检 {{ overview.decisions.machine }} 条（绿 {{ overview.decisions.green }} / 红 {{ overview.decisions.red }}）</span>
+            </div>
+            <div v-if="overview.decisions.items.length" class="plp-list">
+              <div v-for="d in overview.decisions.items.slice(0, 12)" :key="d.id" class="plp-dec">
+                <span class="plp-state" :class="'is-' + d.state">{{ stateText(d.state) }}</span>
+                <span class="plp-dec-id">{{ d.id }}</span>
+                <span class="plp-dec-title" :title="d.title">{{ d.title }}</span>
+                <Button v-if="d.state === 'green'" size="tool" variant="ghost" class="plp-dec-go"
+                  @click="executeDecision(d)">执行</Button>
+              </div>
+            </div>
+            <div v-else class="plp-note">答完问卷后，agent 会把答案逐题落成决定或已排除。</div>
+          </Card>
+
+          <Card class="plp-card" data-planning-excluded>
+            <div class="plp-card-h">已排除</div>
+            <div class="plp-line"><b>{{ overview.exclusions.total }}</b> 条 <span class="plp-muted">（全局表，不按项目分）</span></div>
+            <input v-if="overview.exclusions.total" v-model="exclusionQuery" class="plp-search"
+              placeholder="搜已排除的方向 / 理由" />
+            <div class="plp-exc-list" v-if="filteredExclusions.length">
+              <div v-for="(x, i) in filteredExclusions" :key="i" class="plp-exc">
+                <span class="plp-exc-cat">{{ x.category }}</span>
+                <span class="plp-exc-what">{{ x.what }}</span>
+                <span v-if="x.why" class="plp-exc-why">{{ x.why }}</span>
+              </div>
+            </div>
+            <div v-else-if="exclusionQuery" class="plp-note">没有命中“{{ exclusionQuery }}”的已排除记录。</div>
+            <div class="plp-note">出题前先查这里；重复提案会被拦下并引用原记录。</div>
+          </Card>
+        </div>
+      </div>
+
+      <!-- ── 资料 ─────────────────────────────────────────── -->
+      <div v-show="tab === 'assets'" class="plp-panel">
+        <div class="plp-grid">
+          <Card class="plp-card" data-planning-pack>
+            <div class="plp-card-h">现状包</div>
+            <div v-if="overview.pack.exists" class="plp-line">
+              <b>{{ overview.pack.generatedAt || '已生成' }}</b>
+              <span class="plp-muted"> · {{ Math.max(1, Math.round(overview.pack.bytes / 1024)) }} KB</span>
+            </div>
+            <div v-else class="plp-line plp-muted">还没有现状包 —— 点“让 DSH 出题”，它先读仓库生成现状包，再出卷。</div>
+            <div v-if="overview.pack.exists && overview.pack.excerpt" class="plp-pack-excerpt">{{ overview.pack.excerpt }}</div>
+            <div class="plp-note">材料是真实产物（git / 关键文件 / 验证），不是任务卡。</div>
+          </Card>
+
+          <Card class="plp-card">
+            <div class="plp-card-h">项目资料</div>
+            <div class="plp-list">
+              <div class="plp-dec">
+                <span class="plp-dec-title">项目记忆（是什么 / 发到哪版 / 交付过什么）</span>
+                <Button size="tool" variant="ghost" class="plp-dec-go" @click="emit('open-memory', String(project || ''))">打开 →</Button>
+              </div>
+              <div class="plp-dec">
+                <span class="plp-dec-title">旧作战计划（阶段卡归档，不再派活）</span>
+                <Button size="tool" variant="ghost" class="plp-dec-go" @click="emit('open-legacy-plan', String(project || ''))">打开 →</Button>
+              </div>
+              <div class="plp-dec">
+                <span class="plp-dec-title">决定.md（决策库）</span>
+                <Button size="tool" variant="ghost" class="plp-dec-go" @click="openFile(overview.paths.decisions)">打开 →</Button>
+              </div>
+              <div class="plp-dec">
+                <span class="plp-dec-title">已排除.md（查重前的排除表）</span>
+                <Button size="tool" variant="ghost" class="plp-dec-go" @click="openFile(overview.paths.exclusions)">打开 →</Button>
+              </div>
+            </div>
+            <div class="plp-note">方寸只读这些文件；按钮只派活给 DSH，不自己调模型。</div>
+          </Card>
+        </div>
       </div>
 
       <div class="plp-foot">
         <Button size="sm" variant="ghost" @click="openFile(overview.paths.decisions)">打开决定.md</Button>
         <Button size="sm" variant="ghost" @click="openFile(overview.paths.exclusions)">打开已排除.md</Button>
+        <Button size="sm" variant="ghost" @click="emit('open-legacy-plan', String(project || ''))">旧作战计划（归档）</Button>
         <span class="plp-muted">按钮只派活给 DSH；方寸不自己调模型，也不产阶段卡。</span>
       </div>
     </template>
@@ -138,7 +448,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import Card from '../components/ui/Card.vue'
 
@@ -156,7 +466,7 @@ interface Overview {
     approvedAt: string
     bytes: number
     excerpt: string
-    sections: { key: string; title: string; chars: number }[]
+    sections: { key: string; title: string; chars: number; text: string }[]
   }
   soft: {
     exists: boolean
@@ -180,16 +490,32 @@ interface Overview {
     total: number
     items: { date: string; category: string; what: string; why: string }[]
   }
+  cards: {
+    total: number
+    byStatus: Record<string, number>
+    items: { id: string; title: string; status: string; priority: string; assignee: string; updated: string }[]
+  }
   paths: { decisions: string; exclusions: string }
   questionnaires: { total: number; pending: number; answered: number; decks: { deck: string; title: string; total: number; answered: number; approved: boolean; voided: boolean; approvedAt: string }[] }
 }
 
-const props = defineProps<{ project?: string; projectName?: string; headless?: boolean }>()
+const props = defineProps<{
+  project?: string
+  projectName?: string
+  headless?: boolean
+  projectInfo?: {
+    repo?: string; note?: string; statusNow?: string; roadmap?: string
+    taskCount?: number; activeTasks?: number; completedTasks?: number
+  } | null
+}>()
 const emit = defineEmits<{
   (e: 'dispatch-plan', p: { id: string; name?: string }): void
   (e: 'dispatch-artifact', p: { id: string; name?: string }): void
   (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
-  (e: 'open-questions'): void
+  (e: 'open-questions', deck?: string): void
+  (e: 'open-legacy-plan', id: string): void
+  (e: 'open-task', id: string): void
+  (e: 'open-memory', id: string): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()
 
@@ -201,10 +527,236 @@ const approving = ref(false)
 const approvingSoft = ref(false)
 const error = ref('')
 const exclusionQuery = ref('')
+/** 规划页签（2026-12-11 第三条反馈）：默认停在“计划”，不再让整页看起来像问卷。 */
+const tab = ref<'overview' | 'plan' | 'tasks' | 'questions' | 'decisions' | 'assets'>('plan')
+const selectedDeck = ref('')
+const showAudit = ref(false)
+const lockExists = ref(false)
+const cardFilter = ref('all')
+/** 内联问答（2026-12-11）：当前卷的问题 + 回答，不再只给“去问卷页” */
+type InlineAnswer = { kind: string; k?: string; text?: string }
+const qDeck = ref<{ deck: string; parsed: any; answers: Record<string, any>; approvedAt?: string; voidedAt?: string; audits?: Record<string, any> } | null>(null)
+const qLoading = ref(false)
+const qErr = ref('')
+const inlineAnswers = ref<Record<string, InlineAnswer>>({})
+const inlineText = ref<Record<string, string>>({})
+const inlineBusy = ref(false)
+const inlineNotice = ref('')
+const inlineErr = ref('')
+const inlineApproveAsk = ref(false)
+const voidAsk = ref<{ id: string; text: string } | null>(null)
+const auditAsk = ref<{ id: string; evidence: string } | null>(null)
+const voidDeckAsk = ref(false)
+const voidDeckReason = ref('')
+const voidDeckBusy = ref(false)
+const lockBusy = ref(false)
+const lockPath = ref('')
+const lockText = ref('')
+const lockOpen = ref(false)
+const lockMsg = ref('')
+const lockErr = ref('')
 
 const undecided = computed(() => {
   const items = overview.value?.decisions?.items || []
   return items.filter((d) => d.state !== 'green').length
+})
+
+/** 用户点选过的卷优先；否则优先“没答完、没作废”的卷，再退回已批准卷。 */
+const deckBrief = computed(() => {
+  const ds = overview.value?.questionnaires?.decks || []
+  if (selectedDeck.value) {
+    const hit = ds.find((d) => d.deck === selectedDeck.value)
+    if (hit) return hit
+  }
+  return ds.find((d) => !d.voided && !d.approved && Number(d.total || 0) > Number(d.answered || 0))
+    || ds.find((d) => !d.voided && d.approved)
+    || ds.find((d) => !d.voided)
+    || ds[0]
+    || null
+})
+
+const deckList = computed(() => overview.value?.questionnaires?.decks || [])
+
+/** 项目档案（registry 里的说明 / 状态 / 路线图 + 卡数）。 */
+const infoNote = computed(() => String(props.projectInfo?.note || ''))
+const infoStatus = computed(() => String(props.projectInfo?.statusNow || ''))
+const infoRoadmap = computed(() => String(props.projectInfo?.roadmap || ''))
+const infoRepo = computed(() => String(props.projectInfo?.repo || ''))
+
+const cardItems = computed(() => overview.value?.cards?.items || [])
+const cardTotal = computed(() => Number(overview.value?.cards?.total || cardItems.value.length || 0))
+const cardActive = computed(() => Number(overview.value?.cards?.byStatus?.['进行中'] || 0))
+const cardTodo = computed(() => Number(overview.value?.cards?.byStatus?.['待办'] || 0))
+const cardReview = computed(() => Number(overview.value?.cards?.byStatus?.['待验收'] || 0))
+
+const cardFilters = computed(() => [
+  { id: 'all', label: '全部', count: cardTotal.value },
+  { id: '进行中', label: '进行中', count: cardActive.value },
+  { id: '待办', label: '待办', count: cardTodo.value },
+  { id: '待验收', label: '待验收', count: cardReview.value },
+  { id: '完成', label: '完成', count: Number(overview.value?.cards?.byStatus?.['完成'] || 0) },
+])
+const filteredCards = computed(() => {
+  const rows = cardItems.value
+  if (cardFilter.value === 'all') return rows.slice(0, 80)
+  return rows.filter((t) => t.status === cardFilter.value).slice(0, 80)
+})
+
+const planTabs = computed(() => [
+  { id: 'overview', label: '概览', count: 0 },
+  { id: 'plan', label: '计划', count: 0 },
+  { id: 'tasks', label: '任务', count: cardTotal.value },
+  { id: 'questions', label: '问卷', count: overview.value?.questionnaires?.pending || 0 },
+  { id: 'decisions', label: '决定', count: overview.value?.decisions?.total || 0 },
+  { id: 'assets', label: '资料', count: 0 },
+])
+const planSkeleton = ['目标', '范围', '里程碑', '工作分解', '依赖', '风险', '验收', '下一步']
+
+function statusClass(s: string): string {
+  if (s === '完成') return 'is-done'
+  if (s === '进行中') return 'is-doing'
+  if (s === '待验收') return 'is-review'
+  if (s === '待办') return 'is-todo'
+  if (s === '驳回') return 'is-reject'
+  return 'is-none'
+}
+
+function selectDeck(deck: string): void {
+  selectedDeck.value = deck
+  showAudit.value = false
+  void loadDeckQuestions()
+}
+
+/** 可审计 = 有答案 + 有验收线（与问卷弹窗同一口径）。 */
+const auditableQuestions = computed(() => {
+  const d = qDeck.value
+  if (!d) return []
+  return (d.parsed?.questions || []).filter((q: any) => {
+    const a = (inlineAnswers.value[String(q.id)] || d.answers?.[String(q.id)]) as InlineAnswer | undefined
+    if (!a) return false
+    if (['skip', 'reject', 'askback', 'void', 'self'].includes(a.kind)) return false
+    return !!String(q.line || '').trim()
+  }).map((q: any) => ({ id: String(q.id), ask: String(q.ask || q.nav || q.id), line: String(q.line || '') }))
+})
+const auditDone = computed(() => auditableQuestions.value.filter((q: any) => !!qDeck.value?.audits?.[q.id]).length)
+const auditRefuted = computed(() => auditableQuestions.value.filter((q: any) => qDeck.value?.audits?.[q.id]?.verdict === 'refuted').length)
+
+function auditFor(id: string): any {
+  return qDeck.value?.audits?.[id] || null
+}
+function auditLabel(id: string): string {
+  const a = auditFor(id)
+  if (!a) return '未审计'
+  return a.verdict === 'refuted' ? '已被推翻' : '仍成立'
+}
+function auditClass(id: string): string {
+  const a = auditFor(id)
+  if (!a) return 'is-none'
+  return a.verdict === 'refuted' ? 'is-bad' : 'is-ok'
+}
+function auditEvidence(id: string): string {
+  return String(auditFor(id)?.evidence || '')
+}
+
+function inlineAnswered(id: string): boolean {
+  const a = inlineAnswers.value[id]
+  if (!a) return false
+  if (a.kind === 'amend' || a.kind === 'askback') return !!String(a.text || '').trim()
+  return true
+}
+
+function questionById(id: string): any {
+  return (qDeck.value?.parsed?.questions || []).find((q: any) => String(q.id) === id) || null
+}
+
+function inlineState(id: string): string {
+  const a = inlineAnswers.value[id]
+  if (!a) return '未答'
+  if (a.kind === 'pick') return '已选'
+  if (a.kind === 'amend') return '已记'
+  if (a.kind === 'askback') return '反问'
+  if (a.kind === 'skip') return '已跳过'
+  if (a.kind === 'reject') return '已否决'
+  if (a.kind === 'self') return '自判'
+  if (a.kind === 'void') return '作废'
+  return '已答'
+}
+
+function inlineAnswerLabel(id: string): string {
+  const a = inlineAnswers.value[id]
+  if (!a) return ''
+  if (a.kind === 'pick') {
+    const q = questionById(id)
+    const opt = (q?.options || []).find((o: any) => o.k === a.k)
+    return `已选 ${a.k || ''}${opt ? '：' + String(opt.t || '') : ''}`
+  }
+  if (a.kind === 'amend') return '你的说法：' + String(a.text || '')
+  if (a.kind === 'askback') return '反问：' + String(a.text || '')
+  if (a.kind === 'skip') return '已跳过'
+  if (a.kind === 'reject') return '已否决'
+  if (a.kind === 'self') return '你自判'
+  if (a.kind === 'void') return '已作废：' + String(a.text || '')
+  return '已答'
+}
+
+const questionList = computed(() => {
+  const d = qDeck.value
+  if (!d) return []
+  return (d.parsed?.questions || []).map((q: any, i: number) => {
+    const a = inlineAnswers.value[q.id] || null
+    return {
+      id: String(q.id || ''),
+      index: i + 1,
+      ask: String(q.ask || q.nav || q.id || ''),
+      nav: String(q.nav || ''),
+      line: String(q.line || ''),
+      options: (q.options || []).map((o: any) => ({
+        k: String(o.k || ''),
+        t: String(o.t || ''),
+        d: String(o.d || ''),
+        selected: !!a && a.kind === 'pick' && a.k === o.k,
+      })),
+      answerLabel: inlineAnswerLabel(q.id),
+      state: inlineState(q.id),
+      answered: inlineAnswered(q.id),
+    }
+  })
+})
+
+const answeredCount = computed(() => questionList.value.filter((q: any) => q.answered).length)
+const unansweredCount = computed(() => Math.max(0, questionList.value.length - answeredCount.value))
+const inlineReadonly = computed(() => !!(deckBrief.value?.approved || deckBrief.value?.voided))
+
+/**
+ * 下一步只有一个。顺序按“卡在哪”算，不按卡片顺序算：
+ * 待答 → 缺现状包 / 模型题未复核 → 缺规划 → 待批准 → 已批准可看。
+ */
+const nextStep = computed(() => {
+  const o = overview.value
+  if (!o) return { title: '', why: '', action: '', busy: false, run: () => {} }
+  if (deckBrief.value && !deckBrief.value.approved && !deckBrief.value.voided &&
+    questionList.value.length > 0 && unansweredCount.value === 0) {
+    return { title: '这一卷已答完', why: '提交后会按答案生成决策卡', action: '提交这一卷', busy: inlineBusy.value, run: askApproveInline }
+  }
+  if (Number(o.questionnaires.pending || 0) > 0) {
+    return { title: `有 ${o.questionnaires.pending} 卷待答`, why: '答完才会落成决定或已排除', action: '在页内作答', busy: false, run: focusInlineQuestions }
+  }
+  if (!o.pack.exists) {
+    if (o.soft.exists && !o.soft.reviewed) {
+      return { title: '模型题还没复核', why: '没复核的题不会进卷', action: '标记已复核', busy: approvingSoft.value, run: () => { void approveSoft() } }
+    }
+    return { title: '还没有现状包', why: '先让 DSH 读项目、生成现状包并出题', action: '让 DSH 出题', busy: dispatching.value, run: askDsh }
+  }
+  if (o.soft.exists && !o.soft.reviewed) {
+    return { title: '模型题还没复核', why: '没复核的题不会进卷', action: '标记已复核', busy: approvingSoft.value, run: () => { void approveSoft() } }
+  }
+  if (!o.plan.exists) {
+    return { title: '还没有规划产物', why: '让 DSH 读现状包与决定，写一份规划文档', action: '让 DSH 生成规划', busy: generatingPlan.value, run: generatePlan }
+  }
+  if (!o.plan.approved) {
+    return { title: '规划待批准', why: '批准后才允许执行', action: '批准规划', busy: approving.value, run: () => { void approvePlan() } }
+  }
+  return { title: '规划已批准', why: '可以看规划，或执行绿色决定', action: '看规划', busy: false, run: () => { void openFile(o.plan.path) } }
 })
 
 const filteredExclusions = computed(() => {
@@ -257,6 +809,337 @@ async function copyAgentBrief(): Promise<void> {
     emit('notify', '已复制给 agent 的规划上下文', 'success')
   } catch (e: any) {
     emit('notify', '复制失败：' + (e?.message || e), 'error')
+  }
+}
+
+async function loadDeckQuestions(): Promise<void> {
+  const b = deckBrief.value
+  if (!b?.deck) { qDeck.value = null; qErr.value = ''; return }
+  qLoading.value = true
+  qErr.value = ''
+  try {
+    const r: any = await (window as any).tegula?.questionnaireGet?.(b.deck)
+    if (!r || r.ok === false) {
+      qDeck.value = null
+      qErr.value = String(r?.error || '读不到这一卷的问题')
+    } else {
+      qDeck.value = {
+        deck: String(r.deck || b.deck),
+        parsed: r.parsed || {},
+        answers: r.answers || {},
+        approvedAt: String(r.approvedAt || ''),
+        voidedAt: String(r.voidedAt || ''),
+        audits: r.audits || {},
+      }
+      inlineAnswers.value = JSON.parse(JSON.stringify(r.answers || {}))
+      const texts: Record<string, string> = {}
+      for (const [id, a] of Object.entries(inlineAnswers.value)) {
+        if (a && (a.kind === 'amend' || a.kind === 'askback') && a.text) texts[id] = String(a.text)
+      }
+      inlineText.value = texts
+      inlineErr.value = ''
+      inlineNotice.value = ''
+      inlineApproveAsk.value = false
+      // 已批准卷：读一下锁定书是否存在（只读）。存在就把“打开锁定书”直接摆出来。
+      lockExists.value = false
+      lockPath.value = ''
+      lockText.value = ''
+      lockOpen.value = false
+      lockMsg.value = ''
+      lockErr.value = ''
+      if (b.approved || r.approvedAt) {
+        try {
+          const rd: any = await (window as any).tegula?.questionnaireReadLock?.(b.deck)
+          if (rd && rd.exists && rd.text) {
+            lockExists.value = true
+            lockPath.value = String(rd.path || '')
+            lockText.value = String(rd.text || '')
+          }
+        } catch { /* 锁书读不到不挡答题 */ }
+      }
+    }
+  } catch (e: any) {
+    qDeck.value = null
+    qErr.value = '读不到这一卷的问题：' + (e?.message || e)
+  } finally {
+    qLoading.value = false
+  }
+}
+
+function openQuestions(): void {
+  emit('open-questions', deckBrief.value?.deck || '')
+}
+
+/** 下一步“在页内作答”：切到问卷页签、滚到问题卡并聚焦第一个可操作项，不把人送走。 */
+function focusInlineQuestions(): void {
+  tab.value = 'questions'
+  void nextTick(() => {
+    const card = document.querySelector('[data-planning-questions]') as HTMLElement | null
+    if (!card) return
+    card.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    const first = card.querySelector('.plp-q:not(.is-readonly) .plp-q-text, .plp-q:not(.is-readonly) .plp-opt') as HTMLElement | null
+    if (first) window.setTimeout(() => { try { first.focus() } catch { /* 聚焦失败不挡答题 */ } }, 260)
+  })
+}
+
+/** 选项即存：和问卷弹窗同一个答案格式 `{kind:'pick',k}`。 */
+function pickOption(id: string, k: string): void {
+  if (inlineReadonly.value || inlineBusy.value) return
+  inlineAnswers.value[id] = { kind: 'pick', k }
+  delete inlineText.value[id]
+  void saveInline()
+}
+
+function markInline(id: string, kind: 'skip' | 'reject' | 'self'): void {
+  if (inlineReadonly.value || inlineBusy.value) return
+  inlineAnswers.value[id] = { kind }
+  delete inlineText.value[id]
+  void saveInline()
+}
+
+function resetInline(id: string): void {
+  if (inlineReadonly.value || inlineBusy.value) return
+  delete inlineAnswers.value[id]
+  delete inlineText.value[id]
+  void saveInline()
+}
+
+function hasText(id: string): boolean {
+  return !!String(inlineText.value[id] || '').trim()
+}
+
+/** 选项不合适时写一句：记下用 amend，反问用 askback；都是问卷已有的答案类型。 */
+function saveText(id: string, kind: 'amend' | 'askback'): void {
+  if (inlineReadonly.value || inlineBusy.value) return
+  const text = String(inlineText.value[id] || '').trim()
+  if (!text) { inlineErr.value = '先写一句再保存'; return }
+  inlineAnswers.value[id] = { kind, text }
+  void saveInline()
+}
+
+function startVoid(id: string): void {
+  // 作废是“对旧答案的处置”，已批准卷也要允许；只挡并发操作。
+  if (inlineBusy.value) return
+  voidAsk.value = { id, text: '' }
+  scrollToQuestion(id)
+}
+
+async function commitVoid(): Promise<void> {
+  const v = voidAsk.value
+  const d = qDeck.value
+  if (!v || !d) return
+  const text = String(v.text || '').trim()
+  if (!text) { inlineErr.value = '作废要写原因：三个月后只有这句能解释'; return }
+  // 已批准卷的单题作废必须走主进程：它同时把“出处相同”的决策卡撤下。
+  // 直接 saveAnswers 只会改答案文件，决策卡还立着 —— 那就是两份真相。
+  if (deckBrief.value?.approved) {
+    inlineBusy.value = true
+    inlineErr.value = ''
+    try {
+      const r: any = await (window as any).tegula?.questionnaireVoidAnswer?.(d.deck, v.id, text)
+      if (!r || r.ok === false) { inlineErr.value = String(r?.error || '作废失败'); return }
+      voidAsk.value = null
+      await loadDeckQuestions()
+      inlineNotice.value = `已作废 ${v.id}${Number(r.revoked || 0) ? `，连带撤下 ${r.revoked} 张决策卡` : ''}`
+      await load()
+    } catch (e: any) {
+      inlineErr.value = '作废失败：' + (e?.message || e)
+    } finally {
+      inlineBusy.value = false
+    }
+    return
+  }
+  inlineAnswers.value[v.id] = { kind: 'void', text }
+  voidAsk.value = null
+  void saveInline()
+}
+
+function startAudit(id: string): void {
+  // 审计本来就只对“已批准卷”开放 —— 别再被 inlineReadonly 挡回去（2026-12-11 真 bug：
+  // 按钮显示了，点了没反应，用户以为功能不存在）。
+  if (inlineBusy.value) return
+  tab.value = 'questions'
+  auditAsk.value = { id, evidence: '' }
+  scrollToQuestion(id)
+}
+
+/** 把某一题的审计/作废输入框滚进视线（页签可能刚切过来，等一帧）。 */
+function scrollToQuestion(id: string): void {
+  void nextTick(() => {
+    const el = document.querySelector('[data-q-id="' + id + '"] .plp-void-ask') as HTMLElement | null
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+}
+
+async function commitAudit(verdict: 'ok' | 'refuted'): Promise<void> {
+  const v = auditAsk.value
+  const d = qDeck.value
+  if (!v || !d || inlineBusy.value) return
+  const evidence = String(v.evidence || '').trim()
+  if (!evidence) { inlineErr.value = '审计要写证据：没证据的结论不算审计'; return }
+  inlineBusy.value = true
+  inlineErr.value = ''
+  try {
+    const r: any = await (window as any).tegula?.questionnaireAudit?.(d.deck, v.id, verdict, evidence)
+    if (!r || r.ok === false) { inlineErr.value = String(r?.error || '审计失败'); return }
+    auditAsk.value = null
+    // 重读这一卷的审计结果（只刷新问卷块；不改总览）。
+    await loadDeckQuestions()
+    inlineNotice.value = `已审计 ${v.id}：${verdict === 'ok' ? '成立' : '推翻'}`
+  } catch (e: any) {
+    inlineErr.value = '审计失败：' + (e?.message || e)
+  } finally {
+    inlineBusy.value = false
+  }
+}
+
+function askVoidDeck(): void {
+  if (voidDeckBusy.value) return
+  voidDeckReason.value = ''
+  voidDeckAsk.value = true
+  void nextTick(() => {
+    const el = document.querySelector('[data-planning-void-deck]') as HTMLElement | null
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+}
+
+async function commitVoidDeck(): Promise<void> {
+  const d = qDeck.value
+  if (!d || voidDeckBusy.value) return
+  const why = voidDeckReason.value.trim()
+  if (!why) { inlineErr.value = '作废整卷要写原因：三个月后只有这句能解释'; return }
+  voidDeckBusy.value = true
+  inlineErr.value = ''
+  try {
+    const r: any = await (window as any).tegula?.questionnaireVoidDeck?.(d.deck, why)
+    if (!r || r.ok === false) { inlineErr.value = String(r?.error || '作废失败'); return }
+    voidDeckAsk.value = false
+    inlineNotice.value = `这一卷已作废${Number(r.revoked || 0) ? `，连带撤下 ${r.revoked} 张决策卡` : ''}`
+    selectedDeck.value = ''
+    await load()
+  } catch (e: any) {
+    inlineErr.value = '作废失败：' + (e?.message || e)
+  } finally {
+    voidDeckBusy.value = false
+  }
+}
+
+/** 导出当前卷答卷（前端生成 Markdown，不调主进程、不写盘）。 */
+function exportAnswers(): void {
+  const d = qDeck.value
+  if (!d) return
+  const lines = [`# ${d.parsed?.title || d.deck} · 答卷`, '']
+  for (const q of d.parsed?.questions || []) {
+    const a = inlineAnswers.value[q.id]
+    lines.push(`## ${q.id} ${q.ask || q.nav || ''}`)
+    if (!a) lines.push('- 未答')
+    else if (a.kind === 'pick') {
+      const opt = (q.options || []).find((o: any) => o.k === a.k)
+      lines.push(`- 已选 ${a.k}${opt ? '：' + String(opt.t || '') : ''}`)
+    } else if (a.kind === 'amend') lines.push('- 你的说法：' + String(a.text || ''))
+    else if (a.kind === 'askback') lines.push('- 反问：' + String(a.text || ''))
+    else if (a.kind === 'void') lines.push('- 已作废：' + String(a.text || ''))
+    else lines.push('- ' + inlineState(q.id))
+    lines.push('')
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = '答卷-' + d.deck + '.md'
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+  inlineNotice.value = '答卷已导出 Markdown'
+}
+
+/** 已批准卷生成“需求锁定书”（只写 questionnaires/locks/，不建任务/决策）。 */
+async function lockDeck(): Promise<void> {
+  const d = qDeck.value
+  if (!d || lockBusy.value) return
+  if (!deckBrief.value?.approved) { inlineErr.value = '这一卷还没批准，不能生成锁定书'; return }
+  lockBusy.value = true
+  lockErr.value = ''
+  lockMsg.value = ''
+  try {
+    const r: any = await (window as any).tegula?.questionnaireLock?.(d.deck)
+    if (!r || r.ok === false) { lockErr.value = String(r?.error || '生成锁定书失败'); return }
+    const rd: any = await (window as any).tegula?.questionnaireReadLock?.(d.deck)
+    lockPath.value = String((rd && rd.path) || r.path || '')
+    lockText.value = String((rd && rd.text) || '')
+    lockExists.value = !!(rd && rd.exists) || !!lockText.value
+    lockMsg.value = `锁定书已生成${Number(r.locked || 0) ? `，锁 ${r.locked} 条` : ''}${Number(r.askbacks || 0) ? `，${r.askbacks} 条反问待解` : ''}`
+    lockOpen.value = true
+    // 生成结果在页脚，滚过去让用户当场看到“锁了什么 / 还差什么”。
+    void nextTick(() => {
+      const el = document.querySelector('[data-planning-lock-msg]') as HTMLElement | null
+      if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
+  } catch (e: any) {
+    lockErr.value = '生成锁定书失败：' + (e?.message || e)
+  } finally {
+    lockBusy.value = false
+  }
+}
+
+async function saveInline(): Promise<void> {
+  const d = qDeck.value
+  if (!d || inlineBusy.value) return
+  inlineBusy.value = true
+  inlineErr.value = ''
+  inlineNotice.value = ''
+  try {
+    // Vue 响应式代理不能过 contextBridge（本项目已栽过）：必须转成普通对象。
+    const plain = JSON.parse(JSON.stringify(inlineAnswers.value))
+    const r: any = await (window as any).tegula?.questionnaireSaveAnswers?.(d.deck, plain)
+    if (!r || r.ok === false) {
+      inlineErr.value = String(r?.error || '草稿没存上')
+      return
+    }
+    d.answers = plain
+    inlineNotice.value = '草稿已保存'
+    // 存完刷新总览：待答/未决和“下一步”要跟着变，不能只改输入框。
+    await load()
+    inlineNotice.value = '草稿已保存'
+  } catch (e: any) {
+    inlineErr.value = '草稿没存上：' + (e?.message || e)
+  } finally {
+    inlineBusy.value = false
+  }
+}
+
+/** 下一步“提交这一卷”：先把确认条滚进视线，不直接落决策。 */
+function askApproveInline(): void {
+  if (inlineReadonly.value || inlineBusy.value) return
+  inlineApproveAsk.value = true
+  void nextTick(() => {
+    const el = document.querySelector('[data-planning-questions] .plp-approve-ask') as HTMLElement | null
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+}
+
+async function approveInline(): Promise<void> {
+  const d = qDeck.value
+  if (!d || inlineBusy.value) return
+  inlineBusy.value = true
+  inlineErr.value = ''
+  inlineNotice.value = ''
+  try {
+    const r: any = await (window as any).tegula?.questionnaireApprove?.(d.deck)
+    if (!r || r.ok === false) {
+      inlineErr.value = String(r?.error || '提交失败')
+      return
+    }
+    inlineApproveAsk.value = false
+    const n = Number(r.cards || 0)
+    const ex = Number(r.existed || 0)
+    inlineNotice.value = n ? `已提交：新建 ${n} 张决策卡${ex ? `，${ex} 张已存在` : ''}` : `已提交：${ex} 张决策卡都已存在`
+    // 停在刚批准的卷上，别一提交就被“优先未答完的卷”带走到别的卷。
+    selectedDeck.value = d.deck
+    await load()
+    inlineNotice.value = '已提交'
+  } catch (e: any) {
+    inlineErr.value = '提交失败：' + (e?.message || e)
+  } finally {
+    inlineBusy.value = false
   }
 }
 
@@ -361,7 +1244,15 @@ async function openFile(p: string): Promise<void> {
 }
 
 onMounted(load)
-watch(() => props.project, load)
+watch(() => props.project, () => {
+  selectedDeck.value = ''
+  void load()
+})
+// 卷换了就重读问答；读不到时只影响问答块，不拖垮整页。
+watch(deckBrief, (b) => {
+  if (b?.deck) void loadDeckQuestions()
+  else { qDeck.value = null; qErr.value = '' }
+}, { immediate: true })
 </script>
 
 <style scoped>
@@ -399,6 +1290,68 @@ watch(() => props.project, load)
 .plp-exc-what { font-size: 12px; color: var(--ui-foreground); }
 .plp-exc-why { font-size: 11.5px; line-height: 1.5; color: var(--ui-muted-foreground); }
 .plp-dec-go { flex: none; margin-left: auto; }
+/* 2026-12-11：讨论化 —— 一条下一步 + 问答内联。 */
+.plp-next {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 12px 16px;
+  border: 1px solid var(--ui-primary); border-radius: 10px; background: var(--ui-card);
+}
+.plp-next-label { flex: none; font-size: 12px; font-weight: 700; color: var(--ui-primary); }
+.plp-next-body { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.plp-next-body b { font-size: 14px; color: var(--ui-foreground); }
+.plp-next-body span { font-size: 12px; line-height: 1.5; color: var(--ui-muted-foreground); }
+.plp-questions { margin-bottom: 12px; }
+.plp-questions-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.plp-q-list { display: flex; flex-direction: column; }
+.plp-q { padding: 12px 0; }
+.plp-q + .plp-q { border-top: 1px solid var(--ui-border); }
+.plp-q-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.plp-q-num { flex: none; font-size: 12px; color: var(--ui-muted-foreground); font-variant-numeric: tabular-nums; }
+.plp-q-ask { flex: 1 1 300px; min-width: 0; font-size: 13px; line-height: 1.6; font-weight: 600; color: var(--ui-foreground); }
+.plp-q-state { flex: none; padding: 4px 8px; border: 1px solid var(--ui-border); border-radius: 999px; font-size: 12px; line-height: 1; color: var(--ui-muted-foreground); }
+.plp-q-state.is-open { color: var(--ui-warning); border-color: var(--ui-warning); }
+.plp-q-meta { margin: 4px 0 0 24px; font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-q-options { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0 24px; }
+.plp-opt {
+  display: flex; align-items: flex-start; gap: 8px; text-align: left;
+  padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: 8px;
+  background: var(--ui-card); color: var(--ui-foreground); font: inherit; cursor: pointer;
+}
+.plp-opt:hover { background: var(--ui-accent); }
+.plp-opt.on { border-color: var(--ui-primary); box-shadow: inset 3px 0 0 var(--ui-primary); }
+.plp-opt:disabled { cursor: default; opacity: .8; }
+.plp-opt-k {
+  flex: none; width: 20px; height: 20px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--ui-accent); font-size: 12px; font-weight: 700;
+}
+.plp-opt-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.plp-opt-t { font-size: 13px; line-height: 1.5; }
+.plp-opt-d { font-size: 12px; line-height: 1.5; color: var(--ui-muted-foreground); }
+.plp-q-answer { margin: 8px 0 0 24px; padding: 6px 8px; border-radius: 6px; background: var(--ui-accent); font-size: 12px; line-height: 1.6; color: var(--ui-foreground); }
+.plp-q-textrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0 24px; }
+.plp-q-text { flex: 1 1 260px; min-width: 0; padding: 6px 8px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-card); color: var(--ui-foreground); font: inherit; font-size: 13px; }
+.plp-q-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 4px 0 0 24px; }
+.plp-parked { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--ui-accent); font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-parked span { margin-right: 8px; }
+.plp-q-footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ui-border); font-size: 12px; }
+.plp-q-spacer { flex: 1 1 auto; }
+.plp-q-err { color: var(--ui-destructive); font-size: 12px; }
+.plp-q-ok { color: var(--ui-success); font-size: 12px; }
+.plp-approve-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--ui-warning); border-radius: 8px; background: var(--ui-accent); font-size: 12px; line-height: 1.6; }
+.plp-void-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0 24px; padding: 8px 12px; border: 1px solid var(--ui-warning); border-radius: 8px; background: var(--ui-accent); font-size: 12px; line-height: 1.6; }
+.plp-void-ask .plp-q-text { flex: 1 1 260px; }
+.plp-lock-msg { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--ui-success); }
+.plp-lock-msg.is-err { color: var(--ui-destructive); }
+.plp-lock-preview { margin-top: 8px; font-size: 12px; line-height: 1.6; }
+.plp-lock-preview summary { cursor: pointer; color: var(--ui-muted-foreground); }
+.plp-lock-preview pre { margin: 8px 0 0; padding: 12px; max-height: 240px; overflow: auto; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-muted); white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.6; }
+.plp-readonly { padding: 8px 12px; border-radius: 8px; background: var(--ui-accent); color: var(--ui-muted-foreground); font-size: 12px; line-height: 1.6; }
+.plp-pack-excerpt {
+  margin-top: 8px; padding: 8px 12px; border-left: 3px solid var(--ui-border);
+  background: var(--ui-accent); border-radius: 4px;
+  font-size: 12px; line-height: 1.65; color: var(--ui-muted-foreground);
+}
 .plp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .plp-card { padding: 14px 16px; }
 .plp-card-h { margin-bottom: 8px; font-size: 13px; font-weight: 700; color: var(--ui-foreground); }
@@ -415,7 +1368,104 @@ watch(() => props.project, load)
 .plp-state { flex: none; padding: 0 5px; border-radius: 5px; font-size: 10.5px; font-weight: 600; }
 .plp-state.is-green { background: var(--ui-success); color: var(--ui-success-foreground); }
 .plp-state.is-red { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
-.plp-state.is-manual, .plp-state.is-unknown { background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-state.is-manual, .plp-state.is-unknown, .plp-state.is-none { background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-state.is-doing { background: var(--ui-primary); color: var(--ui-primary-foreground); }
+.plp-state.is-done { background: var(--ui-success); color: var(--ui-success-foreground); }
+.plp-state.is-review { background: var(--ui-warning); color: var(--ui-warning-foreground); }
+.plp-state.is-todo { background: var(--ui-accent); color: var(--ui-foreground); }
+.plp-state.is-reject { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
 .plp-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-@media (max-width: 900px) { .plp-grid { grid-template-columns: 1fr; } }
+
+/* ── 完整规划页（2026-12-11）：项目档案 / 页签 / 任务表 / 计划正文 ── */
+.plp-project {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ui-border); border-radius: 10px;
+  background: var(--ui-card);
+}
+.plp-project-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 420px; }
+.plp-project-name { font-size: 15px; color: var(--ui-foreground); }
+.plp-project-note { font-size: 12.5px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-project-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.plp-chip-wide { max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plp-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 0 0 12px; border-bottom: 1px solid var(--ui-border); padding-bottom: 6px; }
+.plp-tab {
+  appearance: none; border: 1px solid transparent; background: transparent; color: var(--ui-muted-foreground);
+  padding: 6px 12px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; min-height: 32px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.plp-tab:hover { background: var(--ui-accent); color: var(--ui-foreground); }
+.plp-tab:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.plp-tab.on { background: var(--ui-primary); color: var(--ui-primary-foreground); font-weight: 600; }
+.plp-tab-n { font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 999px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-tab.on .plp-tab-n { background: var(--ui-primary-foreground); color: var(--ui-primary); }
+.plp-panel { padding-top: 2px; }
+.plp-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.plp-stat { display: flex; align-items: baseline; gap: 6px; margin: 4px 0; }
+.plp-stat b { font-size: 26px; line-height: 1.1; color: var(--ui-foreground); }
+.plp-stat span { font-size: 12px; color: var(--ui-muted-foreground); }
+.plp-card-go { margin-top: 8px; }
+.plp-overview-plan { margin-top: 12px; }
+.plp-task-row { cursor: pointer; padding: 5px 6px; border-radius: 6px; }
+.plp-task-row:hover { background: var(--ui-accent); }
+.plp-tasks-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.plp-task-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.plp-task-tab {
+  appearance: none; border: 1px solid var(--ui-border); background: var(--ui-card); color: var(--ui-muted-foreground);
+  border-radius: 7px; padding: 4px 9px; font: inherit; font-size: 12px; cursor: pointer; min-height: 28px;
+}
+.plp-task-tab:hover { background: var(--ui-accent); }
+.plp-task-tab.on { border-color: var(--ui-primary); color: var(--ui-primary); font-weight: 600; }
+.plp-table-wrap { overflow: auto; max-height: 62vh; border: 1px solid var(--ui-border); border-radius: 8px; }
+.plp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.plp-table th, .plp-table td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--ui-border); vertical-align: top; }
+.plp-table th { position: sticky; top: 0; background: var(--ui-card); color: var(--ui-muted-foreground); font-weight: 600; z-index: 1; }
+.plp-table tbody tr:last-child td { border-bottom: 0; }
+.plp-task-tr { cursor: pointer; }
+.plp-task-tr:hover td { background: var(--ui-accent); }
+.plp-t-title { max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plp-deckbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px dashed var(--ui-border); }
+.plp-deckbar-label { font-size: 12px; color: var(--ui-muted-foreground); }
+.plp-deck {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; max-width: 320px;
+  border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-card);
+  color: var(--ui-foreground); padding: 4px 8px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.plp-deck:hover { background: var(--ui-accent); }
+.plp-deck.on { border-color: var(--ui-primary); box-shadow: inset 3px 0 0 var(--ui-primary); }
+.plp-deck-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plp-deck-state { flex: none; font-size: 11px; padding: 0 5px; border-radius: 999px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-deck-state.is-approved { background: var(--ui-success); color: var(--ui-success-foreground); }
+.plp-deck-state.is-void { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
+.plp-approved-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-success);
+  background: var(--ui-accent); border-radius: 8px; font-size: 12px;
+}
+.plp-approved-tag { flex: none; font-size: 12px; font-weight: 700; color: var(--ui-success); }
+.plp-approved-stat { font-size: 12px; color: var(--ui-muted-foreground); }
+.plp-audit { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-card); }
+.plp-audit-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 5px 0; border-bottom: 1px solid var(--ui-border); }
+.plp-audit-row:last-of-type { border-bottom: 0; }
+.plp-audit-id { flex: none; font-size: 11px; color: var(--ui-muted-foreground); font-family: var(--ui-font-mono, monospace); }
+.plp-audit-ask { flex: 1 1 320px; min-width: 0; font-size: 12.5px; line-height: 1.5; color: var(--ui-foreground); }
+.plp-audit-state { flex: none; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-audit-state.is-ok { background: var(--ui-success); color: var(--ui-success-foreground); }
+.plp-audit-state.is-bad { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
+.plp-q-auditline { color: var(--ui-muted-foreground); font-size: 12px; }
+.plp-plan-sections { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.plp-sec { border: 1px solid var(--ui-border); border-radius: 8px; padding: 8px 12px; background: var(--ui-card); }
+.plp-sec-h { display: flex; align-items: baseline; gap: 8px; cursor: pointer; font-size: 13px; }
+.plp-sec-h b { color: var(--ui-foreground); }
+.plp-sec-body { margin-top: 6px; font-size: 12.5px; line-height: 1.7; color: var(--ui-muted-foreground); white-space: pre-wrap; word-break: break-word; }
+.plp-plan-skeleton { margin-top: 12px; padding: 12px; border: 1px dashed var(--ui-border); border-radius: 8px; background: var(--ui-accent); }
+.plp-skel-h { font-size: 13px; font-weight: 600; color: var(--ui-foreground); }
+.plp-skel-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.plp-skel { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border-radius: 6px; background: var(--ui-card); border: 1px solid var(--ui-border); }
+.plp-skel b { font-size: 12.5px; color: var(--ui-foreground); }
+.plp-skel span { font-size: 11px; color: var(--ui-muted-foreground); }
+@media (max-width: 900px) {
+  .plp-grid, .plp-grid-3 { grid-template-columns: 1fr; }
+  .plp-skel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plp-project { flex-direction: column; }
+}
 </style>

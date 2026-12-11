@@ -78,6 +78,9 @@
           @click="goHome">⌂</button>
         <button class="ghost nav ico" :title="'帮助手册：每个页签干什么、筛选语法、快捷键、备份恢复'"
           @click="goHelp">?</button>
+        <!-- 全局搜索（2026-12-11）：四类一起搜。图标形态是几何必需（窄窗会横向溢出）。 -->
+        <button class="ghost nav ico" title="全局搜索（Ctrl+K）：卡 / 日志 / 记忆 / 决策一起搜"
+          @click="gsOpen = true">🔍</button>
         <!-- 问卷（2026-11-05）：暮雨“问卷从哪进” —— 放在导航组里，和 ⌂ / ? 同级。
              有没批准的卷就带角标，否则和平常按钮一样（不制造存在感焦虑）。 -->
         <button class="ghost nav qn-entry" :title="'问卷：agent 写好的问卷在这里答（点选 / 否决 / 反问），批准后才落决策卡'"
@@ -644,7 +647,8 @@
     <!-- 记忆（2026-11-17）· 暮雨：“界面和 MCP 工具必做”
          只读：写走 agent 落盘。界面上不给“新建记忆” —— 一给就会诱导写摘要，
          而摘要恰好破坏这条记忆的价值（原文逐字才是价值本体）。 -->
-    <MemoryView v-else-if="curView === 'memory'" :focus-pending="memFocusNonce" />
+    <MemoryView v-else-if="curView === 'memory'" :focus-pending="memFocusNonce"
+      :focus-project="memProjectFocus" :focus-project-nonce="memProjectFocusNonce" />
 
     <!-- 待办（2026-10-23 拆成组件 · 拆分计划第 1 批第 10 块）。
          数据与动作在 composables/useTodos.ts，模板在 views/TodosView.vue；
@@ -782,7 +786,9 @@
            认名字不认注释 —— 提一次名字就会被判成"无人点击的派单调用点"。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :projects="projectStats"
       @dispatch-plan="dispatchNewPlanning" @dispatch-artifact="dispatchPlanArtifact"
-      @dispatch-decision="dispatchDecision" @open-questions="openQuestionnaire" @notify="showToast" />
+      @dispatch-decision="dispatchDecision" @open-questions="openQuestionnaire"
+      @open-legacy-plan="openLegacyPlanFromPlanning" @notify="showToast"
+      @open-task="openTaskById" @open-memory="openProjectMemory" />
 
     <!-- Edit modal -->
     <TaskEditModal v-if="editTask_" :ctl="taskEditCtl" />
@@ -932,6 +938,9 @@
       </div>
     </div>
 
+    <!-- 全局搜索（2026-12-11）：Ctrl+K / 顶栏 🔍 打开；四源只读，关闭只改布尔 -->
+    <GlobalSearchModal :open="gsOpen" @close="gsOpen = false" @open-hit="onGlobalHit" />
+
     <!-- First-run wizard -->
     <SetupWizard :ctl="wizardCtl" />
   </div>
@@ -992,6 +1001,7 @@ import { useLogGroups } from './composables/useLogGroups'
 import { useBackup } from './composables/useBackup'
 import { useAsk } from './composables/useAsk'
 import ArchDiagram from './components/ArchDiagram.vue'
+import GlobalSearchModal from './components/GlobalSearchModal.vue'
 import BoardBanners from './components/BoardBanners.vue'
 import NotificationCenter from './components/NotificationCenter.vue'
 import TaskPreview from './components/TaskPreview.vue'
@@ -1183,6 +1193,11 @@ const tasks = ref<Task[]>([])
 const projects = ref<Project[]>([])
 const blockers = ref<any[]>([])
 const curView = ref('active')
+/**
+ * 全局搜索面板（2026-12-11）：Ctrl+K / 顶栏 🔍。
+ * 只读 —— 后端四源取数不写任何文件（services/globalSearch.ts）；关闭只改这个布尔。
+ */
+const gsOpen = ref(false)
 /**
  * 项目筛选（2026-11-05 暮雨第 14 条：从**单选改成多选**）。
  *
@@ -1719,8 +1734,13 @@ async function syncBoardPrefs(): Promise<void> {
     // 项目页签摆法（2026-09-29 用户：“两种视图都要，做成用户可自选切换选项”）
     // ⚠ 白名单是**持久化的闸门**：新增摆法忘了加进来，重启后会静默退回项目墙
     //   （trip 之外，tier / mismatch / rice 都曾踩在这种"加了视图没加白名单"的坑上）。
-    if (p?.fc_pv_view === 'tiles' || p?.fc_pv_view === 'overview' || p?.fc_pv_view === 'master' || p?.fc_pv_view === 'trip'
-      || p?.fc_pv_view === 'tier' || p?.fc_pv_view === 'mismatch' || p?.fc_pv_view === 'rice' || p?.fc_pv_view === 'plan') {
+    // 2026-12-11 H3：旧 plan 摆法不再合法；老 prefs 里如果存过 plan，静默回“概览卡”，
+    // 不再把人带回一个已经拿掉入口的归档页。
+    if (p?.fc_pv_view === 'plan') {
+      pvView.value = 'overview'
+      saveUiPref(PV_VIEW_KEY, 'overview')
+    } else if (p?.fc_pv_view === 'tiles' || p?.fc_pv_view === 'overview' || p?.fc_pv_view === 'master' || p?.fc_pv_view === 'trip'
+      || p?.fc_pv_view === 'tier' || p?.fc_pv_view === 'mismatch' || p?.fc_pv_view === 'rice') {
       pvView.value = p.fc_pv_view
     } else {
       saveUiPref(PV_VIEW_KEY, pvView.value)
@@ -1825,10 +1845,10 @@ const todoView = ref<'list' | 'grid'>(readUiPref<'list' | 'grid'>(TODO_VIEW_KEY,
 // 项目页签的摆法（2026-09-29 用户口径：“项目页签两种视图都要，做成用户可自选切换选项”；
 //   2026-10-05 Q2 新增第四种“在途一屏”—— 立项契约 ② 验收线之①）。
 // ⚠ 默认仍是**旧的项目墙** —— 方寸铁律“加视图一律新增可选、旧的保留、旧视图永远是默认”。
-const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'plan' | 'layer'>(
-  readUiPref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'plan' | 'layer' | 'competitor'>(PV_VIEW_KEY, 'tiles'))
+const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'layer' | 'competitor' | 'plan'>(
+  readUiPref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'layer' | 'competitor'>(PV_VIEW_KEY, 'tiles'))
 /** 项目页签全部摆法的合法取值（切视图时校验用；顺带让 setViewMode 保持紧凑） */
-const PV_VIEWS: string[] = ['tiles', 'overview', 'master', 'trip', 'tier', 'mismatch', 'rice', 'plan', 'layer', 'competitor']
+const PV_VIEWS: string[] = ['tiles', 'overview', 'master', 'trip', 'tier', 'mismatch', 'rice', 'layer', 'competitor']
 
 
 /** 当前页签可选的视图（空数组 = 这个页签没有多视图，页头整条不渲染） */
@@ -1857,7 +1877,8 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
     // 2026-10-28：需求矩阵（RICE）—— 散点 + 表格；分数只存四个原始分，总分现算
     { v: 'rice', label: '▦ 需求优先级矩阵', hint: '只排先后，不替你做决定：横轴“要做几天”、纵轴“优先级分”，气泡越大用得越多；改一格立即重排，“采纳 / 砍掉”你点。' },
     // 2026-10-31（0.6.0 P1）：作战计划 —— 第 8 种摆法，裁决第一次有地方发生
-    { v: 'plan', label: '◫ 旧作战计划（归档）', hint: '已归档：只读历史阶段/备忘；新规划走顶部“规划”页，不再从这里进入' },
+    // 2026-12-11 H3：旧“作战计划”子页签已从项目页彻底移除。历史页仍在源码里（PlanView），
+    //   但用户没有入口；旧入口改跳顶部“规划”页，并带上要看的项目。
     // 2026-11-16（骨架继承试点第一批）：层厚度 —— 第 9 种摆法。
     // 暮雨：「横比表和单项目报告都要，因为用户根本没空去数目录半小时」。
     { v: 'layer', label: '▤ 层厚度', hint: '只读扫盘：十几个项目横着比（谁在写业务、谁在堆测试），单项目看「层 → 文件数 → 行数 → 占比」，并回答「号称是 A 但 88% 在 B」；排除了什么全部摊开写' },
@@ -2378,10 +2399,9 @@ const notifications = useNotifications({
   // 草案待提成 → 切到项目页并打开那一项目的作战计划（2026-11-11 · 0.7.0 规划根基）
   // ⚠ 目标对象 `{id, name}` 就够了：openPlans 只用来拉那一份计划卡。
   openPlanDrafts: async (projectId?: string) => {
-    navigateTo('projects')
     const id = String(projectId || '').trim()
     if (!id) return
-    await openPlans({ id, name: id })
+    openLegacyPlanFromPlanning(id)
   },
   // 结构地图该核实 → 打开地图弹窗（那里逐项目一行，「最后核实」日期就在行上）
   openStructMap: () => { void openStructMap() },
@@ -2396,6 +2416,14 @@ const {
 // ⚠ 它**不属于通知**：撤的是 App 的 undoBar + runUndo，搬进 useNotifications 会引用不到。
 function onShortcutKeydown(e: KeyboardEvent): void {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+  // ── 全局搜索（2026-12-11）：Ctrl+K ────────────────────────────────
+  // 焦点在输入框里也接管：正在看板搜索框里找东西时按 Ctrl+K 扩到四类一起搜，是常态用法。
+  // 代价是输入框内打不出 Ctrl+K 的组合字符 —— 中文输入法用不上它，可接受。
+  if (e.key === 'k' || e.key === 'K') {
+    e.preventDefault()
+    gsOpen.value = !gsOpen.value
+    return
+  }
   // ── 重做（2026-11-28）：Ctrl+Y / Ctrl+Shift+Z；与 Ctrl+Z 同一套“编辑框内放行原生”规则 ──
   const isRedo = (e.shiftKey && (e.key === 'z' || e.key === 'Z')) || e.key === 'y' || e.key === 'Y'
   if (isRedo) {
@@ -5930,6 +5958,39 @@ async function saveCalAssign() {
 // 组件只负责"显示 + 收集意图"：点条目 / 拖拽都只 emit 一个 id 加一个目标日期，
 // 真正要 window.tegula + toast + loadTodos/loadLogs 的部分全在这里。
 
+/**
+ * 全局搜索结果点击（2026-12-11）：跳到原页并打开那一条。
+ * 卡 → 卡详情；日志 → 日志编辑框；记忆 / 决策 → 切到那一页并说清怎么定位。
+ * 找不到就明说（可能已归档），不假装打开成功。
+ */
+async function onGlobalHit(hit: any): Promise<void> {
+  gsOpen.value = false
+  const id = String(hit?.id || '')
+  if (!id) return
+  const kind = String(hit?.kind || '')
+  if (kind === 'task') {
+    await openTaskById(id)
+    return
+  }
+  if (kind === 'log') {
+    if (curView.value !== 'logs') switchView('logs')
+    if (!logs.value.some((l: any) => l.id === id)) {
+      try { await loadLogs() } catch { /* 读不到就按下面的“明说”处理 */ }
+    }
+    const log = logs.value.find((l: any) => l.id === id)
+    if (log) openLog(log)
+    else showToast('这条日志没在当前列表里（可能已归档）；到日志页搜 ' + id + ' 能找到', 'info')
+    return
+  }
+  if (kind === 'memory') {
+    switchView('memory')
+    showToast('已切到记忆页：在页内搜 ' + id + ' 就是这一条', 'info')
+    return
+  }
+  switchView('decisions')
+  showToast('已切到决策页：在页内搜 ' + id + ' 就是这一条', 'info')
+}
+
 /** 点日历上的日志条目 → 打开日志编辑框（组件只 emit id，openLog 要整个 log 对象） */
 function openLogById(id: string): void {
   const log = logs.value.find((l: any) => l.id === id)
@@ -6455,10 +6516,9 @@ function openProjectLogs(): void {
  */
 function gotoPlanFromBand(payload: { file?: string; pendingCount?: number } = {}): void {
   const base = String(payload.file || '').split(/[\\/]/).pop()?.replace(/\.md$/i, '') || ''
-  if (base) pvSelected.value = base
-  pvView.value = 'plan'
-  saveUiPref(PV_VIEW_KEY, 'plan')
-  navigateTo('projects')
+  // 2026-12-11 H3：项目页不再有“作战计划”子页签；阶段裁决/推进这类动作
+  // 仍需要旧页承载，所以直接进“归档页”，入口由顶部规划页脚提供。
+  openLegacyPlanFromPlanning(base)
 }
 /** 接力对话框（2026-09-29 方案二）：源日志 + 预填字段 + 两个出清开关 */
 const relay_ = ref<any>(null)
@@ -7149,6 +7209,9 @@ const memPending = ref(0)
 const memPendingLatest = ref<any>(null)
 /** 点「去审批」时自增，MemoryView 监听它并切到“待审批”筛选 */
 const memFocusNonce = ref(0)
+/** 项目页“项目记忆 →”：带上项目 id + 自增序号，MemoryView 切到项目记忆子页签并选中它 */
+const memProjectFocus = ref('')
+const memProjectFocusNonce = ref(0)
 /** 上次通知过的最新待审批文件；同一份不重复弹 */
 const memNotifyKey = ref('')
 let memPollTimer: any = null
@@ -7195,6 +7258,20 @@ async function loadMemoryPending(): Promise<void> {
 function goMemoryPending(): void {
   memFocusNonce.value++
   switchView('memory')
+}
+
+/** 项目页的“项目记忆 →”：项目记忆住记忆页，不占项目页子页签 */
+function openProjectMemory(id: string): void {
+  memProjectFocus.value = String(id || '')
+  memProjectFocusNonce.value++
+  switchView('memory')
+}
+
+/** 2026-12-11 H3：旧“作战计划”入口统一走归档页；顶部规划页仍从导航进入。 */
+function openLegacyPlanFromPlanning(id: string): void {
+  pvSelected.value = String(id || '').trim()
+  pvView.value = 'plan'
+  navigateTo('projects')
 }
 
 const archBusy = ref(false)
@@ -7984,16 +8061,12 @@ function planWhen(iso: string): string {
 }
 
 async function openPlans(p: any) {
-  // 2026-11-27 用户拍板 A：旧的手动规划弹窗退役 —— 这个入口改为打开「作战计划」。
-  // 计划卡 / 阶段 / 草案 / DSH 规划备忘都在那一页，一个入口看全。
-  // （旧弹窗的数据/函数先留着，等确认没人用再清；这里不再给它赋值，它就不会打开。）
+  // 2026-12-11 H3：项目页旧“作战计划”子页签已移除；备忘/草案这类旧页内容
+  // 仍从“归档页”进（规划页脚提供入口），不占项目页子页签。
   const id = String(p?.id || '').trim()
   if (!id) return
   plansModal.value = null
-  pvSelected.value = id
-  pvView.value = 'plan'
-  saveUiPref(PV_VIEW_KEY, 'plan')
-  if (curView.value !== 'projects') navigateTo('projects')
+  openLegacyPlanFromPlanning(id)
 }
 function closePlans() {
   plansModal.value = null
@@ -9228,6 +9301,8 @@ const projectsCtl = reactive({
   segWidth, statusSegColor, projectPercent,
   openNewProject, openStructMap, fillMissingCharters, openProject, removeProject,
   openPolicyEdit, openProjectDiagram, openSelfArch, openProjectTasks,
+  // 2026-12-11：项目记忆住记忆页子页签；项目页只留这一个跳转入口
+  openProjectMemory,
   // 使命草稿（2026-11-14 · P1-2）：方针弹窗里「从 README 取一句」
   draftMissionNow,
   saveNoteEdit, cancelNoteEdit, openNoteEdit, toggleDoc, loadTripBoard, openProjectLogs,

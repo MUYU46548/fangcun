@@ -17,6 +17,10 @@ contextBridge.exposeInMainWorld('tegula', {
   licenseStatus: () => ipcRenderer.invoke('license:status'),
   licenseAck: () => ipcRenderer.invoke('license:ack'),
 
+  // 全局搜索（2026-12-11）：跨源只读 —— 卡 / 日志 / 记忆 / 决策一次问完
+  globalSearch: (q: string, opts?: { perKind?: number }) =>
+    ipcRenderer.invoke('globalSearch', q, opts || {}),
+
   // 记忆层（2026-11-17）：检索 / 读原文 / 概览 / 重建索引。只读为主，写走 agent 落盘。
   memorySearch: (q: any) => ipcRenderer.invoke('memorySearch', q),
   memoryRead: (file: string) => ipcRenderer.invoke('memoryRead', file),
@@ -24,6 +28,16 @@ contextBridge.exposeInMainWorld('tegula', {
   /** 开工简报预览（2026-12-02）：只读、不记使用强度；给记忆页看「会带哪几条 / 被剪哪几条」 */
   memoryBriefing: (project: string, opts?: { limit?: number }) =>
     ipcRenderer.invoke('memoryBriefing', project, opts || {}),
+  // 项目记忆（2026-12-11）：记忆页子页签；列表/读/用户点通过或标过期/用户改正文
+  memoryProjectList: () => ipcRenderer.invoke('memoryProjectList'),
+  memoryProjectRead: (project: string) => ipcRenderer.invoke('memoryProjectRead', project),
+  memoryProjectSetStatus: (project: string, status: string) =>
+    ipcRenderer.invoke('memoryProjectSetStatus', project, status),
+  memoryProjectSave: (project: string, body: string) =>
+    ipcRenderer.invoke('memoryProjectSave', project, body),
+  /** 重新生成项目记忆草稿；all=true 时全部项目。只覆盖草稿，不覆盖有效页。 */
+  memoryProjectGenerate: (project?: string, all?: boolean, forceValid?: boolean) =>
+    ipcRenderer.invoke('memoryProjectGenerate', project || '', all === true, forceValid === true),
   memoryRebuild: () => ipcRenderer.invoke('memoryRebuild'),
   // 写入（2026-11-18）：记忆是用户资产，他自己也得能改 —— 不该只有 agent 能落盘
   memoryCreate: (input: any) => ipcRenderer.invoke('memoryCreate', input),

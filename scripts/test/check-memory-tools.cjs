@@ -28,7 +28,7 @@ function check(name, cond, detail = '') {
   else { fail++; failures.push(`${name}${detail ? ' :: ' + detail : ''}`); console.log(`FAIL  ${name}  → ${detail}`) }
 }
 
-console.log('== DSH 插件 · 记忆 5 口契约 ==')
+console.log('== DSH 插件 · 记忆 6 口契约 ==')
 
 const toolPath = path.join(pluginDir, 'lib', 'tool.js')
 const promptPath = path.join(pluginDir, 'lib', 'prompt.js')
@@ -53,6 +53,8 @@ if (!fs.existsSync(toolPath) || !fs.existsSync(promptPath)) {
     fangcun_memory_briefing: 'memory_briefing',
     fangcun_memory_organize: 'memory_organize',
     fangcun_memory_write: 'memory_write',
+    // 2026-12-11：每项目一页项目记忆（只读；不是 claim 检索）
+    fangcun_project_memory: 'project_memory',
   }
   for (const [tool, mcp] of Object.entries(MEMORY)) {
     check(`★★ 工具表里有 ${tool}`, names.has(tool), [...names].sort().join(','))

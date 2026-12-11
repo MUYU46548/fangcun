@@ -448,6 +448,8 @@ function main() {
       ['记忆', '', 'memory-walk', 'memwalk'],
       // 2026-12-11：记忆编辑草稿恢复（切出去复制文本再回来，输入不丢）
       ['记忆', '', 'memory-draft', 'memdraft'],
+      // 2026-12-11：项目记忆住记忆页子页签；项目页只留入口（下面两张连拍入口与跳转结果）
+      ['记忆', '', 'memory-projects', 'memprojects'],
       ['项目', '', 'arch-zoom', 'archzoom'],
       // 2026-11-18：记忆页的写入框（暮雨“记忆页必须开放写”）。要看的是：
       // 四个必填项都在、正文是大文本框、底部保存/取消在视线内。
@@ -466,8 +468,15 @@ function main() {
       // 而它从 2026-12-07 改名「规划」起**一张截图都没有** ——
       // 「没进截图清单就没人看过」（卡 `丑不自知的机制…` 的原话），改了就没人知道长什么样。
       ['规划', '', 'planning-home', 'planhome'],
+      // 2026-12-11：页内答题完成态 —— 两道都选完后，下一步应变成“提交这一卷”。
+      ['规划', '', 'planning-answer', 'plananswer'],
+      // 2026-12-11：完整规划页的“任务”页签（项目卡表格）。
+      ['规划', '', 'planning-tasks', 'plantasks'],
       ['项目', '项目墙', 'project-tiles'],
       ['项目', '概览卡', 'project-overview'],
+      // 2026-12-11：项目页只留“项目记忆 →”入口；第二张真的点进去，证明跳到记忆页子页签。
+      ['项目', '概览卡', 'project-memory-entry', 'projmementry'],
+      ['项目', '概览卡', 'project-memory-jump', 'projmemjump'],
       // 2026-11-14：方针弹窗**拆掉判词之后**要目检一遍 —— 拆东西最容易留下半块
       //（空 label、孤立的 input、错位的间距）。断言能验"没有 .pf-vpick"，
       // 但"看着别扭"只能靠这张图。
@@ -590,24 +599,11 @@ function main() {
       ['看板', '列表视图', 'board-no-rework-banner', 'norw'],
       // 2026-11-08：结构地图一览（行内会出「⏳ N 张提议等你签字」）
       ['项目', '', 'smap-list', 'smapview'],
-      // 2026-11-12 暮雨：「作战计划那个页签的界面已经惨不忍睹了，可读性极差，信息杂乱。
-      // 貌似你一直不知道」—— 查证：截图用例里 **一条作战计划的都没有**，所以从没人看过这个页面。
-      // 没被拍过的界面 = 从没被看过的界面。补一张常规态 + 一张有草案待提成态。
+      // 2026-12-11 H3：旧“作战计划”项目页签已移除，旧的 planview / plan-lanes / plan-drafts
+      // 截图用例一并删除；新规划页的截图由 planning-home / planning-answer 两张接管。
       // 2026-12-06（卡 `方寸--推荐执行--作战计划三栏交接下一-a8e96391`）：推荐执行首屏 ——
       // 一条「推荐先做」+ 3 条建议事项 + 在等谁 + 这次不看。这张图是这一页唯一的证据。
       ['推荐执行', '', 'today-view', 'today'],
-      // 2026-12-06：作战计划默认视图重做成「现在 / 接下来 / 以后」三栏。
-      // 拍**刚进来那一屏**（不滚），因为三栏就是首屏；滚下去的是「全部阶段」，那是核对用的。
-      ['项目', '', 'plan-lanes', 'planlanes'],
-      ['项目', '', 'plan-view', 'planview'],
-      // 2026-11-15（暮雨第三次说"界面依然很不美观"）：上一张 planview **故意滚到第一张阶段卡**，
-      // 于是页头 / 草案块 / 投入产出账**从来没进过任何一张截图** ——
-      // 而那正是他截图里最挤的那一屏。补一张不滚的：拍的必须是"刚进这一页看到的东西"。
-      ['项目', '', 'plan-top', 'planviewtop'],
-      ['项目', '', 'plan-drafts', 'plandraft'],
-      // 2026-12-05（卡 `方案拷问闸…d3b4dd11`）：规划备忘列表上的「方案拷问缺几问」标记。
-      // 只标红、不弹框；这张图要看得出：缺 N 问的警告与已答全的对照，以及展开后的缺项清单。
-      ['项目', '', 'plan-memos', 'planmemo'],
       // 2026-12-05（卡 阻塞 v8）：阻塞页三层（停摆 / 挂旗 / 项目本周）
       ['看板', '列视图', 'blockers', 'blockers'],
       // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：阻塞页「正文写着在等」——
@@ -686,6 +682,42 @@ function main() {
   const b = all('.pagehead button.vsb').find((x) => x.textContent.indexOf(${JSON.stringify(view)}) >= 0)
   if (b) b.click()
   await sleep(1000)
+  ${extra === 'plananswer' ? `
+  // 规划页页内答题完成态：先切到“问卷”页签（默认停在“计划”，不再整页像问卷）；
+  // q1 选 B、q2 填字，下一步应变成“提交这一卷”。
+  const pqTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf('问卷') >= 0)
+  if (pqTab) { pqTab.click(); await sleep(400) }
+  const pa1 = document.querySelector('[data-planning-questions] [data-q-id="q1"] [data-q-opt="B"]')
+  if (pa1) pa1.click()
+  await sleep(500)
+  const pa2 = document.querySelector('[data-planning-questions] [data-q-id="q2"] [data-q-opt="A"]')
+  if (pa2) pa2.click()
+  await sleep(800)` : ''}
+  ${extra === 'plantasks' ? `
+  // 2026-12-11：规划页“任务”页签 —— 项目卡表，不再只有问卷。
+  const ptTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf('任务') >= 0)
+  if (ptTab) { ptTab.click(); await sleep(500) }` : ''}
+  ${extra === 'memprojects' ? `
+  // 记忆页 →“项目记忆”子页签；选第一项（夹具里是方寸草稿）
+  const memTab = all('.mem-tabs button').find((x) => (x.textContent || '').indexOf('项目记忆') === 0)
+  if (memTab) memTab.click()
+  await sleep(600)
+  const pmFirst = document.querySelector('.pm-item')
+  if (pmFirst) pmFirst.click()
+  await sleep(600)` : ''}
+  ${extra === 'projmementry' || extra === 'projmemjump' ? `
+  // 概览卡墙 → 点第一张项目卡，进入详情；“项目记忆 →”入口只在详情里
+  const pcard = document.querySelector('.ocard')
+  if (pcard) pcard.click()
+  await sleep(700)` : ''}
+  ${extra === 'projmemjump' ? `
+  // 项目页“🧠 项目记忆 →”：点了必须真的到记忆页的项目记忆子页签
+  const memEntry = all('button').find((x) => (x.textContent || '').indexOf('项目记忆') >= 0)
+  if (memEntry) memEntry.click()
+  await sleep(900)
+  const pmFirst2 = document.querySelector('.pm-item')
+  if (pmFirst2) pmFirst2.click()
+  await sleep(600)` : ''}
   ${extra === 'nc' ? `
   // 通知中心（2026-10-31 拆成 components/NotificationCenter.vue 后补首张截图证据）
   // ⚠ 铃铛是 v-if="ncReady"，而且**不在 #bar 里**（在页签/操作那一行）—— 按全局 .nc-bell 找；
@@ -1177,49 +1209,6 @@ function main() {
   const accEl = document.querySelector('#board.ask-view .ask-acc')
   if (accEl) accEl.scrollIntoView({ block: 'end' })
   await sleep(500)
-` : ''}
-  ${extra === 'planview' || extra === 'plandraft' || extra === 'planviewtop' || extra === 'planlanes' ? `
-  // 2026-11-12：作战计划页 —— 此前**没有任何截图证据**，所以没人发现它可读性差。
-  // 这里只做"进得去、拍得下"，不判断好不好看（那要靠人看这张图）。
-  clickText('项目'); await sleep(700)
-  const planTab = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('作战计划') >= 0)
-  if (planTab) planTab.click()
-  await sleep(1200)
-  ${extra === 'planviewtop' || extra === 'planlanes' ? `
-  // 2026-11-15 / 2026-12-06：**不滚**，拍"刚进来那一屏"（页头 + 三栏 + 参考折叠行）。
-  // 这条用例存在的理由：滚下去的只是「全部阶段」，首屏才是这一页的判断面。
-  const scroller = document.querySelector('#board.pv')
-  if (scroller) scroller.scrollTo(0, 0)
-  await sleep(400)
-  ` : `
-  // 2026-11-14（P2-2）：阶段卡在"待裁决清单 / 投入产出账"**下面**，不滚下去拍不到。
-  // 折叠改造是这一轮的重点，拍不到就等于没验（第一版就是这么拍到"只有清单"的）。
-  const firstStage = document.querySelector('.plan-stage')
-  if (firstStage) firstStage.scrollIntoView({ block: 'start' })
-  await sleep(400)
-  `}
-  ${extra === 'plandraft' ? `
-  // 有草案待提成的那一态：展开草案块（用户实际的入口就在这上面）
-  // 2026-12-03：草案现在住在「参考」折叠区里 —— 先展开区，再展开草案，否则拍到的是收起态
-  const refHead = document.querySelector('[data-plan-ref-head]')
-  if (refHead) { refHead.click(); await sleep(400) }
-  const dtoggle = all('button').find((b) => (b.textContent || '').indexOf('份草案') >= 0)
-  if (dtoggle) { dtoggle.click(); await sleep(900) }
-  ` : ''}
-  ` : ''}
-  ${extra === 'planmemo' ? `
-  // 2026-12-05：规划备忘列表 + 方案拷问缺项标记（只标红，不弹框）。
-  // 先进「作战计划」页签，再展开「参考」折叠区（备忘住在里面），最后滚到备忘块。
-  const planTabPm = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('作战计划') >= 0)
-  if (planTabPm) planTabPm.click()
-  await sleep(1200)
-  const refHeadPm = document.querySelector('[data-plan-ref-head]')
-  if (refHeadPm) { refHeadPm.click(); await sleep(450) }
-  const memoBlock = document.querySelector('[data-plan-memos]')
-  if (memoBlock) memoBlock.scrollIntoView({ block: 'start' })
-  const memoViewBtn = all('[data-plan-memo] button').find((b) => /看正文/.test(b.textContent || ''))
-  if (memoViewBtn) { memoViewBtn.click(); await sleep(400) }
-  await sleep(400)
 ` : ''}
   ${extra === 'planmemocard' ? `
   // 2026-12-05：规划备忘卡详情里的「方案拷问」条。桩的 getTask 只认 store.tasks，

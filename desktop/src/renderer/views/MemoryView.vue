@@ -18,6 +18,16 @@
         </div>
       </div>
 
+      <!-- 2026-12-11：记忆页两个子页签。项目记忆不进项目页（那边子页签已经太多），
+           项目页只留一个跳转入口；这里才是它的家。 -->
+      <div class="mem-tabs" role="tablist" aria-label="记忆分类">
+        <Button size="sm" :variant="memTab === 'claims' ? 'primary' : 'ghost'"
+          @click="memTab = 'claims'">记忆条目</Button>
+        <Button size="sm" :variant="memTab === 'projects' ? 'primary' : 'ghost'"
+          @click="memTab = 'projects'">项目记忆<template v-if="projectCount"> {{ projectCount }}</template></Button>
+      </div>
+
+      <div v-if="memTab === 'claims'">
       <!-- 检索行（2026-11-27 重做）：一排只留「搜索 / 筛选 / 逐条过堂 / 记一条」；
            低频筛选与动作收进「筛选」面板，状态用带计数的胶囊一眼看清。 -->
       <div class="mem-search">
@@ -678,6 +688,8 @@
           </Button>
         </div>
       </div>
+      </div><!-- /claims -->
+      <ProjectMemoryPanel v-else :initial-project="selectedProject" @count="projectCount = $event" />
     </div>
 
     <!-- 项目下拉（2026-11-29）：编辑 / 批量改 / 导入共用；datalist 已撤（会按当前值过滤，只剩一条） -->
@@ -687,10 +699,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
+import ProjectMemoryPanel from '../components/ProjectMemoryPanel.vue'
 import { projectLabel } from '../composables/useProjectNames'
 
 /** App 的置顶条「去审批」传进来的非零序号：切到「待审批」筛选 */
-const props = defineProps<{ focusPending?: number }>()
+const props = defineProps<{ focusPending?: number; focusProject?: string; focusProjectNonce?: number }>()
 
 /**
  * 记忆页（2026-11-17 建；2026-11-18 开放写；2026-11-20 v2：claim + evidence）
@@ -708,6 +721,10 @@ const props = defineProps<{ focusPending?: number }>()
  * ② class 名一处新起（`.mem-*`），不套 `.idea-*` —— 套旧类会让既有断言凭空变红。
  */
 const rows = ref<any[]>([])
+/** 2026-12-11：记忆页两个子页签；项目记忆住这里，不占项目页子页签。 */
+const memTab = ref<'claims' | 'projects'>('claims')
+const projectCount = ref(0)
+const selectedProject = ref('')
 /** 当前页里真正「已驳回」的条目 —— 回收站只能动这些，不拿筛选状态猜 */
 const revokeRows = computed(() => rows.value.filter((r: any) => r && r.status === '已撤销'))
 const trashAsk = ref(false)
@@ -1952,4 +1969,22 @@ watch(() => props.focusPending, (v) => {
   projectFilter.value = ''
   void load()
 }, { immediate: true })
+
+// 项目页“项目记忆 →”跳过来：切到项目记忆子页签并选中那个项目。
+// 只在 nonce 变化时动，避免用户在项目页刷新时被反复拽回。
+watch(() => props.focusProjectNonce, () => {
+  const id = String(props.focusProject || '').trim()
+  if (!id) return
+  selectedProject.value = id
+  memTab.value = 'projects'
+}, { immediate: true })
 </script>
+
+<style scoped>
+/* 记忆页子页签（2026-12-11）：项目记忆是第二个子页签，项目页只留入口。 */
+.mem-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+</style>

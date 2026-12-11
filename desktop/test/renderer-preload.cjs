@@ -649,6 +649,25 @@ const PLAN_MEMOS = [{
   body: '## 推荐\n决策页先补审批入口。',
 }]
 
+/**
+ * 项目记忆夹具（2026-12-11）：记忆页“项目记忆”子页签和项目页入口共用。
+ * 真数据是 memory/projects/<id>.md；这里给三页，够拍“草稿（可通过）/ 有效 / 缺口”三态。
+ */
+const projectMemoryStore = {
+  'fangcun-base': {
+    project: 'fangcun-base', name: '方寸', status: '草稿', updated: '2026-12-11', review: '',
+    text: '# 方寸 · 项目记忆\n\n## 项目档案\n\n- **一句话**：**本地优先的多 Agent 任务收口台。** 把任务、执行日志、项目方针对齐到同一个入口。\n- **当前版本**：0.9.23（`package.json`）\n- **仓库**：`E:/CODE/CangKu/fangcun`（只读）\n- **立项契约**：有（`立项契约.md`）\n- **对外发布**：仓库里没有发布说明（不是没发布，是没写/没找到）。\n- **状态**：看板/记账/日志/监控台都在转\n- **路线图**：AI 规划已跑通并用了很多单\n\n## 是什么\n\n- **使命**：精于项目规划管理的本地Agent任务调度工作台。\n- **当前目标**：日常使用无卡点，初步的项目规划能力。\n- **核心判词**：项目全周期规划管理调度平台。\n\n## 项目事实\n\n- 异常处理：主进程所有 IPC 经 guarded-ipc.ts 包装落盘；业务代码禁止 try-catch 吞错误。\n- 时间显示统一走 shared/time.ts；禁止本地 new Date 散写。\n\n## 现在到哪\n\n- 规划产物：未生成（`task-data/规划/fangcun-base.md` 还没有；不是“没有规划”）。\n- 最近一轮：**方寸后续修复**（2026-12-11）\n- 未结卡 96 张；最近更新：三条反馈收口 / 项目记忆产品事实。\n\n## 已交付 / 已验证产物\n\n- **最近完成 5 张（共 35 张）**：\n  - 规划页接真阶段 + 页内派单（2026-12-11）\n  - 项目记忆数据页 + 记忆页子页签（2026-12-11）\n\n## 不能碰\n\n- 不乱改乱删用户的数据；未经允许不提供风险项服务。\n\n## 下一步\n\n- 已批准卷的审计 / 锁定书 / 整卷作废真机点一遍。\n',
+  },
+  sitian: {
+    project: 'sitian', name: '司天', status: '有效', updated: '2026-12-11', review: '2026-12-11',
+    text: '# 司天 · 项目记忆\n\n## 项目档案\n\n- **一句话**：一个为世界构建者设计的**本地桌面应用**（Electron），用于可视化、编辑和迭代多层级的科幻 / 奇幻世界观地理设定。\n- **当前版本**：0.5.23（`package.json`）\n- **仓库**：`E:/CODE/CangKu/SiTian`（只读）\n- **对外发布**：v0.5.2 发布说明（`docs/RELEASE_NOTES_0.5.2.md`） · 发布历史 `RELEASE_HISTORY.md`\n- **状态**：M1 施工未起，feature 分支没建（10-19）\n- ⚠ **口径冲突**：registry 路线图写“不发版”，仓库却有 v0.5.2 发布说明；先核实哪一个算数。\n\n## 是什么\n\n- **使命**：世界观地图可视化（司天）。\n- **核心判词**：未判 —— 核心玩法还没被人确认过“立得住”。\n\n## 已交付 / 已验证产物\n\n- **最近完成 5 张（共 35 张）**：\n  - 面状标签乱跑：必须落在自己的区域形状内（2026-12-11）\n\n## 不能碰\n\n- 不做在线协作；云同步与外部地图库按需使用。\n\n## 下一步\n\n- 先看运行期 plan dump，别再猜。\n',
+  },
+  'python-workspace': {
+    project: 'python-workspace', name: 'Python工作区', status: '草稿', updated: '2026-12-11', review: '',
+    text: '# Python工作区 · 项目记忆\n\n## 项目档案\n\n- **仓库**：`E:/CODE/CangKu/Python_Workspace`（读不到：不在本机或路径变了）\n- **状态**：档案薄——全群只有 registry 一行\n\n## 是什么\n\n- **使命**：自用脚本存放点。\n\n## 现在到哪\n\n- 没有找到执行日志（不是“没干过”，是日志没写）。\n\n## 不能碰\n\n方针里没有写边界（这是缺，不是“什么都能碰”）。\n\n## 下一步\n\n- 没有明确下一步。不要替项目编一个。\n',
+  },
+}
+
 contextBridge.exposeInMainWorld('tegula', {
   // ── 启动期必需面 ────────────────────────────────────────────────
   isFirstRun: () => { rec('isFirstRun'); return false },
@@ -1390,6 +1409,44 @@ contextBridge.exposeInMainWorld('tegula', {
       }] : [],
     }
   },
+  // 全局搜索（2026-12-11）：跨源夹具。只按标题/正文 contains + 多词 AND，够渲染层断言用；
+  // 真正的排序口径在 shared/globalSearch.ts，由 e2e-global-search.cjs 钉。
+  globalSearch: (q, opts) => {
+    rec('globalSearch', [q, opts])
+    const per = Math.max(1, Number((opts || {}).perKind) || 5)
+    const want = String(q || '').trim().toLowerCase()
+    const empty = { ok: true, result: { query: '', groups: [], total: 0, truncated: false }, scanned: { task: 0, log: 0, memory: 0, decision: 0 }, errors: [] }
+    if (!want) return empty
+    const terms = want.split(/\s+/).filter(Boolean)
+    const label = { task: '卡', log: '日志', memory: '记忆', decision: '决策' }
+    const pick = (kind, rows, titleOf, textOf) => {
+      const hits = (rows || []).filter((r) => {
+        const hay = (String(titleOf(r) || '') + ' ' + String(textOf(r) || '')).toLowerCase()
+        return terms.every((t) => hay.includes(t))
+      }).slice(0, per).map((r) => ({
+        kind,
+        id: String(r.id || ''),
+        title: String(titleOf(r) || r.id || ''),
+        snippet: String(textOf(r) || '').replace(/\s+/g, ' ').slice(0, 80),
+        status: String(r.status || ''),
+        project: String(r.project || ''),
+        date: String(r.updated || r.created || ''),
+        score: 40,
+      }))
+      return hits.length ? [{ kind, label: label[kind], hits, total: hits.length }] : []
+    }
+    const groups = [
+      ...pick('task', store.tasks, (r) => r.title || (r.fm && r.fm.title), (r) => r.body || (r.fm && r.fm.project)),
+      ...pick('log', store.logs, (r) => r.title, (r) => r.content || r.nextSteps),
+      ...pick('memory', store.memory, (r) => r.claim || r.title, (r) => r.evidence || ''),
+    ]
+    return {
+      ok: true,
+      result: { query: want, groups, total: groups.reduce((n, g) => n + g.total, 0), truncated: false },
+      scanned: { task: (store.tasks || []).length, log: (store.logs || []).length, memory: (store.memory || []).length, decision: 0 },
+      errors: [],
+    }
+  },
   memorySearch: (q) => {
     rec('memorySearch', [q])
     const rows = (store.memory || []).filter((r) => {
@@ -1446,6 +1503,56 @@ contextBridge.exposeInMainWorld('tegula', {
   memoryRebuild: () => {
     rec('memoryRebuild')
     return { count: (store.memory || []).length, path: 'memory/index.jsonl' }
+  },
+  // 项目记忆（2026-12-11）：记忆页“项目记忆”子页签 / 项目页入口。
+  memoryProjectList: () => {
+    rec('memoryProjectList')
+    const items = Object.values(projectMemoryStore).map((p) => ({
+      project: p.project, name: p.name, status: p.status, updated: p.updated, review: p.review,
+      reviewAgeDays: p.status === '有效' ? 0 : null,
+      stale: false,
+      chars: String(p.text || '').length,
+      preview: String(p.text || '').replace(/^#.*$/gm, '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().slice(0, 160),
+    }))
+    return { ok: true, total: items.length, missingDir: false, items }
+  },
+  memoryProjectRead: (project) => {
+    rec('memoryProjectRead', [project])
+    const p = projectMemoryStore[String(project || '')]
+    if (!p) {
+      return {
+        ok: true, missing: true, project: String(project || ''),
+        hint: '这个项目还没有项目记忆页。这是缺，不是“没有历史”。',
+      }
+    }
+    return {
+      ok: true, project: p.project, name: p.name, status: p.status, updated: p.updated,
+      review: p.review, reviewAgeDays: p.status === '有效' ? 0 : null, stale: false,
+      missing: false, file: 'memory/projects/' + p.project + '.md',
+      chars: String(p.text || '').length, truncated: false, text: p.text,
+      hint: p.status === '草稿'
+        ? '状态是“草稿”：agent 生成、用户还没批；可以当线索，不能当用户拍板的规矩。'
+        : '',
+    }
+  },
+  memoryProjectSetStatus: (project, status) => {
+    rec('memoryProjectSetStatus', [project, status])
+    const p = projectMemoryStore[String(project || '')]
+    if (!p) return { ok: false, error: '这个项目还没有项目记忆页' }
+    p.status = String(status || '')
+    if (p.status === '有效' || p.status === '过期') p.review = '2026-12-11'
+    return { ok: true, project: p.project, status: p.status, review: p.review }
+  },
+  memoryProjectSave: (project, body) => {
+    rec('memoryProjectSave', [project, body])
+    const p = projectMemoryStore[String(project || '')]
+    if (!p) return { ok: false, error: '这个项目还没有项目记忆页' }
+    p.text = String(body || '')
+    return { ok: true }
+  },
+  memoryProjectGenerate: (project, all) => {
+    rec('memoryProjectGenerate', [project, all])
+    return { ok: true, code: 0, stdout: 'done: written=1 skipped=0', stderr: '' }
   },
   // 合并（P16.3）· 2026-12-02 补登记：此前桩里没有这两个口，于是真机
   // 「合并失败：An object could not be cloned.」没有任何界面测试接得住。
@@ -2196,6 +2303,30 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('questionnaireGet', [deck])
     if (!store.qnApproved) store.qnApproved = {}
     const approvedAt = store.qnApproved[deck] || ''
+    // 规划页内联问答（2026-12-11）：演示卷 2 题，1 已答 / 1 未答。
+    if (deck === '1211-demo') {
+      const demoAnswers = store.planningDemoAnswers || { q1: { kind: 'pick', k: 'A' } }
+      return {
+        ok: true, deck, path: 'C:/mock/task-data/questionnaires/1211-demo.md',
+        approvedAt: '',
+        answers: JSON.parse(JSON.stringify(demoAnswers)),
+        parsed: {
+          title: '演示卷', layer: '', boundary: '', lookTable: [], parked: [], parkedHead: [],
+          questions: [
+            {
+              id: 'q1', nav: '先做哪块', ask: '先做哪一块？',
+              options: [{ k: 'A', t: '规划页', d: '先把讨论页跑通' }, { k: 'B', t: '记忆页', d: '先补项目记忆' }],
+              src: '', line: '', look: '', prefilled: false, prefilledNote: '',
+            },
+            {
+              id: 'q2', nav: '验收线', ask: '这一轮怎么算做完？',
+              options: [{ k: 'A', t: '渲染层绿', d: '截图 + 断言' }, { k: 'B', t: '真机绿', d: '装上看过' }],
+              src: '', line: '', look: '', prefilled: false, prefilledNote: '',
+            },
+          ],
+        },
+      }
+    }
     // 第二卷：只有 1 题、没有反问 —— 用来验“反问清零后才给『生成施工单』”那个分支。
     // 没有它的话，那个按钮在测试里永远点到不到（只验了“有反问”一侧 = 半条断言）。
     if (deck === '墨坊-宪法层') {
@@ -2289,6 +2420,7 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('questionnaireSaveAnswers', [deck, answers])
     cloneGuard('questionnaireSaveAnswers', [deck, answers])
     store.qnAnswers = JSON.parse(JSON.stringify(answers || {}))
+    if (deck === '1211-demo') store.planningDemoAnswers = JSON.parse(JSON.stringify(answers || {}))
     return { ok: true }
   },
   questionnaireApprove: (deck) => {
@@ -3537,12 +3669,14 @@ contextBridge.exposeInMainWorld('tegula', {
     const items = {}
     for (const id of (Array.isArray(projects) ? projects : [])) {
       const pid = String(id)
+      const demoAnswers = store.planningDemoAnswers || { q1: { kind: 'pick', k: 'A' } }
+      const demoAnswered = Object.keys(demoAnswers).length
       items[pid] = {
         project: pid,
         packExists: pid === 'demo',
         packGeneratedAt: pid === 'demo' ? '2026-12-10 20:00' : '',
-        pending: pid === 'demo' ? 1 : 0,
-        answered: pid === 'demo' ? 2 : 0,
+        pending: pid === 'demo' ? (demoAnswered >= 2 ? 0 : 1) : 0,
+        answered: pid === 'demo' ? (demoAnswered >= 2 ? 1 : 0) : 0,
         decisions: pid === 'demo' ? 2 : 0,
         machine: pid === 'demo' ? 1 : 0,
         exclusions: 3,
@@ -3563,6 +3697,9 @@ contextBridge.exposeInMainWorld('tegula', {
   planningOverview: (project) => {
     const pid = String(project || '')
     rec('planningOverview', [pid])
+    const demoAnswers = store.planningDemoAnswers || { q1: { kind: 'pick', k: 'A' } }
+    const demoAnswered = Object.keys(demoAnswers).length
+    const demoDone = demoAnswered >= 2
     return {
       ok: true,
       project: pid,
@@ -3584,9 +3721,9 @@ contextBridge.exposeInMainWorld('tegula', {
         bytes: pid === 'demo' ? 1024 : 0,
         excerpt: pid === 'demo' ? '目标：演示规划；范围：演示项目' : '',
         sections: pid === 'demo' ? [
-          { key: '目标', title: '目标', chars: 80 },
-          { key: '范围', title: '范围', chars: 80 },
-          { key: '里程碑', title: '里程碑', chars: 80 },
+          { key: '目标', title: '目标', chars: 80, text: '把规划页做成项目的主视图：能看见计划、任务、问卷、决定与资料，不再像问卷换了个位置。' },
+          { key: '范围', title: '范围', chars: 80, text: '只改方寸渲染层与规划总览；不动派单链路、不动其他项目仓库。' },
+          { key: '里程碑', title: '里程碑', chars: 80, text: 'M1 计划页可读；M2 任务表可用；M3 已批准卷动作可见。' },
         ] : [],
       },
       soft: {
@@ -3618,13 +3755,30 @@ contextBridge.exposeInMainWorld('tegula', {
           { date: '2026-12-10', category: '发版', what: '装最新版等于变好', why: '用户原话：最新的也很烂' },
         ] : [],
       },
+      cards: (() => {
+        const rows = (store.tasks || []).filter((t) => {
+          const raw = t.project != null ? t.project : (t.fm || {}).project
+          const arr = Array.isArray(raw) ? raw : [raw]
+          return arr.some((x) => String(x || '').trim() === pid)
+        }).map((t) => ({
+          id: String(t.id || ''),
+          title: String(t.title || (t.fm || {}).title || ''),
+          status: String(t.status || (t.fm || {}).status || ''),
+          priority: String(t.priority || (t.fm || {}).priority || ''),
+          assignee: String(t.assignee || (t.fm || {}).assignee || ''),
+          updated: String(t.updated || (t.fm || {}).updated || ''),
+        }))
+        const byStatus = {}
+        for (const r of rows) byStatus[r.status || '未标注'] = (byStatus[r.status || '未标注'] || 0) + 1
+        return { total: rows.length, byStatus, items: rows }
+      })(),
       paths: { decisions: 'E:/demo/task-data/决定.md', exclusions: 'E:/demo/task-data/已排除.md' },
       questionnaires: {
         total: pid === 'demo' ? 1 : 0,
-        pending: pid === 'demo' ? 1 : 0,
-        answered: pid === 'demo' ? 0 : 0,
+        pending: pid === 'demo' ? (demoDone ? 0 : 1) : 0,
+        answered: pid === 'demo' ? (demoDone ? 1 : 0) : 0,
         decks: pid === 'demo' ? [
-          { deck: '1211-demo', title: '演示卷', total: 2, answered: 1, approved: false, voided: false, approvedAt: '' },
+          { deck: '1211-demo', title: '演示卷', total: 2, answered: demoAnswered, approved: false, voided: false, approvedAt: '' },
         ] : [],
       },
     }

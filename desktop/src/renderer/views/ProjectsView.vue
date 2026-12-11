@@ -209,6 +209,10 @@
             <!-- 阻塞源入口（异常才显示）：点进阻塞页签看“卡在谁” -->
             <Button class="ms-blockers" variant="ghost" size="tool" v-if="ctl.pvBlocked[ctl.pvCurrent.id]"
                     @click.stop="ctl.switchView('blockers')">⚠ {{ ctl.pvBlocked[ctl.pvCurrent.id] }} 个阻塞源 · 看卡在谁 →</Button>
+            <!-- 2026-12-11：项目记忆不在这里开子页签；只留一个入口，跳到记忆页的项目记忆子页签。 -->
+            <Button class="ms-memory" variant="ghost" size="tool"
+                    title="这个项目的项目记忆（是什么 / 到哪 / 产物 / 边界 / 下一步）"
+                    @click.stop="ctl.openProjectMemory(ctl.pvCurrent.id)">项目记忆</Button>
             <div class="ody n">
               最近：<b>{{ ctl.pvCurrent.lastActivity ? ctl.relativeTime(ctl.pvCurrent.lastActivity) : '无记录' }}</b>
               <template v-if="ctl.pvLatest[ctl.pvCurrent.id]"> · {{ ctl.pvLatest[ctl.pvCurrent.id]!.title || ctl.pvLatest[ctl.pvCurrent.id]!.id }}</template>
@@ -442,7 +446,8 @@
            数据来自主进程只读聚合（契约 + 任务卡 + 执行日志 + git）；缺值一律“未填”。
            旧三摆法一个字没动，“在途一屏”是新增的第 4 项。 -->
       <TripBoardView v-else-if="ctl.pvView === 'trip'" :ctl="ctl.tripBoardCtl" />
-      <!-- 2026-10-31（0.6.0 P1）：第 8 种摆法 —— 作战计划裁决。 -->
+      <!-- 2026-12-11 H3：旧“作战计划”不再有项目页子页签；只从顶部规划页的
+           “旧作战计划（归档）”进入（阅读规划备忘/草案）。 -->
       <PlanView v-else-if="ctl.pvView === 'plan'" @open-task="ctl.openTaskById"
         @dispatch-stage="ctl.dispatchStage" />
       <!-- ══ ⑨ 层厚度（2026-11-16 · 骨架继承试点第一批）══════════════════════

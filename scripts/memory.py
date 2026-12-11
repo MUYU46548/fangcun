@@ -208,7 +208,9 @@ def skip_dir(name):
     # 两者同编号不同层级，都扫会 id 撞车 + 计数翻倍。v1 素材的职责是被引用当证据。
     if re.match(r'^\d{4}-\d{2}$', name):
         return True
-    return name.startswith('.') or name in ('node_modules', 'evidence')
+    # 2026-12-11：memory/projects/ 是“每项目一页项目记忆”，不是原子 claim；
+    # 扫进来会被当成 v1 格式，把体检拖红。
+    return name.startswith('.') or name in ('node_modules', 'evidence', 'projects')
 
 
 def scan_files():

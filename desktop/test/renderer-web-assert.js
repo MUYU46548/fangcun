@@ -349,9 +349,9 @@
         if (memoRow) {
           memoRow.click()
           await sleep(900)
-          check('★★ 点「规划备忘」直达项目 → 作战计划那一段（不是丢进某个列表让人再找）',
+          check('★★ 点“规划备忘”直达旧作战计划（归档）那一段，不丢备忘',
             !!$('.plan-view'), 'plan-view=' + !!$('.plan-view'))
-          check('★ 作战计划首屏同时点名「规划备忘待读」并给一跳',
+          check('★ 旧作战计划首屏点名“规划备忘待读”并给一跳',
             $$('.plan-view .plan-jump').length > 0,
             $$('.plan-view .plan-jump').map((b) => (b.textContent || '').trim()).join(' | ').slice(0, 120))
           // ⚠ 必须把视图状态还原：否则后面「默认仍是旧的项目墙」这类断言会被这一跳污染成假红
@@ -3483,599 +3483,13 @@
     check('  还原后演示项目的阻塞源入口仍在', (await pickMs('演示项目')) && msSnap().blockers.length === 1,
       JSON.stringify(msSnap().blockers))
 
-    // ══ 项目页第 8 摆法“作战计划”· 投入产出账（0.6.0 P5）══════════════════
-    // 判据：三格都渲染；每个数字同格带“它证明不了什么”；口径声明点名 ai-trace + 外部 agent。
-    // （三格取不到就不渲染那一格 —— 那条在 e2e-waste 的纯逻辑里钉，这里只验真 DOM。）
+    // ══ H3（2026-12-11）：项目页旧“作战计划”子页签已彻底移除 ══
+    // 用户口径：项目页子页签已经太多；旧页归档，不再留入口。
     {
-      const planTab = $$('.pagehead button.vsb').find((x) => (x.textContent || '').indexOf('作战计划') >= 0)
-      check('能点到“作战计划”', !!planTab && (planTab.click(), true),
-        $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim()).join('|'))
-      check('★ “作战计划”摆法渲染出来（PlanView 真挂上）',
-        await waitFor(() => $$('#board.pv .plan-view').length === 1, 5000, '作战计划'))
-      // 2026-12-01（11-29 第 13 条「一堆大大小小的字很丑」）：先量分布，再统一到 3 档。
-      // 只量**正文/标题文本**：按钮有自己的两档尺寸（基座 12 / 11.5，全站共用），
-      // 容器 div 上没有直接文本（`textContent` 会带出子按钮）—— 这两类都不算“一堆字号”。
-      {
-        const counts = new Map()
-        for (const el of $$('.plan-view *')) {
-          if (el.tagName === 'BUTTON' || el.closest('button')) continue
-          const direct = Array.from(el.childNodes || []).some((n) => n.nodeType === 3 && String(n.textContent || '').trim())
-          if (!direct || !el.offsetParent) continue
-          const t = (el.textContent || '').trim()
-          if (!t) continue
-          const fs = getComputedStyle(el).fontSize
-          if (!counts.has(fs)) counts.set(fs, { n: 0, samples: [] })
-          const c = counts.get(fs)
-          c.n++
-          if (c.samples.length < 3) c.samples.push((el.className || el.tagName) + '｜' + t.slice(0, 18))
-        }
-        const dist = Array.from(counts.entries())
-          .sort((a, b) => parseFloat(b[0]) - parseFloat(a[0]))
-          .map(([k, v]) => `${k}×${v.n}（${v.samples.join(' / ')}）`)
-        // 三档：16 = 页标题 / 14 = 正文 / 12 = 次要信息（2026-12-03 字号归并后的五档制子集）。
-        const ALLOWED = new Set(['16px', '14px', '12px'])
-        const sizes = Array.from(counts.keys())
-        check('★★ 作战计划首屏字号 ≤3 档（16 标题 / 14 正文 / 12 次要）',
-          sizes.every((s) => ALLOWED.has(s)) && sizes.length <= 3,
-          dist.join(' | '))
-      }
-      // 2026-12-02（用户：「作战计划页的那堆东西我根本看不懂」）：
-      // 首屏必须自己说清三件事 —— 这页干什么 / 现在哪张卡 / 下一步点哪。
-      // 只断言"有这三块"，不判文案好不好（那要靠人看截图）。
-      {
-        const now = $('.plan-view [data-plan-now]')
-        const nowText = (now && now.textContent) || ''
-        check('★★ 作战计划首屏说清「这页干什么 / 现在哪张 / 下一步点哪」',
-          !!now && /这一页干什么/.test(nowText) && /现在/.test(nowText) && /下一步/.test(nowText),
-          nowText.replace(/\s+/g, ' ').trim().slice(0, 140))
-      }
-      // 2026-12-09（用户拍板：「删除，本来就是废物功能，点进去什么都做不了，
-      // 而且照样不知道项目做到哪里。」）：推进条连同「更多 ▾ → 显示推进条」入口一起下线。
-      // 这里留的是**反向守卫** —— 谁再把它加回来，这条必须红（删掉的东西不许悄悄长回来）。
-      {
-        check('★★ 推进条已删除（看板顶部不再常驻一条「推进」）', !$('[data-progress-strip]'),
-          'strip=' + !!$('[data-progress-strip]'))
-        const moreBtn2 = $$('#views .more-btn')[0]
-        if (moreBtn2) moreBtn2.click()
-        await sleep(300)
-        check('★★ 「更多」菜单里不再有「显示推进条」入口',
-          !$$('.more-pop .more-opt').some((b) => /显示推进条/.test(b.textContent || '')),
-          $$('.more-pop .more-opt').map((b) => (b.textContent || '').trim()).join(' / ').slice(0, 120))
-        if (moreBtn2) moreBtn2.click()
-        await sleep(200)
-        // 2026-12-03（暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」）：
-        // plan-memo 刻意不进任务列表，所以首屏必须点名 + 给一跳（原来入口只在页面最底下）。
-        {
-          const jump = $$('.plan-view .plan-jump').map((b) => (b.textContent || '').trim())
-          check('★★ 首屏点名「规划备忘 / 草案」并给一跳（它们不在看板里，不说等于没有）',
-            jump.length > 0 && jump.some((t) => /规划备忘|草案/.test(t)), jump.join(' | ').slice(0, 140))
-        }
-        // ── 参考区（2026-12-03 第二刀）：三块收成一行 ────────────────────
-        // 用户第三次说"一坨"；判据是**首屏**只留三问 + 阶段卡，而不是把内容删掉。
-        {
-          const ref = $('.plan-view [data-plan-ref]')
-          const body = $('.plan-view [data-plan-ref-body]')
-          check('★★ 草案 / 备忘 / 投入产出账收进「参考」折叠区', !!ref && !!body,
-            'ref=' + !!ref + ' body=' + !!body)
-          check('★★ 参考区默认收起（首屏不再被这三块占满）',
-            !!body && body.offsetParent === null,
-            'offsetParent=' + (body ? String(body.offsetParent) : 'no body'))
-          const head = $('.plan-view [data-plan-ref-head]')
-          check('★ 折叠行写清里面有什么（不是一句"更多"）',
-            !!head && /参考/.test(head.textContent || '') && /(草案|备忘|账)/.test(head.textContent || ''),
-            head ? (head.textContent || '').replace(/\s+/g, ' ').trim() : 'no head')
-          if (head) {
-            head.click()
-            await sleep(300)
-            check('★★ 点折叠行能展开，且三块都在（收起 ≠ 删掉）',
-              body.offsetParent !== null && !!$('.plan-view .plan-drafts')
-              && !!$('.plan-view [data-plan-memos]') && !!$('.plan-view [data-waste-block]'),
-              'visible=' + (body.offsetParent !== null) + ' drafts=' + !!$('.plan-view .plan-drafts')
-              + ' memos=' + !!$('.plan-view [data-plan-memos]') + ' waste=' + !!$('.plan-view [data-waste-block]'))
-            head.click()
-            await sleep(250)
-          }
-          // 首屏那两个跳转要能把它展开（否则"点进去还是看不见"= 假入口）
-          const draftJump = $$('.plan-view .plan-jump').find((b) => /草案/.test(b.textContent || ''))
-          if (draftJump) {
-            draftJump.click()
-            await sleep(400)
-            check('★★ 首屏「N 份草案 →」会把参考区展开（入口不是死的）',
-              body.offsetParent !== null, 'visible=' + (body.offsetParent !== null))
-            if (head) { head.click(); await sleep(250) }
-          }
-        }
-      }
-      // ── 投入产出账（2026-11-15 改：默认收起成一行）────────────────────
-      // 为什么改成"先验收起、再展开验三格"：这一块在首屏占掉近一屏，而它不是这一页的动作
-      // （进来是裁决/推格）。但**收起不等于隐藏**：收起态必须仍给关键读数 + 口径边界。
-      {
-        check('★★ 投入产出账默认收起成一行（首屏要留给阶段卡，账是回头看的参考）',
-          !!$('.plan-view .waste-block') && !!$('.plan-view .waste-block.folded')
-          && $$('.plan-view .waste-cell').length === 0,
-          'folded=' + !!$('.plan-view .waste-block.folded') + ' cells=' + $$('.plan-view .waste-cell').length)
-        const brief = $$('.plan-view .waste-brief-i').map((x) => (x.textContent || '').trim()).join(' · ')
-        check('★★ 收起态仍给关键读数（不是把账藏了）', /花/.test(brief) && /\d/.test(brief), brief.slice(0, 80))
-        const bound = (($('.plan-view .waste-brief-bound') || {}).textContent || '')
-        check('★★ 收起态仍写明口径边界（少占地方 ≠ 少说实话）',
-          /ai-trace/.test(bound) && /外部 agent/.test(bound), bound.slice(0, 120))
-        const toggle = $('.plan-view .waste-toggle')
-        check('★ 有「展开看四格与口径」入口', !!toggle && /展开/.test((toggle.textContent || '')), (toggle || {}).textContent || '')
-        if (toggle) toggle.click()
-        check('★ 点开后三格都渲染（花的 / 产出的 / 被否的）',
-          await waitFor(() => $$('.plan-view .waste-cell').length === 3, 3000, 'waste cells'),
-          $$('.plan-view .waste-cell').length + ' 格')
-        check('★ 展开后口径声明（note）也在', /ai-trace/.test((($('.plan-view .waste-note') || {}).textContent) || ''))
-      }
-
-      // ── 规划草案入口（2026-11-11 · 0.7.0 规划根基）────────────────────
-      // 判据四件：① 草案真读出来（不是写死一段话）；② 齐全的格有提议按钮、缺块的格**没有**；
-      //          ③ 坏草案被点名（不静默）；④ 点提议真走 plansProposeFromDraft 且带澄清卷。
-      // 2026-11-12 第二轮再加一组：**提成时就地改三块** —— 改完缺块跟着变、能提得了、
-      //          提交只带改过的块（`patch`），且草案文件不被改（那条在 e2e-plan-drafts 里逐字节钉）。
-      {
-        check('★★ 作战计划页有「草案」块（此前草案只在文件里，界面看不见）',
-          !!(await waitFor(() => !!$('#board.pv .plan-drafts'), 4000, 'plan-drafts')))
-        // ⚠ 2026-11-25 **改判**（卡 `a399b8e2`）：此前是「按项目分组、默认收起」
-        //   —— 那是 2026-11-12 为治"一坨文字"做的。但暮雨 11-19 反过来了：
-        //   「fangcun-base 那一组**太难找了，三分钟才打开**」—— 分组逼他先猜项目、再展开组，
-        //   找一份指定草案要 3 层。现在改成**一份草案一行、全部平铺**（阶段仍在行内折叠）。
-        //   ⚠ 但 11-12 那条的**本意必须继续钉住**：阶段默认收起。
-        //     平铺的是"行"，不是"每份摊 5 格" —— 否则"一坨文字"会原样回来。
-        //     （换摆法时最容易丢的就是旧约束，所以这条单独留着。）
-        check('★★ 草案一份一行、全部平铺（不用先猜项目、也不用展开组）',
-          $$('#board.pv [data-pd-row]').length >= 1 && $$('#board.pv .pd-group').length === 0,
-          'rows=' + $$('#board.pv [data-pd-row]').length + ' 旧分组结构=' + $$('#board.pv .pd-group').length)
-        check('★★ 阶段仍默认收起（平铺的是"行"，不是"每份摊 5 格"）',
-          $$('#board.pv .pd-stage').length === 0,
-          'stages=' + $$('#board.pv .pd-stage').length)
-        check('★★ 每行自带「文件名 / 格数 / 可不可提」三项（少了就等于没入口）',
-          $$('#board.pv [data-pd-row]').length > 0
-          && $$('#board.pv [data-pd-row]').every((r) => !!r.querySelector('.pd-head b')
-            && /\d+ 格/.test(((r.querySelector('.pd-meta') || {}).textContent) || '')
-            && !!(r.querySelector('.pd-ok') || r.querySelector('.pd-miss'))),
-          $$('#board.pv [data-pd-row]').map((r) => ((r.querySelector('.pd-head') || {}).textContent || '').trim()).join(' | ').slice(0, 200))
-        check('★ 可提成的那一行露出「提成齐的 N 格」批量入口（5 格不该点 5 次）',
-          $$('#board.pv [data-pd-row]').some((r) => /提成齐的 \d+ 格/.test(r.textContent || '')),
-          $$('#board.pv [data-pd-row]').map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim()).join(' | ').slice(0, 200))
-        // 一行一个开关：把每一行的阶段都展开（原来只点一个组头）
-        for (const b of $$('#board.pv [data-pd-row] button')) {
-          if (/展开阶段/.test((b.textContent || '').trim())) b.click()
-        }
-        check('★ 点「展开阶段」后阶段行才出现',
-          !!(await waitFor(() => $$('#board.pv .pd-stage').length >= 1, 3000, '草案展开')),
-          'stages=' + $$('#board.pv .pd-stage').length)
-        const stageRow = (id) => $$('#board.pv .pd-stage').find(
-          (x) => ((x.querySelector('.pd-sid') || {}).textContent || '').trim() === id)
-        const rowBtns = (id) => Array.prototype.slice.call((stageRow(id) || { querySelectorAll: () => [] }).querySelectorAll('button'))
-        const rowBtn = (id, re) => rowBtns(id).find((b) => re.test((b.textContent || '').trim()))
-        // 按钮数按“格子”数，不按总数：每格恒有「✎ 改一下」，另加「提成」与否才是判据
-        // ⚠ 2026-11-25：原来这里断言 `.pd-stage === 2` —— 那是**旧 DOM 的形状假设**
-        //   （"点开一个项目组，里面正好两格"）。平铺之后阶段总数取决于夹具里有几份草案，
-        //   拿总数当判据会让"多一份草案"看起来像回归。真正要判的是
-        //   **齐全那格有按钮、缺块那格没有**，所以改成点名 P12 / P13 两行。
-        check('★★ 齐全那格给「提成阶段卡」按钮，缺块那格**不给**（缺块提进去也冻结不了）',
-          !!stageRow('P12') && !!stageRow('P13')
-          && !!rowBtn('P12', /提成阶段卡/) && !rowBtn('P13', /提成阶段卡/),
-          'stages=' + $$('#board.pv .pd-stage').length
-          + ' P12=' + rowBtns('P12').map((b) => (b.textContent || '').trim()).join(',')
-          + ' P13=' + rowBtns('P13').map((b) => (b.textContent || '').trim()).join(','))
-        check('★ 每格都有「✎ 改一下」（提成前就地改三块的入口）',
-          !!rowBtn('P12', /改一下/) && !!rowBtn('P13', /改一下/),
-          rowBtns('P13').map((b) => (b.textContent || '').trim()).join(','))
-        check('★ 缺哪几块直接写在行上（照抄点 / 判据）',
-          /缺 .*照抄点.*判据/.test((stageRow('P13') || {}).textContent || ''),
-          ((stageRow('P13') || {}).textContent || '').trim())
-        check('★ 坏草案在划线下列出来（不静默丢）',
-          /坏草案/.test(($('#board.pv .pd-broken') || {}).textContent || ''),
-          (($('#board.pv .pd-broken') || {}).textContent || '').trim())
-        check('★ 澄清卷下拉带上了「没卷不给提」的缘故',
-          !!$('#board.pv .pd-sel') && (($('#board.pv .pd-hint') || {}).textContent || '').length > 0,
-          (($('#board.pv .pd-hint') || {}).textContent || '').trim())
-
-        // ── 就地改三块（2026-11-12）────────────────────────────────────
-        // 编辑框默认收起（草案块要“一眼看完还能不能提”，不该一进来就摊三个大框）
-        check('★ 编辑框默认收起（默认摊开会把待裁决清单压到屏幕外）',
-          $$('#board.pv .pd-edit').length === 2
-          && $$('#board.pv .pd-edit').every((e) => e.style.display === 'none'),
-          $$('#board.pv .pd-edit').map((e) => e.style.display).join('|'))
-
-        // 展开缺块那格 → 框里铺的必须是草案原文（不是空白框）
-        const editBtn = rowBtn('P13', /改一下/)
-        if (editBtn) editBtn.click()
-        await sleep(400)
-        const ed13 = $(`#board.pv .pd-edit[data-pd-edit="P13"]`)
-        const ta13 = ed13 ? Array.prototype.slice.call(ed13.querySelectorAll('textarea')) : []
-        check('★★ 点「改一下」展开该格的编辑框，且带草案原文（三个框：技术方案 / 照抄点 / 判据）',
-          !!ed13 && ta13.length === 3 && ta13[0].value.indexOf('只有技术方案') >= 0,
-          ta13.length ? JSON.stringify(ta13.map((t) => t.value.slice(0, 18))) : '(没有编辑框)')
-
-        // 在「判据」框里补一条 → 缺块提示必须跟着变（缺的少一项）
-        const typeIn = (el, v) => {
-          el.value = v
-          el.dispatchEvent(new Event('input', { bubbles: true }))
-        }
-        const missOf = (id) => {
-          const r = stageRow(id)
-          return r ? ((r.querySelector('.pd-miss') || {}).textContent || '').trim() : ''
-        }
-        if (ta13[2]) typeIn(ta13[2], 'cmd: node scripts/test/e2e-plan-drafts.cjs')
-        await sleep(400)
-        check('★★ 在框里补了判据 → 行上的「缺什么」跟着变（还缺照抄点，判据不再报缺）',
-          /照抄点/.test(missOf('P13')) && !/判据/.test(missOf('P13')),
-          missOf('P13'))
-
-        // 再把照抄点表补上 → 三块齐全，提成按钮当场出现
-        if (ta13[1]) typeIn(ta13[1], '| 项 | 来源 | 原文 |\n|---|---|---|\n| 闭环机检 | docs/x.md | num: 9/0 |')
-        await sleep(500)
-        check('★★ 三块补齐后「提成阶段卡」按钮当场出现（判缺块用的是改后的内容，不是草案原文）',
-          !!rowBtn('P13', /提成阶段卡/) && !!$('#board.pv .pd-ok'),
-          ((stageRow('P13') || {}).textContent || '').trim())
-        check('★ 行上标出「已改：照抄点 / 判据」（改了哪几块看得见）',
-          /已改：.*照抄点.*判据/.test((stageRow('P13') || {}).textContent || ''),
-          ((stageRow('P13') || {}).textContent || '').trim())
-
-        // 点提成 → 提交的 patch 只带改过的两块（技术方案没动就不该出现在载荷里）
-        window.__fcTest.reset()
-        const propBtn = rowBtn('P13', /提成阶段卡/)
-        if (propBtn) propBtn.click()
-        check('★★ 提成时把改动随载荷交上去（走同一条 plansProposeFromDraft，不新开通道）',
-          await waitFor(() => window.__fcTest.callCount('plansProposeFromDraft') > 0, 4000, 'proposeFromDraft(patch)'),
-          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'plansProposeFromDraft').map((c) => c.args)))
-        check('★★ 载荷里只带**改过**的块：有照抄点与判据、没有技术方案（没改的不传）',
-          window.__fcTest.calls().some((c) => {
-            const p = c.name === 'plansProposeFromDraft' && c.args && c.args[0] && c.args[0].patch
-            return p && Array.isArray(p.copyRows) && Array.isArray(p.criteria) && p.approach === undefined
-          }),
-          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'plansProposeFromDraft').map((c) => c.args)))
-        check('★ 提成成功后的回执说清「提成时改过哪几块」',
-          await waitFor(() => /改过/.test(($('#board.pv .pd-msg') || {}).textContent || ''), 4000, 'pd-msg'),
-          (($('#board.pv .pd-msg') || {}).textContent || '').trim())
-
-        // 齐全那格：不改任何东西 → 载荷里不该有 patch（否则等于每次提成都说“我改过”）
-        window.__fcTest.reset()
-        const propP12 = rowBtn('P12', /提成阶段卡/)
-        if (propP12) propP12.click()
-        await sleep(900)
-        check('★★ 一个字都没改就提成 → 载荷里没有 patch（不许凭空说“改过”）',
-          window.__fcTest.calls().some((c) => c.name === 'plansProposeFromDraft'
-            && c.args && c.args[0] && c.args[0].patch === undefined),
-          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'plansProposeFromDraft').map((c) => c.args)))
-        check('★ 提交的仍是 (草案文件, 阶段号, 卷名)，不是整个 DOM 文本',
-          window.__fcTest.calls().some((c) => c.name === 'plansProposeFromDraft'
-            && c.args && c.args[0] && /\.md$/.test(String(c.args[0].draft))
-            && /^P\d+$/.test(String(c.args[0].stageId)) && String(c.args[0].deck).length > 0),
-          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'plansProposeFromDraft').map((c) => c.args)))
-      }
-      // ── 规划备忘（2026-11-26）──────────────────────────────────────────
-      // 用户拍板：定向规划需要「规划备忘」，任务卡承载不了。这里验四件：
-      // ① 真有这一段（不是只写了 IPC）；② 待读/已采纳都列出来；
-      // ③ 「看正文」真展开（长文不常驻）；④ 「采纳」真走 plansMemoStatus，且行上状态跟着变。
-      {
-        window.__fcTest.reset()
-        await waitFor(() => $$('.plan-view [data-plan-memos]').length > 0, 4000, 'plan-memos')
-        const memoBox = $('.plan-view [data-plan-memos]')
-        check('★★ 作战计划页有「规划备忘」段（定向规划的产物有家）', !!memoBox,
-          (($('.plan-view') || {}).textContent || '').slice(-160))
-        const rows = $$('.plan-view [data-plan-memo]')
-        check('★ 两条备忘都列出来（待读 + 已采纳，不是只显示待读）', rows.length === 2,
-          rows.map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim()).join(' | ').slice(0, 200))
-        if (rows.length) {
-          const t0 = (rows[0].textContent || '').replace(/\s+/g, ' ')
-          check('★ 行上写明状态 / 模式 / 项目（缺一项就等于没标签）',
-            /待读/.test(t0) && /定向/.test(t0) && /fangcun-base/.test(t0), t0.slice(0, 120))
-          const btn = (row, re) => Array.prototype.slice.call(row.querySelectorAll('button'))
-            .find((b) => re.test((b.textContent || '').trim())) || null
-          const readBtn = btn(rows[0], /看正文/)
-          check('★ 每条备忘有「看正文」入口', !!readBtn)
-          if (readBtn) readBtn.click()
-          await sleep(180)
-          const body = $('.plan-view [data-plan-memo-body="memo-orient-1"]')
-          check('★ 点「看正文」才展开正文（长文不该一直占屏）',
-            !!body && body.style.display !== 'none' && /检索质量/.test(body.textContent || ''),
-            body ? body.style.display + ' / ' + (body.textContent || '').slice(0, 80) : 'no body')
-          const adopt = btn(rows[0], /^(采纳)$/)
-          check('★ 待读的备忘有「采纳」入口（已采纳的那条不该再给）',
-            !!adopt && !btn(rows[1], /^(采纳)$/))
-          if (adopt) adopt.click()
-          check('★★ 点「采纳」真走 plansMemoStatus，带 id + 已采纳',
-            await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'plansMemoStatus'
-              && c.args && c.args[0] && c.args[0].id === 'memo-orient-1' && c.args[0].status === '已采纳'), 4000, 'plansMemoStatus'),
-            JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'plansMemoStatus').map((c) => c.args)))
-          check('★ 采纳后行上状态真的变成「已采纳」（不是只发 IPC 不改界面）',
-            await waitFor(() => {
-              const r = $$('.plan-view [data-plan-memo="memo-orient-1"]')[0]
-              return !!r && /已采纳/.test(r.textContent || '')
-            }, 4000, '采纳回写'),
-            (($('.plan-view [data-plan-memo="memo-orient-1"]') || {}).textContent || '').slice(0, 120))
-        }
-      }
-      const cells = $$('.plan-view .waste-cell')
-      check('★★ 每个数字节点同格带“它证明不了什么”',
-        cells.length === 3 && cells.every((c) => {
-          const cav = c.querySelector('.waste-caveat')
-          return !!c.querySelector('.waste-value') && !!cav && /它证明不了什么/.test(cav.textContent || '')
-        }),
-        cells.map((c) => ((c.querySelector('.waste-caveat') || {}).textContent || '').slice(0, 20)).join(' | '))
-      const note = ($('.plan-view .waste-note') || {}).textContent || ''
-      check('★★ 页面口径声明点名 ai-trace + 外部 agent',
-        /ai-trace/.test(note) && /外部 agent/.test(note), note.slice(0, 120))
-      // ── P4 界面入口（2026-11-02）：跑判据 / 推进这一格 ─────────────────
-      // 判据：两个按钮真在；点了真调通道（参数对）；结果块逐条三态；
-      //       被闸门挡下时说人话（“判据没过”而不是"出错了"）。
-      const stageBox = (id) => $$('.plan-view .plan-stage').find(
-        (x) => (((x.querySelector('.plan-id') || {}).textContent) || '').trim() === id)
-      const stageBtn = (id, label) => {
-        const box = stageBox(id)
-        if (!box) return null
-        return Array.prototype.slice.call(box.querySelectorAll('button'))
-          .find((b) => (b.textContent || '').indexOf(label) >= 0) || null
-      }
-      // 待裁决清单（2026-11-02）：暮雨“待裁决的东西在哪里？没看见”
-      // 2026-12-06：首屏重做成「现在」卡后，当前待裁决阶段就长在首屏里（不再重复一条清单）；
-      // 有**多张**待裁决时，下面仍保留 .plan-pending 清单。两种形态都认。
-      const pendingBar = $('.plan-view .plan-pending')
-      const heroNow = $('.plan-view [data-plan-now]')
-      const heroPending = !!heroNow && /待裁决/.test(heroNow.textContent || '')
-      check('★★ 作战计划页顶部有“待裁决 N 张”清单（不再只藏在状态胶囊里）',
-        !!pendingBar || heroPending,
-        pendingBar ? (pendingBar.textContent || '').slice(0, 60) : (heroPending ? '首屏「现在」卡在说待裁决' : '没有 .plan-pending / 首屏也没说'))
-      const pendingItems = $$('.plan-view .plan-pending-item')
-      check('★ 清单逐张列出（夹具 1 张待裁决 → 1 个可点条目）',
-        pendingItems.length === 1 || (!!heroNow && /P1/.test(heroNow.textContent || '')),
-        pendingItems.length + ' 项' + (heroNow ? ' / 首屏=' + /P1/.test(heroNow.textContent || '') : ''))
-
-      // ── 阶段卡默认折叠（2026-11-14 · 长 Loop P2-2）─────────────────────
-      // 为什么必须钉：真数据 fangcun-base 有 12 个阶段、每阶段 15–22 行正文，
-      // 全部铺开 466 行 —— 滚一屏看不完一张卡，这就是"一坨文字"的量化来源。
-      // 规则：**待裁决 / 已冻结 → 默认展开**（前者要人做决定、后者是施工依据），
-      //      其余（完成 / 未填状态）→ 默认收起成一行摘要。
-      // ⚠ 已完成的折叠是 2026-11-08 就有的（showDone），这里验的是**新增那一半**。
-      {
-        const boxOf = (id) => $$('.plan-view .plan-stage').find(
-          (x) => (((x.querySelector('.plan-id') || {}).textContent) || '').trim() === id)
-        const p0 = boxOf('P0')   // 夹具里 P0 是「已冻结」
-        const p1 = boxOf('P1')   // 夹具里 P1 是「待裁决」
-        check('★★ 已冻结的阶段卡**默认展开**（三块施工依据不该被折叠藏起来）',
-          !!p0 && !!p0.querySelector('.plan-block'), p0 ? 'blocks=' + p0.querySelectorAll('.plan-block').length : '没有 P0')
-        check('★★ 待裁决的阶段卡**默认展开**（那是要人做决定的地方，不该再点一次）',
-          !!p1 && !!p1.querySelector('.plan-block'), p1 ? 'blocks=' + p1.querySelectorAll('.plan-block').length : '没有 P1')
-        check('★ 展开态的卡上有「收起」入口（展开之后得能收回去）',
-          !!p0 && !!Array.prototype.slice.call(p0.querySelectorAll('.plan-fold-hint'))
-            .find((x) => (x.textContent || '').indexOf('收起') >= 0),
-          p0 ? Array.prototype.slice.call(p0.querySelectorAll('.plan-fold-hint')).map((x) => (x.textContent || '').trim()).join('|') : '')
-        // 第二个项目的 P0 是「完成」→ 应默认收起成一行（那条折叠 11-08 就有，别被这轮改坏）
-        const doneBoxes = $$('.plan-view .plan-stage.done')
-        check('★ 已完成的卡仍默认收起（2026-11-08 的规则没被这轮改坏）',
-          doneBoxes.length >= 1 && doneBoxes.every((b) => !b.querySelector('.plan-block')),
-          'done=' + doneBoxes.length)
-        // 2026-12-02（暮雨：「点了不会展开」）：**点标题那一行**必须能展开。
-        // 原来只有标题下面那行灰字可点 —— 用户点的却是标题，于是"点了毫无反应"。
-        // 这里点已完成那张的标题行：既要开总闸、又要展开这一张（一次点开，不是两次）。
-        const doneHead = doneBoxes.length ? doneBoxes[0].querySelector('.plan-stage-head') : null
-        check('★ 标题行本身可点（带 role=button，不是只有下面那行灰字能点）',
-          !!doneHead && doneHead.getAttribute('role') === 'button', doneHead ? doneHead.outerHTML.slice(0, 80) : '无')
-        if (doneHead) {
-          doneHead.click()
-          await sleep(300)
-          const opened = $$('.plan-view .plan-stage.done').filter((b) => b.querySelector('.plan-block')).length
-          check('★★ 点已完成那张的标题行 → 内容直接打开（一次点开，不用点两遍）',
-            opened >= 1, 'opened=' + opened)
-        }
-      }
-
-      check('★ 条目点名阶段号（点了能跳过去，不是一句光话）',
-        /P1/.test((pendingItems[0] || {}).textContent || (heroNow ? heroNow.textContent : '') || ''),
-        ((pendingItems[0] || {}).textContent) || (heroNow ? (heroNow.textContent || '').slice(0, 80) : ''))
-
-      // ── 判据可读化（2026-11-15 暮雨第 1 条）─────────────────────────────
-      // 原话：「项目里面我看不懂的“判据”依然存在，依然界面一坨，信息堆一堆，
-      //        结果就是什么都看不懂，用户直接不看。」
-      // 判据不是"要不要显示"，而是**显示成什么样**：
-      //   · 每条必须有一句人话（`cmd: echo ok` → 「跑通这条命令：echo ok」）；
-      //   · 机器语法**不许删**（验收凭据），但降到小字；
-      //   · 一次超过 3 条要折，并写明还有几条 —— 折叠不许变成隐藏。
-      {
-        const boxP0 = $$('.plan-view .plan-stage').find(
-          (x) => (((x.querySelector('.plan-id') || {}).textContent) || '').trim() === 'P0')
-        const crit = boxP0 ? [...boxP0.querySelectorAll('.plan-crit-li')] : []
-        check('★★ 判据逐条给出**人话**（不是只有机器语法）',
-          crit.length > 0 && crit.every((li) => ((li.querySelector('.plan-crit-plain') || {}).textContent || '').trim().length > 4),
-          '条=' + crit.length + ' 首条=' + (crit[0] ? ((crit[0].querySelector('.plan-crit-plain') || {}).textContent || '') : '无'))
-        check('★★ 机器语法**仍然保留**（验收凭据不许被译文替代）',
-          crit.length > 0 && crit.every((li) => /^[a-zA-Z]+\s*[:：]/.test(((li.querySelector('.plan-crit-raw') || {}).textContent || '').trim())),
-          '首条原文=' + (crit[0] ? ((crit[0].querySelector('.plan-crit-raw') || {}).textContent || '') : '无'))
-        // 翻译是否**真的翻了**（不是把人话写成原文的副本）
-        const plainTxt = crit.map((li) => ((li.querySelector('.plan-crit-plain') || {}).textContent || '').trim())
-        check('★★ 译文不是原文副本（`cmd:` 那条应译成“跑通这条命令…”）',
-          plainTxt.some((s) => s.indexOf('跑通这条命令') >= 0 || s.indexOf('必须出现') >= 0 || s.indexOf('得存在') >= 0),
-          JSON.stringify(plainTxt))
-        // 判据多时要折叠：夹具 P0 有 3 条 → 不折；这里验**折叠条机制存在**（有 .plan-crit-more 时不报错）
-        const more = boxP0 ? boxP0.querySelector('.plan-crit-more') : null
-        check('   折叠条的文案里带条数（出现时必须说清还有几条，不许只说“更多”）',
-          !more || /还有 \d+ 条|收起判据/.test((more.textContent || '')), more ? (more.textContent || '') : '（本夹具 3 条，不折）')
-
-        // 跑判据之后：结果行也必须先给人话（第一列不再是机器语法）
-        const runBox = boxP0 ? boxP0.querySelector('.plan-run') : null
-        if (runBox) {
-          const items = [...runBox.querySelectorAll('.plan-run-item')]
-          check('★★ 判据结果行也给**人话**一列（不只 tag + 原文）',
-            items.length > 0 && items.every((li) => ((li.querySelector('.plan-run-plain') || {}).textContent || '').trim().length > 4),
-            '行=' + items.length)
-        }
-      }
-
-      if (pendingItems[0]) pendingItems[0].click()
-      await sleep(250)
-      check('★ 点条目不炸（滚动到那张卡）', $$('.errbar').length === 0,
-        ((($('.errbar-msg') || {}).textContent) || '').slice(0, 80))
-
-      // ── UI 基座 · 批 4 第一刀（2026-11-11）：作战计划的裁决动作换到 ui/Button ──
-      // 迁完的判据与待办那边同一条：**几何不许动**。`.plan-acts button { height: 28px }` 是
-      // 元素选择器（0,1,1），比 Button 的工具类（0,1,0）高，所以 28 这一档必须原样保留；
-      // 换组件后若某一枚掉到 24（= sm）或 34（= md），这一行就会高低不齐。
-      {
-        // 2026-12-06：首屏重做后，真正露在外面的裁决动作在 `.plan-hero-acts`；
-        // 全部阶段默认收起（display:none → 高度 0），所以量首屏这一组。
-        const heroActs = $('.plan-view .plan-hero-acts')
-        const acts = heroActs ? [...heroActs.querySelectorAll('button')] : []
-        const hs = acts.map((b) => Math.round(b.getBoundingClientRect().height * 10) / 10)
-        check('★ 作战计划的裁决动作仍是 28 高（.plan-acts button 那档没被基座的 24/34 带走）',
-          acts.length >= 3 && hs.every((v) => Math.abs(v - 28) < 0.6), JSON.stringify({ n: acts.length, hs }))
-      }
-
-      // ── UI 基座 · success 变体（2026-11-12，卡《缺 bare/success/xl》变体二）──
-      // 为什么单列一条：这四处原来是手搓 `<button class="ok …">`，迁移的**唯一理由**是
-      // “基座没有表示成功态的变体，换 primary 会把‘通过’变成品牌色”。所以判据必须是
-      // **它真的绿**（不是被判成 primary 的紫/被 ghost 的白底），且**几何没变**。
-      // 反例自证：若有人把 variant 写成 primary，下面第一条当场红（底色变成品牌色）。
-      {
-        const pass = $('.plan-view .plan-acts .plan-act-pass')
-        const cs = pass ? getComputedStyle(pass) : null
-        const successVar = getComputedStyle(document.documentElement).getPropertyValue('--ui-success').trim()
-        const probe = document.createElement('div')
-        probe.style.background = successVar || 'transparent'
-        document.body.appendChild(probe)
-        const want = getComputedStyle(probe).backgroundColor
-        probe.remove()
-        check('★★ 「✓ 通过（冻结）」用的是 success 变体（底色 = --ui-success，不是品牌色/白底）',
-          !!cs && !!want && cs.backgroundColor === want,
-          cs ? JSON.stringify({ 实际: cs.backgroundColor, 期望: want, token: successVar }) : '(没找到 .plan-act-pass)')
-        check('★ success 变体的字是白的（白字压绿底，与老 .ok 同一个口径）',
-          !!cs && cs.color === 'rgb(255, 255, 255)', cs ? cs.color : '(none)')
-        check('★ 换个变体不等于换尺寸：仍是 28 高（迁移前 .ok 也是 28）',
-          !!pass && Math.abs(pass.getBoundingClientRect().height - 28) < 0.6,
-          pass ? String(Math.round(pass.getBoundingClientRect().height * 10) / 10) : '(none)')
-      }
-
-      // ── 按项目筛（2026-11-05 暮雨第 1 条）────────────────────────────
-      // 原话两问：“是否默认显示所有项目的内容？是否支持按项目进行筛选？项目是天然的隔离单元。”
-      // 前半答“是”（数据层一次读全，界面从不筛项目）；后半此前是**没有**。
-      // 判据：① 默认两个项目的卡都在 ② bar 上有两个项目 + 全部
-      //      ③ 点一个项目只留它的卡 ④ 点“全部”回来（反例自证：不点就看不到全部）
-      {
-        const docTitles = () => $$('.plan-view .plan-doc .plan-doc-head b').map((b) => (b.textContent || '').trim())
-        const bar = $('.plan-view .plan-projbar')
-        check('★★ 计划页有“按项目”筛（此前只有一条长页，翻到自己那张全靠滚）', !!bar,
-          bar ? (bar.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60) : '没有 .plan-projbar')
-        check('★ 默认显示**所有项目**的计划卡（加筛选不改旧默认）',
-          docTitles().length === 2, 'docs=' + docTitles().join(' | '))
-        const chips = $$('.plan-view .plan-proj-chip')
-        check('★ 筛选条上有“全部”+ 每个有卡的项目（夹具 2 个项目 → 3 个 chip）',
-          chips.length === 3, chips.map((c) => (c.textContent || '').replace(/\s+/g, '').trim()).join(','))
-        const chipOf = (txt) => chips.find((c) => (c.textContent || '').indexOf(txt) >= 0)
-        const c2 = chipOf('第二个项目')
-        if (c2) { c2.click(); await sleep(300) }
-        const after = docTitles()
-        check('★★ 点某个项目 → 只剩这个项目的计划卡',
-          after.length === 1 && /第二个项目/.test(after[0]), 'after=' + after.join(' | '))
-        check('   反例自证：筛之前确实两张都在（所以“只剩一张”是筛出来的，不是本来就没有）',
-          after.length < 2)
-        // 2026-11-25：**记住选择**（暮雨问卷 `方寸-p0-1-规划与决策-三处岔口` 选 A 的验收线：
-        //   "筛完没把选择写进 prefs（重开就丢）= 违约"）。原来 `projFilter` 是 `ref('')`，
-        //   每次进门都回到全部 —— 筛了等于白筛。
-        check('★★ 选完的项目写进 UI 偏好（重开还记得，不用每次再筛一遍）',
-          (() => {
-            try {
-              return JSON.parse(String(localStorage.getItem('fc_plan_project') || 'null')) === '第二个项目'
-            } catch { return false }
-          })(),
-          'pref=' + String(localStorage.getItem('fc_plan_project')))
-        const allChip = chipOf('全部')
-        if (allChip) { allChip.click(); await sleep(300) }
-        check('★ 点“全部”回到两张（筛选是可逆的，不是单程）',
-          docTitles().length === 2, 'back=' + docTitles().join(' | '))
-      }
-
-      check('★ 每张阶段卡都有“跑判据”“推进这一格”（P4 不再是只有数据层的死功能）',
-        !!stageBtn('P0', '跑验收') && !!stageBtn('P0', '确认这一段做完')
-        && !!stageBtn('P1', '跑验收') && !!stageBtn('P1', '确认这一段做完'),
-        $$('.plan-view .plan-stage').length + ' 张卡')
-
-      const p0Run = stageBtn('P0', '跑验收')
-      if (p0Run) p0Run.click()
-      check('★ 点“跑判据”真调 plansChecks，参数带 file + stageId',
-        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'plansChecks'
-          && c.args && c.args[0] && c.args[0].file === 'demo.md' && c.args[0].stageId === 'P0'), 6000, 'plansChecks'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'plansChecks').map((c) => c.args)))
-      check('★ 结果块渲染出来（不是点了没反应）',
-        await waitFor(() => !!stageBox('P0') && !!stageBox('P0').querySelector('.plan-run'), 5000, 'plan-run'))
-      const p0RunBox = stageBox('P0') ? stageBox('P0').querySelector('.plan-run') : null
-      check('★ 逐条判据都有三态标（2 条 → 2 行，每行都写着状态）',
-        !!p0RunBox && p0RunBox.querySelectorAll('.plan-run-item').length === 2
-        && Array.prototype.slice.call(p0RunBox.querySelectorAll('.plan-run-item'))
-          .every((li) => /\S/.test(((li.querySelector('.plan-run-tag') || {}).textContent) || '')),
-        p0RunBox ? p0RunBox.querySelectorAll('.plan-run-item').length + ' 条' : '没有结果块')
-      check('★★ 闸门结论是照抄主进程的（界面不自己算）：head 含“全过”',
-        !!p0RunBox && /全过/.test(((p0RunBox.querySelector('.plan-run-head') || {}).textContent) || ''),
-        p0RunBox ? ((p0RunBox.querySelector('.plan-run-head') || {}).textContent || '').slice(0, 80) : '')
-
-      const p1Run = stageBtn('P1', '跑验收')
-      if (p1Run) p1Run.click()
-      check('★ 判据没过的格子：结果块标红，head 说“不许跨格”',
-        await waitFor(() => {
-          const b = stageBox('P1') && stageBox('P1').querySelector('.plan-run')
-          return !!b && b.classList.contains('bad')
-            && /不许跨格/.test(((b.querySelector('.plan-run-head') || {}).textContent) || '')
-        }, 6000, 'P1 结果块'),
-        stageBox('P1') && stageBox('P1').querySelector('.plan-run')
-          ? (stageBox('P1').querySelector('.plan-run').textContent || '').slice(0, 80) : '没有')
-
-      const p1Go = stageBtn('P1', '确认这一段做完')
-      if (p1Go) p1Go.click()
-      check('★ 点“推进这一格”真调 plansAdvance，参数带 file + stageId',
-        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'plansAdvance'
-          && c.args && c.args[0] && c.args[0].stageId === 'P1'), 6000, 'plansAdvance'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'plansAdvance').map((c) => c.args)))
-      check('★★ 被闸门挡下时说人话：“没推进 / 判据没过 / 打回理由已写进卡里”',
-        await waitFor(() => {
-          const m = ((($('.plan-view .plan-msg') || {}).textContent) || '')
-          return /没推进/.test(m) && /判据没过/.test(m) && /打回理由/.test(m)
-        }, 6000, 'msg'),
-        ((($('.plan-view .plan-msg') || {}).textContent) || '').slice(0, 120))
-
-      const p0Go = stageBtn('P0', '确认这一段做完')
-      if (p0Go) p0Go.click()
-      check('★★ 判据全过：推进成功，界面说“已推进”',
-        await waitFor(() => /已推进/.test(((($('.plan-view .plan-msg') || {}).textContent) || '')), 6000, 'msg'),
-        ((($('.plan-view .plan-msg') || {}).textContent) || '').slice(0, 120))
-
-      // 2026-11-03 暮雨：狂点“通过”没有任何视觉反馈 —— 点完必须看得见回执，
-      // 并顺手给“记成决策卡”（决策没人提醒记的入口之一）。
-      const p1Pass = stageBtn('P1', '通过（冻结）')
-      if (p1Pass) p1Pass.click()
-      check('★★ 点“通过”后顶部出现回执（已冻结 P1），不是只有页面底部一行字',
-        await waitFor(() => {
-          const t = ((($('.plan-view .plan-recent') || {}).textContent) || '')
-          return /已冻结/.test(t) && /P1/.test(t)
-        }, 5000, 'plan-recent'),
-        ((($('.plan-view .plan-recent') || {}).textContent) || '').slice(0, 100))
-      check('★★ 冻结后按钮变成“已冻结”并禁用（不再让人反复点）',
-        await waitFor(() => {
-          const box = stageBox('P1')
-          const b = box && Array.prototype.slice.call(box.querySelectorAll('button'))
-            .find((x) => /已冻结/.test(x.textContent || ''))
-          return !!b && b.disabled === true
-        }, 4000, 'p1 pass btn'),
-        stageBox('P1') ? stageBox('P1').querySelector('.plan-act-pass').outerHTML.slice(0, 120) : 'no P1')
-      const decBtn = $('.plan-view .plan-recent')
-        ? Array.prototype.slice.call($('.plan-view .plan-recent').querySelectorAll('button'))
-          .find((b) => /记成决策卡/.test(b.textContent || ''))
-        : null
-      if (decBtn) decBtn.click()
-      check('★★ “记成决策卡”真调 decisionAdd（内容点名 P1，项目/出处预填）',
-        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'decisionAdd'
-          && c.args && c.args[0] && /P1/.test(String(c.args[0].内容 || ''))
-          && c.args[0].项目 && c.args[0].出处), 5000, 'decisionAdd'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'decisionAdd').map((c) => c.args)))
-      check('★ 记完回执改成“已记决策卡 D-004”',
-        await waitFor(() => /已记决策卡/.test(((($('.plan-view .plan-recent') || {}).textContent) || '')), 4000, 'decision done'),
-        ((($('.plan-view .plan-recent') || {}).textContent) || '').slice(0, 100))
-      // 裁决会改夹具状态；恢复原形，后面的每日推进面还要靠“P1 待裁决”
-      window.__fcTest.resetPlanDocs?.()
-
-      const mTab = $$('.pagehead button.vsb').find((x) => (x.textContent || '').indexOf('主从') >= 0)
-      if (mTab) { mTab.click(); await sleep(300) }
+      const tabs = $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim())
+      check('★★ 项目页不再有“旧作战计划（归档）”子页签',
+        !tabs.some((t) => /作战计划/.test(t)), tabs.join('|'))
+      check('★★ 旧 plan 摆法不再渲染 PlanView（不是只把文字改名）', !$('.plan-view'))
     }
 
     // ══ 项目页签 · 第 4 摆法“在途一屏”（2026-10-05 Q2 · 立项契约 ② 验收线之①）══
@@ -7573,6 +6987,11 @@
       // ── 需求锁定书（2026-12-01）：已批准 → 一页下游依据（已锁定 / 未决分开）──
       {
         window.__fcTest.reset()
+        check('★★ 已批准卷首屏常驻“审计 / 需求锁定书 / 作废整卷”动作条（2026-12-11 用户“根本没看见”）',
+          !!$('#qn-modal [data-qn-approved-actions]')
+            && ['审计', '需求锁定书', '作废整卷'].every((t) =>
+              (($('#qn-modal [data-qn-approved-actions]') || {}).textContent || '').indexOf(t) >= 0),
+          String((($('#qn-modal [data-qn-approved-actions]') || {}).textContent || '')).slice(0, 120))
         const lockBtn = $$('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('需求锁定书') >= 0)
         check('★★ 已批准后出现「需求锁定书」', !!lockBtn,
           $$('#qn-modal .qn-ft button').map((b) => (b.textContent || '').trim()).join(' | '))
@@ -7589,6 +7008,19 @@
         const backL = $$('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('返回题目') >= 0)
         if (backL) backL.click()
         await sleep(250)
+        // 动作条里的审计也要真能打开面板（不是只有个图标）
+        const barAudit = $('#qn-modal [data-qn-approved-actions] [data-qn="audit"]')
+        check('★ 动作条里的审计按钮可点（不是装饰）', !!barAudit && !barAudit.disabled)
+        if (barAudit && !barAudit.disabled) {
+          barAudit.click()
+          await sleep(400)
+          check('★★ 点动作条“审计”打开事后校验面板',
+            /事后校验/.test(String(($('#qn-modal .qn-extra') || {}).textContent || '')),
+            String((($('#qn-modal .qn-extra') || {}).textContent || '')).slice(0, 80))
+          const backA = $$('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('返回题目') >= 0)
+          if (backA) backA.click()
+          await sleep(200)
+        }
       }
 
       // ── 出口：反问 → 重出题（2026-11-05：原来反问只记一句话，没人拿它重写题）──
@@ -8381,6 +7813,89 @@
       'projects=' + $$('[data-planning-project]').length)
     check('★★ 四块都在：现状包 / 问卷 / 决定 / 已排除',
       !!$('[data-planning-pack]') && !!$('[data-planning-decks]') && !!$('[data-planning-decisions]') && !!$('[data-planning-excluded]'))
+    check('★★ 规划页有完整页签（概览/计划/任务/问卷/决定/资料），默认停在计划',
+      $$('[data-planning-tabs] button').length === 6
+        && /计划/.test(($('[data-planning-tabs] button.on') || {}).textContent || ''),
+      $$('[data-planning-tabs] button').map((b) => (b.textContent || '').trim()).join(' | '))
+    check('★★ 项目档案来自 registry（说明/状态/路线图），不是空白页',
+      !!$('[data-planning-project-facts]')
+        && /演示用项目/.test(String(($('[data-planning-project-facts]') || {}).textContent || ''))
+        && /活跃开发中/.test(String(($('[data-planning-project-facts]') || {}).textContent || '')),
+      String((($('[data-planning-project-facts]') || {}).textContent || '')).slice(0, 120))
+    check('★★ 任务页签有项目卡表（规划页不再只有问卷）',
+      $$('[data-planning-tasks] .plp-task-tr').length >= 1,
+      'rows=' + $$('[data-planning-tasks] .plp-task-tr').length)
+    check('★★ 计划页签把规划产物按节展开（不是只给一句摘要）',
+      $$('[data-planning-plan] .plp-sec').length >= 1
+        && /把规划页做成项目的主视图/.test(String(($('[data-planning-plan]') || {}).textContent || '')),
+      'sections=' + $$('[data-planning-plan] .plp-sec').length)
+    check('★★ 现状包把摘要内联出来（不是只给“打开文件”）',
+      /演示现状包/.test(String(($('[data-planning-pack]') || {}).textContent || '')),
+      String((($('[data-planning-pack]') || {}).textContent || '')).slice(0, 100))
+    // 2026-12-11：讨论化第一刀 —— 一个下一步 + 问答内联；写作讨论以后照这个骨架抄。
+    check('★★ 规划页有“下一步”单一主按钮（不再让用户自己猜）',
+      !!$('[data-planning-next]') && /下一步/.test(String(($('[data-planning-next]') || {}).textContent || '')) &&
+        !!$$('[data-planning-next] button').find((b) => /在页内作答|去回答|让 DSH|批准规划|看规划|标记已复核/.test(b.textContent || '')),
+      String((($('[data-planning-next]') || {}).textContent || '')).slice(0, 120))
+    check('★★ 规划页把问题/回答内联出来（不是只有“去问卷页”）',
+      await waitFor(() => $$('[data-planning-questions] .plp-q').length > 0, 4000, '内联问题') &&
+        /先做哪一块/.test(String(($('[data-planning-questions]') || {}).textContent || '')),
+      String((($('[data-planning-questions]') || {}).textContent || '')).slice(0, 140))
+    check('★ 内联问答真从 questionnaireGet 读（不是前端编的）',
+      window.__fcTest.calls().some((c) => c.name === 'questionnaireGet' && (c.args || [])[0] === '1211-demo'),
+      JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'questionnaireGet').map((c) => c.args)))
+    // 2026-12-11 第二轮：页内直接答题，不再只读前 3 题。
+    const q1B = $('[data-planning-questions] [data-q-id="q1"] [data-q-opt="B"]')
+    check('★★ 页内问题有可点选项（写作讨论要能直接选）', !!q1B)
+    if (q1B) {
+      q1B.click()
+      await sleep(500)
+      check('★★ 页内点选项真存草稿（questionnaireSaveAnswers，q1=B）',
+        window.__fcTest.calls().some((c) => c.name === 'questionnaireSaveAnswers' &&
+          (c.args || [])[0] === '1211-demo' && ((c.args || [])[1] || {}).q1 && ((c.args || [])[1] || {}).q1.k === 'B'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'questionnaireSaveAnswers').map((c) => c.args)))
+    }
+    const q2Input = $('[data-planning-questions] [data-q-id="q2"] [data-q-text]')
+    check('★★ 每题都有文字作答入口（选项不合适时能写一句）', !!q2Input)
+    if (q2Input) {
+      q2Input.value = '先跑通讨论页'
+      q2Input.dispatchEvent(new Event('input', { bubbles: true }))
+      await sleep(150)
+      const q2Save = $$('[data-planning-questions] [data-q-id="q2"] button').find((b) => (b.textContent || '').trim() === '记下')
+      check('★ 文字答案有“记下”按钮', !!q2Save)
+      if (q2Save) {
+        q2Save.click()
+        await sleep(500)
+        check('★★ 页内文字答案真存草稿（amend + 原文）',
+          window.__fcTest.calls().some((c) => c.name === 'questionnaireSaveAnswers' &&
+            (c.args || [])[0] === '1211-demo' && ((c.args || [])[1] || {}).q2 &&
+            ((c.args || [])[1] || {}).q2.kind === 'amend' && ((c.args || [])[1] || {}).q2.text === '先跑通讨论页'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'questionnaireSaveAnswers').map((c) => c.args)))
+        check('★★ 答完后下一步换成“提交这一卷”（不是还让人继续答）',
+          await waitFor(() => /提交这一卷/.test(String(($('[data-planning-next]') || {}).textContent || '')), 3000, '下一步提交'),
+          String((($('[data-planning-next]') || {}).textContent || '')).slice(0, 80))
+      }
+    }
+    check('★★ 答完可页内提交（提交前有确认条，不直接落决策）',
+      !!$$('[data-planning-questions] button').find((b) => (b.textContent || '').indexOf('提交并批准') >= 0))
+    check('★ 页内有导出答卷入口（导出 Markdown，不写盘）',
+      !!$$('[data-planning-questions] button').find((b) => (b.textContent || '').indexOf('导出答卷') >= 0))
+    check('★ 已答题目有作废入口（作废必须写原因）',
+      !!$$('[data-planning-questions] .plp-q-actions button').find((b) => (b.textContent || '').trim() === '作废'))
+    const submitInline = $$('[data-planning-questions] button').find((b) => (b.textContent || '').indexOf('提交并批准') >= 0)
+    if (submitInline) {
+      submitInline.click()
+      await sleep(250)
+      const confirmInline = $$('[data-planning-questions] .plp-approve-ask button').find((b) => (b.textContent || '').indexOf('确认提交') >= 0)
+      check('★★ 点提交先出确认条（写清会生成决策卡）', !!confirmInline)
+      if (confirmInline) {
+        confirmInline.click()
+        await sleep(600)
+        check('★★ 确认后真调 questionnaireApprove（不是只改前端）',
+          window.__fcTest.calls().some((c) => c.name === 'questionnaireApprove' && (c.args || [])[0] === '1211-demo'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'questionnaireApprove').map((c) => c.args)))
+      }
+    }
     check('★★ 第五块“规划产物”在（目标/范围/里程碑/验收/下一步）',
       !!$('[data-planning-plan]') && /规划产物/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
     const planApproveBtn = $$('[data-planning-plan] button').find((b) => /批准规划/.test(b.textContent || ''))
@@ -8429,6 +7944,8 @@
     }
     check('★★ 规划页不给“新建任务”/ 阶段卡按钮（A1/H2/H3）',
       !$$('button').some((b) => /新建任务|派给 DSH 做这一格/.test(b.textContent || '')) && !$('[data-rm-stage]'))
+    check('★ 旧作战计划归档入口在规划页脚（不在项目页子页签）',
+      !!$$('button').find((b) => (b.textContent || '').indexOf('旧作战计划（归档）') >= 0))
     check('★★ 真调了 planningOverviewAll（项目计数来自主进程，不是前端编的）',
       window.__fcTest.calls().some((c) => c.name === 'planningOverviewAll'))
     check('★★ 真调了 planningOverview（选中项目详情来自主进程）',
@@ -9173,7 +8690,7 @@
         return !!c && c.args[1] && c.args[1]['状态'] === '活跃开发中（演示夹具）'
       })(), JSON.stringify((window.__fcTest.calls().filter((x) => x.name === 'registryUpdateFields').pop() || {}).args))
       const plansBtn = $$('#board.pv .ms-detail .oacts button').find((b) => (b.textContent || '').indexOf('🗂') >= 0)
-      check('★★ 旧“🗂 规划”按钮已移除；旧页只保留“旧作战计划（归档）”页签',
+      check('★★ 旧“🗂 规划”按钮与旧“作战计划”页签都已移除',
         !plansBtn, plansBtn ? (plansBtn.textContent || '') : 'no old button')
     }
 
@@ -11329,7 +10846,7 @@
         check('  0 连线图的面板能打开（硬门复验前置）',
           await waitFor(() => !!$('#arch-modal'), 4000, 'bad arch panel'))
         const okBtn = $$('#arch-modal button').find((b) => /通过这张图|硬门未过/.test(b.textContent || ''))
-        check('★★ 硬门未过时「通过」按钮 disabled、文案直说「硬门未过，不能通过」',
+        check('★★ 硬门未过时“通过”按钮 disabled、文案直说“硬门未过，不能通过”',
           !!okBtn && okBtn.disabled === true && /硬门未过，不能通过/.test(okBtn.textContent || ''),
           okBtn ? `disabled=${okBtn.disabled} text=${(okBtn.textContent || '').trim()}` : 'no approve button')
         check('★ 硬门未过时侧栏写「项硬伤」，不再用「道通过」冒充合格',
@@ -12230,7 +11747,7 @@
           window.__fcTest.reset()
           if (passBtn) {
             passBtn.click()
-            check('★★ 点「通过」真调 memorySetStatus(有效)（agent 不能自批，用户点才行）',
+            check('★★ 点“通过”真调 memorySetStatus(有效)（agent 不能自批，用户点才行）',
               await waitFor(() => window.__fcTest.calls().some(
                 (c) => c.name === 'memorySetStatus' && (c.args || [])[1] === '有效'
               ), 4000, 'memorySetStatus(有效)'),
@@ -12571,6 +12088,59 @@
         await sleep(300)
         check('★ 展开后真出现名单区（收起 ≠ 没有）', !!$('[data-today-fold-body]'))
       }
+
+    // ══ 项目记忆（2026-12-11）：记忆页子页签（项目页入口/跳转见截图用例 project-memory-*） ══
+    {
+      check('能切回“记忆”页签', await openViewTab('记忆'))
+      check('记忆页有子页签栏', await waitFor(() => !!$('.memory-view .mem-tabs'), 4000, 'mem tabs'))
+      const pmTab = $$('.memory-view .mem-tabs button').find((b) => (b.textContent || '').indexOf('项目记忆') >= 0)
+      check('★★ 记忆页有“项目记忆”子页签', !!pmTab)
+      if (pmTab) pmTab.click()
+      check('项目记忆面板渲染出来', await waitFor(() => !!$('.pm-panel'), 4000, '项目记忆面板'))
+      check('项目记忆列表至少 3 项（真数据不是空壳）', $$('.pm-item').length >= 3, 'n=' + $$('.pm-item').length)
+      const firstPm = $('.pm-item')
+      if (firstPm) firstPm.click()
+      check('详情有草稿状态与正文', await waitFor(() => {
+        const t = $('.pm-detail') ? ($('.pm-detail').textContent || '') : ''
+        return /草稿/.test(t) && /是什么/.test(t)
+      }, 4000, '项目记忆详情'))
+      check('草稿页有“通过”按钮（通过动作由后端 e2e 验，不在渲染层点）',
+        !!$$('.pm-actions button').find((b) => (b.textContent || '').trim() === '通过'))
+      await sleep(350)
+      const refreshBtn = $('[data-pm-refresh]')
+      check('★★ 项目记忆有“重新生成草稿”按钮（不用回终端跑脚本）',
+        !!refreshBtn, refreshBtn ? 'disabled=' + refreshBtn.disabled : 'no button')
+      if (refreshBtn) {
+        const pmProject = String((($('.pm-dtitle .pm-id') || {}).textContent) || '').trim()
+        refreshBtn.click()
+        await sleep(300)
+        let refreshAsk = $('[data-pm-refresh-ask]')
+        if (!refreshAsk) {
+          // 选页/重读列表可能在点击后重渲染；用新节点再点一次（只点可点的）。
+          const again = $('[data-pm-refresh]')
+          if (again && !again.disabled) {
+            again.click()
+            await sleep(300)
+            refreshAsk = $('[data-pm-refresh-ask]')
+          }
+        }
+        check('★★ 点“重新生成草稿”先出确认条（写清只覆盖草稿、有效页不动）',
+          !!refreshAsk && /有效页不会被覆盖/.test(refreshAsk.textContent || ''),
+          refreshAsk ? (refreshAsk.textContent || '').replace(/\s+/g, ' ').slice(0, 100) : 'no ask')
+        const refreshGo = refreshAsk
+          ? Array.prototype.slice.call(refreshAsk.querySelectorAll('button'))
+            .find((b) => (b.textContent || '').indexOf('确认生成') >= 0)
+          : null
+        check('★ 确认条有“确认生成”按钮', !!refreshGo)
+        if (refreshGo) {
+          refreshGo.click()
+          await sleep(500)
+          check('★★ 确认后真调 memoryProjectGenerate（带当前项目）',
+            window.__fcTest.calls().some((c) => c.name === 'memoryProjectGenerate' && (c.args || [])[0] === pmProject),
+            JSON.stringify({ project: pmProject, calls: window.__fcTest.calls().filter((c) => c.name === 'memoryProjectGenerate').map((c) => c.args) }))
+        }
+      }
+    }
 
     check('渲染层没有未捕获错误（顶部错误条为空）', $$('.errbar').length === 0,
       String((($('.errbar-msg') || {}).textContent || '').slice(0, 160)))
