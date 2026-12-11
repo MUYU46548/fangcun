@@ -55,6 +55,18 @@ export interface PlanningSummary {
   exclusions: number
 }
 
+export interface PlanningPlan {
+  exists: boolean
+  path: string
+  relPath: string
+  generatedAt: string
+  approved: boolean
+  approvedAt: string
+  bytes: number
+  excerpt: string
+  sections: { key: string; title: string; chars: number }[]
+}
+
 export interface PlanningOverview {
   ok: boolean
   error?: string
@@ -67,6 +79,8 @@ export interface PlanningOverview {
     bytes: number
     excerpt: string
   }
+  /** 规划产物（`task-data/规划/<project>.md`）：目标/范围/里程碑/工作分解/依赖/风险/验收/下一步 */
+  plan: PlanningPlan
   decisions: {
     total: number
     machine: number
@@ -161,6 +175,55 @@ function readPack(project: string): PlanningOverview['pack'] {
   }
 }
 
+/** 规划产物：`task-data/规划/<project>.md`（用户批准后才算生效） */
+function readPlan(project: string): PlanningPlan {
+  const file = path.join(getTaskDir(), '规划', `${project}.md`)
+  const relPath = `task-data/规划/${project}.md`
+  if (!fs.existsSync(file)) {
+    return { exists: false, path: file, relPath, generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [] }
+  }
+  const text = readText(file)
+  const gm = />\s*生成于\s*([0-9-]{10}\s+[0-9:]+)/.exec(text)
+  const am = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
+  const sections: { key: string; title: string; chars: number }[] = []
+  for (const block of text.split(/\n(?=## )/)) {
+    const m = /^##\s+(.+)$/m.exec(block)
+    if (!m) continue
+    const title = m[1].trim()
+    sections.push({ key: title, title, chars: block.length })
+  }
+  const excerpt = text.split('\n')
+    .filter((l) => l.trim() && !l.trim().startsWith('#') && !l.trim().startsWith('>'))
+    .slice(0, 3).join(' ').replace(/\s+/g, ' ').slice(0, 200)
+  return {
+    exists: true, path: file, relPath,
+    generatedAt: gm ? gm[1].trim() : '',
+    approved: !!am,
+    approvedAt: am ? am[1].trim() : '',
+    bytes: Buffer.byteLength(text, 'utf8'),
+    excerpt,
+    sections,
+  }
+}
+
+/** 用户点“批准规划”：只写一行批准标记，不改规划正文 */
+export function approvePlanningArtifact(project: string): { ok: boolean; approvedAt?: string; error?: string } {
+  const file = path.join(getTaskDir(), '规划', `${project}.md`)
+  if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
+  const text = readText(file)
+  const old = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
+  if (old) return { ok: true, approvedAt: old[1].trim() }
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const lines = text.split('\n')
+  let idx = lines.findIndex((l) => l.startsWith('# '))
+  if (idx < 0) idx = 0
+  lines.splice(idx + 1, 0, '', `> 批准：${stamp}`)
+  fs.writeFileSync(file, lines.join('\n'), 'utf8')
+  return { ok: true, approvedAt: stamp }
+}
+
 function countExclusions(): number {
   const text = readText(path.join(getTaskDir(), '已排除.md'))
   return text.split('\n').filter((l) => /^- 2026-/.test(l.trim())).length
@@ -225,6 +288,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
   const empty: PlanningOverview = {
     ok: false, error: '没有选中项目', project,
     pack: { exists: false, path: '', relPath: '', generatedAt: '', bytes: 0, excerpt: '' },
+    plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [] },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0 },
     paths: { decisions: '', exclusions: '' },
@@ -243,6 +307,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
       ok: true,
       project,
       pack: readPack(project),
+      plan: readPlan(project),
       decisions: {
         total: items.length,
         machine,

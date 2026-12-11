@@ -39,6 +39,7 @@
       :project-name="selectedName"
       headless
       @dispatch-plan="$emit('dispatch-plan', $event)"
+      @dispatch-artifact="$emit('dispatch-artifact', $event)"
       @open-questions="$emit('open-questions')"
       @notify="onNotify"
     />
@@ -66,6 +67,7 @@ interface Summary {
 const props = defineProps<{ projects: ProjectBrief[] }>()
 const emit = defineEmits<{
   (e: 'dispatch-plan', p: { id: string; name?: string }): void
+  (e: 'dispatch-artifact', p: { id: string; name?: string }): void
   (e: 'open-questions'): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()

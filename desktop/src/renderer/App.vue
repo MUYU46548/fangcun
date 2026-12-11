@@ -781,7 +781,8 @@
          ⚠ 这条注释里不写派单函数名：`e2e-dispatch-click-only` 对模板区是**逐行文本扫**，
            认名字不认注释 —— 提一次名字就会被判成"无人点击的派单调用点"。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :projects="projectStats"
-      @dispatch-plan="dispatchNewPlanning" @open-questions="openQuestionnaire" @notify="showToast" />
+      @dispatch-plan="dispatchNewPlanning" @dispatch-artifact="dispatchPlanArtifact"
+      @open-questions="openQuestionnaire" @notify="showToast" />
 
     <!-- Edit modal -->
     <TaskEditModal v-if="editTask_" :ctl="taskEditCtl" />
@@ -4928,6 +4929,34 @@ async function dispatchNewPlanning(p: any): Promise<void> {
   const pid = String(p.id)
   const name = String(p.name || pid)
   await dispatchToDsh(p, 'plan', newPlanPrompt(pid, name), { confirmed: true })
+}
+
+/** 顶部“规划”的“生成规划产物”：写 task-data/规划/<项目>.md，不产阶段卡/任务卡；批准由用户点。 */
+function newPlanArtifactPrompt(pid: string, name: string): string {
+  return [
+    '【方寸 · 生成规划产物（2026-12-11）】',
+    `项目：${name || pid}（${pid}）`,
+    '数据根：E:\\CODE\\CangKu\\fangcun（task-data/ 在这里；项目仓库只读）',
+    '',
+    '先读，再写一份计划文档；不要产阶段卡、不要新建任务卡：',
+    `1. task-data/现状包/${pid}.md（没有就先跑 python scripts/state-pack.py --project ${pid}）`,
+    '2. task-data/决定.md 里属于这个项目的决定；task-data/已排除.md',
+    '3. task-data/questionnaires/ 里这个项目已批准的卷与答案',
+    '',
+    `写 task-data/规划/${pid}.md，固定八节（没有证据的节写“待确认”，不要编）：`,
+    '## 目标 / ## 范围 / ## 里程碑 / ## 工作分解 / ## 依赖 / ## 风险 / ## 验收 / ## 下一步',
+    '要求：里程碑与验收要是可判定的结果；工作分解只到“谁做什么”，不要排期到小时；',
+    '把不确定项列进“待确认”；不把像素基线、具体阈值这类战术细节写成耐久承诺。',
+    '',
+    '写完停手，让用户在方寸顶部“规划”页看/批准；不要替用户批准，不要执行。',
+  ].join('\n')
+}
+
+async function dispatchPlanArtifact(p: any): Promise<void> {
+  if (!p?.id) return
+  const pid = String(p.id)
+  const name = String(p.name || pid)
+  await dispatchToDsh(p, 'plan', newPlanArtifactPrompt(pid, name), { confirmed: true })
 }
 
 /** 项目页「规划」→「去问卷页」：打开问卷弹窗（列表里能看到这个项目的卷）。 */

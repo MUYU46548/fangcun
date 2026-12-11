@@ -3550,6 +3550,11 @@ contextBridge.exposeInMainWorld('tegula', {
     }
     return { ok: true, items }
   },
+  planningApprove: (project) => {
+    const pid = String(project || '')
+    rec('planningApprove', [pid])
+    return { ok: true, approvedAt: '2026-12-11 10:40' }
+  },
   planningOverview: (project) => {
     const pid = String(project || '')
     rec('planningOverview', [pid])
@@ -3563,6 +3568,21 @@ contextBridge.exposeInMainWorld('tegula', {
         generatedAt: pid === 'demo' ? '2026-12-10 20:00' : '',
         bytes: pid === 'demo' ? 2048 : 0,
         excerpt: pid === 'demo' ? '演示现状包' : '',
+      },
+      plan: {
+        exists: pid === 'demo',
+        path: 'E:/demo/task-data/规划/demo.md',
+        relPath: 'task-data/规划/demo.md',
+        generatedAt: pid === 'demo' ? '2026-12-11 09:00' : '',
+        approved: false,
+        approvedAt: '',
+        bytes: pid === 'demo' ? 1024 : 0,
+        excerpt: pid === 'demo' ? '目标：演示规划；范围：演示项目' : '',
+        sections: pid === 'demo' ? [
+          { key: '目标', title: '目标', chars: 80 },
+          { key: '范围', title: '范围', chars: 80 },
+          { key: '里程碑', title: '里程碑', chars: 80 },
+        ] : [],
       },
       decisions: {
         total: pid === 'demo' ? 2 : 0,

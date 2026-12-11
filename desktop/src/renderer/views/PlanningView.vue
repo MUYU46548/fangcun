@@ -28,6 +28,33 @@
     <p v-else-if="error" class="plp-empty plp-err">{{ error }}</p>
 
     <template v-else-if="overview">
+      <Card class="plp-plan" data-planning-plan>
+        <div class="plp-plan-head">
+          <div>
+            <div class="plp-card-h">规划产物</div>
+            <div v-if="overview.plan.exists" class="plp-line">
+              <b>{{ overview.plan.generatedAt || '已生成' }}</b>
+              <span class="plp-muted"> · {{ Math.max(1, Math.round(overview.plan.bytes / 1024)) }} KB · {{ overview.plan.sections.length }} 节</span>
+            </div>
+            <div v-else class="plp-line plp-muted">还没有规划产物 —— 点“让 DSH 生成规划”，它读现状包/决定/已排除后写一份计划文档。</div>
+          </div>
+          <span class="plp-plan-state" :class="overview.plan.approved ? 'is-approved' : (overview.plan.exists ? 'is-pending' : 'is-none')">
+            {{ overview.plan.approved ? '已批准' : (overview.plan.exists ? '待批准' : '未生成') }}
+          </span>
+        </div>
+        <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
+        <div class="plp-plan-actions">
+          <Button size="sm" variant="primary" :disabled="!project || generatingPlan" @click="generatePlan">
+            {{ generatingPlan ? '派单中…' : (overview.plan.exists ? '重新生成规划' : '让 DSH 生成规划') }}
+          </Button>
+          <Button v-if="overview.plan.exists" size="sm" variant="outline" @click="openFile(overview.plan.path)">看规划</Button>
+          <Button v-if="overview.plan.exists && !overview.plan.approved" size="sm" variant="primary"
+            :disabled="approving" @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
+          <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
+        </div>
+        <div class="plp-note">批准后才允许执行；规划是文档，不是阶段卡，也不是任务卡。</div>
+      </Card>
+
       <div class="plp-grid">
         <Card class="plp-card" data-planning-pack>
           <div class="plp-card-h">现状包</div>
@@ -94,6 +121,17 @@ interface Overview {
   error?: string
   project: string
   pack: { exists: boolean; path: string; relPath: string; generatedAt: string; bytes: number; excerpt: string }
+  plan: {
+    exists: boolean
+    path: string
+    relPath: string
+    generatedAt: string
+    approved: boolean
+    approvedAt: string
+    bytes: number
+    excerpt: string
+    sections: { key: string; title: string; chars: number }[]
+  }
   decisions: {
     total: number
     machine: number
@@ -111,6 +149,7 @@ interface Overview {
 const props = defineProps<{ project?: string; projectName?: string; headless?: boolean }>()
 const emit = defineEmits<{
   (e: 'dispatch-plan', p: { id: string; name?: string }): void
+  (e: 'dispatch-artifact', p: { id: string; name?: string }): void
   (e: 'open-questions'): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()
@@ -118,6 +157,8 @@ const emit = defineEmits<{
 const overview = ref<Overview | null>(null)
 const loading = ref(false)
 const dispatching = ref(false)
+const generatingPlan = ref(false)
+const approving = ref(false)
 const error = ref('')
 
 function stateText(s: string): string {
@@ -154,6 +195,33 @@ function askDsh(): void {
   window.setTimeout(() => { dispatching.value = false }, 1200)
 }
 
+function generatePlan(): void {
+  const pid = String(props.project || '').trim()
+  if (!pid || generatingPlan.value) return
+  generatingPlan.value = true
+  emit('dispatch-artifact', { id: pid, name: props.projectName })
+  window.setTimeout(() => { generatingPlan.value = false }, 1200)
+}
+
+async function approvePlan(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || approving.value) return
+  approving.value = true
+  try {
+    const r: any = await (window as any).tegula?.planningApprove?.(pid)
+    if (!r || r.ok === false) {
+      emit('notify', String(r?.error || '批准失败'), 'error')
+    } else {
+      emit('notify', '规划已批准', 'success')
+      await load()
+    }
+  } catch (e: any) {
+    emit('notify', '批准失败：' + (e?.message || e), 'error')
+  } finally {
+    approving.value = false
+  }
+}
+
 async function openPack(): Promise<void> {
   const p = overview.value?.pack?.path
   if (!p) { emit('notify', '还没有现状包 —— 先让 DSH 出题', 'error'); return }
@@ -182,6 +250,14 @@ watch(() => props.project, load)
 .plp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .plp-empty { padding: 24px 4px; font-size: 13px; color: var(--ui-muted-foreground); }
 .plp-err { color: var(--ui-destructive); }
+.plp-plan { margin-bottom: 12px; padding: 14px 16px; }
+.plp-plan-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.plp-plan-state { flex: none; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+.plp-plan-state.is-approved { background: var(--ui-success); color: var(--ui-success-foreground); }
+.plp-plan-state.is-pending { background: var(--ui-warning); color: var(--ui-warning-foreground); }
+.plp-plan-state.is-none { background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-plan-excerpt { margin-top: 8px; font-size: 12.5px; line-height: 1.65; color: var(--ui-muted-foreground); }
+.plp-plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .plp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .plp-card { padding: 14px 16px; }
 .plp-card-h { margin-bottom: 8px; font-size: 13px; font-weight: 700; color: var(--ui-foreground); }

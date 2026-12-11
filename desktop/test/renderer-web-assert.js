@@ -8381,6 +8381,17 @@
       'projects=' + $$('[data-planning-project]').length)
     check('★★ 四块都在：现状包 / 问卷 / 决定 / 已排除',
       !!$('[data-planning-pack]') && !!$('[data-planning-decks]') && !!$('[data-planning-decisions]') && !!$('[data-planning-excluded]'))
+    check('★★ 第五块“规划产物”在（目标/范围/里程碑/验收/下一步）',
+      !!$('[data-planning-plan]') && /规划产物/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
+    const planApproveBtn = $$('[data-planning-plan] button').find((b) => /批准规划/.test(b.textContent || ''))
+    check('★★ 规划产物有“批准规划”按钮（用户点，不是 agent 自批）', !!planApproveBtn)
+    if (planApproveBtn) {
+      planApproveBtn.click()
+      await sleep(500)
+      check('★★ 点批准真调 planningApprove（不是只改前端状态）',
+        window.__fcTest.calls().some((c) => c.name === 'planningApprove'),
+        JSON.stringify(window.__fcTest.calls().map((c) => c.name).filter((n) => /planning/i.test(n))))
+    }
     check('★★ 规划页不给“新建任务”/ 阶段卡按钮（A1/H2/H3）',
       !$$('button').some((b) => /新建任务|派给 DSH 做这一格/.test(b.textContent || '')) && !$('[data-rm-stage]'))
     check('★★ 真调了 planningOverviewAll（项目计数来自主进程，不是前端编的）',
