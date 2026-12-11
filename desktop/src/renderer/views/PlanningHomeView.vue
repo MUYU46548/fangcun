@@ -45,6 +45,7 @@
       @open-questions="$emit('open-questions', $event)"
       @open-legacy-plan="$emit('open-legacy-plan', $event)"
       @open-task="$emit('open-task', $event)"
+      @open-log="$emit('open-log', $event)"
       @open-memory="$emit('open-memory', $event)"
       @notify="onNotify"
     />
@@ -87,6 +88,7 @@ const emit = defineEmits<{
   (e: 'open-questions', deck?: string): void
   (e: 'open-legacy-plan', id: string): void
   (e: 'open-task', id: string): void
+  (e: 'open-log', id: string): void
   (e: 'open-memory', id: string): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()

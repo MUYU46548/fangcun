@@ -7813,8 +7813,8 @@
       'projects=' + $$('[data-planning-project]').length)
     check('★★ 四块都在：现状包 / 问卷 / 决定 / 已排除',
       !!$('[data-planning-pack]') && !!$('[data-planning-decks]') && !!$('[data-planning-decisions]') && !!$('[data-planning-excluded]'))
-    check('★★ 规划页有完整页签（概览/计划/任务/问卷/决定/资料），默认停在计划',
-      $$('[data-planning-tabs] button').length === 6
+    check('★★ 规划页有完整页签（概览/动态/计划/任务/问卷/决定/资料），默认停在计划',
+      $$('[data-planning-tabs] button').length === 7
         && /计划/.test(($('[data-planning-tabs] button.on') || {}).textContent || ''),
       $$('[data-planning-tabs] button').map((b) => (b.textContent || '').trim()).join(' | '))
     check('★★ 项目档案来自 registry（说明/状态/路线图），不是空白页',
@@ -7829,6 +7829,14 @@
       $$('[data-planning-plan] .plp-sec').length >= 1
         && /把规划页做成项目的主视图/.test(String(($('[data-planning-plan]') || {}).textContent || '')),
       'sections=' + $$('[data-planning-plan] .plp-sec').length)
+    check('★★ 动态页签有跨源时间线（日志/卡/决定/问卷）',
+      $$('[data-planning-activity] .plp-act').length >= 4
+        && /进行中的日志/.test(String(($('[data-planning-activity]') || {}).textContent || '')),
+      'rows=' + $$('[data-planning-activity] .plp-act').length)
+    check('★★ 资料页签有资产清单（不存在的文件也列出来并标未生成）',
+      $$('[data-planning-assets] .plp-asset').length >= 4
+        && /未生成/.test(String(($('[data-planning-assets]') || {}).textContent || '')),
+      'assets=' + $$('[data-planning-assets] .plp-asset').length)
     check('★★ 现状包把摘要内联出来（不是只给“打开文件”）',
       /演示现状包/.test(String(($('[data-planning-pack]') || {}).textContent || '')),
       String((($('[data-planning-pack]') || {}).textContent || '')).slice(0, 100))

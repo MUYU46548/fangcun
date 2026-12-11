@@ -3772,6 +3772,24 @@ contextBridge.exposeInMainWorld('tegula', {
         for (const r of rows) byStatus[r.status || '未标注'] = (byStatus[r.status || '未标注'] || 0) + 1
         return { total: rows.length, byStatus, items: rows }
       })(),
+      activity: pid === 'demo' ? {
+        total: 4,
+        items: [
+          { kind: 'deck', id: '1211-demo', title: '演示卷', at: '2026-12-11T10:40:00.000Z', status: '已批准' },
+          { kind: 'decision', id: 'D-20261211-01', title: '演示决定一', at: '2026-12-11', status: 'green' },
+          { kind: 'log', id: 'log-demo-1', title: '进行中的日志', at: '2026-12-10T20:00:00.000Z', status: '进行中' },
+          { kind: 'card', id: 'task-demo-001', title: '演示任务', at: '2026-09-01T00:00:00.000Z', status: '待办' },
+        ],
+      } : { total: 0, items: [] },
+      assets: pid === 'demo' ? {
+        total: 4,
+        items: [
+          { kind: 'repo', label: 'README.md', path: 'E:/demo/README.md', relPath: 'repo/README.md', exists: true, bytes: 2048, updated: '2026-12-01' },
+          { kind: 'pack', label: '现状包', path: 'E:/demo/task-data/现状包/demo.md', relPath: 'task-data/现状包/demo.md', exists: true, bytes: 2048, updated: '2026-12-10' },
+          { kind: 'plan', label: '规划产物', path: 'E:/demo/task-data/规划/demo.md', relPath: 'task-data/规划/demo.md', exists: true, bytes: 1024, updated: '2026-12-11' },
+          { kind: 'memory', label: '项目记忆', path: 'E:/demo/memory/projects/demo.md', relPath: 'memory/projects/demo.md', exists: false, bytes: 0, updated: '' },
+        ],
+      } : { total: 0, items: [] },
       paths: { decisions: 'E:/demo/task-data/决定.md', exclusions: 'E:/demo/task-data/已排除.md' },
       questionnaires: {
         total: pid === 'demo' ? 1 : 0,

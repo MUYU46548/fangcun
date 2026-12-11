@@ -788,7 +788,7 @@
       @dispatch-plan="dispatchNewPlanning" @dispatch-artifact="dispatchPlanArtifact"
       @dispatch-decision="dispatchDecision" @open-questions="openQuestionnaire"
       @open-legacy-plan="openLegacyPlanFromPlanning" @notify="showToast"
-      @open-task="openTaskById" @open-memory="openProjectMemory" />
+      @open-task="openTaskById" @open-log="openLogById" @open-memory="openProjectMemory" />
 
     <!-- Edit modal -->
     <TaskEditModal v-if="editTask_" :ctl="taskEditCtl" />

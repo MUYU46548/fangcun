@@ -110,6 +110,23 @@
         </Card>
       </div>
 
+      <!-- ── 动态 ─────────────────────────────────────────── -->
+      <div v-show="tab === 'activity'" class="plp-panel" data-planning-activity>
+        <Card class="plp-card">
+          <div class="plp-card-h">动态 <span class="plp-muted">{{ activityTotal }} 条 · 只读<template v-if="activityTotal > activityItems.length"> · 这里显示最近 {{ activityItems.length }} 条</template></span></div>
+          <div v-if="activityItems.length" class="plp-act-list">
+            <div v-for="e in activityItems" :key="e.kind + ':' + e.id" class="plp-act" role="button" tabindex="0"
+              @click="openActivity(e)" @keydown.enter="openActivity(e)">
+              <span class="plp-act-kind" :class="'is-' + e.kind">{{ activityKindLabel(e.kind) }}</span>
+              <span class="plp-act-title" :title="e.title">{{ e.title }}</span>
+              <span class="plp-act-meta">{{ shortDate(e.at) }} · {{ activityStatus(e) }}</span>
+            </div>
+          </div>
+          <div v-else class="plp-note">还没有带日期的动态（不是没发生，是卡/日志/决定/问卷都没记日期）。</div>
+          <div class="plp-note">日志看执行现场，卡看交付物，决定看为什么；这里只读，点开原物。</div>
+        </Card>
+      </div>
+
       <!-- ── 计划 ─────────────────────────────────────────── -->
       <div v-show="tab === 'plan'" class="plp-panel">
         <Card class="plp-plan" data-planning-plan>
@@ -399,7 +416,7 @@
       </div>
 
       <!-- ── 资料 ─────────────────────────────────────────── -->
-      <div v-show="tab === 'assets'" class="plp-panel">
+      <div v-show="tab === 'assets'" class="plp-panel" data-planning-assets>
         <div class="plp-grid">
           <Card class="plp-card" data-planning-pack>
             <div class="plp-card-h">现状包</div>
@@ -413,7 +430,23 @@
           </Card>
 
           <Card class="plp-card">
-            <div class="plp-card-h">项目资料</div>
+            <div class="plp-card-h">项目资料 <span class="plp-muted">{{ assetsItems.length }} 个</span></div>
+            <div class="plp-asset-list">
+              <div v-for="a in assetsItems" :key="a.kind + ':' + a.relPath" class="plp-asset" :class="{ 'is-missing': !a.exists }">
+                <span class="plp-asset-kind">{{ assetKindLabel(a.kind) }}</span>
+                <span class="plp-asset-main">
+                  <b>{{ a.label }}</b>
+                  <span class="plp-muted">{{ a.relPath }}</span>
+                </span>
+                <span class="plp-asset-meta">{{ a.exists ? (a.bytes ? Math.max(1, Math.round(a.bytes / 1024)) + ' KB' : '已生成') : '未生成' }}</span>
+                <Button size="tool" variant="ghost" :disabled="!a.exists" @click="openFile(a.path)">打开</Button>
+              </div>
+            </div>
+            <div class="plp-note">只列项目已知文件；不扫整棵仓库、不复制、不上传。</div>
+          </Card>
+
+          <Card class="plp-card">
+            <div class="plp-card-h">快捷入口</div>
             <div class="plp-list">
               <div class="plp-dec">
                 <span class="plp-dec-title">项目记忆（是什么 / 发到哪版 / 交付过什么）</span>
@@ -422,14 +455,6 @@
               <div class="plp-dec">
                 <span class="plp-dec-title">旧作战计划（阶段卡归档，不再派活）</span>
                 <Button size="tool" variant="ghost" class="plp-dec-go" @click="emit('open-legacy-plan', String(project || ''))">打开 →</Button>
-              </div>
-              <div class="plp-dec">
-                <span class="plp-dec-title">决定.md（决策库）</span>
-                <Button size="tool" variant="ghost" class="plp-dec-go" @click="openFile(overview.paths.decisions)">打开 →</Button>
-              </div>
-              <div class="plp-dec">
-                <span class="plp-dec-title">已排除.md（查重前的排除表）</span>
-                <Button size="tool" variant="ghost" class="plp-dec-go" @click="openFile(overview.paths.exclusions)">打开 →</Button>
               </div>
             </div>
             <div class="plp-note">方寸只读这些文件；按钮只派活给 DSH，不自己调模型。</div>
@@ -484,7 +509,7 @@ interface Overview {
     red: number
     manual: number
     latestAt: string
-    items: { id: string; title: string; project: string; judges: { kind: string; body: string }[]; source: string; whenChange: string; state: string }[]
+    items: { id: string; title: string; project: string; judges: { kind: string; body: string }[]; source: string; whenChange: string; date: string; state: string }[]
   }
   exclusions: {
     total: number
@@ -494,6 +519,14 @@ interface Overview {
     total: number
     byStatus: Record<string, number>
     items: { id: string; title: string; status: string; priority: string; assignee: string; updated: string }[]
+  }
+  activity: {
+    total: number
+    items: { kind: 'log' | 'card' | 'decision' | 'deck'; id: string; title: string; at: string; status: string }[]
+  }
+  assets: {
+    total: number
+    items: { kind: string; label: string; path: string; relPath: string; exists: boolean; bytes: number; updated: string }[]
   }
   paths: { decisions: string; exclusions: string }
   questionnaires: { total: number; pending: number; answered: number; decks: { deck: string; title: string; total: number; answered: number; approved: boolean; voided: boolean; approvedAt: string }[] }
@@ -515,6 +548,7 @@ const emit = defineEmits<{
   (e: 'open-questions', deck?: string): void
   (e: 'open-legacy-plan', id: string): void
   (e: 'open-task', id: string): void
+  (e: 'open-log', id: string): void
   (e: 'open-memory', id: string): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()
@@ -528,7 +562,7 @@ const approvingSoft = ref(false)
 const error = ref('')
 const exclusionQuery = ref('')
 /** 规划页签（2026-12-11 第三条反馈）：默认停在“计划”，不再让整页看起来像问卷。 */
-const tab = ref<'overview' | 'plan' | 'tasks' | 'questions' | 'decisions' | 'assets'>('plan')
+const tab = ref<'overview' | 'activity' | 'plan' | 'tasks' | 'questions' | 'decisions' | 'assets'>('plan')
 const selectedDeck = ref('')
 const showAudit = ref(false)
 const lockExists = ref(false)
@@ -602,13 +636,72 @@ const filteredCards = computed(() => {
   return rows.filter((t) => t.status === cardFilter.value).slice(0, 80)
 })
 
+const activityItems = computed(() => overview.value?.activity?.items || [])
+const activityTotal = computed(() => Number(overview.value?.activity?.total || activityItems.value.length || 0))
+const assetsItems = computed(() => overview.value?.assets?.items || [])
+
+function activityKindLabel(kind: string): string {
+  if (kind === 'log') return '日志'
+  if (kind === 'card') return '卡'
+  if (kind === 'decision') return '决定'
+  if (kind === 'deck') return '问卷'
+  return kind
+}
+
+function assetKindLabel(kind: string): string {
+  if (kind === 'repo') return '仓库'
+  if (kind === 'pack') return '现状包'
+  if (kind === 'plan') return '规划'
+  if (kind === 'decisions') return '决定'
+  if (kind === 'exclusions') return '排除'
+  if (kind === 'memory') return '记忆'
+  if (kind === 'lock') return '锁书'
+  return kind
+}
+
+function shortDate(at: string): string {
+  const s = String(at || '')
+  return s ? s.slice(0, 10) : '日期未记'
+}
+
+/** 把后端状态翻成人话；green/active 这类英文枚举不许直接露在时间线上。 */
+function activityStatus(e: any): string {
+  const s = String(e?.status || '')
+  if (!s) return '未标注'
+  if (String(e?.kind) === 'decision') {
+    if (s === 'green') return '机检绿'
+    if (s === 'red') return '判红'
+    if (s === 'manual') return '人工判定'
+    if (s === 'unknown') return '未跑判据'
+    return s
+  }
+  if (String(e?.kind) === 'log') {
+    if (s === 'active') return '进行中'
+    if (s === 'completed') return '已完成'
+    if (s === 'archived') return '已归档'
+    return s
+  }
+  return s
+}
+
+function openActivity(e: any): void {
+  const kind = String(e?.kind || '')
+  const id = String(e?.id || '')
+  if (!id) return
+  if (kind === 'card') { emit('open-task', id); return }
+  if (kind === 'log') { emit('open-log', id); return }
+  if (kind === 'decision') { tab.value = 'decisions'; return }
+  if (kind === 'deck') { selectDeck(id); tab.value = 'questions' }
+}
+
 const planTabs = computed(() => [
   { id: 'overview', label: '概览', count: 0 },
+  { id: 'activity', label: '动态', count: activityTotal.value },
   { id: 'plan', label: '计划', count: 0 },
   { id: 'tasks', label: '任务', count: cardTotal.value },
   { id: 'questions', label: '问卷', count: overview.value?.questionnaires?.pending || 0 },
   { id: 'decisions', label: '决定', count: overview.value?.decisions?.total || 0 },
-  { id: 'assets', label: '资料', count: 0 },
+  { id: 'assets', label: '资料', count: assetsItems.value.length },
 ])
 const planSkeleton = ['目标', '范围', '里程碑', '工作分解', '依赖', '风险', '验收', '下一步']
 
@@ -1463,6 +1556,30 @@ watch(deckBrief, (b) => {
 .plp-skel { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border-radius: 6px; background: var(--ui-card); border: 1px solid var(--ui-border); }
 .plp-skel b { font-size: 12.5px; color: var(--ui-foreground); }
 .plp-skel span { font-size: 11px; color: var(--ui-muted-foreground); }
+
+/* 动态 / 资产（2026-12-11 项目工作台第二刀） */
+.plp-act-list { display: flex; flex-direction: column; gap: 2px; }
+.plp-act {
+  display: flex; align-items: baseline; gap: 8px; min-height: 32px; padding: 5px 7px;
+  border-radius: 6px; cursor: pointer;
+}
+.plp-act:hover, .plp-act:focus-visible { background: var(--ui-accent); outline: none; }
+.plp-act:focus-visible { box-shadow: inset 0 0 0 2px var(--ui-primary); }
+.plp-act-kind { flex: none; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-act-kind.is-log { background: var(--ui-warning); color: var(--ui-warning-foreground); }
+.plp-act-kind.is-card { background: var(--ui-primary); color: var(--ui-primary-foreground); }
+.plp-act-kind.is-decision { background: var(--ui-success); color: var(--ui-success-foreground); }
+.plp-act-title { flex: 1 1 320px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--ui-foreground); }
+.plp-act-meta { flex: none; font-size: 11.5px; color: var(--ui-muted-foreground); }
+.plp-asset-list { display: flex; flex-direction: column; gap: 3px; }
+.plp-asset { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; }
+.plp-asset:hover { background: var(--ui-accent); }
+.plp-asset.is-missing { opacity: .62; }
+.plp-asset-kind { flex: none; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-asset-main { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.plp-asset-main b { font-size: 12.5px; color: var(--ui-foreground); }
+.plp-asset-main .plp-muted { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plp-asset-meta { flex: none; font-size: 11.5px; color: var(--ui-muted-foreground); }
 @media (max-width: 900px) {
   .plp-grid, .plp-grid-3 { grid-template-columns: 1fr; }
   .plp-skel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

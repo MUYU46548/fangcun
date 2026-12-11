@@ -472,6 +472,9 @@ function main() {
       ['规划', '', 'planning-answer', 'plananswer'],
       // 2026-12-11：完整规划页的“任务”页签（项目卡表格）。
       ['规划', '', 'planning-tasks', 'plantasks'],
+      // 2026-12-11：项目工作台“动态”“资料”两个页签。
+      ['规划', '', 'planning-activity', 'planactivity'],
+      ['规划', '', 'planning-assets', 'planassets'],
       // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
       ['看板', '列视图', 'global-search', 'gs'],
       ['项目', '项目墙', 'project-tiles'],
@@ -699,6 +702,11 @@ function main() {
   // 2026-12-11：规划页“任务”页签 —— 项目卡表，不再只有问卷。
   const ptTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf('任务') >= 0)
   if (ptTab) { ptTab.click(); await sleep(500) }` : ''}
+  ${extra === 'planactivity' || extra === 'planassets' ? `
+  // 2026-12-11：项目工作台“动态 / 资料”页签。
+  const wantTab = ${extra === 'planactivity' ? "'动态'" : "'资料'"}
+  const waTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf(wantTab) >= 0)
+  if (waTab) { waTab.click(); await sleep(600) }` : ''}
   ${extra === 'gs' ? `
   // 2026-12-11：Ctrl+K 全局搜索 —— 输入“演示”，等四源结果面板出来。
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))

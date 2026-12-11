@@ -14,8 +14,9 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { getTaskDir, loadTasks } from './index'
-import { listDecks } from './questionnaires'
+import { getDataDir, getTaskDir, loadTasks, readProjectPaths } from './index'
+import { listDecks, lockPathOf } from './questionnaires'
+import { listLogs } from '../services/logs'
 
 export interface PlanningJudge {
   kind: string
@@ -29,6 +30,8 @@ export interface PlanningDecision {
   judges: PlanningJudge[]
   source: string
   whenChange: string
+  /** 决策日期（`- 日期: YYYY-MM-DD`）——动态时间线用 */
+  date: string
   /** 最近一次判据状态：green / red / manual（没有可机检判据）/ unknown（有但还没跑） */
   state: 'green' | 'red' | 'manual' | 'unknown'
 }
@@ -100,6 +103,36 @@ export interface PlanningCards {
   items: PlanningCardRow[]
 }
 
+/** 动态时间线（工作台第一块）：日志 / 卡 / 决定 / 问卷，只读、按时间倒序。 */
+export interface PlanningActivityItem {
+  kind: 'log' | 'card' | 'decision' | 'deck'
+  id: string
+  title: string
+  at: string
+  status: string
+}
+
+export interface PlanningActivity {
+  total: number
+  items: PlanningActivityItem[]
+}
+
+/** 资产（工作台第二块）：项目里真有文件可打开的东西；不存在也列出来，标“未生成”。 */
+export interface PlanningAsset {
+  kind: 'repo' | 'pack' | 'plan' | 'decisions' | 'exclusions' | 'memory' | 'lock' | 'legacy'
+  label: string
+  path: string
+  relPath: string
+  exists: boolean
+  bytes: number
+  updated: string
+}
+
+export interface PlanningAssets {
+  total: number
+  items: PlanningAsset[]
+}
+
 export interface PlanningOverview {
   ok: boolean
   error?: string
@@ -128,6 +161,10 @@ export interface PlanningOverview {
   exclusions: { total: number; items: PlanningExclusion[] }
   /** 项目卡（任务页签）：按项目过滤、未归档；不给正文。 */
   cards: PlanningCards
+  /** 动态时间线（日志 / 卡 / 决定 / 问卷）。 */
+  activity: PlanningActivity
+  /** 资产（repo 文档 / 规划 / 决定 / 记忆 / 锁书）。 */
+  assets: PlanningAssets
   /** 可点开的绝对路径（决定 / 已排除）；界面只做 `openFile`，不猜路径 */
   paths: { decisions: string; exclusions: string }
   questionnaires: {
@@ -165,9 +202,10 @@ function parseDecisions(project: string): PlanningDecision[] {
     }
     const source = (/^-\s*\*\*出处\*\*[：:]\s*(.+)$/m.exec(block) || [])[1] || ''
     const whenChange = (/^-\s*\*\*什么条件下改\*\*[：:]\s*(.+)$/m.exec(block) || [])[1] || ''
+    const date = (/^-\s*日期[：:]\s*(.+)$/m.exec(block) || [])[1] || ''
     out.push({
       id: m[1], title: m[2].trim(), project: proj, judges,
-      source: source.trim(), whenChange: whenChange.trim(),
+      source: source.trim(), whenChange: whenChange.trim(), date: date.trim(),
       state: judges.some((j) => j.kind === 'cmd' || j.kind === 'file') ? 'unknown' : 'manual',
     })
   }
@@ -408,6 +446,81 @@ function readCards(project: string): PlanningCards {
   return { total: out.length, byStatus, items: out.slice(0, 300) }
 }
 
+/** 动态：把项目卡 / 日志 / 决定 / 问卷的日期合成一条时间线；只取有日期的。 */
+function readActivity(
+  project: string,
+  cards: PlanningCards,
+  decisions: PlanningDecision[],
+  decks: PlanningOverview['questionnaires']['decks'],
+): PlanningActivity {
+  const items: PlanningActivityItem[] = []
+  for (const c of cards.items) {
+    if (!c.updated) continue
+    items.push({ kind: 'card', id: c.id, title: c.title, at: c.updated, status: c.status })
+  }
+  for (const d of decisions) {
+    if (!d.date) continue
+    items.push({ kind: 'decision', id: d.id, title: d.title, at: d.date, status: d.state })
+  }
+  for (const d of decks) {
+    if (!d.approvedAt) continue
+    items.push({ kind: 'deck', id: d.deck, title: d.title || d.deck, at: d.approvedAt, status: '已批准' })
+  }
+  try {
+    for (const e of listLogs({ project })) {
+      const at = String((e as any).logDate || (e as any).created || '')
+      if (!at) continue
+      items.push({
+        kind: 'log', id: String((e as any).id || ''),
+        title: String((e as any).title || (e as any).id || ''),
+        at, status: String((e as any).status || ''),
+      })
+    }
+  } catch { /* 日志读不到不拖垮动态；卡/决定/问卷照出 */ }
+  items.sort((a, b) => String(b.at).localeCompare(String(a.at)))
+  return { total: items.length, items: items.slice(0, 40) }
+}
+
+function statAsset(kind: PlanningAsset['kind'], label: string, file: string, relPath: string): PlanningAsset {
+  let exists = false
+  let bytes = 0
+  let updated = ''
+  try {
+    const st = fs.statSync(file)
+    exists = st.isFile()
+    bytes = st.size
+    updated = st.mtime.toISOString().slice(0, 10)
+  } catch { /* 不存在 = 列出来但标未生成 */ }
+  return { kind, label, path: file, relPath, exists, bytes, updated }
+}
+
+/** 资产：已知会读/会写的项目文件，只列真实路径；不扫整棵仓库树。 */
+function readAssets(project: string, decks: PlanningOverview['questionnaires']['decks']): PlanningAssets {
+  const dataRoot = getDataDir()
+  const taskDir = getTaskDir()
+  const items: PlanningAsset[] = []
+  const repo = String(readProjectPaths(project).paths?.repo || '').trim()
+  if (repo) {
+    for (const [label, rel] of [['README.md', 'README.md'], ['立项契约.md', '立项契约.md'], ['AGENTS.md', 'AGENTS.md']] as const) {
+      items.push(statAsset('repo', label, path.join(repo, rel), 'repo/' + rel))
+    }
+  }
+  items.push(statAsset('pack', '现状包', path.join(taskDir, '现状包', project + '.md'), 'task-data/现状包/' + project + '.md'))
+  items.push(statAsset('plan', '规划产物', path.join(taskDir, '规划', project + '.md'), 'task-data/规划/' + project + '.md'))
+  items.push(statAsset('decisions', '决定.md', path.join(taskDir, '决定.md'), 'task-data/决定.md'))
+  items.push(statAsset('exclusions', '已排除.md', path.join(taskDir, '已排除.md'), 'task-data/已排除.md'))
+  items.push(statAsset('memory', '项目记忆', path.join(dataRoot, 'memory', 'projects', project + '.md'), 'memory/projects/' + project + '.md'))
+  for (const d of decks) {
+    if (!d.approved || !d.deck) continue
+    const p = lockPathOf(d.deck)
+    const rel = path.relative(dataRoot, p).replace(/\\/g, '/')
+    const a = statAsset('lock', '锁定书 · ' + d.deck, p, rel)
+    // 锁书只在真生成过时列出；否则几十卷已批准问卷会变成一墙“未生成”。
+    if (a.exists) items.push(a)
+  }
+  return { total: items.length, items }
+}
+
 export function getPlanningOverview(rawProject: string): PlanningOverview {
   const project = String(rawProject || '').trim()
   const empty: PlanningOverview = {
@@ -418,6 +531,8 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
     cards: { total: 0, byStatus: {}, items: [] },
+    activity: { total: 0, items: [] },
+    assets: { total: 0, items: [] },
     paths: { decisions: '', exclusions: '' },
     questionnaires: { total: 0, pending: 0, answered: 0, decks: [] },
   }
@@ -431,6 +546,8 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     }
     const machine = items.filter((d) => d.judges.some((j) => j.kind === 'cmd' || j.kind === 'file')).length
     const exclusions = readExclusions()
+    const cards = readCards(project)
+    const questionnaires = readDecks(project)
     return {
       ok: true,
       project,
@@ -450,12 +567,14 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
         items,
       },
       exclusions: { total: exclusions.length, items: exclusions },
-      cards: readCards(project),
+      cards,
+      activity: readActivity(project, cards, items, questionnaires.decks),
+      assets: readAssets(project, questionnaires.decks),
       paths: {
         decisions: path.join(getTaskDir(), '决定.md'),
         exclusions: path.join(getTaskDir(), '已排除.md'),
       },
-      questionnaires: readDecks(project),
+      questionnaires,
     }
   } catch (e: any) {
     return { ...empty, ok: false, error: e?.message || String(e) }
