@@ -8399,6 +8399,12 @@
         window.__fcTest.calls().some((c) => c.name === 'planningOverview' && c.args && c.args[0] === otherId),
         'want=' + otherId)
     }
+    // 用户 2026-12-11 驳回的那次：项目页自创同名“◫ 规划”子页签。这里钉死它不能再出现。
+    clickText('项目')
+    await sleep(700)
+    check('★★ 项目页不再有同名“◫ 规划”子页签（用户驳回的那次）',
+      !$$('.pagehead button.vsb').some((b) => (b.textContent || '').indexOf('规划') >= 0),
+      $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim()).join(' | '))
 
     // ④ 设置 → 诊断页三块（selfCheck / skillsCheck / loadActivity）
     clickText('⚙'); await sleep(900)
