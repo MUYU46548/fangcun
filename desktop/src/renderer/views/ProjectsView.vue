@@ -362,9 +362,8 @@
                    保留作其他平台弱支持（D-153）。规划请用下方的「让 DSH 做规划」。
                    ⚠ 别再接受“没坏就留着”的说法 —— 它产出的是任务清单，不是规划。 -->
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openAiDoc(ctl.pvCurrent)">📄 文档拆卡</Button>
-              <!-- 2026-11-27 用户拍板 A：旧手动规划弹窗退役。这个入口改为打开「作战计划」——
-                   计划卡 / 阶段 / 草案 / DSH 规划备忘都在那一页，一个入口看全。 -->
-              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openPlans(ctl.pvCurrent)">🗂 规划</Button>
+              <!-- 2026-12-11（H3=A）：旧“作战计划”整份归档，项目详情不再给“🗂 规划”入口；
+                   新规划走顶部“规划”页（现状包 → 出题 → 决定 → 规划产物）。 -->
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openPolicyEdit(ctl.pvCurrent.id)">📋 {{ ctl.policyMap[ctl.pvCurrent.id] ? '方针' : '立方针' }}</Button>
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openStructMap()">🗺 结构地图</Button>
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openProjectTasks(ctl.pvCurrent)">📦 看任务</Button>

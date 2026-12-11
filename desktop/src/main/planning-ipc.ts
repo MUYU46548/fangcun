@@ -3,7 +3,7 @@
  * 数据解析在 `data/planning.ts`（纯文件读，可被 Node 直接测）。
  */
 import { guardedHandle } from './guarded-ipc'
-import { approvePlanningArtifact, getPlanningOverview, getPlanningSummaries } from './data/planning'
+import { approvePlanningArtifact, approveSoftQuestions, getPlanningOverview, getPlanningSummaries } from './data/planning'
 
 export function registerPlanningIpcHandlers(): void {
   guardedHandle('planning:overview', (_event: any, project: string) => {
@@ -16,5 +16,9 @@ export function registerPlanningIpcHandlers(): void {
   // 用户点“批准规划”：只写批准标记；不改规划正文
   guardedHandle('planning:approve', (_event: any, project: string) => {
     return approvePlanningArtifact(String(project || ''))
+  })
+  // 用户点“标记模型题已复核”：只改 soft.json 的 reviewed，不改题目（B1）
+  guardedHandle('planning:approveSoft', (_event: any, project: string) => {
+    return approveSoftQuestions(String(project || ''))
   })
 }

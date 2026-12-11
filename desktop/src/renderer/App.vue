@@ -1857,7 +1857,7 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
     // 2026-10-28：需求矩阵（RICE）—— 散点 + 表格；分数只存四个原始分，总分现算
     { v: 'rice', label: '▦ 需求优先级矩阵', hint: '只排先后，不替你做决定：横轴“要做几天”、纵轴“优先级分”，气泡越大用得越多；改一格立即重排，“采纳 / 砍掉”你点。' },
     // 2026-10-31（0.6.0 P1）：作战计划 —— 第 8 种摆法，裁决第一次有地方发生
-    { v: 'plan', label: '◫ 作战计划', hint: '现在做哪段、你只需做什么、这段做完算什么样；自检由 AI 做，不用你读' },
+    { v: 'plan', label: '◫ 旧作战计划（归档）', hint: '已归档：只读历史阶段/备忘；新规划走顶部“规划”页，不再从这里进入' },
     // 2026-11-16（骨架继承试点第一批）：层厚度 —— 第 9 种摆法。
     // 暮雨：「横比表和单项目报告都要，因为用户根本没空去数目录半小时」。
     { v: 'layer', label: '▤ 层厚度', hint: '只读扫盘：十几个项目横着比（谁在写业务、谁在堆测试），单项目看「层 → 文件数 → 行数 → 占比」，并回答「号称是 A 但 88% 在 B」；排除了什么全部摊开写' },
@@ -4912,9 +4912,12 @@ function newPlanPrompt(pid: string, name: string): string {
     `1. 读 E:\\CODE\\CangKu\\fangcun\\task-data\\现状包\\${pid}.md；没有就运行`,
     `   python E:\\CODE\\CangKu\\fangcun\\scripts\\state-pack.py --project ${pid}`,
     '   生成（--data 默认就是方寸数据根；项目仓库用 registry 里的 repo）。',
-    `2. 出题：python E:\\CODE\\CangKu\\fangcun\\scripts\\ask.py --project ${pid}`,
-    `   （有软问题文件时加 --soft task-data\\现状包\\${pid}.soft.json）。`,
-    '   出完卷停手，等用户在方寸「问卷」页答；不要替用户答。',
+    `2a. 先跑规则题：python E:\\CODE\\CangKu\\fangcun\\scripts\\ask.py --project ${pid}`,
+    `2b. 模型补题写 task-data\\现状包\\${pid}.soft.json，形如 {"reviewed": false, "questions": [...]}；`,
+    '    写完停手，等用户在方寸顶部“规划”页看/点“标记模型题已复核”。',
+    `2c. 复核后（reviewed: true）再跑 ask.py --project ${pid} --soft task-data\\现状包\\${pid}.soft.json；`,
+    '    未复核的模型题不会进卷（B1 硬闸），不要绕过，也不要替用户点复核。',
+    '    出完卷停手，等用户在方寸“问卷”页答；不要替用户答。',
     '3. 用户答完后，把答案逐题落：',
     `   - 能定方向的 → E:\\CODE\\CangKu\\fangcun\\task-data\\决定.md（带 项目、出处、怎么验、什么条件下改）`,
     `   - 不该再问的 → E:\\CODE\\CangKu\\fangcun\\task-data\\已排除.md（带日期、类别、为什么、依据）`,

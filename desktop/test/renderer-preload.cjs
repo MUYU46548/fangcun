@@ -3555,6 +3555,11 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('planningApprove', [pid])
     return { ok: true, approvedAt: '2026-12-11 10:40' }
   },
+  planningApproveSoft: (project) => {
+    const pid = String(project || '')
+    rec('planningApproveSoft', [pid])
+    return { ok: true, reviewedAt: '2026-12-11 11:20' }
+  },
   planningOverview: (project) => {
     const pid = String(project || '')
     rec('planningOverview', [pid])
@@ -3583,6 +3588,15 @@ contextBridge.exposeInMainWorld('tegula', {
           { key: '范围', title: '范围', chars: 80 },
           { key: '里程碑', title: '里程碑', chars: 80 },
         ] : [],
+      },
+      soft: {
+        exists: pid === 'demo',
+        path: 'E:/demo/task-data/现状包/demo.soft.json',
+        relPath: 'task-data/现状包/demo.soft.json',
+        reviewed: false,
+        reviewedAt: '',
+        count: pid === 'demo' ? 2 : 0,
+        error: '',
       },
       decisions: {
         total: pid === 'demo' ? 2 : 0,

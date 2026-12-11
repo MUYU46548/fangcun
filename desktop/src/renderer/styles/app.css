@@ -2699,6 +2699,10 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 /* 全宽后长文一行 ~140 字读不动：文字块限 1100，仍左对齐（不再整页居中留白） */
 .plan-ref, .plan-pending { max-width: 1100px; }
 .plan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }.plan-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.plan-archived {
+  margin: 0 0 12px; padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.6;
+  color: var(--warn-text); background: var(--warning-soft); border: 1px solid var(--warning);
+}
 .plan-sub { font-size: 14px; color: var(--muted); }
 /* ── 2026-12-06 深度重做：现在 / 接下来 / 以后 三栏 ─────────────────────
    形状照抄 `docs/小样-推荐执行-20261206.html`（用户拍板：「比之前好多了。可以先按这个来」）。

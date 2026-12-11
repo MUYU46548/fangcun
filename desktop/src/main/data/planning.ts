@@ -62,6 +62,16 @@ export interface PlanningExclusion {
   why: string
 }
 
+export interface PlanningSoft {
+  exists: boolean
+  path: string
+  relPath: string
+  reviewed: boolean
+  reviewedAt: string
+  count: number
+  error: string
+}
+
 export interface PlanningPlan {
   exists: boolean
   path: string
@@ -88,6 +98,8 @@ export interface PlanningOverview {
   }
   /** 规划产物（`task-data/规划/<project>.md`）：目标/范围/里程碑/工作分解/依赖/风险/验收/下一步 */
   plan: PlanningPlan
+  /** 模型补的软问题（`task-data/现状包/<project>.soft.json`）：未复核不许进卷（B1） */
+  soft: PlanningSoft
   decisions: {
     total: number
     machine: number
@@ -231,6 +243,43 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
   return { ok: true, approvedAt: stamp }
 }
 
+function readSoft(project: string): PlanningSoft {
+  const file = path.join(getTaskDir(), '现状包', `${project}.soft.json`)
+  const relPath = `task-data/现状包/${project}.soft.json`
+  const empty: PlanningSoft = { exists: false, path: file, relPath, reviewed: false, reviewedAt: '', count: 0, error: '' }
+  if (!fs.existsSync(file)) return empty
+  try {
+    const data = JSON.parse(readText(file))
+    const isArr = Array.isArray(data)
+    const rows = isArr ? data : (data?.questions || data?.items || [])
+    return {
+      exists: true, path: file, relPath,
+      reviewed: !isArr && data?.reviewed === true,
+      reviewedAt: !isArr ? String(data?.reviewedAt || '') : '',
+      count: Array.isArray(rows) ? rows.length : 0,
+      error: '',
+    }
+  } catch (e: any) {
+    return { ...empty, exists: true, error: e?.message || String(e) }
+  }
+}
+
+/** 用户点“标记模型题已复核”：只改 soft.json 的 reviewed，不改题目内容 */
+export function approveSoftQuestions(project: string): { ok: boolean; reviewedAt?: string; error?: string } {
+  const file = path.join(getTaskDir(), '现状包', `${project}.soft.json`)
+  if (!fs.existsSync(file)) return { ok: false, error: '模型题文件不存在' }
+  let data: any
+  try { data = JSON.parse(readText(file)) } catch (e: any) { return { ok: false, error: '模型题 JSON 读不了：' + (e?.message || e) } }
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const out = Array.isArray(data)
+    ? { reviewed: true, reviewedAt: stamp, questions: data }
+    : { ...data, reviewed: true, reviewedAt: stamp }
+  fs.writeFileSync(file, JSON.stringify(out, null, 2) + '\n', 'utf8')
+  return { ok: true, reviewedAt: stamp }
+}
+
 function countExclusions(): number {
   return readExclusions().length
 }
@@ -315,6 +364,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     ok: false, error: '没有选中项目', project,
     pack: { exists: false, path: '', relPath: '', generatedAt: '', bytes: 0, excerpt: '' },
     plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [] },
+    soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', count: 0, error: '' },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
     paths: { decisions: '', exclusions: '' },
@@ -335,6 +385,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
       project,
       pack: readPack(project),
       plan: readPlan(project),
+      soft: readSoft(project),
       decisions: {
         total: items.length,
         machine,

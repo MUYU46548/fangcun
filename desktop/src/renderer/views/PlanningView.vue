@@ -54,6 +54,18 @@
             :disabled="approving" @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
           <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
         </div>
+        <div v-if="overview.soft.exists" class="plp-soft">
+          <span class="plp-soft-badge" :class="overview.soft.reviewed ? 'is-ok' : 'is-wait'">
+            {{ overview.soft.reviewed ? '模型题已复核' : '模型题待复核' }}
+          </span>
+          <span class="plp-muted">{{ overview.soft.count }} 道</span>
+          <span v-if="overview.soft.reviewed && overview.soft.reviewedAt" class="plp-muted">· {{ overview.soft.reviewedAt }}</span>
+          <Button v-if="!overview.soft.reviewed" size="sm" variant="outline" @click="openFile(overview.soft.path)">看模型题</Button>
+          <Button v-if="!overview.soft.reviewed" size="sm" variant="primary" :disabled="approvingSoft" @click="approveSoft">
+            {{ approvingSoft ? '复核中…' : '标记模型题已复核' }}
+          </Button>
+        </div>
+        <div v-if="overview.soft.error" class="plp-soft-err">模型题读不了：{{ overview.soft.error }}</div>
         <div class="plp-note">批准后才允许执行；规划是文档，不是阶段卡，也不是任务卡。</div>
       </Card>
 
@@ -146,6 +158,15 @@ interface Overview {
     excerpt: string
     sections: { key: string; title: string; chars: number }[]
   }
+  soft: {
+    exists: boolean
+    path: string
+    relPath: string
+    reviewed: boolean
+    reviewedAt: string
+    count: number
+    error: string
+  }
   decisions: {
     total: number
     machine: number
@@ -177,6 +198,7 @@ const loading = ref(false)
 const dispatching = ref(false)
 const generatingPlan = ref(false)
 const approving = ref(false)
+const approvingSoft = ref(false)
 const error = ref('')
 const exclusionQuery = ref('')
 
@@ -266,6 +288,10 @@ async function load(): Promise<void> {
 function askDsh(): void {
   const pid = String(props.project || '').trim()
   if (!pid || dispatching.value) return
+  if (overview.value?.soft?.exists && !overview.value.soft.reviewed) {
+    emit('notify', '模型题还没复核：先在下面点“标记模型题已复核”', 'error')
+    return
+  }
   dispatching.value = true
   // 派单/打开会话由 App 层做；这里只把“为哪个项目规划”交出去。
   emit('dispatch-plan', { id: pid, name: props.projectName })
@@ -296,6 +322,25 @@ async function approvePlan(): Promise<void> {
     emit('notify', '批准失败：' + (e?.message || e), 'error')
   } finally {
     approving.value = false
+  }
+}
+
+async function approveSoft(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || approvingSoft.value) return
+  approvingSoft.value = true
+  try {
+    const r: any = await (window as any).tegula?.planningApproveSoft?.(pid)
+    if (!r || r.ok === false) {
+      emit('notify', String(r?.error || '复核失败'), 'error')
+    } else {
+      emit('notify', '模型题已复核；可以出题了', 'success')
+      await load()
+    }
+  } catch (e: any) {
+    emit('notify', '复核失败：' + (e?.message || e), 'error')
+  } finally {
+    approvingSoft.value = false
   }
 }
 
@@ -335,6 +380,14 @@ watch(() => props.project, load)
 .plp-plan-state.is-none { background: var(--ui-accent); color: var(--ui-muted-foreground); }
 .plp-plan-excerpt { margin-top: 8px; font-size: 12.5px; line-height: 1.65; color: var(--ui-muted-foreground); }
 .plp-plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.plp-soft {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ui-border);
+}
+.plp-soft-badge { padding: 1px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+.plp-soft-badge.is-ok { background: var(--ui-success); color: var(--ui-success-foreground); }
+.plp-soft-badge.is-wait { background: var(--ui-warning); color: var(--ui-warning-foreground); }
+.plp-soft-err { margin-top: 4px; font-size: 12px; color: var(--ui-destructive); }
 .plp-converge { color: var(--ui-muted-foreground); font-size: 12px !important; }
 .plp-search {
   width: 100%; margin-top: 6px; padding: 5px 8px; border: 1px solid var(--ui-border);

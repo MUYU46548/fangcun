@@ -8394,6 +8394,16 @@
     }
     check('★★ 规划页显示“未答 + 未决”收敛数',
       /未答 \d+ 卷 · 未决 \d+ 条/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
+    check('★★ 模型题待复核有明示（B1：没复核不许进卷）',
+      /模型题待复核/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
+    const softApproveBtn = $$('[data-planning-plan] button').find((b) => /标记模型题已复核/.test(b.textContent || ''))
+    check('★★ 模型题有“标记已复核”按钮（用户点，不是 agent 自批）', !!softApproveBtn)
+    if (softApproveBtn) {
+      softApproveBtn.click()
+      await sleep(500)
+      check('★★ 点模型题复核真调 planningApproveSoft',
+        window.__fcTest.calls().some((c) => c.name === 'planningApproveSoft'))
+    }
     const greenRow = $$('[data-planning-decisions] .plp-dec').find((r) => /D-20261211-01/.test(r.textContent || ''))
     const manualRow = $$('[data-planning-decisions] .plp-dec').find((r) => /D-20261211-02/.test(r.textContent || ''))
     check('★★ 绿色决定有“执行”按钮（D5：决定有人接）',
@@ -9077,11 +9087,11 @@
       const msLi = $$('#board.pv .pv-ms .ms-li').find((x) => (x.textContent || '').indexOf('演示项目') >= 0)
       if (msLi) { msLi.click(); await sleep(300) }
       const tileP = msLi || $('#board.pv .tile:not(.tile-add)')
-      check('★ 进项目详情后有“🗂 规划”按钮（规划四通道的界面开关装上了）', await (async () => {
+      check('★★ 项目详情不再有旧“🗂 规划”按钮（H3：旧作战计划归档，新规划走顶部页签）', await (async () => {
         if (!tileP) return false
         if (!msLi) tileP.click()
         const ok = await waitFor(() => !!$('#board.pv .ms-detail .oacts'), 4000, '进详情')
-        return ok && $$('#board.pv .ms-detail .oacts button').some((b) => (b.textContent || '').indexOf('🗂') >= 0)
+        return ok && !$$('#board.pv .ms-detail .oacts button').some((b) => (b.textContent || '').indexOf('🗂') >= 0)
       })(), 'tile=' + ((tileP || {}).textContent || '').slice(0, 12))
       // 项目说明条（2026-10-16 批次第 2 项）：registry“说明”字段转正，详情页一句话定位
       check('★ 项目说明条显示（registry 说明字段透传到详情页）',
@@ -9163,18 +9173,8 @@
         return !!c && c.args[1] && c.args[1]['状态'] === '活跃开发中（演示夹具）'
       })(), JSON.stringify((window.__fcTest.calls().filter((x) => x.name === 'registryUpdateFields').pop() || {}).args))
       const plansBtn = $$('#board.pv .ms-detail .oacts button').find((b) => (b.textContent || '').indexOf('🗂') >= 0)
-      if (plansBtn) {
-        plansBtn.click()
-        // 2026-11-27 用户拍板 A：旧手动规划弹窗退役，这个入口改为打开「作战计划」。
-        check('★★ 点“🗂 规划”→ 打开「作战计划」页（不再开旧手动规划弹窗）',
-          await waitFor(() => !!$('.plan-view') && !$('#plans-modal'), 5000, 'plan view'),
-          'planView=' + !!$('.plan-view') + ' modal=' + !!$('#plans-modal'))
-        check('  “作战计划 · 裁决”标题在（同一入口里也能看到 DSH 规划备忘段）',
-          (($('.plan-view .plan-head h3') || {}).textContent || '').indexOf('作战计划') >= 0,
-          (($('.plan-view .plan-head h3') || {}).textContent || '').trim())
-      } else {
-        check('“🗂 规划”按钮存在', false, 'no plansBtn')
-      }
+      check('★★ 旧“🗂 规划”按钮已移除；旧页只保留“旧作战计划（归档）”页签',
+        !plansBtn, plansBtn ? (plansBtn.textContent || '') : 'no old button')
     }
 
     // ══ 随问（2026-10-22 · 施工单包 03 任务一）══════════════════════════════

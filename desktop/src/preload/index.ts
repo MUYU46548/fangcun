@@ -456,6 +456,7 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   planningOverview: (project: string) => ipcRenderer.invoke('planning:overview', project),
   planningOverviewAll: (projects: string[]) => ipcRenderer.invoke('planning:overviewAll', projects),
   planningApprove: (project: string) => ipcRenderer.invoke('planning:approve', project),
+  planningApproveSoft: (project: string) => ipcRenderer.invoke('planning:approveSoft', project),
 
   // Launchpad
   policyGet: (projectId: string) => ipcRenderer.invoke('policy:get', projectId),

@@ -245,15 +245,29 @@ def load_soft(path):
 
     方寸不自带模型，所以这里不调模型：模型（DSH 里的 agent）读现状包后把题写成 JSON，
     再由本脚本合并进卷。JSON 形如：
-      [{"nav":"方向","ask":"...","opts":[["A","...","代价..."],["B","...","代价..."]],
-        "src":"现状包 §1","line":"选 A 之后什么情况算违规"}]
+      {"reviewed": true, "questions": [
+        {"nav":"方向","ask":"...","opts":[["A","...","代价..."],["B","...","代价..."]],
+         "src":"现状包 §1","line":"选 A 之后什么情况算违规"}]}
+
+    ⚠ B1 硬闸（2026-12-11）：模型题**没人复核不许进卷**。数组格式没有 reviewed 标记、
+    或 reviewed != true，一律不并入，只打印一句让用户去方寸顶部“规划”页点“标记模型题已复核”。
     """
     if not path or not os.path.isfile(path):
         return []
     try:
-        rows = json.load(io.open(path, encoding='utf-8'))
+        data = json.load(io.open(path, encoding='utf-8'))
     except Exception as e:
         print('软问题 JSON 读不了：%s' % e)
+        return []
+    if isinstance(data, dict):
+        rows = data.get('questions') or data.get('items') or []
+        reviewed = data.get('reviewed') is True
+    else:
+        rows = data
+        reviewed = False
+    if not reviewed:
+        print('模型题还没复核（%s）：本次不并入；先让用户在方寸顶部“规划”页复核，'
+              '或把文件改成 {"reviewed": true, "questions": [...]} 再跑。' % path)
         return []
     out = []
     for r in rows if isinstance(rows, list) else []:
