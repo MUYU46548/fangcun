@@ -3596,7 +3596,14 @@ contextBridge.exposeInMainWorld('tegula', {
           { id: 'D-20261211-02', title: '演示决定二', project: pid, judges: [], source: '演示', whenChange: '演示', state: 'manual' },
         ] : [],
       },
-      exclusions: { total: 3 },
+      exclusions: {
+        total: 3,
+        items: pid === 'demo' ? [
+          { date: '2026-12-10', category: '规划形态', what: '阶段卡', why: '用户判定没用，整份归档' },
+          { date: '2026-12-10', category: '度量', what: '用未结卡数判断收敛', why: '用户原话：抓着未结数量判断本身就已经输了' },
+          { date: '2026-12-10', category: '发版', what: '装最新版等于变好', why: '用户原话：最新的也很烂' },
+        ] : [],
+      },
       paths: { decisions: 'E:/demo/task-data/决定.md', exclusions: 'E:/demo/task-data/已排除.md' },
       questionnaires: {
         total: pid === 'demo' ? 1 : 0,

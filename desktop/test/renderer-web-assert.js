@@ -8392,6 +8392,31 @@
         window.__fcTest.calls().some((c) => c.name === 'planningApprove'),
         JSON.stringify(window.__fcTest.calls().map((c) => c.name).filter((n) => /planning/i.test(n))))
     }
+    check('★★ 规划页显示“未答 + 未决”收敛数',
+      /未答 \d+ 卷 · 未决 \d+ 条/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
+    const greenRow = $$('[data-planning-decisions] .plp-dec').find((r) => /D-20261211-01/.test(r.textContent || ''))
+    const manualRow = $$('[data-planning-decisions] .plp-dec').find((r) => /D-20261211-02/.test(r.textContent || ''))
+    check('★★ 绿色决定有“执行”按钮（D5：决定有人接）',
+      !!greenRow && Array.prototype.some.call(greenRow.querySelectorAll('button'), (b) => /执行/.test(b.textContent || '')))
+    check('★★ 人工决定没有“执行”按钮（缺机器判据不许执行）',
+      !!manualRow && !Array.prototype.some.call(manualRow.querySelectorAll('button'), (b) => /执行/.test(b.textContent || '')))
+    const excInput = $('[data-planning-excluded] input')
+    check('★★ 已排除能搜（不是只给数量 + 打开文件）', !!excInput)
+    if (excInput) {
+      excInput.value = '阶段卡'
+      excInput.dispatchEvent(new Event('input', { bubbles: true }))
+      await sleep(200)
+      check('★★ 搜“阶段卡”能命中理由',
+        /阶段卡/.test(String(($('[data-planning-excluded]') || {}).textContent || '')))
+    }
+    const copyAgentBtn = $$('button').find((b) => (b.textContent || '').indexOf('复制给 agent') >= 0)
+    check('★★ 有给 agent 的原始视图入口（复制给 agent）', !!copyAgentBtn)
+    if (copyAgentBtn) {
+      copyAgentBtn.click()
+      await sleep(300)
+      check('★★ 点“复制给 agent”真调剪贴板通道',
+        window.__fcTest.calls().some((c) => c.name === 'clipboardWriteText'))
+    }
     check('★★ 规划页不给“新建任务”/ 阶段卡按钮（A1/H2/H3）',
       !$$('button').some((b) => /新建任务|派给 DSH 做这一格/.test(b.textContent || '')) && !$('[data-rm-stage]'))
     check('★★ 真调了 planningOverviewAll（项目计数来自主进程，不是前端编的）',

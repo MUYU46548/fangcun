@@ -55,6 +55,13 @@ export interface PlanningSummary {
   exclusions: number
 }
 
+export interface PlanningExclusion {
+  date: string
+  category: string
+  what: string
+  why: string
+}
+
 export interface PlanningPlan {
   exists: boolean
   path: string
@@ -90,7 +97,7 @@ export interface PlanningOverview {
     latestAt: string
     items: PlanningDecision[]
   }
-  exclusions: { total: number }
+  exclusions: { total: number; items: PlanningExclusion[] }
   /** 可点开的绝对路径（决定 / 已排除）；界面只做 `openFile`，不猜路径 */
   paths: { decisions: string; exclusions: string }
   questionnaires: {
@@ -225,8 +232,27 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
 }
 
 function countExclusions(): number {
+  return readExclusions().length
+}
+
+/** 已排除：一行一条 `- 日期 · [类别] 内容 —— 为什么排除 · 依据`；E4 要能搜、能看理由 */
+function readExclusions(): PlanningExclusion[] {
   const text = readText(path.join(getTaskDir(), '已排除.md'))
-  return text.split('\n').filter((l) => /^- 2026-/.test(l.trim())).length
+  const out: PlanningExclusion[] = []
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    const m = /^-\s+(\d{4}-\d{2}-\d{2})\s*·\s*\[([^\]]+)\]\s*(.+)$/.exec(line)
+    if (!m) continue
+    const rest = m[3].trim()
+    const at = rest.indexOf(' —— ')
+    out.push({
+      date: m[1],
+      category: m[2].trim(),
+      what: at >= 0 ? rest.slice(0, at).trim() : rest,
+      why: at >= 0 ? rest.slice(at + 4).trim() : '',
+    })
+  }
+  return out
 }
 
 function readDecks(project: string, allDecks?: any[]): PlanningOverview['questionnaires'] {
@@ -290,7 +316,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     pack: { exists: false, path: '', relPath: '', generatedAt: '', bytes: 0, excerpt: '' },
     plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [] },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
-    exclusions: { total: 0 },
+    exclusions: { total: 0, items: [] },
     paths: { decisions: '', exclusions: '' },
     questionnaires: { total: 0, pending: 0, answered: 0, decks: [] },
   }
@@ -303,6 +329,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
       if (hit && ['green', 'red', 'manual'].includes(hit.state)) d.state = hit.state as PlanningDecision['state']
     }
     const machine = items.filter((d) => d.judges.some((j) => j.kind === 'cmd' || j.kind === 'file')).length
+    const exclusions = readExclusions()
     return {
       ok: true,
       project,
@@ -320,7 +347,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
         }, ''),
         items,
       },
-      exclusions: { total: countExclusions() },
+      exclusions: { total: exclusions.length, items: exclusions },
       paths: {
         decisions: path.join(getTaskDir(), '决定.md'),
         exclusions: path.join(getTaskDir(), '已排除.md'),

@@ -40,6 +40,7 @@
       headless
       @dispatch-plan="$emit('dispatch-plan', $event)"
       @dispatch-artifact="$emit('dispatch-artifact', $event)"
+      @dispatch-decision="$emit('dispatch-decision', $event)"
       @open-questions="$emit('open-questions')"
       @notify="onNotify"
     />
@@ -68,6 +69,7 @@ const props = defineProps<{ projects: ProjectBrief[] }>()
 const emit = defineEmits<{
   (e: 'dispatch-plan', p: { id: string; name?: string }): void
   (e: 'dispatch-artifact', p: { id: string; name?: string }): void
+  (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
   (e: 'open-questions'): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()

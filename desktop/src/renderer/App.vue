@@ -782,7 +782,7 @@
            认名字不认注释 —— 提一次名字就会被判成"无人点击的派单调用点"。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :projects="projectStats"
       @dispatch-plan="dispatchNewPlanning" @dispatch-artifact="dispatchPlanArtifact"
-      @open-questions="openQuestionnaire" @notify="showToast" />
+      @dispatch-decision="dispatchDecision" @open-questions="openQuestionnaire" @notify="showToast" />
 
     <!-- Edit modal -->
     <TaskEditModal v-if="editTask_" :ctl="taskEditCtl" />
@@ -4957,6 +4957,30 @@ async function dispatchPlanArtifact(p: any): Promise<void> {
   const pid = String(p.id)
   const name = String(p.name || pid)
   await dispatchToDsh(p, 'plan', newPlanArtifactPrompt(pid, name), { confirmed: true })
+}
+
+/** D5：绿色决定派给 DSH 执行；执行完写决定-兑现.jsonl，不改决定.md。 */
+function decisionPrompt(pid: string, name: string, decisionId: string, decisionTitle: string): string {
+  return [
+    '【方寸 · 执行决定】',
+    `项目：${name || pid}（${pid}）`,
+    `决定：${decisionId} · ${decisionTitle}`,
+    '数据根：E:\\CODE\\CangKu\\fangcun（task-data/ 在这里；项目仓库只读）',
+    '',
+    `1. 读 task-data/决定.md 里的 ${decisionId}（选 / 怎么验 / 什么条件下改），不要改决定.md。`,
+    '2. 在项目里执行这条决定；只在项目仓库内改，不改方寸数据（只允许追加决定-兑现.jsonl）。',
+    '3. 不产阶段卡；执行时确实需要任务卡，只建一张，标题带决定 id。',
+    '4. 执行完追加一行到 task-data/决定-兑现.jsonl：',
+    `   {"id":"${decisionId}","state":"green|red","evidence":"可查的命令/文件/数字","at":"YYYY-MM-DDTHH:mm:ssZ"}`,
+    '5. 回一句结果；如果决定本身不该执行，停下来说清原因，不要硬做。',
+  ].join('\n')
+}
+
+async function dispatchDecision(p: any): Promise<void> {
+  if (!p?.id || !p?.decisionId) return
+  const pid = String(p.id)
+  const name = String(p.name || pid)
+  await dispatchToDsh(p, 'plan', decisionPrompt(pid, name, String(p.decisionId), String(p.decisionTitle || '')), { confirmed: true })
 }
 
 /** 项目页「规划」→「去问卷页」：打开问卷弹窗（列表里能看到这个项目的卷）。 */

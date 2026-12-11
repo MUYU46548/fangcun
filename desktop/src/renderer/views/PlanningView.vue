@@ -19,6 +19,7 @@
         </Button>
         <Button size="sm" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
         <Button size="sm" variant="outline" @click="$emit('open-questions')">去问卷页</Button>
+        <Button size="sm" variant="outline" @click="copyAgentBrief">复制给 agent</Button>
         <Button v-if="!headless" size="sm" variant="ghost" :disabled="loading" @click="load">刷新</Button>
       </div>
     </div>
@@ -37,6 +38,7 @@
               <span class="plp-muted"> · {{ Math.max(1, Math.round(overview.plan.bytes / 1024)) }} KB · {{ overview.plan.sections.length }} 节</span>
             </div>
             <div v-else class="plp-line plp-muted">还没有规划产物 —— 点“让 DSH 生成规划”，它读现状包/决定/已排除后写一份计划文档。</div>
+            <div class="plp-line plp-converge" title="未答 = 问卷卷数；未决 = 还没跑绿/仍是人工判定的决定">未答 {{ overview.questionnaires.pending }} 卷 · 未决 {{ undecided }} 条</div>
           </div>
           <span class="plp-plan-state" :class="overview.plan.approved ? 'is-approved' : (overview.plan.exists ? 'is-pending' : 'is-none')">
             {{ overview.plan.approved ? '已批准' : (overview.plan.exists ? '待批准' : '未生成') }}
@@ -90,6 +92,8 @@
               <span class="plp-state" :class="'is-' + d.state">{{ stateText(d.state) }}</span>
               <span class="plp-dec-id">{{ d.id }}</span>
               <span class="plp-dec-title" :title="d.title">{{ d.title }}</span>
+              <Button v-if="d.state === 'green'" size="tool" variant="ghost" class="plp-dec-go"
+                @click="executeDecision(d)">执行</Button>
             </div>
           </div>
           <div v-else class="plp-note">答完问卷后，agent 会把答案逐题落成决定或已排除。</div>
@@ -98,6 +102,16 @@
         <Card class="plp-card" data-planning-excluded>
           <div class="plp-card-h">已排除</div>
           <div class="plp-line"><b>{{ overview.exclusions.total }}</b> 条 <span class="plp-muted">（全局表，不按项目分）</span></div>
+          <input v-if="overview.exclusions.total" v-model="exclusionQuery" class="plp-search"
+            placeholder="搜已排除的方向 / 理由" />
+          <div class="plp-exc-list" v-if="filteredExclusions.length">
+            <div v-for="(x, i) in filteredExclusions" :key="i" class="plp-exc">
+              <span class="plp-exc-cat">{{ x.category }}</span>
+              <span class="plp-exc-what">{{ x.what }}</span>
+              <span v-if="x.why" class="plp-exc-why">{{ x.why }}</span>
+            </div>
+          </div>
+          <div v-else-if="exclusionQuery" class="plp-note">没有命中“{{ exclusionQuery }}”的已排除记录。</div>
           <div class="plp-note">出题前先查这里；重复提案会被拦下并引用原记录。</div>
         </Card>
       </div>
@@ -112,7 +126,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import Card from '../components/ui/Card.vue'
 
@@ -141,7 +155,10 @@ interface Overview {
     latestAt: string
     items: { id: string; title: string; project: string; judges: { kind: string; body: string }[]; source: string; whenChange: string; state: string }[]
   }
-  exclusions: { total: number }
+  exclusions: {
+    total: number
+    items: { date: string; category: string; what: string; why: string }[]
+  }
   paths: { decisions: string; exclusions: string }
   questionnaires: { total: number; pending: number; answered: number; decks: { deck: string; title: string; total: number; answered: number; approved: boolean; voided: boolean; approvedAt: string }[] }
 }
@@ -150,6 +167,7 @@ const props = defineProps<{ project?: string; projectName?: string; headless?: b
 const emit = defineEmits<{
   (e: 'dispatch-plan', p: { id: string; name?: string }): void
   (e: 'dispatch-artifact', p: { id: string; name?: string }): void
+  (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
   (e: 'open-questions'): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()
@@ -160,6 +178,65 @@ const dispatching = ref(false)
 const generatingPlan = ref(false)
 const approving = ref(false)
 const error = ref('')
+const exclusionQuery = ref('')
+
+const undecided = computed(() => {
+  const items = overview.value?.decisions?.items || []
+  return items.filter((d) => d.state !== 'green').length
+})
+
+const filteredExclusions = computed(() => {
+  const rows = overview.value?.exclusions?.items || []
+  const q = exclusionQuery.value.trim()
+  if (!q) return rows.slice(0, 4)
+  return rows.filter((r) => (r.date + r.category + r.what + r.why).indexOf(q) >= 0).slice(0, 6)
+})
+
+function executeDecision(d: any): void {
+  const pid = String(props.project || '').trim()
+  if (!pid) return
+  emit('dispatch-decision', {
+    id: pid,
+    name: props.projectName,
+    decisionId: String(d?.id || ''),
+    decisionTitle: String(d?.title || ''),
+  })
+}
+
+function agentBrief(): string {
+  const o = overview.value
+  if (!o) return ''
+  const lines: string[] = [
+    `# ${props.projectName || o.project} · 规划上下文（方寸导出）`,
+    '',
+    '## 现状包',
+    o.pack.exists ? `${o.pack.generatedAt || '已生成'} · ${o.pack.bytes}B\n${o.pack.excerpt}` : '未生成',
+    '',
+    '## 问卷',
+    `待答 ${o.questionnaires.pending} 卷 · 已答/已批准 ${o.questionnaires.answered} 卷`,
+    ...o.questionnaires.decks.map((d) => `- ${d.deck}：${d.answered}/${d.total}${d.approved ? '（已批准）' : ''}`),
+    '',
+    '## 决定',
+    ...o.decisions.items.map((d) => `- ${d.id} · ${d.title} · ${d.state}`),
+    '',
+    '## 已排除',
+    ...o.exclusions.items.map((x) => `- ${x.date} · [${x.category}] ${x.what}${x.why ? ' —— ' + x.why : ''}`),
+    '',
+    '## 规划产物',
+    o.plan.exists ? `${o.plan.relPath} · ${o.plan.approved ? '已批准' : '待批准'}` : '未生成',
+  ]
+  return lines.join('\n')
+}
+
+async function copyAgentBrief(): Promise<void> {
+  try {
+    const r: any = await (window as any).tegula?.clipboardWriteText?.(agentBrief())
+    if (r && r.ok === false) throw new Error(String(r.error || '复制失败'))
+    emit('notify', '已复制给 agent 的规划上下文', 'success')
+  } catch (e: any) {
+    emit('notify', '复制失败：' + (e?.message || e), 'error')
+  }
+}
 
 function stateText(s: string): string {
   return s === 'green' ? '绿' : s === 'red' ? '红' : s === 'unknown' ? '未跑' : '人工'
@@ -258,6 +335,17 @@ watch(() => props.project, load)
 .plp-plan-state.is-none { background: var(--ui-accent); color: var(--ui-muted-foreground); }
 .plp-plan-excerpt { margin-top: 8px; font-size: 12.5px; line-height: 1.65; color: var(--ui-muted-foreground); }
 .plp-plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.plp-converge { color: var(--ui-muted-foreground); font-size: 12px !important; }
+.plp-search {
+  width: 100%; margin-top: 6px; padding: 5px 8px; border: 1px solid var(--ui-border);
+  border-radius: 7px; background: var(--ui-card); color: var(--ui-foreground); font: inherit; font-size: 12.5px;
+}
+.plp-exc-list { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; max-height: 240px; overflow: auto; }
+.plp-exc { display: flex; flex-direction: column; gap: 1px; padding: 5px 7px; border-radius: 6px; background: var(--ui-accent); }
+.plp-exc-cat { font-size: 10.5px; color: var(--ui-muted-foreground); }
+.plp-exc-what { font-size: 12px; color: var(--ui-foreground); }
+.plp-exc-why { font-size: 11.5px; line-height: 1.5; color: var(--ui-muted-foreground); }
+.plp-dec-go { flex: none; margin-left: auto; }
 .plp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .plp-card { padding: 14px 16px; }
 .plp-card-h { margin-bottom: 8px; font-size: 13px; font-weight: 700; color: var(--ui-foreground); }
