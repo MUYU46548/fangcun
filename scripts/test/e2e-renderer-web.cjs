@@ -472,6 +472,8 @@ function main() {
       ['规划', '', 'planning-answer', 'plananswer'],
       // 2026-12-11：完整规划页的“任务”页签（项目卡表格）。
       ['规划', '', 'planning-tasks', 'plantasks'],
+      // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
+      ['看板', '列视图', 'global-search', 'gs'],
       ['项目', '项目墙', 'project-tiles'],
       ['项目', '概览卡', 'project-overview'],
       // 2026-12-11：项目页只留“项目记忆 →”入口；第二张真的点进去，证明跳到记忆页子页签。
@@ -697,6 +699,16 @@ function main() {
   // 2026-12-11：规划页“任务”页签 —— 项目卡表，不再只有问卷。
   const ptTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf('任务') >= 0)
   if (ptTab) { ptTab.click(); await sleep(500) }` : ''}
+  ${extra === 'gs' ? `
+  // 2026-12-11：Ctrl+K 全局搜索 —— 输入“演示”，等四源结果面板出来。
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+  await sleep(500)
+  const gsInput = document.querySelector('[aria-label="全局搜索"] input')
+  if (gsInput) {
+    gsInput.value = '演示'
+    gsInput.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  await sleep(1000)` : ''}
   ${extra === 'memprojects' ? `
   // 记忆页 →“项目记忆”子页签；选第一项（夹具里是方寸草稿）
   const memTab = all('.mem-tabs button').find((x) => (x.textContent || '').indexOf('项目记忆') === 0)

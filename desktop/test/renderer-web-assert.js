@@ -12142,6 +12142,46 @@
       }
     }
 
+    // ══ 全局搜索（2026-12-11 · Ctrl+K，四源只读检索）══════════════════
+    {
+      const gsDialog = () => document.querySelector('[aria-label="全局搜索"]') || null
+      const gsInput = () => {
+        const d = gsDialog()
+        return d && d.querySelector ? d.querySelector('input') : null
+      }
+      const ctrlK = () => document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'k', ctrlKey: true, bubbles: true, cancelable: true,
+      }))
+      window.__fcTest.reset()
+      ctrlK()
+      check('★★ Ctrl+K 打开全局搜索面板', await waitFor(() => !!gsDialog(), 2500, 'gs dialog'))
+      const inp = gsInput()
+      check('★ 搜索框打开后自动聚焦', !!inp && document.activeElement === inp)
+      check('★★ 空输入只给提示、不列全库', (gsDialog() ? String(gsDialog().textContent || '') : '').indexOf('输入关键词') >= 0
+        && $$('[data-gs-hit]').length === 0)
+      if (inp) {
+        // 末尾夹具只剩“体检样例甲 / 被驳回的乙”两张卡；用“体检”保证命中卡源。
+        inp.value = '体检'
+        inp.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      check('★★ 输入后真调 globalSearch 并出结果分组',
+        await waitFor(() => window.__fcTest.callCount('globalSearch') > 0 && $$('[data-gs-hit]').length > 0, 4000, 'gs hits'),
+        JSON.stringify({ calls: window.__fcTest.callCount('globalSearch'), hits: $$('[data-gs-hit]').length }))
+      check('★ 结果带扫描底数（不是只给结果不说在多少条里找的）',
+        /张卡/.test(String(($('[data-gs-scanned]') || {}).textContent || '')),
+        String((($('[data-gs-scanned]') || {}).textContent || '')))
+      const gsHit = $('[data-gs-hit]')
+      if (gsHit) gsHit.click()
+      check('★★ 点命中项关闭搜索并打开原卡', await waitFor(() => !gsDialog() && !!$('#roverlay'), 4000, 'gs open task'))
+      if ($('#roverlay')) maskClick('#roverlay')
+      await sleep(300)
+      ctrlK()
+      await waitFor(() => !!gsDialog(), 2000, 'gs reopen')
+      const inp2 = gsInput()
+      if (inp2) inp2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      check('★ Esc 关闭搜索面板（不用鼠标）', await waitFor(() => !gsDialog(), 2000, 'gs esc'))
+    }
+
     check('渲染层没有未捕获错误（顶部错误条为空）', $$('.errbar').length === 0,
       String((($('.errbar-msg') || {}).textContent || '').slice(0, 160)))
   } catch (e) {
