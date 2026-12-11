@@ -16,7 +16,7 @@
           ref="inputRef"
           v-model="q"
           type="search"
-          placeholder="卡 / 日志 / 记忆 / 决策一起搜：一句话就够，多个词用空格隔开"
+          :placeholder="placeholder"
           @keydown.down.prevent="move(1)"
           @keydown.up.prevent="move(-1)"
           @keydown.enter.prevent="pickCurrent"
@@ -101,7 +101,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import Input from './ui/Input.vue'
 
-const props = defineProps<{ open: boolean }>()
+const props = defineProps<{ open: boolean; project?: string }>()
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'open-hit', hit: any): void
@@ -123,11 +123,16 @@ let seq = 0
 let timer: any = null
 
 const rows = computed(() => groups.value.flatMap((g: any) => g.hits))
+const projectScope = computed(() => String(props.project || '').trim())
+const placeholder = computed(() => projectScope.value
+  ? '只搜当前项目：卡 / 日志 / 记忆 / 决策'
+  : '卡 / 日志 / 记忆 / 决策一起搜：一句话就够，多个词用空格隔开')
 const scannedText = computed(() => {
   const s = scanned.value
   const n = (s.task || 0) + (s.log || 0) + (s.memory || 0) + (s.decision || 0)
-  if (!n) return '四类合起来 0 条'
-  return `在 ${s.task} 张卡 / ${s.log} 条日志 / ${s.memory} 条记忆 / ${s.decision} 条决策里找的`
+  const scope = projectScope.value ? '本项目 ' + projectScope.value + '：' : ''
+  if (!n) return scope + '四类合起来 0 条'
+  return scope + `在 ${s.task} 张卡 / ${s.log} 条日志 / ${s.memory} 条记忆 / ${s.decision} 条决策里找的`
 })
 
 function keyOf(h: any): string { return String(h.kind) + ':' + String(h.id) }
@@ -179,7 +184,7 @@ async function run(): Promise<void> {
   }
   busy.value = true
   try {
-    const r: any = await api().globalSearch?.(text, { perKind: 5 })
+    const r: any = await api().globalSearch?.(text, { perKind: 5, project: projectScope.value })
     if (mine !== seq) return // 旧请求，丢掉
     if (!r || r.ok === false) {
       errs.value = ['搜索失败：' + (r?.error || '没有返回')]
@@ -229,6 +234,16 @@ function close(): void {
 watch(() => q.value, () => {
   if (timer) clearTimeout(timer)
   timer = setTimeout(run, 180)
+})
+
+// 作用域变了（全库 ↔ 某个项目）就清空旧查询：否则复用的旧结果会假装属于新项目。
+watch(() => props.project, () => {
+  seq++
+  q.value = ''
+  groups.value = []
+  total.value = 0
+  errs.value = []
+  currentKey.value = ''
 })
 
 watch(() => props.open, (v: boolean) => {

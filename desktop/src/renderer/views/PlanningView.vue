@@ -45,6 +45,13 @@
         </div>
       </div>
 
+      <div class="plp-quick" data-planning-quick>
+        <Button size="sm" variant="outline" @click="tab = 'tasks'">看任务表</Button>
+        <Button size="sm" variant="outline" :disabled="!infoRepo" @click="openRepo">打开仓库</Button>
+        <Button size="sm" variant="outline" :disabled="!project" @click="projectSearch">项目内搜索</Button>
+        <span class="plp-muted">要新建卡去项目页/看板；规划页不产卡（A1/H2/H3）。</span>
+      </div>
+
       <div class="plp-tabs" data-planning-tabs role="tablist" aria-label="规划分区">
         <button v-for="t in planTabs" :key="t.id" type="button" role="tab" class="plp-tab"
           :class="{ on: tab === t.id }" :aria-selected="tab === t.id" @click="tab = t.id">
@@ -203,13 +210,17 @@
           <div class="plp-table-wrap">
             <table class="plp-table">
               <thead>
-                <tr><th>标题</th><th>状态</th><th>优先级</th><th>指派</th><th>更新</th></tr>
+                <tr><th>标题</th><th>状态</th><th>优先级</th><th>标签</th><th>指派</th><th>更新</th></tr>
               </thead>
               <tbody>
                 <tr v-for="t in filteredCards" :key="t.id" class="plp-task-tr" @click="emit('open-task', t.id)">
                   <td class="plp-t-title" :title="t.title">{{ t.title }}</td>
                   <td><span class="plp-state" :class="statusClass(t.status)">{{ t.status || '未标注' }}</span></td>
                   <td>{{ t.priority || '—' }}</td>
+                  <td class="plp-t-tags">
+                    <span v-for="tag in (t.tags || [])" :key="tag" class="plp-tag">{{ tag }}</span>
+                    <span v-if="!(t.tags || []).length" class="plp-muted">—</span>
+                  </td>
                   <td>{{ t.assignee || '—' }}</td>
                   <td class="plp-muted">{{ t.updated ? t.updated.slice(0, 10) : '—' }}</td>
                 </tr>
@@ -518,7 +529,7 @@ interface Overview {
   cards: {
     total: number
     byStatus: Record<string, number>
-    items: { id: string; title: string; status: string; priority: string; assignee: string; updated: string }[]
+    items: { id: string; title: string; status: string; priority: string; assignee: string; tags: string[]; updated: string }[]
   }
   activity: {
     total: number
@@ -550,6 +561,7 @@ const emit = defineEmits<{
   (e: 'open-task', id: string): void
   (e: 'open-log', id: string): void
   (e: 'open-memory', id: string): void
+  (e: 'open-search', project: string): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()
 
@@ -567,6 +579,23 @@ const selectedDeck = ref('')
 const showAudit = ref(false)
 const lockExists = ref(false)
 const cardFilter = ref('all')
+const TASK_FILTERS = ['all', '进行中', '待办', '待验收', '完成']
+
+/** 任务表筛选按项目记：下次打开同一项目还是上次看的那个状态。 */
+function taskFilterKey(): string {
+  return 'fc.planning.taskFilter.' + String(props.project || '_')
+}
+function restoreTaskFilter(): void {
+  try {
+    const v = localStorage.getItem(taskFilterKey()) || 'all'
+    cardFilter.value = TASK_FILTERS.includes(v) ? v : 'all'
+  } catch { cardFilter.value = 'all' }
+}
+watch(cardFilter, (v) => {
+  try { localStorage.setItem(taskFilterKey(), String(v)) } catch { /* 隐私模式不影响读 */ }
+})
+watch(() => props.project, restoreTaskFilter)
+onMounted(restoreTaskFilter)
 /** 内联问答（2026-12-11）：当前卷的问题 + 回答，不再只给“去问卷页” */
 type InlineAnswer = { kind: string; k?: string; text?: string }
 const qDeck = ref<{ deck: string; parsed: any; answers: Record<string, any>; approvedAt?: string; voidedAt?: string; audits?: Record<string, any> } | null>(null)
@@ -1274,6 +1303,16 @@ function askDsh(): void {
   window.setTimeout(() => { dispatching.value = false }, 1200)
 }
 
+function openRepo(): void {
+  const repo = infoRepo.value
+  if (repo) void openFile(repo)
+}
+
+function projectSearch(): void {
+  const pid = String(props.project || '').trim()
+  if (pid) emit('open-search', pid)
+}
+
 function generatePlan(): void {
   const pid = String(props.project || '').trim()
   if (!pid || generatingPlan.value) return
@@ -1516,6 +1555,11 @@ watch(deckBrief, (b) => {
 .plp-task-tr { cursor: pointer; }
 .plp-task-tr:hover td { background: var(--ui-accent); }
 .plp-t-title { max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plp-t-tags { max-width: 220px; }
+.plp-tag {
+  display: inline-block; margin: 1px 3px 1px 0; padding: 0 5px; border-radius: 4px;
+  background: var(--ui-accent); color: var(--ui-muted-foreground); font-size: 10.5px; line-height: 16px;
+}
 .plp-deckbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px dashed var(--ui-border); }
 .plp-deckbar-label { font-size: 12px; color: var(--ui-muted-foreground); }
 .plp-deck {
@@ -1556,6 +1600,9 @@ watch(deckBrief, (b) => {
 .plp-skel { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border-radius: 6px; background: var(--ui-card); border: 1px solid var(--ui-border); }
 .plp-skel b { font-size: 12.5px; color: var(--ui-foreground); }
 .plp-skel span { font-size: 11px; color: var(--ui-muted-foreground); }
+
+.plp-quick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0 2px; }
+.plp-quick .plp-muted { font-size: 11.5px; margin-left: 4px; }
 
 /* 动态 / 资产（2026-12-11 项目工作台第二刀） */
 .plp-act-list { display: flex; flex-direction: column; gap: 2px; }

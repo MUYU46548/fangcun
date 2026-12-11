@@ -39,6 +39,13 @@ function textOf(...parts: Array<unknown>): string {
     .join('\n')
 }
 
+/** 项目作用域：卡的项目可能是数组；空 = 全部项目。 */
+function inProject(value: unknown, project: string): boolean {
+  if (!project) return true
+  const arr = Array.isArray(value) ? value : [value]
+  return arr.some((x) => String(x || '').trim() === project)
+}
+
 function logStatusLabel(e: any): string {
   if (e?.status === 'completed') return '已完成'
   if (e?.status === 'archived') return '已归档'
@@ -49,8 +56,9 @@ function logStatusLabel(e: any): string {
  * 一次搜索。`opts.perKind` 控制每组最多几条（界面默认 5）。
  * 空查询直接返回空结果，不扫盘 —— 打开面板不等于列全库。
  */
-export function searchAll(query: string, opts: { perKind?: number } = {}): GlobalSearchResponse {
+export function searchAll(query: string, opts: { perKind?: number; project?: string } = {}): GlobalSearchResponse {
   const q = String(query || '').slice(0, MAX_QUERY).trim()
+  const project = String(opts.project || '').trim()
   const scanned = { task: 0, log: 0, memory: 0, decision: 0 }
   const errors: string[] = []
   if (!q) {
@@ -62,16 +70,17 @@ export function searchAll(query: string, opts: { perKind?: number } = {}): Globa
   // ① 卡：含归档区（历史也要能搜到）；不按状态过滤 —— 过滤是用户点完结果之后的事
   try {
     const tasks = data.loadTasks('all')
-    scanned.task = tasks.length
     for (const t of tasks) {
       const fm: any = t.fm || {}
+      if (!inProject(fm.project, project)) continue
+      scanned.task++
       sources.push({
         kind: 'task',
         id: t.id,
         title: String(fm.title || t.id),
         text: textOf(t.body, fm.project, fm.tags, fm.assignee, fm.blockers, fm.batch),
         status: String(fm.status || ''),
-        project: String(fm.project || ''),
+        project: String(Array.isArray(fm.project) ? fm.project.join(' / ') : (fm.project || '')),
         date: String(fm.updated || fm.created || ''),
       })
     }
@@ -82,8 +91,9 @@ export function searchAll(query: string, opts: { perKind?: number } = {}): Globa
   // ② 日志：全量读再自己打分 —— listLogs 的 query 是整串 includes，不支持多词 AND
   try {
     const logs = listLogs({})
-    scanned.log = logs.length
     for (const e of logs as any[]) {
+      if (!inProject(e.project, project)) continue
+      scanned.log++
       sources.push({
         kind: 'log',
         id: String(e.id || ''),
@@ -103,8 +113,10 @@ export function searchAll(query: string, opts: { perKind?: number } = {}): Globa
   try {
     const r = memoryService.searchMemory({ q, limit: 60, record: false } as any)
     const rows: any[] = Array.isArray(r?.rows) ? r.rows : []
-    scanned.memory = rows.length
     for (const m of rows) {
+      // 项目内搜索带上“跨项目”条目；它们是通用纪律，不属于某个项目的噪音。
+      if (!inProject(m.project, project) && String(m.project || '') !== '跨项目') continue
+      scanned.memory++
       sources.push({
         kind: 'memory',
         id: String(m.id || ''),
@@ -122,15 +134,17 @@ export function searchAll(query: string, opts: { perKind?: number } = {}): Globa
   // ④ 决策：决策台账是 Markdown 表，字段是中文键（别按英文猜）
   try {
     const ds = loadDecisions()
-    scanned.decision = ds.length
     for (const d of ds as any[]) {
+      const dp = String(d.项目 || '')
+      if (project && dp !== project && dp !== '全局') continue
+      scanned.decision++
       sources.push({
         kind: 'decision',
         id: String(d.id || ''),
         title: String(d.内容 || d.id || ''),
         text: textOf(d.内容, d.备注, d.出处, d.落地, d.生效范围, d.项目),
         status: String(d.状态 || ''),
-        project: String(d.项目 || ''),
+        project: dp,
         date: String(d.日期 || d.更新 || ''),
       })
     }

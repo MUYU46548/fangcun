@@ -80,7 +80,7 @@
           @click="goHelp">?</button>
         <!-- 全局搜索（2026-12-11）：四类一起搜。图标形态是几何必需（窄窗会横向溢出）。 -->
         <button class="ghost nav ico" title="全局搜索（Ctrl+K）：卡 / 日志 / 记忆 / 决策一起搜"
-          @click="gsOpen = true">🔍</button>
+          @click="openGlobalSearch()">🔍</button>
         <!-- 问卷（2026-11-05）：暮雨“问卷从哪进” —— 放在导航组里，和 ⌂ / ? 同级。
              有没批准的卷就带角标，否则和平常按钮一样（不制造存在感焦虑）。 -->
         <button class="ghost nav qn-entry" :title="'问卷：agent 写好的问卷在这里答（点选 / 否决 / 反问），批准后才落决策卡'"
@@ -788,7 +788,8 @@
       @dispatch-plan="dispatchNewPlanning" @dispatch-artifact="dispatchPlanArtifact"
       @dispatch-decision="dispatchDecision" @open-questions="openQuestionnaire"
       @open-legacy-plan="openLegacyPlanFromPlanning" @notify="showToast"
-      @open-task="openTaskById" @open-log="openLogById" @open-memory="openProjectMemory" />
+      @open-task="openTaskById" @open-log="openLogById" @open-memory="openProjectMemory"
+      @open-search="openProjectSearch" />
 
     <!-- Edit modal -->
     <TaskEditModal v-if="editTask_" :ctl="taskEditCtl" />
@@ -939,7 +940,7 @@
     </div>
 
     <!-- 全局搜索（2026-12-11）：Ctrl+K / 顶栏 🔍 打开；四源只读，关闭只改布尔 -->
-    <GlobalSearchModal :open="gsOpen" @close="gsOpen = false" @open-hit="onGlobalHit" />
+    <GlobalSearchModal :open="gsOpen" :project="gsProject" @close="gsOpen = false" @open-hit="onGlobalHit" />
 
     <!-- First-run wizard -->
     <SetupWizard :ctl="wizardCtl" />
@@ -1198,6 +1199,19 @@ const curView = ref('active')
  * 只读 —— 后端四源取数不写任何文件（services/globalSearch.ts）；关闭只改这个布尔。
  */
 const gsOpen = ref(false)
+/** 项目内搜索的作用域；空 = 全库。从顶部 🔍 打开时清空。 */
+const gsProject = ref('')
+
+function openGlobalSearch(): void {
+  gsProject.value = ''
+  gsOpen.value = true
+}
+
+/** 规划页“项目内搜索”：同一个面板，只搜这个项目。 */
+function openProjectSearch(project: string): void {
+  gsProject.value = String(project || '')
+  gsOpen.value = true
+}
 /**
  * 项目筛选（2026-11-05 暮雨第 14 条：从**单选改成多选**）。
  *
@@ -2421,7 +2435,8 @@ function onShortcutKeydown(e: KeyboardEvent): void {
   // 代价是输入框内打不出 Ctrl+K 的组合字符 —— 中文输入法用不上它，可接受。
   if (e.key === 'k' || e.key === 'K') {
     e.preventDefault()
-    gsOpen.value = !gsOpen.value
+    if (gsOpen.value) gsOpen.value = false
+    else openGlobalSearch()
     return
   }
   // ── 重做（2026-11-28）：Ctrl+Y / Ctrl+Shift+Z；与 Ctrl+Z 同一套“编辑框内放行原生”规则 ──

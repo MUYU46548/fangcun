@@ -7822,6 +7822,11 @@
         && /演示用项目/.test(String(($('[data-planning-project-facts]') || {}).textContent || ''))
         && /活跃开发中/.test(String(($('[data-planning-project-facts]') || {}).textContent || '')),
       String((($('[data-planning-project-facts]') || {}).textContent || '')).slice(0, 120))
+    // 任务筛选现在按项目记忆；先点“全部”，避免上一轮 localStorage 里的筛选影响表格断言。
+    {
+      const allTab = $$('[data-planning-tasks] .plp-task-tab').find((b) => (b.textContent || '').trim().indexOf('全部') >= 0)
+      if (allTab) { allTab.click(); await sleep(200) }
+    }
     check('★★ 任务页签有项目卡表（规划页不再只有问卷）',
       $$('[data-planning-tasks] .plp-task-tr').length >= 1,
       'rows=' + $$('[data-planning-tasks] .plp-task-tr').length)
@@ -7837,6 +7842,45 @@
       $$('[data-planning-assets] .plp-asset').length >= 4
         && /未生成/.test(String(($('[data-planning-assets]') || {}).textContent || '')),
       'assets=' + $$('[data-planning-assets] .plp-asset').length)
+    check('★★ 项目头有“打开仓库 / 项目内搜索”快捷动作',
+      !!$('[data-planning-quick]')
+        && $$('[data-planning-quick] button').some((b) => (b.textContent || '').indexOf('打开仓库') >= 0)
+        && $$('[data-planning-quick] button').some((b) => (b.textContent || '').indexOf('项目内搜索') >= 0),
+      $$('[data-planning-quick] button').map((b) => (b.textContent || '').trim()).join(' | '))
+    check('★★ 规划页仍不提供“新建任务 / 新建卡”（A1/H2/H3）',
+      !$$('[data-planning-quick] button').some((b) => /新建任务|新建卡/.test(b.textContent || '')))
+    {
+      const psBtn = $$('[data-planning-quick] button').find((b) => (b.textContent || '').indexOf('项目内搜索') >= 0)
+      if (psBtn) psBtn.click()
+      check('★★ 项目内搜索打开同一搜索面板，并限定当前项目',
+        await waitFor(() => !!$('[aria-label="全局搜索"]'), 3000, 'project search modal')
+          && /只搜当前项目/.test(String(($('[aria-label="全局搜索"] input') || {}).placeholder || '')),
+        String((($('[aria-label="全局搜索"] input') || {}).placeholder || '')))
+      const psInput = $('[aria-label="全局搜索"] input')
+      if (psInput) {
+        psInput.value = '演示'
+        psInput.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      check('★★ 项目内搜索真把 project 传给后端（不是只换占位文案）',
+        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'globalSearch'
+          && c.args && c.args[1] && c.args[1].project === 'demo'), 4000, 'project search call'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'globalSearch').map((c) => c.args)))
+      if (psInput) psInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      await waitFor(() => !$('[aria-label="全局搜索"]'), 2000, 'project search close')
+    }
+    check('★★ 任务表有标签列（不是只有标题/状态）',
+      $$('[data-planning-tasks] thead th').some((th) => (th.textContent || '').trim() === '标签')
+        && /规划/.test(String(($('[data-planning-tasks]') || {}).textContent || '')),
+      $$('[data-planning-tasks] thead th').map((th) => (th.textContent || '').trim()).join(' | '))
+    {
+      const todoTab = $$('[data-planning-tasks] .plp-task-tab').find((b) => (b.textContent || '').trim().indexOf('待办') >= 0)
+      if (todoTab) { todoTab.click(); await sleep(180) }
+      check('★★ 任务筛选按项目保存（下次进同一项目还看这个状态）',
+        localStorage.getItem('fc.planning.taskFilter.demo') === '待办',
+        String(localStorage.getItem('fc.planning.taskFilter.demo')))
+      const allTab = $$('[data-planning-tasks] .plp-task-tab').find((b) => (b.textContent || '').trim().indexOf('全部') >= 0)
+      if (allTab) { allTab.click(); await sleep(180) }
+    }
     check('★★ 现状包把摘要内联出来（不是只给“打开文件”）',
       /演示现状包/.test(String(($('[data-planning-pack]') || {}).textContent || '')),
       String((($('[data-planning-pack]') || {}).textContent || '')).slice(0, 100))

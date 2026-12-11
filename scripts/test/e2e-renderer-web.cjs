@@ -475,6 +475,7 @@ function main() {
       // 2026-12-11：项目工作台“动态”“资料”两个页签。
       ['规划', '', 'planning-activity', 'planactivity'],
       ['规划', '', 'planning-assets', 'planassets'],
+      ['规划', '', 'project-search', 'projectsearch'],
       // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
       ['看板', '列视图', 'global-search', 'gs'],
       ['项目', '项目墙', 'project-tiles'],
@@ -702,6 +703,16 @@ function main() {
   // 2026-12-11：规划页“任务”页签 —— 项目卡表，不再只有问卷。
   const ptTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf('任务') >= 0)
   if (ptTab) { ptTab.click(); await sleep(500) }` : ''}
+  ${extra === 'projectsearch' ? `
+  // 2026-12-11：规划页“项目内搜索”—— 同一面板，作用域限定当前项目。
+  const psBtn = all('[data-planning-quick] button').find((x) => (x.textContent || '').indexOf('项目内搜索') >= 0)
+  if (psBtn) { psBtn.click(); await sleep(700) }
+  const psInput = document.querySelector('[aria-label="全局搜索"] input')
+  if (psInput) {
+    psInput.value = '演示'
+    psInput.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  await sleep(900)` : ''}
   ${extra === 'planactivity' || extra === 'planassets' ? `
   // 2026-12-11：项目工作台“动态 / 资料”页签。
   const wantTab = ${extra === 'planactivity' ? "'动态'" : "'资料'"}

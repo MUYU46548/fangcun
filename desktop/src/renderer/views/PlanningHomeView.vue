@@ -47,6 +47,7 @@
       @open-task="$emit('open-task', $event)"
       @open-log="$emit('open-log', $event)"
       @open-memory="$emit('open-memory', $event)"
+      @open-search="$emit('open-search', $event)"
       @notify="onNotify"
     />
     <div v-else class="ph-empty">还没有登记项目。</div>
@@ -90,6 +91,7 @@ const emit = defineEmits<{
   (e: 'open-task', id: string): void
   (e: 'open-log', id: string): void
   (e: 'open-memory', id: string): void
+  (e: 'open-search', project: string): void
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
 }>()
 

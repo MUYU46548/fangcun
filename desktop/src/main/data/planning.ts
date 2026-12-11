@@ -94,6 +94,7 @@ export interface PlanningCardRow {
   status: string
   priority: string
   assignee: string
+  tags: string[]
   updated: string
 }
 
@@ -425,12 +426,16 @@ function readCards(project: string): PlanningCards {
       const raw = (t.fm as any).project
       const projects = Array.isArray(raw) ? raw : [raw]
       if (!projects.some((x) => String(x || '').trim() === project)) continue
+      const rawTags = (t.fm as any).tags
       out.push({
         id: String(t.id || ''),
         title: String((t.fm as any).title || t.id || ''),
         status: String((t.fm as any).status || ''),
         priority: String((t.fm as any).priority || ''),
         assignee: String((t.fm as any).assignee || ''),
+        tags: Array.isArray(rawTags)
+          ? rawTags.map((x: any) => String(x || '').trim()).filter(Boolean)
+          : String(rawTags || '').split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean),
         updated: String((t.fm as any).updated || ''),
       })
     }

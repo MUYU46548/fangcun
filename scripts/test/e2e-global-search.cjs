@@ -163,6 +163,22 @@ function snapshotMemoryUsage() {
   check('★★ 只读：两次搜索后 task-data 一个字节都没变', before === after)
   check('★★ 只读：全局搜索也不往 memory/usage.jsonl 写“用过了”',
     beforeUsage === afterUsage, JSON.stringify({ before: beforeUsage, after: afterUsage }))
+
+  // 项目作用域（2026-12-11 项目工作台）：不存在的项目不许退化成全库；
+  // 记忆里的“跨项目”与决策里的“全局”是通用条目，允许留下。
+  const none = svc.searchAll('规划', { project: '__fc_no_such_project__', perKind: 5 })
+  const noneHits = none.result.groups.flatMap((g) => g.hits)
+  check('★★ 不存在的项目作用域 → 本项目的卡/日志为 0，只剩跨项目/全局条目',
+    none.scanned.task === 0 && none.scanned.log === 0
+      && noneHits.every((h) => h.project === '跨项目' || h.project === '全局'),
+    JSON.stringify({ scanned: none.scanned, hits: noneHits.map((h) => h.kind + ':' + h.project).slice(0, 6) }))
+  const scoped = svc.searchAll('规划', { project: 'fangcun-base', perKind: 20 })
+  const scopedHits = scoped.result.groups.flatMap((g) => g.hits)
+  check('★★ 项目作用域只回本项目（记忆/决策可带跨项目、全局）',
+    scopedHits.every((h) => !h.project || h.project === 'fangcun-base' || h.project === '跨项目' || h.project === '全局'),
+    JSON.stringify(scopedHits.map((h) => h.kind + ':' + h.project).slice(0, 6)))
+  check('★ 项目作用的扫描底数小于全库（不是只换了显示）',
+    scoped.scanned.task < r2.scanned.task, JSON.stringify({ scoped: scoped.scanned.task, all: r2.scanned.task }))
 }
 
 console.log(`\nRESULT ${pass} / ${fail}`)
