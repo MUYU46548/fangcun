@@ -10,7 +10,7 @@
 ## 下载安装
 
 到 [Releases](https://github.com/MUYU46548/fangcun/releases) 下载最新版 `Fangcun-Setup.<版本>.exe`（NSIS 安装包，Windows x64），双击安装即可。同 appId 覆盖安装，无需先卸载。
-当前版本 **0.9.23**（版本号真源只有 `desktop/package.json` 一处）；每一版改了什么见 [Releases 的说明](https://github.com/MUYU46548/fangcun/releases)。
+当前版本 **0.9.24**（版本号真源只有 `desktop/package.json` 一处）；每一版改了什么见 [Releases 的说明](https://github.com/MUYU46548/fangcun/releases)。
 
 > ⚠ 本仓库**不再随版本控制发布 `docs/`**（执行日志、派工单、交接记录里有真实项目名与本机路径）。
 > 所以下面凡是提到"手册 / 免责声明"的地方，入口都在**应用内**，不是仓库里的文件链接。
