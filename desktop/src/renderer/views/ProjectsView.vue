@@ -8,12 +8,12 @@
            真因：新建项目弹窗与 confirmNewProject 早就写好了（`#proj-new-modal`），
            **但项目页从来没有一个按钮去打开它** —— 功能做完没接线，属于"看着有、其实没有"。
            删除入口原来只在每张项目卡右上角那个小 🗑 上，这里明写出来省得再找。 -->
-      <div class="pv-tools">
+      <div class="pv-tools" v-if="ctl.pvView !== 'planning'">
         <button class="pri" title="在 registry.yaml 里登记一个新项目" @click="ctl.openNewProject">＋ 新建项目</button>
         <span class="pv-tools-hint">删除项目：每张卡右上角 🗑（只删登记，不动任务卡与文件）</span>
       </div>
       <!-- 第 7 条：项目章程缺口一眼可见 + 一键补骨架（原先只能逐个点开卡看） -->
-      <div class="charter-bar">
+      <div class="charter-bar" v-if="ctl.pvView !== 'planning'">
         <span class="cb-label">项目章程</span>
         <span class="cb-stat">已填 <b>{{ ctl.charterStats.filled }}</b> / {{ ctl.charterStats.total }}</span>
         <span class="cb-stat" v-if="ctl.charterStats.skeleton">骨架待填 <b>{{ ctl.charterStats.skeleton }}</b></span>
@@ -37,7 +37,7 @@
       </div>
       <!-- 跨项目建议（2026-10-11，C 组死通道接回）：主进程早就算好了（卡住/空闲项目一句话），
            界面从来没有入口。放在项目页顶部 —— 它是"看全局"的话，不属于某一个项目。 -->
-      <div class="cross-suggest" v-if="ctl.crossSuggest.length">
+      <div class="cross-suggest" v-if="ctl.pvView !== 'planning' && ctl.crossSuggest.length">
         <span class="cs-label">建议</span>
         <span v-for="(s, i) in ctl.crossSuggest" :key="i" class="cs-item">{{ s }}</span>
       </div>
@@ -443,6 +443,12 @@
            数据来自主进程只读聚合（契约 + 任务卡 + 执行日志 + git）；缺值一律“未填”。
            旧三摆法一个字没动，“在途一屏”是新增的第 4 项。 -->
       <TripBoardView v-else-if="ctl.pvView === 'trip'" :ctl="ctl.tripBoardCtl" />
+      <!-- 2026-12-11（卷 1210-规划重做-50题 A1=C / S01「项目页新增」）：
+           新规划流程的方寸入口 —— 现状包 / 问卷 / 决定 / 已排除，不产阶段卡。 -->
+      <PlanningView v-else-if="ctl.pvView === 'planning'"
+        :project="ctl.pvCurrent?.id || ''" :project-name="ctl.pvCurrent?.name || ''"
+        @dispatch-plan="ctl.dispatchNewPlanning" @open-questions="ctl.openQuestionnaire"
+        @notify="ctl.showToast" />
       <!-- 2026-10-31（0.6.0 P1）：第 8 种摆法 —— 作战计划裁决。 -->
       <PlanView v-else-if="ctl.pvView === 'plan'" @open-task="ctl.openTaskById"
         @dispatch-stage="ctl.dispatchStage" />
@@ -470,6 +476,7 @@ import Button from '../components/ui/Button.vue'
 import RiceMatrixView from './RiceMatrixView.vue'
 import TripBoardView from './TripBoardView.vue'
 import PlanView from './PlanView.vue'
+import PlanningView from './PlanningView.vue'
 import LayerProfileView from './LayerProfileView.vue'
 import CompetitorView from './CompetitorView.vue'
 

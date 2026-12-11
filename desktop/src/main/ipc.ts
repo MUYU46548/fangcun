@@ -30,6 +30,7 @@ import { draftMissionFromReadme } from '../shared/missionDraft'
 import { isPlanMemo } from '../shared/planMemo'
 import { registerDecisionIpcHandlers } from './decision-ipc'
 import { registerQuestionnaireIpcHandlers } from './questionnaire-ipc'
+import { registerPlanningIpcHandlers } from './planning-ipc'
 import { runBackup } from './backup'
 import * as launchpad from './launchpad'
 import * as policies from './services/policies'
@@ -178,6 +179,7 @@ export function registerIpcHandlers(): void {
   // 决策卡（拍板记录，2026-10-12）——独立于 LLM 的本地 CRUD，与 Python CLI 同文件
   registerDecisionIpcHandlers()
   registerQuestionnaireIpcHandlers()
+  registerPlanningIpcHandlers()
 
   // ── Startup self-check ────────────────────────────────────────────
   guardedHandle('selfCheck', () => {

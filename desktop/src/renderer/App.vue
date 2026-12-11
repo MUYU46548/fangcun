@@ -1823,10 +1823,10 @@ const todoView = ref<'list' | 'grid'>(readUiPref<'list' | 'grid'>(TODO_VIEW_KEY,
 // 项目页签的摆法（2026-09-29 用户口径：“项目页签两种视图都要，做成用户可自选切换选项”；
 //   2026-10-05 Q2 新增第四种“在途一屏”—— 立项契约 ② 验收线之①）。
 // ⚠ 默认仍是**旧的项目墙** —— 方寸铁律“加视图一律新增可选、旧的保留、旧视图永远是默认”。
-const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'plan' | 'layer'>(
+const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'plan' | 'planning' | 'layer'>(
   readUiPref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'plan' | 'layer' | 'competitor'>(PV_VIEW_KEY, 'tiles'))
 /** 项目页签全部摆法的合法取值（切视图时校验用；顺带让 setViewMode 保持紧凑） */
-const PV_VIEWS: string[] = ['tiles', 'overview', 'master', 'trip', 'tier', 'mismatch', 'rice', 'plan', 'layer', 'competitor']
+const PV_VIEWS: string[] = ['tiles', 'overview', 'planning', 'master', 'trip', 'tier', 'mismatch', 'rice', 'plan', 'layer', 'competitor']
 
 
 /** 当前页签可选的视图（空数组 = 这个页签没有多视图，页头整条不渲染） */
@@ -1843,6 +1843,9 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
   if (curView.value === 'projects') return [
     { v: 'tiles', label: '▦ 项目墙', hint: '现状：一格一个项目，四个数字（进行中/总数/完成率/最近活动）' },
     { v: 'overview', label: '▤ 概览卡', hint: '状态分布条 + 最近动态 + 阻塞/方针/结构地图缺口，一眼看出项目卡在哪' },
+    // 2026-12-11（卷 1210-规划重做-50题 A1=C / S01「项目页新增」）：
+    // 新的规划入口只做「现状包 → 出题 → 你答 → 决定/已排除 → 跑判据」，不产阶段卡。
+    { v: 'planning', label: '◫ 规划', hint: '现状包 → 出题 → 你答 → 决定/已排除 → 跑判据；只新增，不搬走旧入口；这一页不产阶段卡' },
     { v: 'master', label: '◧ 主从', hint: '左侧常驻项目列表（带迷你进度），右侧摊开所选项目的详情；项目多了更顺手' },
     { v: 'trip', label: '◉ 在途一屏', hint: '一行一个在途项目：终态 / 当前步骤 / 下一步 / 卡在谁 / 健康度；缺值写“未填”，不编内容' },
     // 2026-10-25 暮雨：“放进项目页签里面就好。这玩意纯属小玩具”+“我丢的参考图里的梯度榜”
@@ -4895,6 +4898,44 @@ async function dispatchToDsh(
   } finally {
     dispatchSending[pid] = false
   }
+}
+
+// ── 新规划流程派单（2026-12-11）────────────────────────────────────────────
+// 卷 `1210-规划重做-50题` A1=C：规划 = 先问题后决定；A2：通过方寸内的规划按钮触发。
+// 旧「让 DSH 做规划」还留着（D-02 已有入口全保留），但新入口不再产阶段卡。
+function newPlanPrompt(pid: string, name: string): string {
+  return [
+    '【方寸 · 新规划流程（2026-12-10 A1=C：先问题后决定）】',
+    `项目：${name || pid}（${pid}）`,
+    '数据根：E:\\CODE\\CangKu\\fangcun（task-data/ 在这里；项目仓库只读）',
+    '',
+    '按这条链做，不要产阶段卡、不要新建任务卡：',
+    `1. 读 E:\\CODE\\CangKu\\fangcun\\task-data\\现状包\\${pid}.md；没有就运行`,
+    `   python E:\\CODE\\CangKu\\fangcun\\scripts\\state-pack.py --project ${pid}`,
+    '   生成（--data 默认就是方寸数据根；项目仓库用 registry 里的 repo）。',
+    `2. 出题：python E:\\CODE\\CangKu\\fangcun\\scripts\\ask.py --project ${pid}`,
+    `   （有软问题文件时加 --soft task-data\\现状包\\${pid}.soft.json）。`,
+    '   出完卷停手，等用户在方寸「问卷」页答；不要替用户答。',
+    '3. 用户答完后，把答案逐题落：',
+    `   - 能定方向的 → E:\\CODE\\CangKu\\fangcun\\task-data\\决定.md（带 项目、出处、怎么验、什么条件下改）`,
+    `   - 不该再问的 → E:\\CODE\\CangKu\\fangcun\\task-data\\已排除.md（带日期、类别、为什么、依据）`,
+    `4. 跑 python E:\\CODE\\CangKu\\fangcun\\scripts\\check-decisions.py --project ${pid}，把结果写回卡/日志。`,
+    '边界：不改项目仓库；阶段卡不再产出；题目必须带代价与验收线；出题前先查 已排除.md。',
+  ].join('\n')
+}
+
+/** 项目页「规划」的「让 DSH 出题」：只发一单，不弹旧的两问/阶段卡。 */
+async function dispatchNewPlanning(p: any): Promise<void> {
+  if (!p?.id) return
+  const pid = String(p.id)
+  const name = String(p.name || pid)
+  await dispatchToDsh(p, 'plan', newPlanPrompt(pid, name), { confirmed: true })
+}
+
+/** 项目页「规划」→「去问卷页」：打开问卷弹窗（列表里能看到这个项目的卷）。 */
+function openQuestionnaire(): void {
+  qnFocusDeck.value = ''
+  qnOpen.value = true
 }
 
 // ── 规划派单弹窗（2026-11-26）────────────────────────────────────────────
@@ -9137,6 +9178,8 @@ const projectsCtl = reactive({
   draftMissionNow,
   saveNoteEdit, cancelNoteEdit, openNoteEdit, toggleDoc, loadTripBoard, openProjectLogs,
   openAiDoc, openPlans, copyContextPack, dispatchToDsh,
+  // 2026-12-11：项目页「规划」新入口（现状包 → 出题；不产阶段卡）
+  dispatchNewPlanning, openQuestionnaire,
   // 规划派单弹窗（2026-11-26）：定向 / 全项目二选一，不再一点就发全项目
   openPlanDialog,
   // 阶段卡派工（2026-12-06 · P23）：只带这一格的施工单

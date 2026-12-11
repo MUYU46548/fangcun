@@ -1,0 +1,225 @@
+/**
+ * 规划总览（2026-12-11 · 新规划流程的方寸侧只读面）
+ *
+ * 背景：2026-12-10 的 50 题把规划定成
+ *   现状包（真实产物）→ 出题 → 用户答 → 决定 / 已排除 → 跑判据。
+ * 但这条链此前只有 Python 脚本，方寸界面上看不到，用户以为“规划功能已经能用”，
+ * 实际打开项目页只有旧的「作战计划」（阶段卡）。这一层只回答三件事：
+ *   ① 这个项目有没有现状包；② 有几卷题待答/已答；③ 有几条决定、跑绿了没有。
+ *
+ * 边界：
+ *   · **只读**：不生成现状包、不出题、不改决定 —— 那些是 agent 的活；
+ *   · **不产阶段卡**：返回结构里没有 stage；
+ *   · 项目仓库只读：这里只读方寸数据根 `task-data/`，不碰项目 repo。
+ */
+import * as fs from 'fs'
+import * as path from 'path'
+import { getTaskDir } from './index'
+import { listDecks } from './questionnaires'
+
+export interface PlanningJudge {
+  kind: string
+  body: string
+}
+
+export interface PlanningDecision {
+  id: string
+  title: string
+  project: string
+  judges: PlanningJudge[]
+  source: string
+  whenChange: string
+  /** 最近一次判据状态：green / red / manual（没有可机检判据）/ unknown（有但还没跑） */
+  state: 'green' | 'red' | 'manual' | 'unknown'
+}
+
+export interface PlanningDeckBrief {
+  deck: string
+  title: string
+  total: number
+  answered: number
+  approved: boolean
+  voided: boolean
+  approvedAt: string
+}
+
+export interface PlanningOverview {
+  ok: boolean
+  error?: string
+  project: string
+  pack: {
+    exists: boolean
+    path: string
+    relPath: string
+    generatedAt: string
+    bytes: number
+    excerpt: string
+  }
+  decisions: {
+    total: number
+    machine: number
+    green: number
+    red: number
+    manual: number
+    latestAt: string
+    items: PlanningDecision[]
+  }
+  exclusions: { total: number }
+  /** 可点开的绝对路径（决定 / 已排除）；界面只做 `openFile`，不猜路径 */
+  paths: { decisions: string; exclusions: string }
+  questionnaires: {
+    total: number
+    pending: number
+    answered: number
+    decks: PlanningDeckBrief[]
+  }
+}
+
+const JUDGE_RE = /`?(cmd|file|num|str):`?\s*([^`；;]+)/g
+
+function readText(file: string): string {
+  try { return fs.readFileSync(file, 'utf-8') } catch { return '' }
+}
+
+/** 解析 `task-data/决定.md` 里属于这个项目的条目（旧条目没写项目 = fangcun-base） */
+function parseDecisions(project: string): PlanningDecision[] {
+  const file = path.join(getTaskDir(), '决定.md')
+  const text = readText(file)
+  if (!text) return []
+  const out: PlanningDecision[] = []
+  for (const block of text.split(/\n(?=## )/)) {
+    const m = /^## (D-\d{8}-\d+)\s*·\s*(.+)$/m.exec(block)
+    if (!m) continue
+    const pm = /^-\s*\*\*项目\*\*[：:]\s*(\S+)/m.exec(block)
+    const proj = pm ? pm[1].trim() : 'fangcun-base'
+    if (project && proj !== project) continue
+    const judges: PlanningJudge[] = []
+    const jm = /^-\s*\*\*怎么验\*\*[：:]\s*(.+)$/m.exec(block)
+    if (jm) {
+      JUDGE_RE.lastIndex = 0
+      let g: RegExpExecArray | null
+      while ((g = JUDGE_RE.exec(jm[1]))) judges.push({ kind: g[1], body: g[2].trim() })
+    }
+    const source = (/^-\s*\*\*出处\*\*[：:]\s*(.+)$/m.exec(block) || [])[1] || ''
+    const whenChange = (/^-\s*\*\*什么条件下改\*\*[：:]\s*(.+)$/m.exec(block) || [])[1] || ''
+    out.push({
+      id: m[1], title: m[2].trim(), project: proj, judges,
+      source: source.trim(), whenChange: whenChange.trim(),
+      state: judges.some((j) => j.kind === 'cmd' || j.kind === 'file') ? 'unknown' : 'manual',
+    })
+  }
+  return out
+}
+
+/** 从 `决定-兑现.jsonl` 取每条决定最近一次的结论（只读，不重跑） */
+function latestLedger(): Map<string, { at: string; state: string }> {
+  const out = new Map<string, { at: string; state: string }>()
+  const file = path.join(getTaskDir(), '决定-兑现.jsonl')
+  for (const line of readText(file).split('\n')) {
+    const s = line.trim()
+    if (!s) continue
+    try {
+      const r = JSON.parse(s)
+      const id = String(r?.id || '')
+      if (!id) continue
+      const at = String(r?.at || '')
+      const prev = out.get(id)
+      if (!prev || at >= prev.at) out.set(id, { at, state: String(r?.state || '') })
+    } catch { /* 坏行跳过：台账只用于展示，不能拖垮页面 */ }
+  }
+  return out
+}
+
+function readPack(project: string): PlanningOverview['pack'] {
+  const file = path.join(getTaskDir(), '现状包', `${project}.md`)
+  const relPath = `task-data/现状包/${project}.md`
+  if (!fs.existsSync(file)) {
+    return { exists: false, path: file, relPath, generatedAt: '', bytes: 0, excerpt: '' }
+  }
+  const text = readText(file)
+  const gm = />\s*生成于\s*([0-9-]{10}\s+[0-9:]+)/.exec(text)
+  const excerpt = text.split('\n')
+    .filter((l) => l.trim() && !l.trim().startsWith('#') && !l.trim().startsWith('>'))
+    .slice(0, 3).join(' ').replace(/\s+/g, ' ').slice(0, 200)
+  return {
+    exists: true, path: file, relPath,
+    generatedAt: gm ? gm[1].trim() : '',
+    bytes: Buffer.byteLength(text, 'utf8'),
+    excerpt,
+  }
+}
+
+function countExclusions(): number {
+  const text = readText(path.join(getTaskDir(), '已排除.md'))
+  return text.split('\n').filter((l) => /^- 2026-/.test(l.trim())).length
+}
+
+function readDecks(project: string): PlanningOverview['questionnaires'] {
+  try {
+    const all = listDecks().decks || []
+    const decks: PlanningDeckBrief[] = all
+      .filter((d: any) => String(d.project || '') === project)
+      .filter((d: any) => !d.replacedBy && !d.archived)
+      .map((d: any) => ({
+        deck: String(d.deck || ''),
+        title: String(d.title || ''),
+        total: Number(d.total || 0),
+        answered: Number(d.answered || 0),
+        approved: !!d.approved,
+        voided: !!d.voided,
+        approvedAt: String(d.approvedAt || ''),
+      }))
+    const pending = decks.filter((d) => !d.approved && !d.voided && d.total > d.answered).length
+    const answered = decks.filter((d) => d.approved || (d.total > 0 && d.answered >= d.total)).length
+    return { total: decks.length, pending, answered, decks }
+  } catch {
+    return { total: 0, pending: 0, answered: 0, decks: [] }
+  }
+}
+
+export function getPlanningOverview(rawProject: string): PlanningOverview {
+  const project = String(rawProject || '').trim()
+  const empty: PlanningOverview = {
+    ok: false, error: '没有选中项目', project,
+    pack: { exists: false, path: '', relPath: '', generatedAt: '', bytes: 0, excerpt: '' },
+    decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
+    exclusions: { total: 0 },
+    paths: { decisions: '', exclusions: '' },
+    questionnaires: { total: 0, pending: 0, answered: 0, decks: [] },
+  }
+  if (!project) return empty
+  try {
+    const ledger = latestLedger()
+    const items = parseDecisions(project)
+    for (const d of items) {
+      const hit = ledger.get(d.id)
+      if (hit && ['green', 'red', 'manual'].includes(hit.state)) d.state = hit.state as PlanningDecision['state']
+    }
+    const machine = items.filter((d) => d.judges.some((j) => j.kind === 'cmd' || j.kind === 'file')).length
+    return {
+      ok: true,
+      project,
+      pack: readPack(project),
+      decisions: {
+        total: items.length,
+        machine,
+        green: items.filter((d) => d.state === 'green').length,
+        red: items.filter((d) => d.state === 'red').length,
+        manual: items.filter((d) => d.state === 'manual').length,
+        latestAt: items.reduce((a, d) => {
+          const at = ledger.get(d.id)?.at || ''
+          return at > a ? at : a
+        }, ''),
+        items,
+      },
+      exclusions: { total: countExclusions() },
+      paths: {
+        decisions: path.join(getTaskDir(), '决定.md'),
+        exclusions: path.join(getTaskDir(), '已排除.md'),
+      },
+      questionnaires: readDecks(project),
+    }
+  } catch (e: any) {
+    return { ...empty, ok: false, error: e?.message || String(e) }
+  }
+}

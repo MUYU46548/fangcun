@@ -18,6 +18,7 @@
 用法：
   python scripts/check-decisions.py            # 跑一遍并记档
   python scripts/check-decisions.py --dry      # 只打印，不记档
+  python scripts/check-decisions.py --project sitian   # 只看司天的决定
   python scripts/check-decisions.py --window 10
 """
 import argparse
@@ -55,7 +56,11 @@ def parse(path):
         if jm:
             for kind, body in JUDGE.findall(jm.group(1)):
                 judges.append((kind, body.strip()))
-        out.append({'id': m.group(1), 'title': m.group(2).strip(), 'judges': judges})
+        # 项目字段（2026-12-11 加）：旧条目没写 = fangcun-base（它们本来就是方寸自己的）
+        pm = re.search(r'^-\s*\*\*项目\*\*[：:]\s*(\S+)', b, re.M)
+        project = pm.group(1).strip() if pm else 'fangcun-base'
+        out.append({'id': m.group(1), 'title': m.group(2).strip(),
+                    'project': project, 'judges': judges})
     return out
 
 
@@ -88,15 +93,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry', action='store_true')
     ap.add_argument('--window', type=int, default=10)
+    ap.add_argument('--project', default='', help='只看这个项目（缺省=全部）')
     args = ap.parse_args()
 
-    rows = parse(DECISIONS)
+    all_rows = parse(DECISIONS)
+    rows = [r for r in all_rows if not args.project or r['project'] == args.project]
     if not rows:
-        print('没读到决定：%s' % DECISIONS)
+        print('没读到决定：%s（项目=%s）' % (DECISIONS, args.project or '全部'))
         return 2
 
     results, machine, green = [], 0, 0
-    print('决定验收 · %s' % dt.datetime.now().strftime('%Y-%m-%d %H:%M'))
+    print('决定验收 · %s%s' % (dt.datetime.now().strftime('%Y-%m-%d %H:%M'),
+                              (' · 项目 %s' % args.project) if args.project else ''))
     print('')
     for d in rows:
         hits = []
@@ -110,11 +118,12 @@ def main():
         icon = {'green': '✅', 'red': '❌', 'manual': '👤', 'skip': '⏭' }
         state = 'green' if any(h[1] == 'green' for h in hits) and not any(h[1] == 'red' for h in hits) else (
             'red' if any(h[1] == 'red' for h in hits) else 'manual')
-        print('%s %-16s %s' % (icon.get(state, '?'), d['id'], d['title'][:34]))
+        print('%s %-16s [%-7s] %s' % (icon.get(state, '?'), d['id'], d['project'], d['title'][:30]))
         for kind, st, note in hits:
             print('      %-6s %-7s %s' % (kind + ':', st, note[:96]))
         results.append({'at': dt.datetime.now().isoformat(timespec='seconds'), 'id': d['id'],
-                        'state': state, 'judges': [{'kind': k, 'state': s, 'note': n} for k, s, n in hits]})
+                        'project': d['project'], 'state': state,
+                        'judges': [{'kind': k, 'state': s, 'note': n} for k, s, n in hits]})
     print('')
     rate = ('%.0f%%' % (100.0 * green / machine)) if machine else '—'
     print('可机检判据：%d 条 · 绿 %d · 兑现率 %s' % (machine, green, rate))
