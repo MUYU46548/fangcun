@@ -4974,7 +4974,10 @@ async function dispatchNewPlanning(p: any): Promise<void> {
   if (!p?.id) return
   const pid = String(p.id)
   const name = String(p.name || pid)
-  await dispatchToDsh(p, 'plan', newPlanPrompt(pid, name), { confirmed: true })
+  // 2026-12-12（卡 `事故--规划页派单绕开通用确认闸…1f3f9a08`）：这个按钮**不是确认界面**，
+  // 传 `confirmed` 会把 costAsk 短路 —— 用户点一下就直接开 DSH 会话、真花钱（已经发生过）。
+  // 一律走默认路径：总闸 / 冷却 / 在途 / 费用确认一处不落。
+  await dispatchToDsh(p, 'plan', newPlanPrompt(pid, name))
 }
 
 /** 顶部“规划”的“生成规划产物”：写 task-data/规划/<项目>.md，不产阶段卡/任务卡；批准由用户点。 */
@@ -5002,7 +5005,8 @@ async function dispatchPlanArtifact(p: any): Promise<void> {
   if (!p?.id) return
   const pid = String(p.id)
   const name = String(p.name || pid)
-  await dispatchToDsh(p, 'plan', newPlanArtifactPrompt(pid, name), { confirmed: true })
+  // 同上（卡 1f3f9a08）：这也不是确认界面。费用确认必须由用户点过才发。
+  await dispatchToDsh(p, 'plan', newPlanArtifactPrompt(pid, name))
 }
 
 /** D5：绿色决定派给 DSH 执行；执行完写决定-兑现.jsonl，不改决定.md。 */
@@ -5026,7 +5030,8 @@ async function dispatchDecision(p: any): Promise<void> {
   if (!p?.id || !p?.decisionId) return
   const pid = String(p.id)
   const name = String(p.name || pid)
-  await dispatchToDsh(p, 'plan', decisionPrompt(pid, name, String(p.decisionId), String(p.decisionTitle || '')), { confirmed: true })
+  // 同上（卡 1f3f9a08）：决定页的“执行”按钮同样不是确认界面。
+  await dispatchToDsh(p, 'plan', decisionPrompt(pid, name, String(p.decisionId), String(p.decisionTitle || '')))
 }
 
 /** 项目页「规划」→「去问卷页」：打开问卷弹窗（列表里能看到这个项目的卷）。 */
@@ -9617,4 +9622,3 @@ onUnmounted(() => {
 </script>
 
 <style src="./styles/app.css"></style>
-

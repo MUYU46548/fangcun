@@ -120,7 +120,25 @@ check('作战计划页真渲染「规划备忘」段', /data-plan-memos/.test(pl
 check('备忘行有采纳/过期/标回待读', /setMemoStatus\(m\.id, '已采纳'\)/.test(planView) && /setMemoStatus\(m\.id, '已过期'\)/.test(planView))
 const dialog = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
 check('规划弹窗默认定向、全项目要手点', /const mode = ref<PlanMode>\('targeted'\)/.test(dialog))
-check('规划弹窗不再叠第二个花钱确认（App 侧 confirmed）', /confirmed: true/.test(read('desktop/src/renderer/App.vue')))
+// 2026-12-12（卡 `事故--规划页派单绕开通用确认闸…1f3f9a08`）：
+// 旧判据只问"App.vue 里出现过 confirmed: true" —— 于是规划页三个按钮硬传 `{confirmed: true}`、
+// 把 costAsk 整个短路时，它照样是绿的（用户已经为这一绿点真花过钱）。
+// 现在改成：全仓只许**一处**，且必须落在真正的确认界面（规划弹窗的 sendPlanDispatch）里。
+const appSrc = read('desktop/src/renderer/App.vue')
+const confirmSites = [...appSrc.matchAll(/confirmed:\s*true/g)].map((m) => m.index)
+const fnAt = (src, idx) => {
+  const m = [...src.slice(0, idx).matchAll(/(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(/g)].pop()
+  return m ? m[1] : ''
+}
+check('★★ confirmed:true 全仓只剩一处（再多一处就是又绕过了 costAsk）', confirmSites.length === 1, 'sites=' + confirmSites.length)
+check('★★ 那一处就在 sendPlanDispatch（规划弹窗自己就是确认界面）',
+  confirmSites.length === 1 && fnAt(appSrc, confirmSites[0]) === 'sendPlanDispatch',
+  confirmSites.length === 1 ? fnAt(appSrc, confirmSites[0]) : '')
+// 三个规划页入口：点了先过 costAsk，确认前不许出现新会话 / 模型调用
+for (const name of ['dispatchNewPlanning', 'dispatchPlanArtifact', 'dispatchDecision']) {
+  const m = appSrc.match(new RegExp('(?:async\\s+)?function\\s+' + name + '\\s*\\([\\s\\S]*?\\n\\}'))
+  check('★★ ' + name + ' 不传 confirmed（点了先弹费用确认）', !!m && !/confirmed:\s*true/.test(m[0]))
+}
 check('项目页按钮改成打开弹窗（不再直接发 plan）', /openPlanDialog\(ctl\.pvCurrent\)/.test(read('desktop/src/renderer/views/ProjectsView.vue')))
 
 // ── ⑥ 问卷卡顿两处根因 ──────────────────────────────────────────────────

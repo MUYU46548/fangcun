@@ -62,7 +62,30 @@ let sawChannelCall = false
  */
 const ALLOW_CALL_FN = new Map([
   ['sendPlanDispatch', '规划派单弹窗：用户点「发送规划」才走到这里'],
+  // 2026-12-12（卡 `事故--规划页派单绕开通用确认闸…1f3f9a08`）：白名单原来只有 sendPlanDispatch，
+  // 于是 12-06 之后新增的几个**用户点击**入口全被判成“无人点击的派单”——这条守卫一直红着，
+  // 却没人看（红守卫 = 没有守卫）。补进来，但每个名字都配一条模板接线断言（见下面 ③），
+  // 不是“写个名字就放行”：名字不在模板上点击出现，照样红。
+  ['dispatchNewPlanning', '规划页“让 DSH 出题”：@dispatch-plan'],
+  ['dispatchPlanArtifact', '规划页“生成 / 重新生成规划”：@dispatch-artifact'],
+  ['dispatchDecision', '规划页“执行决定”：@dispatch-decision'],
+  ['continuePlanFromDeck', '已批准问卷“继续上次规划”：@continue-plan'],
+  ['dispatchTaskToDsh', '阻塞页“派单”：@dispatch-task'],
+  ['dispatchStage', '作战计划阶段“派单”：ProjectsView @dispatch-stage="ctl.dispatchStage"'],
 ])
+
+/**
+ * 模板/脚本里的注释不算“调用点”。
+ * 2026-12-12：`CostConfirmModal` / `BlockersView` / `PlanView` 里都有“派单仍走 App.dispatchToDsh”
+ * 这类**解释性注释**，旧守卫把它们当成调用，于是这条守卫长期红着 —— 红守卫等于没有守卫。
+ * 剥注释但保留换行数，行号才对得上。
+ */
+const stripHtmlComments = (s) =>
+  String(s).replace(/<!--[\s\S]*?-->/g, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
+const stripScriptComments = (s) =>
+  String(s)
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
+    .replace(/^(\s*)\/\/.*$/gm, '$1')
 let allowedCallSites = 0
 
 for (const f of files) {
@@ -74,7 +97,7 @@ for (const f of files) {
   const script = scriptAt >= 0 ? src.slice(scriptAt) : ''
 
   // ① 模板里：派单引用必须挂在 @click 上（"用户点才派"的唯一合法形态）
-  tpl.split('\n').forEach((line, i) => {
+  stripHtmlComments(tpl).split('\n').forEach((line, i) => {
     if (!REF.test(line)) return
     templateSites++
     if (!/@click/.test(line)) badSites.push(`${rel}:${i + 1} 模板里出现派单引用，但不在 @click 上`)
@@ -120,7 +143,7 @@ for (const f of files) {
       badSites.push(`${rel}:${i + 1} 脚本里出现派单调用（定义/暴露之外）→ 可能无人点击就派单`)
     })
   } else {
-    script.split('\n').forEach((line, i) => {
+    stripScriptComments(script).split('\n').forEach((line, i) => {
       if (REF.test(line)) badSites.push(`${rel}:${i + 1} 渲染层脚本里直接引用派单通道`)
     })
   }
@@ -137,6 +160,26 @@ check('静态守卫 · 没有任何"无人点击"的派单调用点', badSites.l
   check('★ 规划派单的第二跳真的被扫到（白名单不是空登记）', allowedCallSites >= 1, `sites=${allowedCallSites}`)
   check('★★ 第二跳确实由弹窗按钮触发（弹窗有 @click="send" + emit(send) + App 有 @send）',
     /@click="send"/.test(dlgSrc) && /emit\('send'/.test(dlgSrc) && /@send="sendPlanDispatch"/.test(appSrc))
+}
+
+// ③ 白名单里的每个名字都必须能指回一个**模板上的点击接线**。
+//    否则这个 Map 就成了“洗白自动派单”的工具 —— 加个名字，连 onMounted 里顺手派一单都能过。
+{
+  const appSrc = fs.readFileSync(path.join(RENDERER, 'App.vue'), 'utf8')
+  const wiring = [
+    ['dispatchNewPlanning', /@dispatch-plan="dispatchNewPlanning"/],
+    ['dispatchPlanArtifact', /@dispatch-artifact="dispatchPlanArtifact"/],
+    ['dispatchDecision', /@dispatch-decision="dispatchDecision"/],
+    ['continuePlanFromDeck', /@continue-plan="continuePlanFromDeck"/],
+    ['dispatchTaskToDsh', /@dispatch-task="dispatchTaskToDsh"/],
+  ]
+  for (const [name, re] of wiring) {
+    check('★★ 白名单 ' + name + ' 真有模板点击接线', re.test(appSrc))
+  }
+  // dispatchStage 走的是 ctl 对象（不是模板事件），接线在 ProjectsView 里
+  const projectsSrc = fs.readFileSync(path.join(RENDERER, 'views', 'ProjectsView.vue'), 'utf8')
+  check('★★ 白名单 dispatchStage 真有模板点击接线（ProjectsView → ctl.dispatchStage）',
+    /@dispatch-stage="ctl\.dispatchStage"/.test(projectsSrc))
 }
 
 const preloadSrc = fs.readFileSync(path.join(DESKTOP, 'test', 'renderer-preload.cjs'), 'utf8')

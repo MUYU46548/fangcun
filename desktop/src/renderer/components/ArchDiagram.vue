@@ -307,7 +307,7 @@ function switchMode(m: ArchMode): void {
       <template v-if="artifact">
         <span class="archd-where-k">图在这台机器上</span>
         <code class="archd-where-p" :title="artifact">{{ artifact }}</code>
-        <Button class="archd-where-open" variant="primary" size="sm" data-arch-open
+        <Button variant="primary" size="sm" data-arch-open
           title="用系统程序打开这张图" @click="emit('open-artifact')">打开这张图</Button>
         <Button variant="ghost" size="sm" data-arch-resave
           title="按当前这张图重写一次文件（图没变就只是刷新时间）" @click="emit('save-artifact')">重新存一遍</Button>
