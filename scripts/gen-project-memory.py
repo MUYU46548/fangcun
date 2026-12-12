@@ -262,6 +262,23 @@ def version_key(value):
     return tuple(int(x) for x in nums[:4])
 
 
+def release_version_of(filename):
+    """发布说明文件名 → 版本号；不是发布说明就返回空串。
+
+    2026-12-12 修的错：原来只认 `RELEASE_NOTES_*.md`，于是方寸自己的
+    `docs/0.9.25-发布说明.md` 全被漏掉，项目记忆页写着“仓库里没有发布说明”——
+    对外发布这件最基本的事实记反了。文件名几代写法都要认：
+      RELEASE_NOTES_0.9.25.md / 0.9.25-发布说明.md / 0.6.0-发布说明-20261102.md / 发布说明-0.3.3.md
+    """
+    fn = str(filename or "")
+    base = fn[:-3] if fn.lower().endswith(".md") else fn
+    upper = base.upper()
+    if not (upper.startswith("RELEASE_NOTES_") or "发布说明" in base):
+        return ""
+    m = re.search(r"(\d+\.\d+\.\d+)", base)
+    return m.group(1) if m else ""
+
+
 def md_first_paragraphs(text, max_paras=2, max_chars=460):
     """README 正文的前几段：跳过标题 / 徽章 / 图片 / 引用 / 表格 / 代码围栏。"""
     out, para, in_code = [], [], False
@@ -347,10 +364,13 @@ def load_repo_facts(project):
         except OSError:
             continue
         for fn in names:
-            if not (fn.startswith("RELEASE_NOTES_") and fn.endswith(".md")):
+            ver = release_version_of(fn)
+            if not ver:
                 continue
-            m = re.search(r"(\d+\.\d+\.\d+)", fn)
-            releases.append((m.group(1) if m else fn, os.path.join(dirname, fn)))
+            path = os.path.join(dirname, fn)
+            if any(os.path.normcase(p) == os.path.normcase(path) for _, p in releases):
+                continue
+            releases.append((ver, path))
     releases.sort(key=lambda x: version_key(x[0]), reverse=True)
     facts["releases"] = releases
     facts["has_history"] = any(
@@ -430,7 +450,10 @@ def build_page(pid, name, project, policy, tasks, log, decisions, claims, repo, 
         profile.append("- **包简介**：" + desc)
     ver = meaningful(repo.get("version"))
     if ver:
-        profile.append("- **当前版本**：" + ver + "（`package.json`）")
+        # 带上读取日期：这一行是**生成那一刻**的快照，发布新版本后不重生成就会旧。
+        # 用户 2026-12-11 抓到的正是这个：页里写 0.9.22，实际已是 0.9.25。
+        profile.append("- **当前版本**：" + ver
+                       + "（`package.json`；" + datetime.date.today().isoformat() + " 读取）")
         src.append("repo/package.json")
     repo_path = str(repo.get("repo") or "").strip()
     if repo.get("missing"):
