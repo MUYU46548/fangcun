@@ -562,53 +562,53 @@
          结构化确实算不出来的，右下才给一个“交给 AI 答”的口子 —— 点它才花 token，
          而且花销当场印在回答头上（03 单成本红线：AI 只进模糊问答与批次出单两处）。
          ⚠ 独立 v-if、不接在别人家的 v-else-if 链上：插在链中间会让后面整片视图不渲染。 -->
-    <AskView v-if="curView === 'ask'" :ctl="askCtl" />
+    <AskView v-if="curView === 'ask'" :key="viewEpoch" :ctl="askCtl" />
 
     <!-- 成本（2026-11-28）：单开一页。原来是问答页最底下那张报表 —— 用户找账要翻到底，
          问答页也被报表撑长。数据/口径仍走同一个 composable（`askCtl`），只是换个页放。 -->
-    <CostView v-if="curView === 'cost'" :ctl="askCtl" />
+    <CostView v-if="curView === 'cost'" :key="viewEpoch" :ctl="askCtl" />
 
     <!-- 推荐执行（2026-12-06）：跨项目短清单 —— 一条推荐先做 + 最多 3 条建议事项 + 在等谁 + 这次不看。
          数据自取（loadTasks / getBlockerChains / plansGet / blockersOverview），不新增数据模型；
          点击只往回发意图：开卡 / 去作战计划 / 去阻塞页。 -->
-    <TodayView v-if="curView === 'today'"
+    <TodayView v-if="curView === 'today'" :key="viewEpoch"
       @open-task="openTaskById" @goto-plan="gotoPlanFromBand" @goto-blockers="switchView('blockers')" />
 
-    <BoardView v-if="curView === 'active' || curView === 'archive'" :ctl="boardViewCtl" />
+    <BoardView v-if="curView === 'active' || curView === 'archive'" :key="viewEpoch" :ctl="boardViewCtl" />
 
     <!-- 已取消（2026-11-27）：独立页面，不再往看板旁边挤一列。
          2026-11-28：从顶栏页签降为**看板子页**（入口在看板页头的「看板 | 已取消」切换）。 -->
-    <CancelledView v-else-if="curView === 'cancelled'" :tasks="tasks"
+    <CancelledView v-else-if="curView === 'cancelled'" :key="viewEpoch" :tasks="tasks"
       :project-name-of="projectNameOf" @open="openCancelledTask" @restore="restoreTask" />
 
     <!-- Project view -->
-    <ProjectsView v-else-if="curView === 'projects'" :ctl="projectsCtl" />
+    <ProjectsView v-else-if="curView === 'projects'" :key="viewEpoch" :ctl="projectsCtl" />
 
     <!-- 技能安装专区（2026-09-26 卡 038）：不做插件市场，就是一块“看得见 + 能复制”的说明面板 -->
     <!-- 技能安装专区（2026-10-23 拆成组件 · 拆分计划第 1 批第 6 块）。
          四个注入项都不是数据，而是这一页没有的能力：提示条 / 复制 / 拖拽心跳 / 心跳状态。 -->
-    <SkillsView v-else-if="curView === 'skills'"
+    <SkillsView v-else-if="curView === 'skills'" :key="viewEpoch"
       :toast="showToast" :copy="copyWithToast" :pulse="dragPulse" :drag-alive="dragAlive" />
 
     <!-- 插件（2026-11-20）：DSH 插件 + MCP 接入材料。整页只读、只给材料，
          数据由组件自己 onMounted 拉（两条通道：mcpDshPlugin / mcpInfo）。 -->
-    <PluginsView v-else-if="curView === 'plugins'" :toast="showToast" :app-version="appVersion" />
+    <PluginsView v-else-if="curView === 'plugins'" :key="viewEpoch" :toast="showToast" :app-version="appVersion" />
 
     <!-- 服务 / 端口（2026-09-26 卡 006）：用户选的是 A 档 —— 只读监控 + 冲突预警，绝不杀进程 -->
     <!-- 服务/端口（2026-10-23 拆成组件 · 拆分计划第 1 批第 5 块）。
          它自己 onMounted 加载；toast 由本文件注入（提示条是全站状态，不归这一页）。 -->
-    <ServicesView v-else-if="curView === 'services'" :toast="showToast" />
+    <ServicesView v-else-if="curView === 'services'" :key="viewEpoch" :toast="showToast" />
 
     <!-- 回收站（2026-09-26 卡 034）：数据一直在 task-data/.trash，此前缺的只是界面入口 -->
     <!-- 回收站（2026-10-23 拆成组件 · 拆分计划第 1 批第 8 块）。
          视图 + 两个弹窗 + 240 行脚本整块搬；它自己 onMounted 加载，toast 由本文件注入。 -->
-    <TrashView v-else-if="curView === 'trash'" :toast="showToast" />
+    <TrashView v-else-if="curView === 'trash'" :key="viewEpoch" :toast="showToast" />
 
 
     <!-- Blockers view: 2026-09-23 改为按阻塞源分组（用户第 4 条） -->
     <!-- 阻塞源（2026-10-22 拆成组件 · 拆分计划第 1 批第 2 块：只吃一个数据源、零交互）。
          为什么不是方案原定的 calendar —— 见 BlockersView.vue 头部的实测。 -->
-    <BlockersView v-else-if="curView === 'blockers'" :chains="blockerChains"
+    <BlockersView v-else-if="curView === 'blockers'" :key="viewEpoch" :chains="blockerChains"
       @open-task="openTaskById" @finish-task="finishTaskById"
       @dispatch-task="dispatchTaskToDsh" />
 
@@ -618,7 +618,7 @@
          整块视图已切到组件 `components/DecisionBoard.vue`（shadcn-vue 口径）——
          ⚠ 不写在 App.vue 里的原因是硬的：`tailwind.config.js` 的 `content` **不能扫 App.vue**
            （`.fixed`/`.hidden` 这类同名老类名会凭空生成规则、全仓观感漂移）。 -->
-    <DecisionBoard
+    <DecisionBoard :key="viewEpoch"
       v-else-if="curView === 'decisions'"
       id="board"
       class="decisions-view"
@@ -636,24 +636,24 @@
            要展示键名/路径就用 `<code>`。 -->
     <!-- 帮助手册（2026-10-22 拆成组件 · 拆分计划第 1 批第 1 块：纯静态、零状态、真好验）。
          样式仍在下面全局 <style> 里，组件不带样式 —— 所以拆完像素不变。 -->
-    <HelpView v-else-if="curView === 'help'" :version="appVersion" @home="goHome" @about="openAbout" />
+    <HelpView v-else-if="curView === 'help'" :key="viewEpoch" :version="appVersion" @home="goHome" @about="openAbout" />
 
     <!-- Todos view -->
     <!-- 想法（2026-10-22 · 念头没有家）：随手记一句，之后决定 做 / 搁置 / 不做。
          刻意做得很轻 —— 没有优先级、没有截止日、不归属项目、不进逾期、不进待办。
          一旦给它加上这些，它就又变成待办了（那正是"放不下"的原因）。 -->
-    <IdeasView v-else-if="curView === 'ideas'" :ctl="ideasCtl" />
+    <IdeasView v-else-if="curView === 'ideas'" :key="viewEpoch" :ctl="ideasCtl" />
 
     <!-- 记忆（2026-11-17）· 暮雨：“界面和 MCP 工具必做”
          只读：写走 agent 落盘。界面上不给“新建记忆” —— 一给就会诱导写摘要，
          而摘要恰好破坏这条记忆的价值（原文逐字才是价值本体）。 -->
-    <MemoryView v-else-if="curView === 'memory'" :focus-pending="memFocusNonce"
+    <MemoryView v-else-if="curView === 'memory'" :key="viewEpoch" :focus-pending="memFocusNonce"
       :focus-project="memProjectFocus" :focus-project-nonce="memProjectFocusNonce" />
 
     <!-- 待办（2026-10-23 拆成组件 · 拆分计划第 1 批第 10 块）。
          数据与动作在 composables/useTodos.ts，模板在 views/TodosView.vue；
          `#board.todos-view` 这层壳由组件根元素带着（视图互斥与几何断言都按它选）。 -->
-    <TodosView v-else-if="curView === 'todos'" :ctl="todoViewCtl" />
+    <TodosView v-else-if="curView === 'todos'" :key="viewEpoch" :ctl="todoViewCtl" />
 
     <!-- 转换确认（2026-10-09 用户第 1 条）：把“源怎么办”从隐含约定变成看得见的勾选项。
          默认不勾 = 源原样保留（卡 004 铁律）；勾了才顺手收掉重复源 ——
@@ -674,10 +674,10 @@
          弹窗必须能在任何视图下打开（从日历点一条日志就会调 openLog，那时 curView 不是 logs，
          弹窗若跟着组件走就会被 v-if 挡掉，点了什么也不会发生）。
          `#board.logs-view` 这层壳由组件根元素带着（视图互斥与几何断言都按它选）。 -->
-    <LogsView v-if="curView === 'logs'" :ctl="logsViewCtl" @goto-plan="gotoPlanFromBand" />
+    <LogsView v-if="curView === 'logs'" :key="viewEpoch" :ctl="logsViewCtl" @goto-plan="gotoPlanFromBand" />
 
     <!-- Launchpad view -->
-    <LaunchpadView v-if="curView === 'launchpad'" :ctl="launchpadCtl" />
+    <LaunchpadView v-if="curView === 'launchpad'" :key="viewEpoch" :ctl="launchpadCtl" />
 
     <!-- 任务卡右键菜单（2026-10-14 第 ④ 步第二单）：
          已经变成**每张卡自己带的 reka-ui ContextMenu** —— 见 `components/TaskCardMenu.vue`。
@@ -769,7 +769,7 @@
     <!-- 日历（2026-10-23 拆成组件 · 拆分计划第 1 批第 4 块）。
          状态与算法在第 3 块已进 composables/useCalendar.ts，组件自己调它 ——
          这里只需给三份数据 + 接五个动作（组件只收集意图，落盘/开弹窗都留在本文件）。 -->
-    <CalendarView v-if="curView === 'calendar'"
+    <CalendarView v-if="curView === 'calendar'" :key="viewEpoch"
       :tasks="filteredTasks" :todos="todos" :logs="logs"
       @assign-task="openCalAssignTask"
       @assign-todo="openCalAssignTodo"
@@ -784,7 +784,7 @@
          主从那两枚「交给 DSH 做这一格」原样保留，这里是**第二个入口**，不是搬家。
          ⚠ 这条注释里不写派单函数名：`e2e-dispatch-click-only` 对模板区是**逐行文本扫**，
            认名字不认注释 —— 提一次名字就会被判成"无人点击的派单调用点"。 -->
-    <PlanningHomeView v-if="curView === 'roadmap'" :projects="projectStats"
+    <PlanningHomeView v-if="curView === 'roadmap'" :key="viewEpoch" :projects="projectStats"
       @dispatch-plan="dispatchNewPlanning" @dispatch-artifact="dispatchPlanArtifact"
       @dispatch-decision="dispatchDecision" @open-questions="openQuestionnaire"
       @open-legacy-plan="openLegacyPlanFromPlanning" @notify="showToast"
@@ -3512,6 +3512,15 @@ async function loadProjectProgressMap() {
 // agent 经 MCP 写卡、你手改 md、git pull 下来别人的提交，这些改动界面根本不会自己知道。
 // 以前只能靠"切个视图"或"做一次操作"碰运气触发重读；碰不到就一直看着旧数据（= 界面说假话）。
 const refreshBusy = ref(false)
+/**
+ * 当前页的重挂计数（2026-12-12 · 用户：“有些东西根本不是延迟，而是不点其他页签再点回来永不刷新，
+ * 点刷新也没用”）。原因：记忆 / 规划 / 成本 / 技能 / 插件 / 服务 / 日历 / 回收站这些页的数据
+ * 是**各页 onMounted 自己拉**的，而顶栏“刷新”只重读 App 自己那几份（任务/项目/日志/待办/想法/
+ * 方针/阻塞/通知）—— 于是这些页的“刷新”等于没点，只有切走再回来（组件重挂）才会重读。
+ * 这里把它变成真刷新：刷新时 +1，页签上的 :key 变了就重挂一次，等价于“切走再回来”，
+ * 但不用真切页签、也不会丢当前页签。
+ */
+const viewEpoch = ref(0)
 async function refreshAllData(): Promise<void> {
   if (refreshBusy.value) return
   refreshBusy.value = true
@@ -3529,6 +3538,8 @@ async function refreshAllData(): Promise<void> {
     await step('方针与结构地图', () => loadPolicyMap())
     await step('阻塞链', () => loadBlockerChains())
     await step('通知中心', () => ncLoad())
+    // 各页自己拉的数据（记忆/规划/成本/技能/插件/服务/日历/回收站…）：重挂当前页才会重读。
+    viewEpoch.value++
     const ms = Date.now() - t0
     if (failed.length) showToast(`刷新完成，但 ${failed.length} 项失败：${failed.join('；')}`, 'error')
     else showToast(`已重读全部数据（${ms}ms）`, 'success')
