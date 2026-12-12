@@ -119,7 +119,17 @@ const planView = read('desktop/src/renderer/views/PlanView.vue')
 check('作战计划页真渲染「规划备忘」段', /data-plan-memos/.test(planView) && /plansMemos/.test(planView))
 check('备忘行有采纳/过期/标回待读', /setMemoStatus\(m\.id, '已采纳'\)/.test(planView) && /setMemoStatus\(m\.id, '已过期'\)/.test(planView))
 const dialog = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
-check('规划弹窗默认定向、全项目要手点', /const mode = ref<PlanMode>\('targeted'\)/.test(dialog))
+// 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：出题并入同一个弹窗，
+// 模式由打开方预选（规划页 = asks，项目页 = targeted）；没预选时仍是定向，全项目仍要手点。
+check('规划弹窗无预选时默认定向、全项目要手点',
+  /const mode = ref<PlanMode>\(props\.initialMode \|\| 'targeted'\)/.test(dialog))
+check('★★ 规划页“让 DSH 出题”走同一个弹窗（预选 asks，不再自己直发）',
+  /openPlanDialog\(p, 'asks'\)/.test(read('desktop/src/renderer/App.vue')))
+check('★★ 三种模式共用一条任务书构建（asks / targeted / full）',
+  /export const PLAN_MODES = \['asks', 'targeted', 'full'\]/.test(read('desktop/src/shared/planDispatch.ts')))
+check('★★ 出题任务书只出题：不产阶段卡',
+  /buildAsksPlanTaskBook\(/.test(read('desktop/src/shared/planDispatch.ts'))
+    && /不要出计划、不要产阶段卡、不要改项目代码/.test(read('desktop/src/shared/planDispatch.ts')))
 // 2026-12-12（卡 `事故--规划页派单绕开通用确认闸…1f3f9a08`）：
 // 旧判据只问"App.vue 里出现过 confirmed: true" —— 于是规划页三个按钮硬传 `{confirmed: true}`、
 // 把 costAsk 整个短路时，它照样是绿的（用户已经为这一绿点真花过钱）。

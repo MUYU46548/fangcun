@@ -15,7 +15,7 @@
       </div>
       <div class="plp-actions">
         <Button size="sm" variant="primary" :disabled="!project || dispatching" @click="askDsh">
-          {{ dispatching ? '派单中…' : '让 DSH 出题' }}
+          {{ dispatching ? '打开中…' : '让 DSH 做规划…' }}
         </Button>
         <Button size="sm" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
         <Button size="sm" variant="outline" @click="openQuestions">去问卷页</Button>

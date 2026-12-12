@@ -866,6 +866,7 @@
     <!-- 规划派单（2026-11-26）：把「让 DSH 做规划」从"点一下直接发全项目"改成
          先选定向 / 全项目、写清范围。弹窗本身就是花钱确认，不再叠 CostConfirmModal。 -->
     <PlanDispatchDialog v-if="planDlg" :project="planDlg.project" :project-name="planDlg.name"
+      :initial-mode="planDlg.mode"
       :deck-state="planDlgDeckState" :approved-decks="planDlgDecks"
       :sending="!!dispatchSending[planDlg.project]" :blocked-reason="planDlgBlocked"
       @close="closePlanDialog" @send="sendPlanDispatch" />
@@ -4955,40 +4956,12 @@ async function dispatchToDsh(
 
 // ── 新规划流程派单（2026-12-11）────────────────────────────────────────────
 // 卷 `1210-规划重做-50题` A1=C：规划 = 先问题后决定；A2：通过方寸内的规划按钮触发。
-// 旧「让 DSH 做规划」还留着（D-02 已有入口全保留），但新入口不再产阶段卡。
-function newPlanPrompt(pid: string, name: string): string {
-  return [
-    '【方寸 · 新规划流程（2026-12-10 A1=C：先问题后决定）】',
-    `项目：${name || pid}（${pid}）`,
-    '数据根：E:\\CODE\\CangKu\\fangcun（task-data/ 在这里；项目仓库只读）',
-    '',
-    '按这条链做，不要产阶段卡、不要新建任务卡：',
-    `1. 读 E:\\CODE\\CangKu\\fangcun\\task-data\\现状包\\${pid}.md；没有就运行`,
-    `   python E:\\CODE\\CangKu\\fangcun\\scripts\\state-pack.py --project ${pid}`,
-    '   生成（--data 默认就是方寸数据根；项目仓库用 registry 里的 repo）。',
-    `2a. 先跑规则题：python E:\\CODE\\CangKu\\fangcun\\scripts\\ask.py --project ${pid}`,
-    `2b. 模型补题写 task-data\\现状包\\${pid}.soft.json，形如 {"reviewed": false, "questions": [...]}；`,
-    '    写完停手，等用户在方寸顶部“规划”页看/点“标记模型题已复核”。',
-    `2c. 复核后（reviewed: true）再跑 ask.py --project ${pid} --soft task-data\\现状包\\${pid}.soft.json；`,
-    '    未复核的模型题不会进卷（B1 硬闸），不要绕过，也不要替用户点复核。',
-    '    出完卷停手，等用户在方寸“问卷”页答；不要替用户答。',
-    '3. 用户答完后，把答案逐题落：',
-    `   - 能定方向的 → E:\\CODE\\CangKu\\fangcun\\task-data\\决定.md（带 项目、出处、怎么验、什么条件下改）`,
-    `   - 不该再问的 → E:\\CODE\\CangKu\\fangcun\\task-data\\已排除.md（带日期、类别、为什么、依据）`,
-    `4. 跑 python E:\\CODE\\CangKu\\fangcun\\scripts\\check-decisions.py --project ${pid}，把结果写回卡/日志。`,
-    '边界：不改项目仓库；阶段卡不再产出；题目必须带代价与验收线；出题前先查 已排除.md。',
-  ].join('\n')
-}
-
-/** 项目页「规划」的「让 DSH 出题」：只发一单，不弹旧的两问/阶段卡。 */
+// 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：这里不再自己直发一单，
+// 改成打开**同一个** `PlanDispatchDialog`（预选“只出题”）—— 一条管线、一套确认、一种按钮。
+// 出题的任务书在 `shared/planDispatch#buildAsksPlanTaskBook`（原 `newPlanPrompt` 已搬过去）。
 async function dispatchNewPlanning(p: any): Promise<void> {
   if (!p?.id) return
-  const pid = String(p.id)
-  const name = String(p.name || pid)
-  // 2026-12-12（卡 `事故--规划页派单绕开通用确认闸…1f3f9a08`）：这个按钮**不是确认界面**，
-  // 传 `confirmed` 会把 costAsk 短路 —— 用户点一下就直接开 DSH 会话、真花钱（已经发生过）。
-  // 一律走默认路径：总闸 / 冷却 / 在途 / 费用确认一处不落。
-  await dispatchToDsh(p, 'plan', newPlanPrompt(pid, name))
+  openPlanDialog(p, 'asks')
 }
 
 /** 顶部“规划”的“生成规划产物”：写 task-data/规划/<项目>.md，不产阶段卡/任务卡；批准由用户点。 */
@@ -5057,11 +5030,12 @@ function openQuestionnaire(): void {
 //   ② 全项目规划没已批准澄清卷时**先出卷**（不是落任务卡等补卷）；
 //   ③ 全项目规划的阶段**一开始就逐格提成**（不是先攒整份草案）。
 // 这些规则写进任务书（shared/planDispatch），由 DSH 里的 agent 执行。
-const planDlg = ref<{ project: string; name: string } | null>(null)
+const planDlg = ref<{ project: string; name: string; mode: PlanMode } | null>(null)
 const planDlgDecks = ref<string[]>([])
 const planDlgDeckState = ref<'loading' | 'ready'>('ready')
 
-function openPlanDialog(p: any): void {
+/** `mode` = 打开时预选的派单模式（规划页“让 DSH 出题”传 asks；项目页默认 targeted）。 */
+function openPlanDialog(p: any, mode: PlanMode = 'targeted'): void {
   if (!p?.id) return
   // 总闸 / 冷却 / 在途先在场外说清（不要等弹窗填完才发现发不出去）
   if (!dispatchEnabled.value) {
@@ -5074,7 +5048,7 @@ function openPlanDialog(p: any): void {
     showToast(`「${p.name || p.id}」还在冷却：${left} 秒后才能再派`, 'error')
     return
   }
-  planDlg.value = { project: String(p.id), name: String(p.name || p.id) }
+  planDlg.value = { project: String(p.id), name: String(p.name || p.id), mode }
   planDlgDecks.value = []
   planDlgDeckState.value = 'loading'
   void loadPlanDialogDecks(String(p.id))

@@ -23,10 +23,14 @@ import { PLAN_INTERROGATION_BRIEF } from './interrogation'
 // 2026-12-05（暮雨：「先抄别人的作业」）：规划团队照 WorkBuddy 专家团（角色分开 + SOP 分 Phase）
 import { buildPlanTeamBrief } from './planTeam'
 
-export const PLAN_MODES = ['targeted', 'full'] as const
+// 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：把规划页那套“出题”也并进
+// 同一个派单入口 —— 三个模式共用一张对话框、一条 sendPlanDispatch、一套确认。
+// 语义不变：出题只出题（现状包 → 问卷），不产阶段卡。
+export const PLAN_MODES = ['asks', 'targeted', 'full'] as const
 export type PlanMode = typeof PLAN_MODES[number]
 
 export const PLAN_MODE_LABELS: Record<PlanMode, string> = {
+  asks: '出题（新流程）',
   targeted: '定向规划',
   full: '全项目规划',
 }
@@ -284,7 +288,49 @@ export function buildTargetedPlanTaskBook(input: PlanDispatchInput): string {
   ].join('\n')
 }
 
+/**
+ * 出题任务书（2026-12-12 并入统一派单）—— 新规划流程的第一段：现状包 → 规则题 → 模型题 → 用户答。
+ *
+ * 与另外两个模式的分界：**这次不要计划、不要阶段卡、不要改代码**。
+ * 原来这段文字长在 `App.vue#newPlanPrompt` 里，走的是另一条直发路径（第二条实现）；
+ * 现在收进这里，三个模式共用 `sendPlanDispatch` 这一条管线。
+ */
+export function buildAsksPlanTaskBook(input: PlanDispatchInput): string {
+  const pid = String(input.project || '').trim()
+  const label = projectLabel(pid, input.projectName)
+  const day = String(input.today || '').trim() || localDay()
+  return [
+    buildPlanMarker('asks'),
+    '',
+    `【方寸 · 出题派单（新规划流程）】项目：${label} · ${day}`,
+    '',
+    '这次只做“出题”这一件事：**不要出计划、不要产阶段卡、不要改项目代码**。',
+    '按下面的链走，做完停手，等用户在方寸里答题：',
+    '',
+    '1. 读现状包 `task-data/现状包/' + pid + '.md`；没有就先跑',
+    '   `python scripts/state-pack.py --project ' + pid + '`。',
+    '2. 规则题：`python scripts/ask.py --project ' + pid + '`。',
+    '3. 模型补题写到 `task-data/现状包/' + pid + '.soft.json`，形如',
+    '   `{"reviewed": false, "questions": [...]}` —— 写完**停手**，',
+    '   等用户在方寸顶部“规划”页点“标记模型题已复核”。',
+    '4. 复核后（`reviewed: true`）再跑',
+    '   `python scripts/ask.py --project ' + pid + ' --soft task-data/现状包/' + pid + '.soft.json`。',
+    '   未复核的模型题不会进卷（B1 硬闸）：不要绕过，也不要替用户点复核。',
+    '5. 出完卷停手，等用户在“问卷”页答；**不要替用户答**，也不要自己落决定。',
+    '',
+    '边界：不改项目仓库；阶段卡不再产出；题目必须带代价与验收线；出题前先查 `task-data/已排除.md`。',
+    '',
+    planTargetSection(input),
+    ...(planAttachmentsSection(input.attachments) ? [planAttachmentsSection(input.attachments)] : []),
+    '## 交付',
+    '',
+    '- 一行回执：卷名 / 题数（规则题几条、模型题几条）/ 停在哪一步。',
+    '- 不建任务卡、不建阶段卡；要记的东西写进回执，别散在正文里。',
+  ].join('\n')
+}
+
 export function buildPlanTaskBook(input: PlanDispatchInput): string {
+  if (input.mode === 'asks') return buildAsksPlanTaskBook(input)
   if (input.mode === 'targeted') {
     const f = normalizePlanFocus(input.focus)
     if (!f.ok) throw new Error(f.error || '定向引导词不合法')

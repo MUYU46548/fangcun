@@ -20,6 +20,11 @@
       </div>
 
       <div class="ps-modes">
+        <label class="ps-mode" :class="{ on: mode === 'asks' }">
+          <input type="radio" value="asks" v-model="mode" />
+          <span class="ps-mode-t">只出题 <em>新流程</em></span>
+          <span class="ps-mode-d">读现状包 → 规则题 → 模型题 → 停手等你答；不产计划、不产阶段卡。</span>
+        </label>
         <label class="ps-mode" :class="{ on: mode === 'targeted' }">
           <input type="radio" value="targeted" v-model="mode" />
           <span class="ps-mode-t">定向规划 <em>推荐</em></span>
@@ -51,6 +56,10 @@
           placeholder="例：只规划登录与权限：密码重置、会话过期、审计日志"></textarea>
         <div v-if="focusError" class="ps-bad">{{ focusError }}</div>
         <div v-else class="ps-hint">范围写越窄，规划越省；留空不能发。</div>
+      </div>
+
+      <div v-if="mode === 'asks'" class="ps-focus">
+        <div class="ps-hint">只出题：不写计划、不建阶段卡。出完卷会停手，你在“问卷”页答；模型题要先在规划页点“标记模型题已复核”。</div>
       </div>
 
       <div v-if="mode === 'full'" class="ps-focus">
@@ -100,6 +109,8 @@ import { normalizePlanFocus, type PlanMode, type PlanAttachmentRef } from '../..
 const props = defineProps<{
   project: string
   projectName: string
+  /** 打开时预选的模式（规划页的“让 DSH 出题”预选出题；项目页默认定向） */
+  initialMode?: PlanMode
   deckState: 'loading' | 'ready'
   approvedDecks: string[]
   sending: boolean
@@ -116,7 +127,7 @@ const emit = defineEmits<{
   }): void
 }>()
 
-const mode = ref<PlanMode>('targeted')
+const mode = ref<PlanMode>(props.initialMode || 'targeted')
 const focus = ref('')
 // 2026-12-05（抄 WorkBuddy 规划入口）：靶子两问 —— 替哪个决定 / 什么算更好
 const decision = ref('')
@@ -128,7 +139,8 @@ const focusError = computed(() => (mode.value === 'targeted' && focusResult.valu
 const canSend = computed(() => {
   if (props.sending || props.blockedReason) return false
   if (!decision.value.trim() || !better.value.trim()) return false
-  if (mode.value === 'full') return true
+  // 出题 / 全项目都不需要引导词；只有定向要写清“只规划哪一块”
+  if (mode.value !== 'targeted') return true
   return focusResult.value.ok && !!focusResult.value.focus
 })
 

@@ -8002,8 +8002,10 @@
       window.__fcTest.calls().some((c) => c.name === 'planningOverviewAll'))
     check('★★ 真调了 planningOverview（选中项目详情来自主进程）',
       window.__fcTest.calls().some((c) => c.name === 'planningOverview'))
-    check('★★ 有“让 DSH 出题”按钮（规划入口在方寸内，A2）',
-      !!$$('button').find((b) => (b.textContent || '').indexOf('让 DSH 出题') >= 0))
+    // 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：规划页与项目页的规划入口
+    // 已统一成同一个弹窗，按钮文案随之统一成“让 DSH 做规划…”。
+    check('★★ 有“让 DSH 做规划”按钮（规划入口在方寸内，A2）',
+      !!$$('button').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0))
     const phChips = $$('[data-planning-project]')
     const phOther = phChips.find((c) => !c.classList.contains('on'))
     if (phOther) {
