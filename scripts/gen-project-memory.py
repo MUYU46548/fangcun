@@ -388,6 +388,18 @@ def load_policy_section(pid, title):
     return m.group(1).strip() if m else ""
 
 
+def load_project_facts_note(pid):
+    """`memory/projects/_facts/<pid>.md`：机器抽不出来的**产品操作知识**（界面地图 / 已知行为 / 已知缺陷）。
+
+    2026-12-12（用户：“项目记忆连内容骨架都可能有问题……知道方寸的界面长什么样吗？知道通知
+    总是有几秒延迟吗？知道有些东西不点其他页签再点回来永不刷新吗？”）：
+    只从 README/方针/日志抽，抽出来的永远是"文档摘要"，答不了"这东西长什么样、点了会发生什么"。
+    这一节因此改成**人/agent 维护的小文件**，生成器原样搬进页面（不覆盖、不改写、不做摘要）。
+    """
+    path = os.path.join(PROJECTS_DIR, "_facts", str(pid) + ".md")
+    return read_text_file(path).strip()
+
+
 def load_plan_artifact(pid):
     """`task-data/规划/<pid>.md`：有就给一行状态 + 它的“下一步”节。"""
     path = os.path.join(core.TASK_DIR, "规划", pid + ".md")
@@ -488,6 +500,18 @@ def build_page(pid, name, project, policy, tasks, log, decisions, claims, repo, 
         profile.append("- 来源：`registry.yaml` + 项目仓库 README / package.json / 发布说明（只读抽取）。")
         src.append("registry.yaml")
     lines.append(section("项目档案", profile))
+
+    # 界面与已知行为：排在"是什么"之前 —— 新会话先看懂这东西长什么样、哪里会坏，
+    # 再读使命/边界；否则又回到"背了一页方针却不知道怎么用"。
+    facts_note = load_project_facts_note(pid)
+    if facts_note:
+        lines.append(facts_note + "\n")
+        src.append("memory/projects/_facts/" + str(pid) + ".md")
+    else:
+        lines.append(section("界面与已知行为", [
+            "未写（`memory/projects/_facts/" + str(pid) + ".md` 还没有）：这一节要人或 agent 写，"
+            "生成器抽不出来 —— 别拿方针里的句子冒充界面事实。",
+        ]))
 
     # 是什么
     what = []
@@ -772,7 +796,7 @@ def main():
             "来源: registry.yaml + policies/" + pid + ".md + 项目仓库 README/package.json + task-data + docs/执行日志 + memory/claims\n"
             "---\n\n"
             "# " + str(p.get("name") or pid) + " · 项目记忆\n\n"
-            "> 这一页回答：这个项目是什么、发到哪一版、现在到哪、交付过什么、什么不能碰、下一步。\n"
+            "> 这一页回答：这个项目是什么、**界面长什么样、哪些已知会坏**、发到哪一版、现在到哪、交付过什么、什么不能碰、下一步。\n"
             "> 只写有来源的事实；没写的节标“未写”，不编。状态是 **草稿**：用户看过把 `状态` 改成 `有效` 才算数。\n"
             "> 2026-12-11 内容升级：新增“项目档案 / 项目事实 / 已交付”；重生成过的页要重新通过。\n\n"
             + body

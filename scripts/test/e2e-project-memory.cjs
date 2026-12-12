@@ -80,6 +80,18 @@ check('★★ 项目记忆带“已交付 / 已验证产物”（完成卡不是
   /## 已交付 \/ 已验证产物/.test(sitian.text || '') && /最近完成/.test(sitian.text || ''),
   String(sitian.text || '').slice(0, 160))
 
+// 2026-12-12（用户：“你读了项目记忆，知道方寸的界面长什么样吗？知道记忆审批和 DSH 派单的
+// 通知总是有几秒延迟吗？知道有些东西不点其他页签再点回来永不刷新吗？”）：
+// 项目记忆只抄方针摘要 = 不懂项目。这一页必须带**产品操作知识**（来自 memory/projects/_facts/<id>.md）。
+const fcPage = mem.readProjectMemory('fangcun-base')
+check('★★ 项目记忆带“界面地图”（不是只有方针摘要）',
+  /## 界面地图/.test(fcPage.text || '') && /顶部页签/.test(fcPage.text || ''),
+  String(fcPage.text || '').slice(0, 120))
+check('★★ 项目记忆记得“通知是轮询、有几秒延迟”',
+  /轮询/.test(fcPage.text || '') && /\d+\s*秒/.test(fcPage.text || ''), '')
+check('★★ 项目记忆记得“不点其他页签再点回来永不刷新”的修法（viewEpoch）',
+  /viewEpoch/.test(fcPage.text || '') && /刷新/.test(fcPage.text || ''), '')
+
 // ② 缺页
 const missing = mem.readProjectMemory('definitely-no-such-project')
 check('★★ 缺页 = missing:true，不是报错', missing && missing.ok === true && missing.missing === true && missing.text === '', JSON.stringify(missing && missing.error))
@@ -184,4 +196,3 @@ check('★ 改正文也用路径闸（../ 被拒）', mem.saveProjectMemory('../
     process.exit(1)
   })
 }
-
