@@ -71,6 +71,14 @@ for (const t of PROJECT_TEMPLATES) {
   check(`★ ${t.name}：节标题都在`, t.sections.every((s) => text.includes(s.title)), text.slice(0, 160))
 }
 
+// 套用后的模板要进“项目资料”资产列表（不然写完了没人知道它在哪）。
+const planning = require(path.join(DIST, 'main', 'data', 'planning.js'))
+const ov = planning.getPlanningOverview('demo')
+const tplAsset = (ov.assets?.items || []).find((a) => a.kind === 'template' && a.label.indexOf('产品需求全流程') >= 0)
+check('★★ 套用后的模板进“项目资料”资产列表',
+  !!tplAsset && tplAsset.exists === true && tplAsset.relPath === 'task-data/模板/demo/prd.md',
+  JSON.stringify(tplAsset || null))
+
 // ── 不覆盖 / 拒绝 ────────────────────────────────────────────────────
 const prdFile = path.join(TEST_ROOT, 'task-data', '模板', 'demo', 'prd.md')
 const before = fs.readFileSync(prdFile, 'utf-8')

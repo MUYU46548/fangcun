@@ -2723,8 +2723,24 @@
         check('★ 点“新建项目”→ 弹出的是新建项目弹窗（不是新建任务）',
           !!modal && (modal.textContent || '').indexOf('项目 ID') >= 0,
           modal ? (modal.textContent || '').slice(0, 50) : '(没有弹窗)')
+        // S-03：新建项目弹窗接五套模板；选一套预填名称/说明并给骨架预览。
+        check('★★ 新建项目弹窗有“从模板创建”五套', !!modal && $$('[data-proj-template]').length === 5,
+          'templates=' + $$('[data-proj-template]').length)
+        const tpl = modal ? modal.querySelector('[data-proj-template="prd"]') : null
+        if (tpl) { tpl.click(); await sleep(250) }
+        const nameInput = modal ? modal.querySelector('[data-proj-field="name"]') : null
+        const descInput = modal ? modal.querySelector('[data-proj-field="description"]') : null
+        check('★★ 选模板 → 预填名称/说明，并给出骨架预览',
+          !!nameInput && nameInput.value === '产品需求全流程'
+            && !!descInput && descInput.value.indexOf('从需求规划') >= 0
+            && /目标与成功标准/.test(String(($('[data-proj-template-preview]') || {}).textContent || '')),
+          'name=' + (nameInput ? nameInput.value : '(none)') + ' preview=' + String((($('[data-proj-template-preview]') || {}).textContent || '')).slice(0, 80))
         const cancel = modal ? Array.prototype.slice.call(modal.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '取消') : null
+        // 选过模板后表单是脏的；取消会走 confirm，测试里显式放行，避免原生对话框卡住无头页。
+        const origConfirm = window.confirm
+        window.confirm = () => true
         if (cancel) { cancel.click(); await sleep(300) }
+        window.confirm = origConfirm
         check('  取消后弹窗收起（没留下遮罩挡住后面）', !$('#proj-new-modal'))
       }
     }

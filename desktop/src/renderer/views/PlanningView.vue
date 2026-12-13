@@ -769,6 +769,7 @@ function assetKindLabel(kind: string): string {
   if (kind === 'exclusions') return '排除'
   if (kind === 'memory') return '记忆'
   if (kind === 'lock') return '锁书'
+  if (kind === 'template') return '模板'
   return kind
 }
 

@@ -17,6 +17,7 @@ import * as path from 'path'
 import { getDataDir, getTaskDir, loadTasks, readProjectPaths } from './index'
 import { listDecks, lockPathOf } from './questionnaires'
 import { listLogs } from '../services/logs'
+import { PROJECT_TEMPLATES } from '../../shared/projectTemplates'
 
 export interface PlanningJudge {
   kind: string
@@ -120,7 +121,7 @@ export interface PlanningActivity {
 
 /** 资产（工作台第二块）：项目里真有文件可打开的东西；不存在也列出来，标“未生成”。 */
 export interface PlanningAsset {
-  kind: 'repo' | 'pack' | 'plan' | 'decisions' | 'exclusions' | 'memory' | 'lock' | 'legacy'
+  kind: 'repo' | 'pack' | 'plan' | 'decisions' | 'exclusions' | 'memory' | 'lock' | 'legacy' | 'template'
   label: string
   path: string
   relPath: string
@@ -515,6 +516,13 @@ function readAssets(project: string, decks: PlanningOverview['questionnaires']['
   items.push(statAsset('decisions', '决定.md', path.join(taskDir, '决定.md'), 'task-data/决定.md'))
   items.push(statAsset('exclusions', '已排除.md', path.join(taskDir, '已排除.md'), 'task-data/已排除.md'))
   items.push(statAsset('memory', '项目记忆', path.join(dataRoot, 'memory', 'projects', project + '.md'), 'memory/projects/' + project + '.md'))
+  // S-03：已套用的项目模板（`task-data/模板/<项目>/<模板>.md`）—— 只列真存在的，
+  // 不把五套全列成“未生成”，那样资料页会多五条噪音。
+  for (const t of PROJECT_TEMPLATES) {
+    const p = path.join(taskDir, '模板', project, t.id + '.md')
+    const a = statAsset('template', '模板 · ' + t.name, p, 'task-data/模板/' + project + '/' + t.id + '.md')
+    if (a.exists) items.push(a)
+  }
   for (const d of decks) {
     if (!d.approved || !d.deck) continue
     const p = lockPathOf(d.deck)

@@ -481,6 +481,8 @@ function main() {
       // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
       ['看板', '列视图', 'global-search', 'gs'],
       ['项目', '项目墙', 'project-tiles'],
+      // 2026-12-13（S-03 第二刀）：新建项目弹窗接五套模板。
+      ['项目', '项目墙', 'project-new-template', 'projnewtpl'],
       ['项目', '概览卡', 'project-overview'],
       // 2026-12-11：项目页只留“项目记忆 →”入口；第二张真的点进去，证明跳到记忆页子页签。
       ['项目', '概览卡', 'project-memory-entry', 'projmementry'],
@@ -733,6 +735,13 @@ function main() {
   if (tplTab) { tplTab.click(); await sleep(600) }
   const tplCard = document.querySelector('[data-planning-templates]')
   if (tplCard) { tplCard.scrollIntoView({ block: 'center' }); await sleep(400) }
+` : ''}
+  ${extra === 'projnewtpl' ? `
+  // 2026-12-13（S-03）：新建项目 → 选“产品需求全流程”，拍模板选择与骨架预览。
+  const npb = all('button').find((b) => (b.textContent || '').trim().indexOf('新建项目') >= 0)
+  if (npb) { npb.click(); await sleep(400) }
+  const pt = document.querySelector('[data-proj-template="prd"]')
+  if (pt) { pt.click(); await sleep(300) }
 ` : ''}
   ${extra === 'gs' ? `
   // 2026-12-11：Ctrl+K 全局搜索 —— 输入“演示”，等四源结果面板出来。
