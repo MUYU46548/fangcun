@@ -2716,6 +2716,9 @@
       const newProjBtn = $$('#board.pv button').find((b) => (b.textContent || '').indexOf('新建项目') >= 0)
       check('★★ 项目页有“＋ 新建项目”按钮（不再是死入口）', !!newProjBtn,
         $$('#board.pv button').map((b) => (b.textContent || '').trim()).slice(0, 8).join(' | '))
+      check('★★ 老 .pri 新建项目按钮 28px（规划按钮对齐基线）',
+        !!newProjBtn && Math.round(newProjBtn.getBoundingClientRect().height) === 28,
+        newProjBtn ? String(Math.round(newProjBtn.getBoundingClientRect().height)) + 'px' : '(none)')
       if (newProjBtn) {
         newProjBtn.click()
         await sleep(400)
@@ -7865,6 +7868,13 @@
       $$('[data-planning-tabs] button').length === 7
         && /计划/.test(($('[data-planning-tabs] button.on') || {}).textContent || ''),
       $$('[data-planning-tabs] button').map((b) => (b.textContent || '').trim()).join(' | '))
+    // 2026-12-13（施工简报第 1 行）：规划动作按钮从 24px(sm) 对齐到老 .pri/.ghost 的 28px(tool)。
+    {
+      const planMainBtn = $$('button[data-variant]').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0)
+      check('★★ 规划主按钮 28px（与老 .pri 同高，不再矮 4px）',
+        !!planMainBtn && Math.round(planMainBtn.getBoundingClientRect().height) === 28,
+        planMainBtn ? String(Math.round(planMainBtn.getBoundingClientRect().height)) + 'px' : '(none)')
+    }
     // S-01 IBIS 第一版（2026-12-13）：资料页签里是只读列表，不是图。
     {
       const assetsTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').indexOf('资料') >= 0)

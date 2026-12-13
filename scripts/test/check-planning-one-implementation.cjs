@@ -47,6 +47,8 @@ function scan({ appText, pvText, phvText }) {
     confirmed: n(/confirmed:\s*true/g, appText),
     bareButtons: bareLines.length,
     buttonComponents: n(/<Button\b/g, pvText),
+    toolButtons: n(/size="tool"/g, pvText),
+    smButtons: n(/size="sm"/g, pvText),
   }
 }
 
@@ -66,6 +68,8 @@ check('★ 规划入口桥只有一个（dispatchNewPlanning）', actual.bridge 
 check('★ 规划页的出题 / 生成文档都 emit 到同一个通道', actual.emits >= 2, String(actual.emits))
 check('★★ confirmed:true 只出现一次（只在确认弹窗发送处）', actual.confirmed === 1, String(actual.confirmed))
 check('★★ 规划页动作按钮全部用共享 Button，没有新的裸按钮', actual.bareButtons === 0, String(actual.bareButtons))
+check('★★ 规划页动作按钮用 tool 档（28px，与老 .pri/.ghost 零像素差）', actual.toolButtons > 0 && actual.smButtons === 0,
+  `tool=${actual.toolButtons} sm=${actual.smButtons}`)
 check('★ 弹窗组件确实是那一个文件', /让 DSH 做规划/.test(dlg) && /sendPlanDispatch|emit\('send'/.test(dlg))
 
 // 反向样例：出现第二套实现 / 直发 / 裸动作按钮时，必须变红。

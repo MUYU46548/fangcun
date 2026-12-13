@@ -14,13 +14,13 @@
         <p class="plp-sub">项目档案 → 计划 → 任务 → 问卷 → 决定 → 资料</p>
       </div>
       <div class="plp-actions">
-        <Button size="sm" variant="primary" :disabled="!project || dispatching" @click="askDsh">
+        <Button size="tool" variant="primary" :disabled="!project || dispatching" @click="askDsh">
           {{ dispatching ? '打开中…' : '让 DSH 做规划…' }}
         </Button>
-        <Button size="sm" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
-        <Button size="sm" variant="outline" @click="openQuestions">去问卷页</Button>
-        <Button size="sm" variant="outline" @click="copyAgentBrief">复制给 agent</Button>
-        <Button v-if="!headless" size="sm" variant="ghost" :disabled="loading" @click="load">刷新</Button>
+        <Button size="tool" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
+        <Button size="tool" variant="outline" @click="openQuestions">去问卷页</Button>
+        <Button size="tool" variant="outline" @click="copyAgentBrief">复制给 agent</Button>
+        <Button v-if="!headless" size="tool" variant="ghost" :disabled="loading" @click="load">刷新</Button>
       </div>
     </div>
 
@@ -46,9 +46,9 @@
       </div>
 
       <div class="plp-quick" data-planning-quick>
-        <Button size="sm" variant="outline" @click="tab = 'tasks'">看任务表</Button>
-        <Button size="sm" variant="outline" :disabled="!infoRepo" @click="openRepo">打开仓库</Button>
-        <Button size="sm" variant="outline" :disabled="!project" @click="projectSearch">项目内搜索</Button>
+        <Button size="tool" variant="outline" @click="tab = 'tasks'">看任务表</Button>
+        <Button size="tool" variant="outline" :disabled="!infoRepo" @click="openRepo">打开仓库</Button>
+        <Button size="tool" variant="outline" :disabled="!project" @click="projectSearch">项目内搜索</Button>
         <span class="plp-muted">要新建卡去项目页/看板；规划页不产卡（A1/H2/H3）。</span>
       </div>
 
@@ -65,7 +65,7 @@
           <b>{{ nextStep.title }}</b>
           <span>{{ nextStep.why }}</span>
         </div>
-        <Button size="sm" variant="primary" :disabled="nextStep.busy" @click="nextStep.run()">
+        <Button size="tool" variant="primary" :disabled="nextStep.busy" @click="nextStep.run()">
           {{ nextStep.action }}
         </Button>
       </div>
@@ -153,8 +153,8 @@
           </div>
           <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
           <div class="plp-plan-actions">
-            <Button v-if="overview.plan.exists" size="sm" variant="outline" @click="openFile(overview.plan.path)">看规划</Button>
-            <Button v-if="overview.plan.exists && !overview.plan.approved" size="sm" variant="primary"
+            <Button v-if="overview.plan.exists" size="tool" variant="outline" @click="openFile(overview.plan.path)">看规划</Button>
+            <Button v-if="overview.plan.exists && !overview.plan.approved" size="tool" variant="primary"
               :disabled="approving" @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
             <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
           </div>
@@ -182,8 +182,8 @@
             </span>
             <span class="plp-muted">{{ overview.soft.count }} 道</span>
             <span v-if="overview.soft.reviewed && overview.soft.reviewedAt" class="plp-muted">· {{ overview.soft.reviewedAt }}</span>
-            <Button v-if="!overview.soft.reviewed" size="sm" variant="outline" @click="openFile(overview.soft.path)">看模型题</Button>
-            <Button v-if="!overview.soft.reviewed" size="sm" variant="primary" :disabled="approvingSoft" @click="approveSoft">
+            <Button v-if="!overview.soft.reviewed" size="tool" variant="outline" @click="openFile(overview.soft.path)">看模型题</Button>
+            <Button v-if="!overview.soft.reviewed" size="tool" variant="primary" :disabled="approvingSoft" @click="approveSoft">
               {{ approvingSoft ? '复核中…' : '标记模型题已复核' }}
             </Button>
           </div>
@@ -515,9 +515,9 @@
       </div>
 
       <div class="plp-foot">
-        <Button size="sm" variant="ghost" @click="openFile(overview.paths.decisions)">打开决定.md</Button>
-        <Button size="sm" variant="ghost" @click="openFile(overview.paths.exclusions)">打开已排除.md</Button>
-        <Button size="sm" variant="ghost" @click="emit('open-legacy-plan', String(project || ''))">旧作战计划（归档）</Button>
+        <Button size="tool" variant="ghost" @click="openFile(overview.paths.decisions)">打开决定.md</Button>
+        <Button size="tool" variant="ghost" @click="openFile(overview.paths.exclusions)">打开已排除.md</Button>
+        <Button size="tool" variant="ghost" @click="emit('open-legacy-plan', String(project || ''))">旧作战计划（归档）</Button>
         <span class="plp-muted">按钮只派活给 DSH；方寸不自己调模型，也不产阶段卡。</span>
       </div>
     </template>
