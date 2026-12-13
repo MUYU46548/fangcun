@@ -3831,7 +3831,9 @@ contextBridge.exposeInMainWorld('tegula', {
         approvedAt: '',
         bytes: pid === 'demo' ? 1024 : 0,
         excerpt: pid === 'demo' ? '目标：演示规划；范围：演示项目' : '',
+        productAcceptance: { present: true, machine: 3, human: 2, ok: true },
         sections: pid === 'demo' ? [
+          { key: '成品验收', title: '成品验收', chars: 200, text: '- 产物：可启动的演示构建\n- 机检：启动\n- 机检：核心闭环\n- 机检：存档读回\n- 人检：截图\n- 人检：录屏' },
           { key: '目标', title: '目标', chars: 80, text: '把规划页做成项目的主视图：能看见计划、任务、问卷、决定与资料，不再像问卷换了个位置。' },
           { key: '范围', title: '范围', chars: 80, text: '只改方寸渲染层与规划总览；不动派单链路、不动其他项目仓库。' },
           { key: '里程碑', title: '里程碑', chars: 80, text: 'M1 计划页可读；M2 任务表可用；M3 已批准卷动作可见。' },

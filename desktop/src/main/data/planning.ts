@@ -86,6 +86,21 @@ export interface PlanningPlan {
   bytes: number
   excerpt: string
   sections: { key: string; title: string; chars: number; text: string }[]
+  /**
+   * 成品验收（2026-12-13 · 规划定义改造第一刀）：
+   * 规划文档必须先写清“用户拿到什么 + 怎么机检 + 谁来目检”，
+   * 缺了它不许批准；源码文本判据只能当回归证据，不能冒充成品验收。
+   */
+  productAcceptance: {
+    present: boolean
+    machine: number
+    human: number
+    ok: boolean
+  }
+}
+
+function emptyProductAcceptance(): PlanningPlan['productAcceptance'] {
+  return { present: false, machine: 0, human: 0, ok: false }
 }
 
 /** 项目卡一览（任务页签用）：只给规划页需要的列，不给正文。 */
@@ -257,7 +272,7 @@ function readPlan(project: string): PlanningPlan {
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
   const relPath = `task-data/规划/${project}.md`
   if (!fs.existsSync(file)) {
-    return { exists: false, path: file, relPath, generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [] }
+    return { exists: false, path: file, relPath, generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], productAcceptance: emptyProductAcceptance() }
   }
   const text = readText(file)
   const gm = />\s*生成于\s*([0-9-]{10}\s+[0-9:]+)/.exec(text)
@@ -275,6 +290,13 @@ function readPlan(project: string): PlanningPlan {
   const excerpt = text.split('\n')
     .filter((l) => l.trim() && !l.trim().startsWith('#') && !l.trim().startsWith('>'))
     .slice(0, 3).join(' ').replace(/\s+/g, ' ').slice(0, 200)
+  // 成品验收：必须有独立一节，且至少 3 条机检行为 + 2 条人检（截图/录屏/人工）。
+  // 只认“这一节里逐行列出的”，不认正文里随口提一句“验收”。
+  const pa = sections.find((s) => /成品验收|成品规格/.test(s.title))
+  const paLines = pa ? pa.text.split('\n').map((l) => l.trim()).filter(Boolean) : []
+  const machine = paLines.filter((l) => /机检|cmd\s*[:：]|num\s*[:：]/.test(l)).length
+  const human = paLines.filter((l) => /人检|截图|录屏|人工/.test(l)).length
+  const productAcceptance = { present: !!pa, machine, human, ok: !!pa && machine >= 3 && human >= 2 }
   return {
     exists: true, path: file, relPath,
     generatedAt: gm ? gm[1].trim() : '',
@@ -283,6 +305,7 @@ function readPlan(project: string): PlanningPlan {
     bytes: Buffer.byteLength(text, 'utf8'),
     excerpt,
     sections,
+    productAcceptance,
   }
 }
 
@@ -290,6 +313,15 @@ function readPlan(project: string): PlanningPlan {
 export function approvePlanningArtifact(project: string): { ok: boolean; approvedAt?: string; error?: string } {
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
   if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
+  const plan = readPlan(project)
+  // 已批准的旧文档不回头追认；新批准必须先过成品验收闸。
+  if (plan.approved) return { ok: true, approvedAt: plan.approvedAt }
+  if (!plan.productAcceptance.ok) {
+    return {
+      ok: false,
+      error: '缺成品验收：规划文档要有“## 成品验收”一节，至少 3 条机检行为（cmd/num/可观察行为）+ 2 条人检（截图/录屏/人工勾选）；源码文本判据不能代替。',
+    }
+  }
   const text = readText(file)
   const old = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
   if (old) return { ok: true, approvedAt: old[1].trim() }
@@ -539,7 +571,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
   const empty: PlanningOverview = {
     ok: false, error: '没有选中项目', project,
     pack: { exists: false, path: '', relPath: '', generatedAt: '', bytes: 0, excerpt: '' },
-    plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [] },
+    plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], productAcceptance: emptyProductAcceptance() },
     soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', count: 0, error: '' },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
