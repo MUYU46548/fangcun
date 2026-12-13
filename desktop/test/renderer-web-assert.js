@@ -709,6 +709,17 @@
         }
         // 收尾：把夹具改回去，别污染后面的断言
         window.__fcTest.restorePrices && window.__fcTest.restorePrices()
+        // 2026-12-13（审计）：任务导出从 Blob 改为系统“另存为”，并回报落点。
+        {
+          const expBtn = $$('#smodal button').find((b) => (b.textContent || '').trim() === '导出任务 JSON')
+          const before = window.__fcTest.callCount('exportTasksSave')
+          if (expBtn) { expBtn.click(); await sleep(450) }
+          const toast = String((($('#toast') || {}).textContent || ''))
+          check('★★ 导出任务 JSON 走系统另存为（exportTasksSave），并回报落点',
+            !!expBtn && window.__fcTest.callCount('exportTasksSave') > before
+              && toast.indexOf('E:/demo/tasks.json') >= 0,
+            'calls=' + (window.__fcTest.callCount('exportTasksSave') - before) + ' toast=' + toast.slice(0, 80))
+        }
         const closeS = $$('#smodal button').find((b) => (b.textContent || '').trim() === '关闭')
         if (closeS) closeS.click()
         await sleep(400)
@@ -2703,6 +2714,24 @@
         const others = $$('main.calendar-view .calcell').filter((c) => (c.textContent || '').indexOf('日历密度样例一') < 0)
         return others.every((c) => c.querySelectorAll('.cev').length > CAL_CAP || !c.querySelector('.cal-cell-more'))
       })())
+
+    // 2026-12-13（审计）：日历拖拽改期此前 0 UI 断言；这里真拖一次，看 editTask 是否落盘。
+    check('★★ 拖一张任务到另一天 → 真走 editTask 落盘（不是只变灰）', await (async () => {
+      const ev = $('main.calendar-view .cev.cev-task')
+      if (!ev) return false
+      const title = ev.textContent || ''
+      const target = $$('main.calendar-view .calcell').find((c) => c.querySelector('.dnum') && (c.textContent || '').indexOf(title) < 0)
+      if (!target) return false
+      const before = window.__fcTest.callCount('editTask')
+      const dt = new DataTransfer()
+      ev.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }))
+      target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }))
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
+      const got = await waitFor(() => window.__fcTest.callCount('editTask') > before, 4000, 'editTask')
+      const last = window.__fcTest.calls().filter((c) => c.name === 'editTask').pop() || {}
+      const args = last.args || []
+      return got && !!args[0] && !!args[1] && (typeof args[1].deadline === 'string' || typeof args[1].start === 'string')
+    })(), JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'editTask').slice(-1).map((c) => c.args)))
 
     // ══ 项目页签 · 两种新摆法（2026-09-29 用户：“两种视图都要，做成可自选切换”）══
     // 003 卡原话“只是个大号看板入口，不是项目管理”。三个摆法（含旧的项目墙）互斥渲染。

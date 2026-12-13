@@ -807,6 +807,27 @@ export function registerIpcHandlers(): void {
     return tasks.exportTasks()
   })
 
+  // 2026-12-13（审计：导出落盘没人验）：加系统保存框，用户自己选目录；取消不算失败。
+  guardedHandle('exportTasksSave', async () => {
+    const r = tasks.exportTasks()
+    if (!r.ok || !Array.isArray(r.data)) return { ok: false, error: r.error || '导出失败' }
+    const defaultPath = path.join(app.getPath('downloads'), `fangcun-tasks-${new Date().toISOString().slice(0, 10)}.json`)
+    const opts = {
+      title: '导出任务 JSON',
+      defaultPath,
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    }
+    const win = BrowserWindow.getFocusedWindow()
+    const picked = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true }
+    try {
+      fs.writeFileSync(picked.filePath, JSON.stringify(r.data, null, 2), 'utf-8')
+      return { ok: true, path: picked.filePath, count: r.count || r.data.length }
+    } catch (e: any) {
+      return { ok: false, error: '写入失败：' + (e?.message || e) }
+    }
+  })
+
   guardedHandle('importTasks', (_event, data: any[]) => {
     return tasks.importTasks(data)
   })

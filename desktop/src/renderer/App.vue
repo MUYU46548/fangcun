@@ -8509,18 +8509,12 @@ function showBackup() {
 }
 
 function exportTasksToFile() {
-  window.tegula.exportTasks().then((result: any) => {
-    if (result.ok && result.data) {
-      const blob = new Blob([JSON.stringify(result.data, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `fangcun-tasks-${Date.now()}.json`
-      a.click()
-      URL.revokeObjectURL(url)
-      showToast(`已导出 ${result.count} 个任务`, 'success')
-    } else {
-      showToast('导出失败', 'error')
+  // 2026-12-13（审计）：不再偷偷落默认下载目录 —— 走系统“另存为”，用户选目录。
+  window.tegula.exportTasksSave().then((result: any) => {
+    if (result.ok) {
+      showToast(`已导出 ${result.count} 个任务 → ${result.path}`, 'success')
+    } else if (!result.canceled) {
+      showToast('导出失败：' + (result.error || '未知原因'), 'error')
     }
   })
 }

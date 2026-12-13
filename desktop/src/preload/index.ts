@@ -279,6 +279,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   // 此前渲染层在调 window.tegula.exportTasks/importTasks，主进程也注册了同名
   // handler（ipc.ts），唯独 preload 这层没有暴露 → 点击必 TypeError（僵尸按钮第 4、5 例）。
   exportTasks: () => ipcRenderer.invoke('exportTasks'),
+  /** 2026-12-13：导出任务 JSON 走系统保存框，用户选目录；取消返回 canceled。 */
+  exportTasksSave: () => ipcRenderer.invoke('exportTasksSave'),
   importTasks: (data: any[]) => ipcRenderer.invoke('importTasks', data),
 
   // Logs

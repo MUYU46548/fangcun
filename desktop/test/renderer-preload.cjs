@@ -3963,6 +3963,7 @@ contextBridge.exposeInMainWorld('tegula', {
   decisionDelete: (id) => { rec('decisionDelete', [id]); return { ok: true, message: `已删除 ${id}` } },
   // ⚠ 真 IPC 是 Promise（ipcRenderer.invoke）—— 假 preload 必须同款，否则界面 .then 直接炸（2026-10-14 实测）
   exportTasks: () => Promise.resolve(ok({ data: [], count: 0 })),
+  exportTasksSave: () => { rec('exportTasksSave'); return Promise.resolve({ ok: true, path: 'E:/demo/tasks.json', count: 7 }) },
   // 导入：与主进程**同款防呆**（表外字段名 → 失败，并把那句点名的话回给界面）。
   // 假 preload 与真 preload/真实现必须同步 —— 否则界面断言测的是"假契约"（MEMORY 第五节）。
   importTasks: (data) => {
