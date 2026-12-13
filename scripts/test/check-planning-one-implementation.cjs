@@ -1,0 +1,90 @@
+/**
+ * 规划「只剩一套实现」完工检查（2026-12-13）
+ *
+ * 由来：用户 2026-12-13 仍说“还是有两种按钮，点进去是两种不同的东西”；
+ * 施工简报第 2 步第 1 行要求：入口不删，但规划实现只能有一套，按钮只准复用现有组件。
+ *
+ * 这条守卫只查不改：
+ *   ① 全仓只有一个 `PlanDispatchDialog`、一个 `sendPlanDispatch`；
+ *   ② 规划视图不许自己直发（`dispatchToDsh` / `context:dispatchDsh`），只能 emit `dispatch-plan`；
+ *   ③ 旧直发函数（`newPlanPrompt` / `dispatchPlanArtifact`）不许回来；
+ *   ④ `confirmed: true` 只许出现在 `sendPlanDispatch`（它本身就是确认弹窗）；
+ *   ⑤ 规划页动作按钮必须用共享 `Button`；裸 `<button>` 只允许页签 / 选项 / 卡片。
+ *
+ * 运行：node scripts/test/check-planning-one-implementation.cjs
+ */
+const fs = require('fs')
+const path = require('path')
+
+const repo = path.resolve(__dirname, '..', '..')
+const read = (rel) => fs.readFileSync(path.join(repo, rel), 'utf8')
+const app = read('desktop/src/renderer/App.vue')
+const pv = read('desktop/src/renderer/views/PlanningView.vue')
+const phv = read('desktop/src/renderer/views/PlanningHomeView.vue')
+const dlg = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
+
+let pass = 0
+let fail = 0
+const failures = []
+function check(name, cond, detail = '') {
+  if (cond) { pass++; console.log(`PASS  ${name}`) }
+  else { fail++; failures.push(`${name}${detail ? ' :: ' + detail : ''}`); console.log(`FAIL  ${name}  → ${detail}`) }
+}
+function n(re, text) { return (text.match(re) || []).length }
+
+/** 纯扫描：反向样例也能复用同一口径。 */
+function scan({ appText, pvText, phvText }) {
+  const views = pvText + '\n' + phvText
+  const bareLines = pvText.split('\n').filter((line) => line.includes('<button')
+    && !/role="tab"|plp-task-tab|plp-deck|plp-opt/.test(line))
+  return {
+    dialogUses: n(/<PlanDispatchDialog\b/g, appText),
+    sendDefs: n(/async function sendPlanDispatch\b/g, appText),
+    direct: n(/dispatchToDsh|context:dispatchDsh|sendPlanDispatch/g, views),
+    oldFuncs: n(/newPlanPrompt|dispatchPlanArtifact/g, appText + '\n' + views),
+    bridge: n(/async function dispatchNewPlanning\b/g, appText),
+    emits: n(/emit\('dispatch-plan'/g, views),
+    confirmed: n(/confirmed:\s*true/g, appText),
+    bareButtons: bareLines.length,
+    buttonComponents: n(/<Button\b/g, pvText),
+  }
+}
+
+const actual = scan({ appText: app, pvText: pv, phvText: phv })
+console.log('== 规划单实现守卫 ==')
+console.log(`  PlanDispatchDialog 使用 ${actual.dialogUses} 处 · sendPlanDispatch 定义 ${actual.sendDefs} 处`)
+console.log(`  规划视图直发 ${actual.direct} 处 · 旧直发函数 ${actual.oldFuncs} 处 · 桥 ${actual.bridge} 处`)
+console.log(`  规划视图 emit('dispatch-plan') ${actual.emits} 处 · confirmed:true ${actual.confirmed} 处`)
+console.log(`  规划页动作 Button ${actual.buttonComponents} 个 · 动作裸 button ${actual.bareButtons} 个`)
+console.log('')
+
+check('★★ 全仓只有一个 PlanDispatchDialog', actual.dialogUses === 1, String(actual.dialogUses))
+check('★★ 全仓只有一个 sendPlanDispatch', actual.sendDefs === 1, String(actual.sendDefs))
+check('★★ 规划视图不许自己直发（只能 emit dispatch-plan）', actual.direct === 0, String(actual.direct))
+check('★★ 旧直发函数没有回来（newPlanPrompt / dispatchPlanArtifact）', actual.oldFuncs === 0, String(actual.oldFuncs))
+check('★ 规划入口桥只有一个（dispatchNewPlanning）', actual.bridge === 1, String(actual.bridge))
+check('★ 规划页的出题 / 生成文档都 emit 到同一个通道', actual.emits >= 2, String(actual.emits))
+check('★★ confirmed:true 只出现一次（只在确认弹窗发送处）', actual.confirmed === 1, String(actual.confirmed))
+check('★★ 规划页动作按钮全部用共享 Button，没有新的裸按钮', actual.bareButtons === 0, String(actual.bareButtons))
+check('★ 弹窗组件确实是那一个文件', /让 DSH 做规划/.test(dlg) && /sendPlanDispatch|emit\('send'/.test(dlg))
+
+// 反向样例：出现第二套实现 / 直发 / 裸动作按钮时，必须变红。
+const bad = scan({
+  appText: [
+    '<PlanDispatchDialog />', '<PlanDispatchDialog />',
+    'async function sendPlanDispatch() {}', 'async function sendPlanDispatch() {}',
+    'async function dispatchNewPlanning() {}',
+    'const x = dispatchToDsh(a, b)',
+    'const y = { confirmed: true }',
+  ].join('\n'),
+  pvText: '<button class="x" @click="run">直发</button>\nconst x = dispatchToDsh(a, b)',
+  phvText: '',
+})
+check('反向样例：第二套弹窗 / 第二个 sendPlanDispatch / 直发都会被抓',
+  bad.dialogUses > 1 && bad.sendDefs > 1 && bad.direct > 0, JSON.stringify(bad))
+check('反向样例：动作裸 button 会被抓', bad.bareButtons > 0, String(bad.bareButtons))
+
+console.log('')
+if (failures.length) { console.log('失败明细：'); failures.forEach((x) => console.log('  · ' + x)) }
+console.log(`RESULT ${pass} / ${fail}`)
+process.exit(fail === 0 ? 0 : 1)
