@@ -2747,6 +2747,29 @@
         check('  取消后弹窗收起（没留下遮罩挡住后面）', !$('#proj-new-modal'))
       }
     }
+    // 2026-12-13（审计第 1 步）：项目页顶栏刷新要重读监控台派生数据，不再要切走再回来。
+    {
+      // 顶栏刷新是 `.refresh-all`（nav 里，不一定在 #bar 下）；按 class 找最稳。
+      const refreshBtn = $('.refresh-all') || $$('#bar button').find((b) => ((b.textContent || '') + (b.title || '')).indexOf('刷新') >= 0)
+      const before = {
+        cross: window.__fcTest.callCount('suggestCrossProject'),
+        self: window.__fcTest.callCount('selfSyncStatus'),
+        docs: window.__fcTest.callCount('projectDocs'),
+        actions: window.__fcTest.callCount('suggestActions'),
+      }
+      if (refreshBtn) refreshBtn.click()
+      await sleep(900)
+      const after = {
+        cross: window.__fcTest.callCount('suggestCrossProject'),
+        self: window.__fcTest.callCount('selfSyncStatus'),
+        docs: window.__fcTest.callCount('projectDocs'),
+        actions: window.__fcTest.callCount('suggestActions'),
+      }
+      check('★★ 项目页顶栏刷新会重读监控台派生数据（不再要切走再回来）',
+        !!refreshBtn && after.cross > before.cross && after.self > before.self
+          && after.docs > before.docs && after.actions > before.actions,
+        JSON.stringify({ before, after }))
+    }
     // ══ 开工简报（2026-11-16 · 治病①「没有记忆」的入口）══════════════════
     // 判据来自卡 `最高优先级ai-施工的五种病…`：
     //   跑一轮新入口，agent 必须能答对「上次做到哪 / 这次先做什么 / 有哪些规矩别犯」，

@@ -3542,6 +3542,20 @@ async function refreshAllData(): Promise<void> {
     await step('想法', () => loadIdeas())
     await step('方针与结构地图', () => loadPolicyMap())
     await step('阻塞链', () => loadBlockerChains())
+    // 2026-12-13（审计第 1 步）：项目页的监控台派生数据不在 loadAll 里；
+    // 顶栏刷新必须重读，不能靠“切走再回来”。只在项目页做，别让别的页白付 IPC。
+    if (curView.value === 'projects') {
+      await step('项目页派生数据', async () => {
+        await Promise.all([
+          loadStalled(),
+          loadPvInsights(),
+          loadCrossSuggest(),
+          loadSelfSync(),
+          loadProjectDocs(),
+          pvView.value === 'trip' ? loadTripBoard() : Promise.resolve(),
+        ])
+      })
+    }
     await step('通知中心', () => ncLoad())
     // 各页自己拉的数据（记忆/规划/成本/技能/插件/服务/日历/回收站…）：重挂当前页才会重读。
     viewEpoch.value++
