@@ -477,6 +477,26 @@
             <div class="plp-note">issue → position → argument 三层；issue 可嵌套。只读，不做图。</div>
           </Card>
 
+          <!-- S-03 项目管理模板（2026-12-13）：五套骨架，套用只写 task-data/模板/；已存在不覆盖。 -->
+          <Card class="plp-card" data-planning-templates>
+            <div class="plp-card-h">项目模板<span class="plp-muted">{{ PROJECT_TEMPLATES.length }} 套</span></div>
+            <div class="plp-template-list">
+              <div v-for="t in PROJECT_TEMPLATES" :key="t.id" class="plp-template" :data-template="t.id">
+                <div class="plp-template-main">
+                  <b>{{ t.name }}</b>
+                  <span class="plp-muted">{{ t.summary }}</span>
+                  <span class="plp-template-sections">{{ t.sections.map((s) => s.title).join(' / ') }}</span>
+                </div>
+                <Button size="tool" variant="ghost" :disabled="templateBusy === t.id" @click="applyTemplate(t)">{{ templateBusy === t.id ? '写入中…' : '套用' }}</Button>
+              </div>
+            </div>
+            <div v-if="templateMsg" class="plp-note" data-planning-template-msg>
+              {{ templateMsg }}
+              <Button v-if="templateLast" size="tool" variant="ghost" @click="openFile(templateLast)">打开</Button>
+            </div>
+            <div class="plp-note">套用只写 <code>task-data/模板/{{ project }}/&lt;模板&gt;.md</code>，不改项目仓库；已存在不覆盖。</div>
+          </Card>
+
           <Card class="plp-card">
             <div class="plp-card-h">快捷入口</div>
             <div class="plp-list">
@@ -509,6 +529,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import Card from '../components/ui/Card.vue'
 import { flattenIbis, type IbisDoc } from '../../shared/ibis'
+import { PROJECT_TEMPLATES, type ProjectTemplate } from '../../shared/projectTemplates'
 
 interface Overview {
   ok: boolean
@@ -602,6 +623,32 @@ async function loadIbisList(): Promise<void> {
     else ibis.value = { project: pid, issues: [], problems: ['这个版本还没有议题读口（重启/升级方寸后可用）'] }
   } catch (e: any) {
     ibis.value = { project: pid, issues: [], problems: ['读不到议题：' + (e?.message || e)] }
+  }
+}
+// S-03 项目管理模板（2026-12-13）：五套骨架，套用写到 task-data/模板/<项目>/；已存在不覆盖。
+const templateBusy = ref('')
+const templateMsg = ref('')
+const templateLast = ref('')
+async function applyTemplate(t: ProjectTemplate): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || templateBusy.value) return
+  templateBusy.value = t.id
+  templateMsg.value = ''
+  try {
+    const r: any = await (window as any).tegula?.templateApply?.(pid, t.id)
+    if (r?.ok) {
+      templateMsg.value = `已写到 ${r.relPath}`
+      templateLast.value = String(r.path || '')
+      emit('notify', `模板已写到 ${r.relPath}`, 'success')
+    } else {
+      templateMsg.value = String(r?.error || '套用失败')
+      emit('notify', templateMsg.value, 'error')
+    }
+  } catch (e: any) {
+    templateMsg.value = '套用失败：' + (e?.message || e)
+    emit('notify', templateMsg.value, 'error')
+  } finally {
+    templateBusy.value = ''
   }
 }
 const dispatching = ref(false)
@@ -1679,6 +1726,15 @@ watch(deckBrief, (b) => {
 .plp-arg-tag { display: inline-block; margin-right: 6px; padding: 0 4px; border-radius: 4px; font-size: 10.5px; font-weight: 600; }
 .plp-arg.is-pro .plp-arg-tag { background: var(--badge-ok-bg); color: var(--badge-ok-fg); }
 .plp-arg.is-con .plp-arg-tag { background: var(--badge-revoked-bg); color: var(--badge-revoked-fg); }
+
+/* S-03 项目管理模板（2026-12-13） */
+.plp-template-list { display: flex; flex-direction: column; gap: 6px; }
+.plp-template { display: flex; align-items: flex-start; gap: 8px; padding: 6px; border-radius: 6px; }
+.plp-template:hover { background: var(--ui-accent); }
+.plp-template-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.plp-template-main b { font-size: 13px; color: var(--ui-foreground); }
+.plp-template-main .plp-muted { font-size: 11.5px; }
+.plp-template-sections { font-size: 11px; color: var(--ui-muted-foreground); opacity: .85; }
 
 @media (max-width: 900px) {
   .plp-grid, .plp-grid-3 { grid-template-columns: 1fr; }

@@ -5,6 +5,7 @@
 import { guardedHandle } from './guarded-ipc'
 import { approvePlanningArtifact, approveSoftQuestions, getPlanningOverview, getPlanningSummaries } from './data/planning'
 import { loadIbis } from './data/ibis'
+import { applyProjectTemplate } from './data/projectTemplates'
 
 export function registerPlanningIpcHandlers(): void {
   guardedHandle('planning:overview', (_event: any, project: string) => {
@@ -25,5 +26,9 @@ export function registerPlanningIpcHandlers(): void {
   // S-01 IBIS 第一版（2026-12-13）：只读议题文件，列表展示；不做图、不在界面里改。
   guardedHandle('ibis:list', (_event: any, project: string) => {
     return loadIbis(String(project || ''))
+  })
+  // S-03 项目管理模板（2026-12-13）：只写 task-data/模板/<项目>/<模板>.md；已存在不覆盖。
+  guardedHandle('template:apply', (_event: any, project: string, templateId: string) => {
+    return applyProjectTemplate(String(project || ''), String(templateId || ''))
   })
 }

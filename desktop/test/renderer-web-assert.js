@@ -7862,6 +7862,17 @@
         check('★ 嵌套议题也在（I-002 挂在 I-001 下，不是“还没有议题”）',
           /I-002/.test(txt) && !/还没有议题/.test(txt), txt.slice(0, 140))
       }
+      // S-03 项目管理模板（2026-12-13）：五套骨架 + 套用写盘。
+      {
+        const tcard = $('[data-planning-templates]')
+        check('★★ 规划页“资料”有项目模板库（五套）', !!tcard && $$('[data-template]').length === 5,
+          'templates=' + $$('[data-template]').length)
+        const applyBtn = $('[data-template="prd"] button')
+        if (applyBtn) { applyBtn.click(); await sleep(350) }
+        check('★★ 套用模板 → 写出 task-data/模板/demo/prd.md',
+          /模板\/demo\/prd\.md/.test(String(($('[data-planning-template-msg]') || {}).textContent || '')),
+          String((($('[data-planning-template-msg]') || {}).textContent || '')).slice(0, 120))
+      }
       const planTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '计划')
       if (planTab) { planTab.click(); await sleep(250) }
     }

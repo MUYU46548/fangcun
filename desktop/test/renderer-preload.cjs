@@ -3783,6 +3783,18 @@ contextBridge.exposeInMainWorld('tegula', {
       ] : [],
     }
   },
+  // S-03 项目管理模板（2026-12-13）：套用只写 task-data/模板/<项目>/<模板>.md。
+  templateApply: (project, templateId) => {
+    const pid = String(project || '')
+    const tid = String(templateId || '')
+    rec('templateApply', [pid, tid])
+    return {
+      ok: true,
+      path: 'E:/demo/task-data/模板/' + pid + '/' + tid + '.md',
+      relPath: '模板/' + pid + '/' + tid + '.md',
+      title: tid,
+    }
+  },
   planningApprove: (project) => {
     const pid = String(project || '')
     rec('planningApprove', [pid])

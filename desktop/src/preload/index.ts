@@ -474,6 +474,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   planningOverviewAll: (projects: string[]) => ipcRenderer.invoke('planning:overviewAll', projects),
   /** S-01 IBIS（2026-12-13）：只读议题文件，列表展示；第一版不做图。 */
   ibisList: (project: string) => ipcRenderer.invoke('ibis:list', project),
+  /** S-03 模板（2026-12-13）：套用到 task-data/模板/<项目>/<模板>.md；已存在不覆盖。 */
+  templateApply: (project: string, templateId: string) => ipcRenderer.invoke('template:apply', project, templateId),
   planningApprove: (project: string) => ipcRenderer.invoke('planning:approve', project),
   planningApproveSoft: (project: string) => ipcRenderer.invoke('planning:approveSoft', project),
 

@@ -475,6 +475,8 @@ function main() {
       // 2026-12-11：项目工作台“动态”“资料”两个页签。
       ['规划', '', 'planning-activity', 'planactivity'],
       ['规划', '', 'planning-assets', 'planassets'],
+      // 2026-12-13（S-03）：资料页的“项目模板”五套骨架。
+      ['规划', '', 'planning-templates', 'plantemplates'],
       ['规划', '', 'project-search', 'projectsearch'],
       // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
       ['看板', '列视图', 'global-search', 'gs'],
@@ -725,6 +727,13 @@ function main() {
   const wantTab = ${extra === 'planactivity' ? "'动态'" : "'资料'"}
   const waTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf(wantTab) >= 0)
   if (waTab) { waTab.click(); await sleep(600) }` : ''}
+  ${extra === 'plantemplates' ? `
+  // 2026-12-13（S-03）：切到“资料”，滚到项目模板卡再拍。
+  const tplTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf('资料') >= 0)
+  if (tplTab) { tplTab.click(); await sleep(600) }
+  const tplCard = document.querySelector('[data-planning-templates]')
+  if (tplCard) { tplCard.scrollIntoView({ block: 'center' }); await sleep(400) }
+` : ''}
   ${extra === 'gs' ? `
   // 2026-12-11：Ctrl+K 全局搜索 —— 输入“演示”，等四源结果面板出来。
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
