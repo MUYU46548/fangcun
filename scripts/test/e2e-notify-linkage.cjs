@@ -326,6 +326,34 @@ console.log('\n== ⑨ 重复扫描不许把旧通知顶成“刚刚”（2026-11
     JSON.stringify(after.slice(0, 3).map((n) => n.updatedAt)))
 }
 
+console.log('\n== ⑩ 项目记忆变草稿：主动提醒 + 通过后自动消解（2026-12-13）==')
+// 用户原话：“项目记忆变草稿了也不提醒我”。生成器会把有效页改回草稿，
+// 通过权在用户手里；没有提醒 = 这一页永远停在草稿。
+{
+  const pmDir = path.join(DATA, 'memory', 'projects')
+  fs.mkdirSync(pmDir, { recursive: true })
+  const pmFile = path.join(pmDir, 'demo.md')
+  const writePm = (status) => fs.writeFileSync(pmFile, [
+    '---', 'id: project-demo', '项目: demo', '名称: 演示项目', `状态: ${status}`,
+    '更新: 2026-12-13', '核实: 2026-12-13', '---', '',
+    '# 演示项目 · 项目记忆', '', '这是生成器写的草稿。',
+  ].join('\n'), 'utf-8')
+  writePm('草稿')
+  notifier.scanOnce(new Date())
+  const pmDraft = ofType('project-memory-draft')
+  check('★★ 项目记忆变草稿 → 一条 project-memory-draft（不再只在记忆页里静默）',
+    pmDraft.length === 1, JSON.stringify(pmDraft.map((n) => n.title)))
+  check('★ 通知说清几页 + 去哪点通过',
+    /1 页/.test(pmDraft[0]?.title || '') && /项目记忆/.test(pmDraft[0]?.body || ''),
+    (pmDraft[0]?.title || '') + ' / ' + (pmDraft[0]?.body || ''))
+  notifier.scanOnce(new Date())
+  check('★ 同一草稿反复扫不重复推', ofType('project-memory-draft').length === 1)
+  writePm('有效')
+  notifier.scanOnce(new Date())
+  check('★★ 用户点通过后自动消解（不用手动去通知中心点掉）',
+    ofType('project-memory-draft').length === 0)
+}
+
 console.log('\n== ⑦ 界面侧：新类型必须有标签、有落点（否则面板显示裸 type 名 / 点了没反应）==')
 {
   const ui = fs.readFileSync(path.resolve(__dirname, '../../desktop/src/renderer/composables/useNotifications.ts'), 'utf-8')
@@ -344,10 +372,18 @@ console.log('\n== ⑦ 界面侧：新类型必须有标签、有落点（否则�
     && /t === 'log-retention'\) return/.test(ui) && /navigateTo\('logs'\)/.test(ui))
   check('★★ 反问 / 已批准未落卡 / 技能漂移三类也都有标签 + 落点',
     /'deck-askback':\s*\{[^}]*label: '问卷有反问'/.test(ui)
-    && /'deck-undelivered':\s*\{[^}]*label: '已批准未落卡'/.test(ui)
+    // 2026-12-13：断言停在旧文案“已批准未落卡”上，而 0.8.9 起标签已是“已批准未开单”
+    // （决策→施工单），这条守卫改前就是红的 —— 红守卫等于没有守卫，这里对齐现状。
+    && /'deck-undelivered':\s*\{[^}]*label: '已批准未开单'/.test(ui)
     && /'skill-drift':\s*\{[^}]*label: '技能副本落后'/.test(ui)
     && /ctx\.openQuestionnaire\(String\(n\.sourceId/.test(ui)
     && /t === 'skill-drift'\) \{ ctx\.openSettings\(\)/.test(ui))
+  // 2026-12-13（用户：“项目记忆变草稿了也不提醒我”）：新类型必须同时有标签与落点，
+  // 否则面板里会是一条裸 type、或者箭头亮着点了没反应。
+  check('★★ 项目记忆草稿也有标签 + 落点（记忆页项目记忆子页签）',
+    /'project-memory-draft':\s*\{[^}]*label: '项目记忆待通过'/.test(ui)
+    && /t === 'project-memory-draft'\) return/.test(ui)
+    && /ctx\.openProjectMemoryDraft/.test(ui))
 }
 
 console.log('')

@@ -40,7 +40,6 @@
       :project-info="selectedInfo"
       headless
       @dispatch-plan="$emit('dispatch-plan', $event)"
-      @dispatch-artifact="$emit('dispatch-artifact', $event)"
       @dispatch-decision="$emit('dispatch-decision', $event)"
       @open-questions="$emit('open-questions', $event)"
       @open-legacy-plan="$emit('open-legacy-plan', $event)"
@@ -83,8 +82,7 @@ interface Summary {
 
 const props = defineProps<{ projects: ProjectBrief[] }>()
 const emit = defineEmits<{
-  (e: 'dispatch-plan', p: { id: string; name?: string }): void
-  (e: 'dispatch-artifact', p: { id: string; name?: string }): void
+  (e: 'dispatch-plan', p: { id: string; name?: string; mode?: 'asks' | 'targeted' | 'full' | 'artifact' }): void
   (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
   (e: 'open-questions', deck?: string): void
   (e: 'open-legacy-plan', id: string): void

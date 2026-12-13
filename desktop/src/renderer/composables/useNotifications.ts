@@ -28,6 +28,8 @@ export interface UseNotificationsOptions {
   openStructMap?: () => void
   /** 打开记忆页并筛「待审批」（2026-11-20 记忆待审批通知用） */
   openMemoryPending?: () => void
+  /** 打开记忆页的“项目记忆”子页签（2026-12-13 项目记忆草稿通知用） */
+  openProjectMemoryDraft?: () => void
 }
 
 export function useNotifications(ctx: UseNotificationsOptions) {
@@ -69,6 +71,9 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     // 既然要「有效利用已有的通知」，先让它像一条正常通知（复用 approve 的图标与配色，
     // 不新开 icon 面，免得 nc-t-*/nc-av-* 两套主题色还得跟着加）。
     'decision-pending': { icon: 'approve', label: '决策待审批', glyph: '⚖' },
+    // 2026-12-13（用户：“项目记忆变草稿了也不提醒我”）：项目记忆页改回草稿，
+    // 通过权在用户手里；它与原子记忆的“待审批”是两类东西，不并进记忆待审批。
+    'project-memory-draft': { icon: 'approve', label: '项目记忆待通过', glyph: '页' },
   }
   const ncOpen = ref(false)
   const ncReady = ref(false)
@@ -318,6 +323,7 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     if (t === 'memory-pending') return '去记忆页审批'
     // 2026-12-10（卡 bc08cefc）：决策待审批 → 决策页「待审批」那一列
     if (t === 'decision-pending') return '去决策页审批'
+    if (t === 'project-memory-draft') return '去通过项目记忆'
     return null
   }
 
@@ -352,6 +358,11 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     // 2026-11-20：记忆待审批 → 记忆页并筛待审批
     if (t === 'memory-pending') {
       if (ctx.openMemoryPending) ctx.openMemoryPending()
+      else ctx.navigateTo('memory')
+      return
+    }
+    if (t === 'project-memory-draft') {
+      if (ctx.openProjectMemoryDraft) ctx.openProjectMemoryDraft()
       else ctx.navigateTo('memory')
       return
     }
@@ -487,17 +498,16 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     // 订阅偏好是面板增强项：读不到就按“全订阅”，不挡通知本身
     void ncLoadHidden()
     // 2026-11-21：主进程每次落盘变更都推一次；面板开着就重拉列表，
-    // 关着就只刷新未读数（别为一条已读去拉 300 条）。
+    // 2026-12-13：关着也重拉列表 —— “待我处理”要按 type 去重，只有未读数判不了
+    // （新增一条记忆待批时，光加数字会让同一件事又被算进“其他未读通知”）。
     if (typeof t.onNotificationsChanged === 'function') {
       ncChangeOff = t.onNotificationsChanged(() => {
-        if (ncOpen.value || ncHidden.value.length) { void ncLoad(); return }
-        t.notificationsUnreadCount().then((c: number) => { ncUnreadRaw.value = c || 0 }).catch(() => {})
+        void ncLoad()
       })
     }
-    // 兜底轮询：事件丢了/老 preload 也能收敛。面板开着拉列表，关着只拉计数。
+    // 兜底轮询：事件丢了/老 preload 也能收敛。同样拉列表 —— 只拉计数会让类型集合停在旧值。
     ncTimer = window.setInterval(() => {
-      if (ncOpen.value) { void ncLoad(); return }
-      (window as any).tegula.notificationsUnreadCount().then((c: number) => { ncUnreadRaw.value = c || 0 }).catch(() => {})
+      void ncLoad()
     }, 15_000)
   }
 

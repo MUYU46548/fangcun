@@ -25,14 +25,17 @@ import { buildPlanTeamBrief } from './planTeam'
 
 // 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：把规划页那套“出题”也并进
 // 同一个派单入口 —— 三个模式共用一张对话框、一条 sendPlanDispatch、一套确认。
-// 语义不变：出题只出题（现状包 → 问卷），不产阶段卡。
-export const PLAN_MODES = ['asks', 'targeted', 'full'] as const
+// 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：规划页“生成规划文档”
+// 原来自己直发一单（另一份任务书、绕过弹窗确认）。现在并成第 4 个模式 —— 全仓只有
+// `openPlanDialog` + `sendPlanDispatch` 这一条派单管线。
+export const PLAN_MODES = ['asks', 'targeted', 'full', 'artifact'] as const
 export type PlanMode = typeof PLAN_MODES[number]
 
 export const PLAN_MODE_LABELS: Record<PlanMode, string> = {
   asks: '出题（新流程）',
   targeted: '定向规划',
   full: '全项目规划',
+  artifact: '生成规划文档',
 }
 
 /** 引导词上限：够写清一块范围，又不至于把整份任务书变成另一篇文档 */
@@ -329,8 +332,44 @@ export function buildAsksPlanTaskBook(input: PlanDispatchInput): string {
   ].join('\n')
 }
 
+/**
+ * 生成规划文档任务书（2026-12-13 并入统一派单）。
+ *
+ * 原来这段文字长在 `App.vue#newPlanArtifactPrompt` 里，走 `dispatchPlanArtifact` 直接派单 ——
+ * 那是规划页第二个按钮、第二份任务书、另一条确认路径（用户：“还是有两种按钮，
+ * 点进去是两种不同的东西”）。现在收进这里，与另外三个模式共用同一个弹窗与确认。
+ *
+ * 边界：只写 `task-data/规划/<项目>.md` 八节；不产阶段卡、不新建任务卡、不改项目仓库；
+ * 批准仍由用户在规划页点。
+ */
+export function buildArtifactPlanTaskBook(input: PlanDispatchInput): string {
+  const pid = String(input.project || '').trim()
+  const label = projectLabel(pid, input.projectName)
+  const day = String(input.today || '').trim() || localDay()
+  return [
+    buildPlanMarker('artifact'),
+    '',
+    `【方寸 · 生成规划产物】项目：${label} · ${day}`,
+    '',
+    '这次只做一件事：写一份规划文档。不要产阶段卡、不要新建任务卡、不要改项目仓库。',
+    '',
+    '先读，再写：',
+    `1. task-data/现状包/${pid}.md（没有就先跑 python scripts/state-pack.py --project ${pid}）`,
+    '2. task-data/决定.md 里属于这个项目的决定；task-data/已排除.md',
+    '3. task-data/questionnaires/ 里这个项目已批准的卷与答案',
+    '',
+    `写 task-data/规划/${pid}.md，固定八节（没有证据的节写“待确认”，不要编）：`,
+    '## 目标 / ## 范围 / ## 里程碑 / ## 工作分解 / ## 依赖 / ## 风险 / ## 验收 / ## 下一步',
+    '要求：里程碑与验收要是可判定的结果；工作分解只到“谁做什么”，不要排期到小时；',
+    '把不确定项列进“待确认”；不把像素基线、具体阈值这类战术细节写成耐久承诺。',
+    '',
+    '写完停手，让用户在方寸顶部“规划”页看 / 批准；不要替用户批准，不要执行。',
+  ].join('\n')
+}
+
 export function buildPlanTaskBook(input: PlanDispatchInput): string {
   if (input.mode === 'asks') return buildAsksPlanTaskBook(input)
+  if (input.mode === 'artifact') return buildArtifactPlanTaskBook(input)
   if (input.mode === 'targeted') {
     const f = normalizePlanFocus(input.focus)
     if (!f.ok) throw new Error(f.error || '定向引导词不合法')

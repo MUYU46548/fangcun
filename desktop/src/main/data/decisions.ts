@@ -13,7 +13,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { atomicWrite, getTaskDir, logActivity } from './index'
 
-export type DecisionStatus = '待审批' | '有效' | '已撤销' | '已合并'
+export type DecisionStatus = '待审批' | '有效' | '已撤销' | '已过期' | '已取代' | '已合并'
 
 /**
  * 决策卡四态（2026-11-24 加第一个「待审批」· 2026-11-23 问卷 K1 拍板）。
@@ -31,7 +31,10 @@ export type DecisionStatus = '待审批' | '有效' | '已撤销' | '已合并'
  *      也不进决策证据链（读不到未批准的规矩，比读到假规矩安全）；
  *   ③ 用户驳回 → 「已撤销」（留痕，不删文件）。
  */
-export const DECISION_STATUSES: DecisionStatus[] = ['待审批', '有效', '已撤销', '已合并']
+// 2026-12-13（S-02 ADR 第一刀）：五态 + 兼容旧值。
+// proposed→待审批 / accepted→有效 / rejected→已撤销 / deprecated→已过期 / superseded→已取代。
+// `已合并` 保留：历史数据里它是“并入另一条”，不是 ADR 的 superseded；新流程用 `已取代`。
+export const DECISION_STATUSES: DecisionStatus[] = ['待审批', '有效', '已撤销', '已过期', '已取代', '已合并']
 
 /** 刚被 agent 提议时的那一档 —— 唯一允许 agent 直接写的值 */
 export const DECISION_PENDING: DecisionStatus = '待审批'
@@ -71,6 +74,18 @@ export interface Decision {
   生效范围: string
   /** 落到哪了：`task-xxx` / `commit:xxx` / `不做(理由)`。空 = 还没对过账，不是"已落地"。 */
   落地: string
+  /** ADR：这条决定取代了谁（可多条，逗号分隔）。空 = 没取代任何旧决定。 */
+  取代: string
+  /** ADR：这条被谁取代（单向写回旧记录；旧记录正文不改，只改状态与这个指针）。 */
+  被取代: string
+  /** ADR amended：这条修正了谁（新记录写）。空 = 没修正过别的决定。 */
+  修正: string
+  /** ADR amended：这条被谁部分修正（旧记录写）。状态仍是有效，不是已取代。 */
+  被修正: string
+  /** amended 出向：修正的是对方的哪一部分（与 `被修正部分` 各存一头，链条不互相覆盖）。 */
+  修正部分: string
+  /** amended 入向：本方哪一部分被修正。 */
+  被修正部分: string
 }
 
 const DEF_HEADER = '# 决策记录（决策卡）\n\n> 定下来的事都在这——谁定的、哪天定的、还作不作数。状态：有效 / 已撤销 / 已合并。\n'
@@ -101,8 +116,8 @@ function decisionsPath(): string {
   return path.join(getTaskDir(), 'decisions.md')
 }
 
-/** 解析节式文件；与 Python load_decisions 同规则（kv 行 + 无前缀续行拼回上一字段）。坏行宽容跳过。 */
-export function loadDecisions(): Decision[] {
+/** 解析 legacy 节式文件；与 Python _load_legacy_decisions 同规则（kv 行 + 无前缀续行拼回上一字段）。 */
+function loadLegacyDecisions(): Decision[] {
   const p = decisionsPath()
   if (!fs.existsSync(p)) return []
   let text: string
@@ -116,14 +131,15 @@ export function loadDecisions(): Decision[] {
   let lastKv: string | null = null
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim()
-    const m = /^##\s+(D-\d+)\s+(.*)$/.exec(line)
+    const m = /^##\s+(D-\d+(?:-\d+)?)\s+(.*)$/.exec(line)
     if (m) {
       if (cur) items.push(cur)
       const split = splitScopeFromTitle(m[2].trim())
       cur = {
         id: m[1], 内容: split.内容, 日期: '',
         状态: '有效', 项目: '', 出处: '', 备注: '', 更新: '',
-        生效范围: split.生效范围, 落地: '',
+        生效范围: split.生效范围, 落地: '', 取代: '', 被取代: '',
+        修正: '', 被修正: '', 修正部分: '', 被修正部分: '',
       }
       lastKv = null
       continue
@@ -131,7 +147,7 @@ export function loadDecisions(): Decision[] {
     if (!cur) continue
     // ⚠ 认的键必须与 Python 侧逐字一致（含 生效范围 / 落地）。
     //   少认一个 → 那一行会被当成"续行"拼回上一字段，下次写盘就把数据写坏。
-    const kv = /^-\s+(日期|状态|项目|出处|备注|更新|生效范围|落地)\s*[:：]\s*(.*)$/.exec(line)
+    const kv = /^-\s+(日期|状态|项目|出处|备注|更新|生效范围|落地|取代|被取代|修正|被修正|修正部分|被修正部分)\s*[:：]\s*(.*)$/.exec(line)
     if (kv) {
       // 状态列过一层归一：老值（作数/已作废/已并入）当场翻成新值，坏值原样留给上层
       ;(cur as any)[kv[1]] = kv[1] === '状态' ? normalizeDecisionStatus(kv[2]) : kv[2].trim()
@@ -146,6 +162,83 @@ export function loadDecisions(): Decision[] {
   return items
 }
 
+/** 新格式决定的 id：`D-YYYYMMDD-NN`（用户 2026-12-10 起手写在 `task-data/决定.md`）。 */
+export function isNewDecisionId(id: string): boolean {
+  return /^D-\d{8}-\d+$/.test(String(id || '').trim())
+}
+
+function newDecisionsPath(): string {
+  return path.join(getTaskDir(), '决定.md')
+}
+
+/**
+ * 读 `task-data/决定.md` —— 用户 2026-12-10 起真正在写的决定文件。
+ *
+ * 2026-12-13 的真根因：方寸与 CLI 原来只读 legacy `decisions.md`，而用户的新决定
+ * （D-20261210-02“已有入口全保留，只新增”）全在 `决定.md` 里 —— 于是开工上下文、
+ * 决策页、agent 的 decision_list 都看不到它。这不是“模型忘了”，是**数据源没接**。
+ *
+ * 新格式字段：标题 + `**选** / **弃** / **怎么验** / **什么条件下改** / **出处** / **项目**`。
+ * 映射到 Decision：标题→内容，选/弃/怎么验/什么条件下改→备注，出处→出处，项目→项目。
+ */
+export function loadNewDecisionFile(): Decision[] {
+  const p = newDecisionsPath()
+  if (!fs.existsSync(p)) return []
+  let text = ''
+  try { text = fs.readFileSync(p, 'utf-8') } catch { return [] }
+  const items: Decision[] = []
+  let cur: Decision | null = null
+  let lastKey = ''
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    const m = /^##\s+(D-\d{8}-\d+)\s*·\s*(.*)$/.exec(line)
+    if (m) {
+      if (cur) items.push(cur)
+      const id = m[1]
+      cur = {
+        id, 内容: m[2].trim(),
+        // 日期直接从 id 取：D-20261210-02 → 2026-12-10（不靠手填，不会被写错）
+        日期: `${id.slice(2, 6)}-${id.slice(6, 8)}-${id.slice(8, 10)}`,
+        状态: '有效', 项目: 'fangcun-base', 出处: '', 备注: '', 更新: '',
+        生效范围: '', 落地: '', 取代: '', 被取代: '',
+        修正: '', 被修正: '', 修正部分: '', 被修正部分: '',
+      }
+      lastKey = ''
+      continue
+    }
+    if (!cur) continue
+    const kv = /^-\s+\*\*(选|弃|怎么验|什么条件下改|出处|项目)\*\*\s*[:：]\s*(.*)$/.exec(line)
+    if (kv) {
+      const key = kv[1]
+      const val = kv[2].trim()
+      if (key === '出处') cur.出处 = val
+      else if (key === '项目') cur.项目 = val || cur.项目
+      else cur.备注 = (cur.备注 ? cur.备注 + '\n' : '') + key + '：' + val
+      lastKey = key
+      continue
+    }
+    // 多行字段的续行：拼回上一字段，不丢第二行
+    if (line && lastKey) {
+      if (lastKey === '出处') cur.出处 = (cur.出处 + '\n' + line).trim()
+      else if (lastKey !== '项目') cur.备注 = (cur.备注 + '\n' + line).trim()
+    }
+  }
+  if (cur) items.push(cur)
+  return items
+}
+
+/**
+ * 决策的统一读口：legacy `decisions.md` + 新 `决定.md` 合并。
+ * 同 id 以人写的 `决定.md` 为准；排序与 addDecision 同口径（日期 → id 升序）。
+ */
+export function loadDecisions(): Decision[] {
+  const merged = new Map<string, Decision>()
+  for (const it of loadLegacyDecisions()) merged.set(it.id, it)
+  for (const it of loadNewDecisionFile()) merged.set(it.id, it)
+  return [...merged.values()].sort((a, b) =>
+    a.日期 < b.日期 ? -1 : a.日期 > b.日期 ? 1 : a.id < b.id ? -1 : 1)
+}
+
 function renderDecisions(items: Decision[]): string {
   const lines: string[] = [DEF_HEADER]
   for (const it of items) {
@@ -157,6 +250,13 @@ function renderDecisions(items: Decision[]): string {
     if (it.生效范围) lines.push(`- 生效范围: ${it.生效范围}`)
     // 落地：空 = 还没对过账，不写行（写了空行会被读成"核过了，没落地"）
     if (it.落地) lines.push(`- 落地: ${it.落地}`)
+    // ADR 双向链接：空就不写行（老记录不改正文，只在真正发生取代时写）
+    if (it.取代) lines.push(`- 取代: ${it.取代}`)
+    if (it.被取代) lines.push(`- 被取代: ${it.被取代}`)
+    if (it.修正) lines.push(`- 修正: ${it.修正}`)
+    if (it.被修正) lines.push(`- 被修正: ${it.被修正}`)
+    if (it.修正部分) lines.push(`- 修正部分: ${it.修正部分}`)
+    if (it.被修正部分) lines.push(`- 被修正部分: ${it.被修正部分}`)
     lines.push(`- 出处: ${it.出处 || ''}`)
     if (it.备注) lines.push(`- 备注: ${it.备注}`)
     if (it.更新) lines.push(`- 更新: ${it.更新}`)
@@ -166,8 +266,12 @@ function renderDecisions(items: Decision[]): string {
 }
 
 function saveDecisions(items: Decision[]): void {
+  // 2026-12-13：`决定.md` 是用户手写的人工决定，方寸只读。绝不能把它们抄进 legacy
+  // `decisions.md` —— 否则同一决定出现两份，且旧记录会被静默改写（违反 D2=A“只能被推翻，
+  // 不能被静默改写”）。
+  const legacy = items.filter((it) => !isNewDecisionId(it.id))
   fs.mkdirSync(getTaskDir(), { recursive: true })
-  atomicWrite(decisionsPath(), renderDecisions(items))
+  atomicWrite(decisionsPath(), renderDecisions(legacy))
 }
 
 function nextId(items: Decision[]): string {
@@ -225,6 +329,8 @@ export function addDecision(input: DecisionInput): { ok: true; id: string; exist
     生效范围: scope, 落地: (input.落地 || '').trim(),
     出处: (input.出处 || '').trim(), 备注: (input.备注 || '').trim(),
     更新: String(Math.floor(Date.now() / 1000)),
+    取代: '', 被取代: '',
+    修正: '', 被修正: '', 修正部分: '', 被修正部分: '',
   })
   items.sort((a, b) => (a.日期 < b.日期 ? -1 : a.日期 > b.日期 ? 1 : a.id < b.id ? -1 : 1))
   saveDecisions(items)
@@ -238,9 +344,17 @@ export function setDecisionStatus(
   status: DecisionStatus,
   note?: string
 ): { ok: true; message: string } | { ok: false; error: string } {
+  if (isNewDecisionId(id)) {
+    return { ok: false, error: `这条决定写在 task-data/决定.md（人工维护），方寸只读；请在原文件里改，避免两处各写一份。` }
+  }
   const next = normalizeDecisionStatus(status)
   if (!DECISION_STATUSES.includes(next)) {
     return { ok: false, error: `状态必须是 ${DECISION_STATUSES.join('/')}，收到：${status}` }
+  }
+  // ADR：`已取代` 不是孤立状态 —— 必须同时写“被谁取代”两头。没有目标的已取代
+  // 会让决策链断在半空，所以只许走 supersedeDecision。
+  if (next === '已取代') {
+    return { ok: false, error: `“已取代”要指明被哪条取代：用 supersedeDecision(oldId, newId)。` }
   }
   const items = loadDecisions()
   for (const it of items) {
@@ -255,6 +369,127 @@ export function setDecisionStatus(
     }
   }
   return { ok: false, error: `决策卡 ${id} 不存在` }
+}
+
+/**
+ * S-02 ADR：一条决定取代另一条。**两头都写**：
+ *  · 旧记录：状态 → 已取代，被取代 → 新 id（正文不改，只改状态与这个指针）；
+ *  · 新记录：取代 → 旧 id（可多条，逗号分隔）。
+ *
+ * 拒绝：自己取代自己、环、任一不存在、任一在 `决定.md`（人工只读）。
+ */
+export function supersedeDecision(
+  oldId: string,
+  newId: string
+): { ok: true; message: string } | { ok: false; error: string } {
+  const old = String(oldId || '').trim()
+  const fresh = String(newId || '').trim()
+  if (!old || !fresh) return { ok: false, error: 'oldId / newId 都要给' }
+  if (old === fresh) return { ok: false, error: '不能自己取代自己' }
+  if (isNewDecisionId(old) || isNewDecisionId(fresh)) {
+    return { ok: false, error: '决定.md 里的人工决定只读；取代关系请在原文件里写。' }
+  }
+  const items = loadDecisions()
+  const a = items.find((it) => it.id === old)
+  const b = items.find((it) => it.id === fresh)
+  if (!a) return { ok: false, error: `决策卡 ${old} 不存在` }
+  if (!b) return { ok: false, error: `决策卡 ${fresh} 不存在` }
+  // 旧记录只能被取代一次；新记录必须是“还活着”的那条，不能拿历史条目来取代。
+  if (a.被取代) {
+    return { ok: false, error: `${old} 已经被 ${a.被取代} 取代；要再取代，请取代最新那条。` }
+  }
+  if (b.状态 === '已取代') {
+    return { ok: false, error: `${fresh} 本身已被取代，应该用它后面那条。` }
+  }
+  if (b.被取代 === old) {
+    return { ok: false, error: `会成环：${fresh} 已经被 ${old} 取代。` }
+  }
+  // 环：从新记录沿“取代”链往上走，若走回旧记录就成环。
+  const stack = [fresh]
+  const seen = new Set<string>()
+  while (stack.length) {
+    const id = String(stack.pop())
+    if (id === old) return { ok: false, error: `会成环：${fresh} 已经（间接）取代了 ${old}` }
+    if (seen.has(id)) continue
+    seen.add(id)
+    const node = items.find((it) => it.id === id)
+    if (node?.取代) {
+      for (const x of String(node.取代).split(',').map((s) => s.trim()).filter(Boolean)) stack.push(x)
+    }
+  }
+  a.状态 = '已取代'
+  a.被取代 = fresh
+  a.更新 = String(Math.floor(Date.now() / 1000))
+  const list = String(b.取代 || '').split(',').map((s) => s.trim()).filter(Boolean)
+  if (!list.includes(old)) list.push(old)
+  b.取代 = list.join(',')
+  b.更新 = a.更新
+  saveDecisions(items)
+  logActivity(old, 'decision-supersede', `${old} → ${fresh}`)
+  return { ok: true, message: `${old} 已被 ${fresh} 取代（两头已写）` }
+}
+
+/**
+ * S-02 amended：部分推翻。**状态不变**（旧决定仍是有效），只写两头指针与“哪一部分”：
+ *  · 旧记录：被修正 → 新 id，被修正部分 → 哪一部分；
+ *  · 新记录：修正 → 旧 id，修正部分 → 同一句。
+ *
+ * 与 supersede 的区别：supersede 是整条作废（状态=已取代），amend 只推翻一部分（状态仍有效）。
+ * 出向/入向各存一份 part，链条（A 被 B 修正、B 又被 C 修正）不会互相覆盖。
+ *
+ * 拒绝：自己、任一不存在、任一非“有效”、旧记录已被修正过、环、人工 `决定.md`。
+ */
+export function amendDecision(
+  oldId: string,
+  newId: string,
+  part: string
+): { ok: true; message: string } | { ok: false; error: string } {
+  const old = String(oldId || '').trim()
+  const fresh = String(newId || '').trim()
+  const scope = String(part || '').trim()
+  if (!old || !fresh) return { ok: false, error: 'oldId / newId 都要给' }
+  if (!scope) return { ok: false, error: '要写清修正的是哪一部分（不能空）' }
+  if (old === fresh) return { ok: false, error: '不能自己修正自己' }
+  if (isNewDecisionId(old) || isNewDecisionId(fresh)) {
+    return { ok: false, error: '决定.md 里的人工决定只读；修正关系请在原文件里写。' }
+  }
+  const items = loadDecisions()
+  const a = items.find((it) => it.id === old)
+  const b = items.find((it) => it.id === fresh)
+  if (!a) return { ok: false, error: `决策卡 ${old} 不存在` }
+  if (!b) return { ok: false, error: `决策卡 ${fresh} 不存在` }
+  if (a.状态 !== '有效') {
+    return { ok: false, error: `只有“有效”的决定才能被部分修正；${old} 当前是“${a.状态}”。` }
+  }
+  if (b.状态 !== '有效') {
+    return { ok: false, error: `修正方必须是“有效”的决定；${fresh} 当前是“${b.状态}”。` }
+  }
+  if (a.被修正) {
+    return { ok: false, error: `${old} 已经被 ${a.被修正} 修正；要再修正，请修正最新那条。` }
+  }
+  if (b.被修正 === old || b.修正 === old) {
+    return { ok: false, error: `会成环：${fresh} 已经与 ${old} 有修正关系。` }
+  }
+  // 环：从新记录沿“修正”链往上走，若走回旧记录就成环。
+  const stack = [fresh]
+  const seen = new Set<string>()
+  while (stack.length) {
+    const id = String(stack.pop())
+    if (id === old) return { ok: false, error: `会成环：${fresh} 已经（间接）修正了 ${old}` }
+    if (seen.has(id)) continue
+    seen.add(id)
+    const node = items.find((it) => it.id === id)
+    if (node?.修正) stack.push(String(node.修正).trim())
+  }
+  a.被修正 = fresh
+  a.被修正部分 = scope
+  a.更新 = String(Math.floor(Date.now() / 1000))
+  b.修正 = old
+  b.修正部分 = scope
+  b.更新 = a.更新
+  saveDecisions(items)
+  logActivity(old, 'decision-amend', `${old} 被 ${fresh} 修正：${scope}`)
+  return { ok: true, message: `${old} 的“${scope}”已被 ${fresh} 修正（两头已写）` }
 }
 
 /** 允许通过 updateDecision 改的字段 —— 与界面可编辑字段一一对应（记忆纪律：可写字段 ≡ 界面可编辑字段） */
@@ -280,6 +515,9 @@ export function updateDecision(
   id: string,
   patch: DecisionPatch
 ): { ok: true; message: string } | { ok: false; error: string } {
+  if (isNewDecisionId(id)) {
+    return { ok: false, error: `这条决定写在 task-data/决定.md（人工维护），方寸只读；请在原文件里改，避免两处各写一份。` }
+  }
   const items = loadDecisions()
   const hit = items.find((it) => it.id === id)
   if (!hit) return { ok: false, error: `决策卡 ${id} 不存在` }
@@ -320,6 +558,9 @@ function deletedLogPath(): string {
  * 返回被删的 id，供界面提示。
  */
 export function deleteDecision(id: string): { ok: true; message: string } | { ok: false; error: string } {
+  if (isNewDecisionId(id)) {
+    return { ok: false, error: `这条决定写在 task-data/决定.md（人工维护），方寸不删；要撤请在原文件里改。` }
+  }
   const items = loadDecisions()
   const hit = items.find((it) => it.id === id)
   if (!hit) return { ok: false, error: `决策卡 ${id} 不存在` }
@@ -337,6 +578,12 @@ export function deleteDecision(id: string): { ok: true; message: string } | { ok
       // 新字段也要进留底 —— 留底是"删了还能捞回来"的唯一凭据，漏字段就是捞回来缺一块
       hit.生效范围 ? `- 生效范围: ${hit.生效范围}` : '',
       hit.落地 ? `- 落地: ${hit.落地}` : '',
+      hit.取代 ? `- 取代: ${hit.取代}` : '',
+      hit.被取代 ? `- 被取代: ${hit.被取代}` : '',
+      hit.修正 ? `- 修正: ${hit.修正}` : '',
+      hit.被修正 ? `- 被修正: ${hit.被修正}` : '',
+      hit.修正部分 ? `- 修正部分: ${hit.修正部分}` : '',
+      hit.被修正部分 ? `- 被修正部分: ${hit.被修正部分}` : '',
       `- 出处: ${hit.出处}`,
       hit.备注 ? `- 备注: ${hit.备注}` : '',
       '',

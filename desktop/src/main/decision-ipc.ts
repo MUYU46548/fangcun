@@ -11,6 +11,8 @@ import {
   loadDecisions,
   addDecision,
   setDecisionStatus,
+  supersedeDecision,
+  amendDecision,
   updateDecision,
   deleteDecision,
   DecisionInput,
@@ -67,6 +69,20 @@ export function registerDecisionIpcHandlers(): void {
 
   guardedHandle('decision:setStatus', (_event, id: string, status: DecisionStatus, note?: string) => {
     const r = setDecisionStatus(id, status, note)
+    syncDecisionNotify()
+    return r
+  })
+
+  // S-02 ADR（2026-12-13）：一条决定取代另一条，两头都写。旧记录只改状态与指针，不改正文。
+  guardedHandle('decision:supersede', (_event, oldId: string, newId: string) => {
+    const r = supersedeDecision(oldId, newId)
+    syncDecisionNotify()
+    return r
+  })
+
+  // S-02 amended（2026-12-13）：部分推翻。状态仍是有效，只写两头指针 + 被修正的部分。
+  guardedHandle('decision:amend', (_event, oldId: string, newId: string, part: string) => {
+    const r = amendDecision(oldId, newId, part)
     syncDecisionNotify()
     return r
   })

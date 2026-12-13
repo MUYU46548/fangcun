@@ -365,6 +365,38 @@
       }
     }
 
+    // ── 2026-12-13（用户：“这两玩意的重叠问题一直没解决，别掩盖问题”）──────────
+    // 同一件事不许进两个数：记忆/决策/问卷/备忘这四类通知本来就有“待我处理”的单独一行，
+    // 再按未读数加进“其他未读通知”就是把一件事报两遍。这里注入三条重复类型 + 一条别的类型，
+    // 判据：其他未读通知 = 1（只算那条真的别的），不是 4。
+    {
+      window.__fcTest.setNotifications([
+        { id: 'n-mem', type: 'memory-pending', title: '有 1 条记忆待审批', read: false, owner: 'user', sourceId: 'memory' },
+        { id: 'n-qn', type: 'questionnaire-pending', title: '问卷待答', read: false, owner: 'user', sourceId: 'deck-x' },
+        { id: 'n-dec', type: 'decision-pending', title: '决策待审批', read: false, owner: 'user', sourceId: 'dec-x' },
+        { id: 'n-other', type: 'backup-failed', title: '备份失败', read: false, owner: 'user', sourceId: '' },
+      ])
+      window.__fcTest.emitNotificationsChanged()
+      await sleep(600)
+      const chip3 = $('[data-todo-chip]')
+      if (chip3) chip3.click()
+      await sleep(400)
+      const counts = {}
+      $$('.todo-pop .todo-row').forEach((r) => {
+        counts[r.getAttribute('data-todo-row')] = Number((r.querySelector('.todo-n') || {}).textContent || 0)
+      })
+      check('★★ 同一件事不在“待我处理”里报两遍（四类通知不重复计入其他未读）',
+        counts.notify === 1, JSON.stringify(counts))
+      check('★★ 项目记忆草稿在“待我处理”里有单独一行（不再只在记忆页里静默）',
+        Number(counts.projectMemory || 0) >= 1, JSON.stringify(counts))
+      if (chip3) chip3.click()
+      await sleep(200)
+      // 清掉注入，别污染后面的通知中心/决策断言
+      window.__fcTest.setNotifications([])
+      window.__fcTest.emitNotificationsChanged()
+      await sleep(300)
+    }
+
     // ── 卡 bc08cefc 驳回返工（2026-12-10）：决策待批要「真被看见」─────────────────
     // 用户驳回原话：「角标烦人而且不解决问题，已有的通知功能不有效利用算不上解决。」
     // 查出来两个真缺口（都不是"再加个角标"能解决的）：
@@ -7817,6 +7849,22 @@
       $$('[data-planning-tabs] button').length === 7
         && /计划/.test(($('[data-planning-tabs] button.on') || {}).textContent || ''),
       $$('[data-planning-tabs] button').map((b) => (b.textContent || '').trim()).join(' | '))
+    // S-01 IBIS 第一版（2026-12-13）：资料页签里是只读列表，不是图。
+    {
+      const assetsTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').indexOf('资料') >= 0)
+      if (assetsTab) { assetsTab.click(); await sleep(450) }
+      const ibisCard = $('[data-planning-ibis]')
+      check('★★ 规划页“资料”有 IBIS 议题列表（只读，不做图）', !!ibisCard)
+      if (ibisCard) {
+        const txt = String(ibisCard.textContent || '')
+        check('★★ IBIS 三层都显示：议题 / 方案 / 支持-反对',
+          /I-001/.test(txt) && /P-001/.test(txt) && /支持/.test(txt) && /反对/.test(txt), txt.slice(0, 140))
+        check('★ 嵌套议题也在（I-002 挂在 I-001 下，不是“还没有议题”）',
+          /I-002/.test(txt) && !/还没有议题/.test(txt), txt.slice(0, 140))
+      }
+      const planTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '计划')
+      if (planTab) { planTab.click(); await sleep(250) }
+    }
     check('★★ 项目档案来自 registry（说明/状态/路线图），不是空白页',
       !!$('[data-planning-project-facts]')
         && /演示用项目/.test(String(($('[data-planning-project-facts]') || {}).textContent || ''))
@@ -8022,6 +8070,54 @@
     check('★★ 项目页不再有同名“◫ 规划”子页签（用户驳回的那次）',
       !$$('.pagehead button.vsb').some((b) => (b.textContent || '').indexOf('规划') >= 0),
       $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim()).join(' | '))
+    // 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：规划入口只剩一条。
+    // 从项目页这个真实入口打开同一个弹窗：四个模式，生成规划文档不再自己直发。
+    {
+      const masterTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('主从') >= 0)
+      if (masterTab) { masterTab.click(); await sleep(700) }
+      const firstRow = $('.ms-li')
+      if (firstRow) { firstRow.click(); await sleep(500) }
+      const entry = $$('button').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0)
+      check('★★ 项目页有“让 DSH 做规划”入口', !!entry)
+      if (entry) {
+        entry.click()
+        await sleep(800)
+        const dlg = $('[data-plan-send]')
+        check('★★ 项目页的按钮打开的是同一个规划弹窗', !!dlg)
+        const radios = dlg ? Array.from(dlg.querySelectorAll('.ps-modes input[type=radio]')) : []
+        check('★★ 同一个弹窗里有四个模式（含“生成规划文档”）', radios.length === 4,
+          radios.map((r) => r.value).join(','))
+        const art = radios.find((r) => r.value === 'artifact')
+        if (art) {
+          art.checked = true
+          art.dispatchEvent(new Event('change', { bubbles: true }))
+          await sleep(300)
+          check('★★ 选“生成规划文档”后不再逼填靶子两问', !$('#ps-decision') && !$('#ps-better'))
+          const sendBtn = dlg ? Array.from(dlg.querySelectorAll('button')).find((b) => /发送/.test(b.textContent || '')) : null
+          if (sendBtn && !sendBtn.disabled) {
+            sendBtn.click()
+            await sleep(900)
+            const call = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').pop()
+            check('★★ 生成规划文档走的是同一条派单管线（任务书带“生成规划产物”）',
+              !!call && /生成规划产物/.test(String((call.args && call.args[2]) || '')),
+              call ? String((call.args && call.args[2]) || '').slice(0, 80) : 'no call')
+          } else {
+            check('★★ 生成规划文档走的是同一条派单管线（任务书带“生成规划产物”）', false,
+              sendBtn ? 'send disabled' : 'no send button')
+          }
+        } else {
+          check('★★ 选“生成规划文档”后不再逼填靶子两问', false, 'no artifact radio')
+          check('★★ 生成规划文档走的是同一条派单管线（任务书带“生成规划产物”）', false, 'no artifact radio')
+        }
+        // 发完 / 验完必须把弹窗收掉，别让遮罩污染后面的设置页断言。
+        const left = $('[data-plan-send]')
+        if (left) {
+          const cancel = Array.from(left.querySelectorAll('button')).find((b) => /取消/.test(b.textContent || ''))
+          if (cancel) cancel.click()
+          await sleep(300)
+        }
+      }
+    }
 
     // ④ 设置 → 诊断页三块（selfCheck / skillsCheck / loadActivity）
     clickText('⚙'); await sleep(900)
@@ -8299,9 +8395,40 @@
     // 2026-11-24（2026-11-23 问卷 K1：「决策应该有自己的审批入口」）：
     // 多了「待审批」这一档，且它排在最前（只有它在等人签）。
     // 判据仍然是"计数跟着数据走" —— 夹具里没有待审批的条目，所以它是 0。
-    check('★ 状态筛选是分段控件（五个 tab，且计数跟着数据走）',
-      $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|') === '全部3|待审批0|有效1|已撤销1|已合并1',
+    // 2026-12-13（S-02 ADR）：多了“已过期 / 已取代”两档，分段控件变成七个 tab。
+    check('★ 状态筛选是分段控件（七个 tab，且计数跟着数据走）',
+      $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|') === '全部3|待审批0|有效1|已撤销1|已过期0|已取代0|已合并1',
       $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|'))
+    // S-02 ADR：取代不是“改个状态”，必须选一条新决定、两头写指针。
+    {
+      const sup = $('[data-dec="supersede"]')
+      check('★★ 决策行有“取代…”入口（ADR 两头写，不是裸改状态）', !!sup)
+      if (sup) {
+        sup.click()
+        await sleep(250)
+        check('★★ 点开有“选一条新决定 + 确认取代”',
+          !!$('[data-dec="supersede-panel"]') && !!$('[data-dec="supersede-target"]') && !!$('[data-dec="supersede-confirm"]'))
+        const cancel = $('[data-dec="supersede-cancel"]')
+        if (cancel) cancel.click()
+        await sleep(150)
+      }
+    }
+    // S-02 amended：部分推翻不是整条作废，要写清“哪一部分”，旧状态仍是有效。
+    {
+      const amend = $('[data-dec="amend"]')
+      check('★★ 决策行有“修正…”入口（部分推翻不整条作废）', !!amend)
+      if (amend) {
+        amend.click()
+        await sleep(250)
+        check('★★ 点开有“哪一部分 + 选新决定 + 确认修正”',
+          !!$('[data-dec="amend-panel"]') && !!$('[data-dec="amend-part"]')
+            && !!$('[data-dec="amend-target"]') && !!$('[data-dec="amend-confirm"]'))
+        const cancel = $('[data-dec="amend-cancel"]')
+        if (cancel) cancel.click()
+        await sleep(150)
+      }
+      check('★ 被部分修正的记录有“修正”链接（旧记录仍是有效）', !!$('[data-dec="amend-link"]'))
+    }
     // ── 开发清单第 4 条：按项目筛选（2026-11-28 改成登记表驱动的自定义下拉）──
     {
       const pj = $('[data-dec="proj-filter"]')
@@ -8338,7 +8465,7 @@
         check('  能选“司天”', await pick('司天'))
         check('★★ 选“司天”→ 只剩该项目的 1 张，且**计数跟着项目筛走**（不是全局数）',
           $$('[data-dec="card"]').length === 1
-          && $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|') === '全部1|待审批0|有效1|已撤销0|已合并0',
+          && $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|') === '全部1|待审批0|有效1|已撤销0|已过期0|已取代0|已合并0',
           'cards=' + $$('[data-dec="card"]').length + ' tabs=' + $$('[data-dec="tab"]').map((b) => (b.textContent || '').trim()).join('|'))
         check('  能切回“全部项目”', await pick('全部项目'))
         check('  切回“全部项目”→ 3 张回来', $$('[data-dec="card"]').length === 3, 'cards=' + $$('[data-dec="card"]').length)

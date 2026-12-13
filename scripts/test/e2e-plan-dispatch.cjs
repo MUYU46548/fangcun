@@ -124,12 +124,23 @@ const dialog = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
 check('规划弹窗无预选时默认定向、全项目要手点',
   /const mode = ref<PlanMode>\(props\.initialMode \|\| 'targeted'\)/.test(dialog))
 check('★★ 规划页“让 DSH 出题”走同一个弹窗（预选 asks，不再自己直发）',
-  /openPlanDialog\(p, 'asks'\)/.test(read('desktop/src/renderer/App.vue')))
-check('★★ 三种模式共用一条任务书构建（asks / targeted / full）',
-  /export const PLAN_MODES = \['asks', 'targeted', 'full'\]/.test(read('desktop/src/shared/planDispatch.ts')))
+  /openPlanDialog\(p, p\?\.mode === 'artifact' \? 'artifact' : 'asks'\)/.test(read('desktop/src/renderer/App.vue'))
+    && /mode: 'asks'/.test(read('desktop/src/renderer/views/PlanningView.vue')))
+check('★★ 四个模式共用一条任务书构建（asks / targeted / full / artifact）',
+  /export const PLAN_MODES = \['asks', 'targeted', 'full', 'artifact'\]/.test(read('desktop/src/shared/planDispatch.ts')))
 check('★★ 出题任务书只出题：不产阶段卡',
   /buildAsksPlanTaskBook\(/.test(read('desktop/src/shared/planDispatch.ts'))
     && /不要出计划、不要产阶段卡、不要改项目代码/.test(read('desktop/src/shared/planDispatch.ts')))
+// 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：生成规划文档
+// 原来自己直发一单；现在必须与另外三个模式同住 shared/planDispatch + 同一张弹窗。
+check('★★ 生成规划文档任务书与另外三个模式同住 shared/planDispatch',
+  /buildArtifactPlanTaskBook\(/.test(read('desktop/src/shared/planDispatch.ts'))
+    && /task-data\/规划\//.test(read('desktop/src/shared/planDispatch.ts')))
+check('★★ 生成规划文档也走同一个弹窗（不再另开直发）',
+  /openPlanDialog\(p, p\?\.mode === 'artifact' \? 'artifact' : 'asks'\)/.test(read('desktop/src/renderer/App.vue')))
+check('★★ 规划页不再有 dispatch-artifact 第二跳',
+  !/dispatch-artifact/.test(read('desktop/src/renderer/views/PlanningView.vue'))
+    && !/@dispatch-artifact/.test(read('desktop/src/renderer/App.vue')))
 // 2026-12-12（卡 `事故--规划页派单绕开通用确认闸…1f3f9a08`）：
 // 旧判据只问"App.vue 里出现过 confirmed: true" —— 于是规划页三个按钮硬传 `{confirmed: true}`、
 // 把 costAsk 整个短路时，它照样是绿的（用户已经为这一绿点真花过钱）。
@@ -145,7 +156,7 @@ check('★★ 那一处就在 sendPlanDispatch（规划弹窗自己就是确认�
   confirmSites.length === 1 && fnAt(appSrc, confirmSites[0]) === 'sendPlanDispatch',
   confirmSites.length === 1 ? fnAt(appSrc, confirmSites[0]) : '')
 // 三个规划页入口：点了先过 costAsk，确认前不许出现新会话 / 模型调用
-for (const name of ['dispatchNewPlanning', 'dispatchPlanArtifact', 'dispatchDecision']) {
+for (const name of ['dispatchNewPlanning', 'dispatchDecision']) {
   const m = appSrc.match(new RegExp('(?:async\\s+)?function\\s+' + name + '\\s*\\([\\s\\S]*?\\n\\}'))
   check('★★ ' + name + ' 不传 confirmed（点了先弹费用确认）', !!m && !/confirmed:\s*true/.test(m[0]))
 }

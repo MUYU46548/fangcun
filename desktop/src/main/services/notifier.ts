@@ -621,6 +621,7 @@ export function scanOnce(now = new Date()): { scanned: boolean; newNotifications
   // ── 8–13. 计划草案 · 结构地图 · 日志保留期 · 反问 · 已批准未落卡 · 技能漂移（实现见文件末尾）──
   {
     const a = scanPlanDrafts(); created += a.created; resolved += a.resolved
+    const pm = scanProjectMemoryDrafts(); created += pm.created; resolved += pm.resolved
     const b = scanStructMap(); created += b.created; resolved += b.resolved
     const c = scanLogRetention(); created += c.created; resolved += c.resolved
     const d = scanDeckAskback(); created += d.created; resolved += d.resolved
@@ -668,6 +669,47 @@ function scanPlanDrafts(): { created: number; resolved: number } {
     }
   }
   return { created, resolved }
+}
+
+// ── 9.5 项目记忆有草稿等你通过（2026-12-13）────────────────────────────────
+// 用户原话：“项目记忆变草稿了也不提醒我”。生成器把有效页改回草稿后，
+// 通过权在用户手里（agent 不能自批）；不提醒 = 这一页永远停在草稿。
+// 口径：只认 status === 草稿；一页都没有就自动消解；读不到（ok:false）≠ 没有草稿，
+// 不推也不消解，留待下一拍。
+function scanProjectMemoryDrafts(): { created: number; resolved: number } {
+  let list: any = null
+  try {
+    list = memoryService.listProjectMemories()
+  } catch (e: any) {
+    appLog.warn('notifier', '项目记忆草稿扫描失败：' + (e?.message || e))
+    return { created: 0, resolved: 0 }
+  }
+  if (!list || list.ok === false) return { created: 0, resolved: 0 }
+  const drafts = (Array.isArray(list.items) ? list.items : [])
+    .filter((x: any) => String(x?.status || '') === '草稿')
+    .map((x: any) => String(x?.project || ''))
+    .filter(Boolean)
+  let created = 0
+  if (drafts.length) {
+    const shown = drafts.slice(0, 5).join('、') + (drafts.length > 5 ? ' 等' : '')
+    if (push({
+      type: 'project-memory-draft', level: 'warning', owner: 'user',
+      title: `有 ${drafts.length} 页项目记忆等你通过`,
+      body: `草稿：${shown} —— 到“记忆 → 项目记忆”逐页点“通过”`,
+      sourceId: 'project-memory',
+      key: `v1:${drafts.slice().sort().join(',')}`,
+    })) created++
+  }
+  let resolved = 0
+  if (!drafts.length) {
+    try { resolved += notifications.resolveNotifications('project-memory-draft') } catch { /* 通知库不可用不挡扫描 */ }
+  }
+  return { created, resolved }
+}
+
+/** 批准 / 重新生成后立刻同步一次（ipc 调用），别让通知挂到下一拍 */
+export function syncProjectMemoryDraftNotifications(): { created: number; resolved: number } {
+  return scanProjectMemoryDrafts()
 }
 
 // ── 10. 日志过了保留期还没清（2026-11-11）─────────────────────────────────

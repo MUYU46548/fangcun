@@ -35,10 +35,17 @@
           <span class="ps-mode-t">全项目规划 <em>最贵</em></span>
           <span class="ps-mode-d">读全量、出全量阶段。没有已批准的澄清卷时会先出卷，不会直接出阶段；有卷则逐格提成阶段卡。</span>
         </label>
+        <!-- 2026-12-13：原来这是规划页第二个按钮（另一条直发路径）。
+             并到这里之后，全仓只有这一张弹窗、一条 sendPlanDispatch、一套确认。 -->
+        <label class="ps-mode" :class="{ on: mode === 'artifact' }">
+          <input type="radio" value="artifact" v-model="mode" />
+          <span class="ps-mode-t">生成规划文档</span>
+          <span class="ps-mode-d">读现状包 / 决定 / 已排除，写 task-data/规划/&lt;项目&gt;.md 八节；不产阶段卡，批准由你在规划页点。</span>
+        </label>
       </div>
 
       <!-- 2026-12-05（抄 WorkBuddy 规划入口）：没有靶子的规划只会泛泛而谈。两问必填。 -->
-      <div class="ps-focus">
+      <div v-if="mode !== 'artifact'" class="ps-focus">
         <label class="ps-lb" for="ps-decision">这次规划替哪个决定服务？</label>
         <textarea id="ps-decision" v-model="decision" rows="2" class="ps-ta font-[inherit]"
           placeholder="例：阻塞功能是重做还是先补输入；这版地图要不要保留老项目兼容"></textarea>
@@ -67,7 +74,12 @@
           没有就先出卷并停下等你答；有才逐格提成阶段卡。</div>
       </div>
 
-      <div class="ps-deck">
+      <div v-if="mode === 'artifact'" class="ps-focus">
+        <div class="ps-hint">生成规划文档不要求靶子两问：它只读现状包 / 决定 / 已排除，写一份带八节的计划；
+          写完停手，批准由你在规划页点。不产阶段卡、不建任务卡。</div>
+      </div>
+
+      <div v-if="mode !== 'artifact'" class="ps-deck">
         <span v-if="deckState === 'loading'" class="ps-hint">正在查这个项目的澄清卷…</span>
         <span v-else-if="approvedDecks.length" class="ps-ok">已批准的澄清卷：{{ approvedDecks.join(' / ') }}</span>
         <span v-else class="ps-warn">这个项目还没有已批准的澄清卷{{ mode === 'full' ? ' —— 全项目规划会先出卷，不会直接出阶段' : '（定向规划不要求先有卷）' }}</span>
@@ -138,6 +150,8 @@ const focusError = computed(() => (mode.value === 'targeted' && focusResult.valu
   : ''))
 const canSend = computed(() => {
   if (props.sending || props.blockedReason) return false
+  // 生成规划文档不靠靶子两问驱动（它只读书、写文档），不拿空必填卡住用户。
+  if (mode.value === 'artifact') return true
   if (!decision.value.trim() || !better.value.trim()) return false
   // 出题 / 全项目都不需要引导词；只有定向要写清“只规划哪一块”
   if (mode.value !== 'targeted') return true

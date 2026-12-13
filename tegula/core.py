@@ -1873,7 +1873,8 @@ DECISIONS_PATH = os.path.join(TASK_DIR, "decisions.md")
 #:   · 待审批的决策**不进** `load_decisions` 的有效清单，agent 开工读不到它
 #:     （读不到未获批准的规矩，比读到假规矩安全）；
 #:   · 用户点「通过」→ 有效，点「驳回」→ 已撤销（留痕，不删）。
-DECISION_STATUSES = ("待审批", "有效", "已撤销", "已合并")
+# 2026-12-13（S-02 ADR 第一刀）：五态 + 兼容旧值。`已合并` 保留给历史数据。
+DECISION_STATUSES = ("待审批", "有效", "已撤销", "已过期", "已取代", "已合并")
 #: 决策刚被 agent 提议时的那一档 —— 唯一允许 agent 直接写的值
 DECISION_PENDING = "待审批"
 #: 老值 → 新值（只读兼容，不写回）
@@ -1904,7 +1905,7 @@ def _decision_id(items):
     return f"D-{n + 1:03d}"
 
 
-def load_decisions():
+def _load_legacy_decisions():
     """解析 decisions.md → list[dict]（id/内容/日期/状态/项目/出处/备注/更新/生效范围/落地）。
     文件不存在返回 []（首次记录时创建）；坏行宽容跳过，不让一张坏卡拖死整个视图。
     状态列过 _normalize_decision_status：老值（作数/已作废/已并入）当场翻成新值。
@@ -1927,18 +1928,20 @@ def load_decisions():
     cur = None
     last_kv = None
     for line in text.splitlines():
-        m = re.match(r"^##\s+(D-\d+)\s+(.*)$", line.strip())
+        m = re.match(r"^##\s+(D-\d+(?:-\d+)?)\s+(.*)$", line.strip())
         if m:
             if cur is not None:
                 items.append(cur)
             title, scope = _split_scope_from_title(m.group(2).strip())
             cur = {"id": m.group(1), "内容": title, "日期": "", "状态": "有效", "项目": "",
-                   "出处": "", "备注": "", "更新": "", "生效范围": scope, "落地": ""}
+                   "出处": "", "备注": "", "更新": "", "生效范围": scope, "落地": "",
+                   "取代": "", "被取代": "", "修正": "", "被修正": "",
+                   "修正部分": "", "被修正部分": ""}
             last_kv = None
             continue
         if cur is None:
             continue
-        kv = re.match(r"^-\s+(日期|状态|项目|出处|备注|更新|生效范围|落地)\s*[:：]\s*(.*)$", line.strip())
+        kv = re.match(r"^-\s+(日期|状态|项目|出处|备注|更新|生效范围|落地|取代|被取代|修正|被修正|修正部分|被修正部分)\s*[:：]\s*(.*)$", line.strip())
         if kv:
             cur[kv.group(1)] = _normalize_decision_status(kv.group(2)) if kv.group(1) == "状态" else kv.group(2).strip()
             last_kv = kv.group(1)
@@ -1950,6 +1953,77 @@ def load_decisions():
     if cur is not None:
         items.append(cur)
     return items
+
+
+# `task-data/决定.md`（2026-12-10 起用户手写的新格式）与 legacy `decisions.md` 是**两份文件**。
+# 2026-12-13 前 Python/桌面只读 legacy，用户写的 D-20261210-02“已有入口全保留，只新增”
+# 根本没进开工上下文 —— 这里接上，并且新文件同 id 优先。
+NEW_DECISIONS_PATH = os.path.join(TASK_DIR, "决定.md")
+
+
+def _is_new_decision_id(did):
+    return re.fullmatch(r"D-\d{8}-\d+", str(did or "").strip()) is not None
+
+
+def _load_new_decisions():
+    """解析 决定.md（标题 + **选** / **弃** / **怎么验** / **什么条件下改** / **出处** / **项目**）。"""
+    if not os.path.exists(NEW_DECISIONS_PATH):
+        return []
+    items = []
+    try:
+        with open(NEW_DECISIONS_PATH, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return []
+    cur = None
+    last_key = ""
+    for line in text.splitlines():
+        s = line.strip()
+        m = re.match(r"^##\s+(D-\d{8}-\d+)\s*·\s*(.*)$", s)
+        if m:
+            if cur is not None:
+                items.append(cur)
+            did = m.group(1)
+            cur = {
+                "id": did, "内容": m.group(2).strip(),
+                "日期": f"{did[2:6]}-{did[6:8]}-{did[8:10]}",
+                "状态": "有效", "项目": "fangcun-base", "出处": "", "备注": "",
+                "更新": "", "生效范围": "", "落地": "", "取代": "", "被取代": "",
+                "修正": "", "被修正": "", "修正部分": "", "被修正部分": "",
+            }
+            last_key = ""
+            continue
+        if cur is None:
+            continue
+        kv = re.match(r"^-\s+\*\*(选|弃|怎么验|什么条件下改|出处|项目)\*\*\s*[:：]\s*(.*)$", s)
+        if kv:
+            key, val = kv.group(1), kv.group(2).strip()
+            if key == "出处":
+                cur["出处"] = val
+            elif key == "项目":
+                cur["项目"] = val or cur["项目"]
+            else:
+                cur["备注"] = (cur["备注"] + "\n" if cur["备注"] else "") + key + "：" + val
+            last_key = key
+            continue
+        if s and last_key:
+            if last_key == "出处":
+                cur["出处"] = (cur["出处"] + "\n" + s).strip()
+            elif last_key != "项目":
+                cur["备注"] = (cur["备注"] + "\n" + s).strip()
+    if cur is not None:
+        items.append(cur)
+    return items
+
+
+def load_decisions():
+    """统一读口：legacy decisions.md + 新 决定.md 合并；同 id 新文件优先。"""
+    merged = {}
+    for it in _load_legacy_decisions():
+        merged[it["id"]] = it
+    for it in _load_new_decisions():
+        merged[it["id"]] = it
+    return sorted(merged.values(), key=lambda x: (x.get("日期", ""), x.get("id", "")))
 
 
 #: 内容标题末尾的 `生效范围：X`（问卷落卡把范围拼进了标题，102/155 条是这么写的）
@@ -1988,6 +2062,19 @@ def _render_decisions(items):
         # 落地：`task-xxx` / `commit:xxx` / `不做(理由)`。空 = 还没人对过账，不是"已落地"。
         if it.get("落地"):
             lines.append(f"- 落地: {it['落地']}")
+        # ADR 双向链接：空就不写行（老记录不改正文，只在真正发生取代时写）
+        if it.get("取代"):
+            lines.append(f"- 取代: {it['取代']}")
+        if it.get("被取代"):
+            lines.append(f"- 被取代: {it['被取代']}")
+        if it.get("修正"):
+            lines.append(f"- 修正: {it['修正']}")
+        if it.get("被修正"):
+            lines.append(f"- 被修正: {it['被修正']}")
+        if it.get("修正部分"):
+            lines.append(f"- 修正部分: {it['修正部分']}")
+        if it.get("被修正部分"):
+            lines.append(f"- 被修正部分: {it['被修正部分']}")
         lines.append(f"- 出处: {it.get('出处', '')}")
         if it.get("备注"):
             lines.append(f"- 备注: {it['备注']}")
@@ -1999,6 +2086,9 @@ def _render_decisions(items):
 
 def save_decisions(items):
     """原子写（tmp + os.replace + 读回验证），与 write_task_file 同模式。"""
+    # 2026-12-13：`决定.md` 是用户手写的人工决定，方寸只读。绝不能把它们抄进 legacy
+    # `decisions.md` —— 否则同一决定出现两份，且旧记录被静默改写（违反 D2=A）。
+    items = [it for it in items if not _is_new_decision_id(it.get("id", ""))]
     os.makedirs(TASK_DIR, exist_ok=True)
     tmp = DECISIONS_PATH + ".tmp"
     content = _render_decisions(items)
@@ -2046,6 +2136,8 @@ def decision_add(内容, 日期=None, 状态="有效", 项目="", 出处="", 备
         "生效范围": (生效范围 or "").strip(),
         "落地": (落地 or "").strip(),
         "出处": (出处 or "").strip(), "备注": (备注 or "").strip(), "更新": _now_ts(),
+        "取代": "", "被取代": "",
+        "修正": "", "被修正": "", "修正部分": "", "被修正部分": "",
     })
     items.sort(key=lambda x: (x.get("日期", ""), x.get("id", "")))
     save_decisions(items)
@@ -2055,9 +2147,13 @@ def decision_add(内容, 日期=None, 状态="有效", 项目="", 出处="", 备
 def decision_set_status(did, 状态, 备注=None):
     """改决策状态（有效→已撤销/已合并 等）。备注非空时追加进备注（换行拼接，不覆盖）。
     入参状态先归一：老值（作数/已作废/已并入）也接。"""
+    if _is_new_decision_id(did):
+        return False, "这条决定写在 task-data/决定.md（人工维护），方寸只读；请在原文件里改，避免两处各写一份。"
     状态 = _normalize_decision_status(状态)
     if 状态 not in DECISION_STATUSES:
         return False, f"状态必须是 {'/'.join(DECISION_STATUSES)}，收到：{状态}"
+    if 状态 == "已取代":
+        return False, "“已取代”要指明被哪条取代：用 decision_supersede(old_id, new_id)。"
     items = load_decisions()
     for it in items:
         if it.get("id") == did:
@@ -2068,6 +2164,111 @@ def decision_set_status(did, 状态, 备注=None):
             save_decisions(items)
             return True, f"{did} → {状态}"
     return False, f"决策卡 {did} 不存在"
+
+
+def decision_supersede(old_id, new_id):
+    """S-02 ADR：old 被 new 取代，**两头都写**：
+    old 状态→已取代、被取代→new；new 取代→old（可多条，逗号分隔）。正文不改。"""
+    old = str(old_id or "").strip()
+    fresh = str(new_id or "").strip()
+    if not old or not fresh:
+        return False, "old_id / new_id 都要给"
+    if old == fresh:
+        return False, "不能自己取代自己"
+    if _is_new_decision_id(old) or _is_new_decision_id(fresh):
+        return False, "决定.md 里的人工决定只读；取代关系请在原文件里写。"
+    items = load_decisions()
+    a = next((it for it in items if it.get("id") == old), None)
+    b = next((it for it in items if it.get("id") == fresh), None)
+    if a is None:
+        return False, f"决策卡 {old} 不存在"
+    if b is None:
+        return False, f"决策卡 {fresh} 不存在"
+    if a.get("被取代"):
+        return False, f"{old} 已经被 {a['被取代']} 取代；要再取代，请取代最新那条。"
+    if b.get("状态") == "已取代":
+        return False, f"{fresh} 本身已被取代，应该用它后面那条。"
+    if b.get("被取代") == old:
+        return False, f"会成环：{fresh} 已经被 {old} 取代。"
+    # 环：从 new 沿“取代”链往上走，走回 old 就成环
+    stack = [fresh]
+    seen = set()
+    while stack:
+        cur = str(stack.pop())
+        if cur == old:
+            return False, f"会成环：{fresh} 已经（间接）取代了 {old}"
+        if cur in seen:
+            continue
+        seen.add(cur)
+        node = next((it for it in items if it.get("id") == cur), None)
+        if node and node.get("取代"):
+            stack.extend([x.strip() for x in str(node["取代"]).split(",") if x.strip()])
+    a["状态"] = "已取代"
+    a["被取代"] = fresh
+    a["更新"] = _now_ts()
+    lst = [x.strip() for x in str(b.get("取代", "")).split(",") if x.strip()]
+    if old not in lst:
+        lst.append(old)
+    b["取代"] = ",".join(lst)
+    b["更新"] = a["更新"]
+    save_decisions(items)
+    return True, f"{old} 已被 {fresh} 取代（两头已写）"
+
+
+def decision_amend(old_id, new_id, part):
+    """S-02 amended：部分推翻。状态不变（旧决定仍是有效），只写两头指针与“哪一部分”。
+    旧：被修正→new、被修正部分→part；新：修正→old、修正部分→part。正文不改。
+
+    与 supersede 的区别：supersede 整条作废（状态=已取代），amend 只推翻一部分。
+    出向/入向各存一份 part，链条（A 被 B 修正、B 又被 C 修正）不会互相覆盖。
+    """
+    old = str(old_id or "").strip()
+    fresh = str(new_id or "").strip()
+    scope = str(part or "").strip()
+    if not old or not fresh:
+        return False, "oldId / newId 都要给"
+    if not scope:
+        return False, "要写清修正的是哪一部分（不能空）"
+    if old == fresh:
+        return False, "不能自己修正自己"
+    if _is_new_decision_id(old) or _is_new_decision_id(fresh):
+        return False, "决定.md 里的人工决定只读；修正关系请在原文件里写。"
+    items = load_decisions()
+    a = next((it for it in items if it.get("id") == old), None)
+    b = next((it for it in items if it.get("id") == fresh), None)
+    if a is None:
+        return False, f"决策卡 {old} 不存在"
+    if b is None:
+        return False, f"决策卡 {fresh} 不存在"
+    if a.get("状态") != "有效":
+        return False, f"只有“有效”的决定才能被部分修正；{old} 当前是“{a.get('状态')}”。"
+    if b.get("状态") != "有效":
+        return False, f"修正方必须是“有效”的决定；{fresh} 当前是“{b.get('状态')}”。"
+    if a.get("被修正"):
+        return False, f"{old} 已经被 {a['被修正']} 修正；要再修正，请修正最新那条。"
+    if b.get("被修正") == old or b.get("修正") == old:
+        return False, f"会成环：{fresh} 已经与 {old} 有修正关系。"
+    # 环：从 new 沿“修正”链往上走，走回 old 就成环
+    stack = [fresh]
+    seen = set()
+    while stack:
+        did = str(stack.pop())
+        if did == old:
+            return False, f"会成环：{fresh} 已经（间接）修正了 {old}"
+        if did in seen:
+            continue
+        seen.add(did)
+        node = next((it for it in items if it.get("id") == did), None)
+        if node and node.get("修正"):
+            stack.append(str(node["修正"]).strip())
+    a["被修正"] = fresh
+    a["被修正部分"] = scope
+    a["更新"] = _now_ts()
+    b["修正"] = old
+    b["修正部分"] = scope
+    b["更新"] = a["更新"]
+    save_decisions(items)
+    return True, f"{old} 的“{scope}”已被 {fresh} 修正（两头已写）"
 
 
 # ---------- 需求矩阵 / RICE 评估池（2026-10-28）----------
@@ -7136,4 +7337,3 @@ def _detect_events(event_type):
 
 
 # ---------- Plan CLI handlers ----------
-

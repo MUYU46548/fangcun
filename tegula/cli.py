@@ -451,7 +451,7 @@ def cmd_workorder_draft(args):
     raw_ids = [x.strip() for x in re.split(r"[,，\s]+", args.decisions or "") if x.strip()]
     ids = []
     for x in raw_ids:
-        if re.fullmatch(r"D-\d+", x):
+        if re.fullmatch(r"D-\d+(?:-\d+)?", x):
             ids.append(x)
         elif re.fullmatch(r"\d+", x):
             ids.append("D-" + x)

@@ -785,7 +785,7 @@
          ⚠ 这条注释里不写派单函数名：`e2e-dispatch-click-only` 对模板区是**逐行文本扫**，
            认名字不认注释 —— 提一次名字就会被判成"无人点击的派单调用点"。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :key="viewEpoch" :projects="projectStats"
-      @dispatch-plan="dispatchNewPlanning" @dispatch-artifact="dispatchPlanArtifact"
+      @dispatch-plan="dispatchNewPlanning"
       @dispatch-decision="dispatchDecision" @open-questions="openQuestionnaire"
       @open-legacy-plan="openLegacyPlanFromPlanning" @notify="showToast"
       @open-task="openTaskById" @open-log="openLogById" @open-memory="openProjectMemory"
@@ -2422,9 +2422,12 @@ const notifications = useNotifications({
   openStructMap: () => { void openStructMap() },
   // 记忆待审批 → 记忆页 + 待审批筛选（2026-11-20）
   openMemoryPending: () => { goMemoryPending() },
+  // 项目记忆草稿 → 记忆页“项目记忆”子页签（2026-12-13）
+  openProjectMemoryDraft: () => { goProjectMemoryDraft() },
 })
 const {
-  NC_TYPE_META, ncOpen, ncReady, ncLoading, ncUnread, ncFilter, ncCounts, ncVisible, ncHeadSub, ncRelTime, ncStatus, ncMuted, ncStatusText, ncLoad, ncUnmuteAll, ncRefresh, ncToggle, closePanel, ncSetFilter, ncTargetOf, ncClickItem, ncToggleRead, ncMarkAllRead, ncDelete, ncClearAll, ncInit
+  NC_TYPE_META, ncOpen, ncReady, ncLoading, ncUnread, ncItems, ncHidden, ncHiddenProjects, ncShowAgent, isAgentOwned,
+  ncFilter, ncCounts, ncVisible, ncHeadSub, ncRelTime, ncStatus, ncMuted, ncStatusText, ncLoad, ncUnmuteAll, ncRefresh, ncToggle, closePanel, ncSetFilter, ncTargetOf, ncClickItem, ncToggleRead, ncMarkAllRead, ncDelete, ncClearAll, ncInit
 } = notifications
 
 // 全局快捷键（Ctrl+Z 撤上一笔状态动作 / Ctrl+S 点弹窗主按钮）。
@@ -4957,40 +4960,14 @@ async function dispatchToDsh(
 // ── 新规划流程派单（2026-12-11）────────────────────────────────────────────
 // 卷 `1210-规划重做-50题` A1=C：规划 = 先问题后决定；A2：通过方寸内的规划按钮触发。
 // 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：这里不再自己直发一单，
-// 改成打开**同一个** `PlanDispatchDialog`（预选“只出题”）—— 一条管线、一套确认、一种按钮。
-// 出题的任务书在 `shared/planDispatch#buildAsksPlanTaskBook`（原 `newPlanPrompt` 已搬过去）。
+// 改成打开**同一个** `PlanDispatchDialog` —— 一条管线、一套确认、一种按钮。
+// 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：规划页“生成规划文档”
+// 也并进来（mode=artifact）—— 全仓不再有第二个直发规划的函数/任务书。
+// 出题与规划文档的任务书都在 `shared/planDispatch`（buildAsks / buildArtifact）。
 async function dispatchNewPlanning(p: any): Promise<void> {
   if (!p?.id) return
-  openPlanDialog(p, 'asks')
-}
-
-/** 顶部“规划”的“生成规划产物”：写 task-data/规划/<项目>.md，不产阶段卡/任务卡；批准由用户点。 */
-function newPlanArtifactPrompt(pid: string, name: string): string {
-  return [
-    '【方寸 · 生成规划产物（2026-12-11）】',
-    `项目：${name || pid}（${pid}）`,
-    '数据根：E:\\CODE\\CangKu\\fangcun（task-data/ 在这里；项目仓库只读）',
-    '',
-    '先读，再写一份计划文档；不要产阶段卡、不要新建任务卡：',
-    `1. task-data/现状包/${pid}.md（没有就先跑 python scripts/state-pack.py --project ${pid}）`,
-    '2. task-data/决定.md 里属于这个项目的决定；task-data/已排除.md',
-    '3. task-data/questionnaires/ 里这个项目已批准的卷与答案',
-    '',
-    `写 task-data/规划/${pid}.md，固定八节（没有证据的节写“待确认”，不要编）：`,
-    '## 目标 / ## 范围 / ## 里程碑 / ## 工作分解 / ## 依赖 / ## 风险 / ## 验收 / ## 下一步',
-    '要求：里程碑与验收要是可判定的结果；工作分解只到“谁做什么”，不要排期到小时；',
-    '把不确定项列进“待确认”；不把像素基线、具体阈值这类战术细节写成耐久承诺。',
-    '',
-    '写完停手，让用户在方寸顶部“规划”页看/批准；不要替用户批准，不要执行。',
-  ].join('\n')
-}
-
-async function dispatchPlanArtifact(p: any): Promise<void> {
-  if (!p?.id) return
-  const pid = String(p.id)
-  const name = String(p.name || pid)
-  // 同上（卡 1f3f9a08）：这也不是确认界面。费用确认必须由用户点过才发。
-  await dispatchToDsh(p, 'plan', newPlanArtifactPrompt(pid, name))
+  // 规划页的“下一步”卡可以直接要“生成规划文档”；其余入口保持出题预选。
+  openPlanDialog(p, p?.mode === 'artifact' ? 'artifact' : 'asks')
 }
 
 /** D5：绿色决定派给 DSH 执行；执行完写决定-兑现.jsonl，不改决定.md。 */
@@ -5097,14 +5074,17 @@ async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decisi
   if (ok) {
     // P22（2026-12-06 · 问卷 S3=A）：记住这次规划的靶子，问卷批准后可以「继续上次规划」。
     // 只记两问 + 时间，不新建数据文件；写失败最多是按钮不出现，不影响派单本身。
-    try {
-      window.tegula.prefsSet(planLastKey(d.project), {
-        decision: String(payload.decision || '').trim(),
-        better: String(payload.better || '').trim(),
-        mode: payload.mode,
-        at: Date.now(),
-      })?.catch?.(() => {})
-    } catch { /* 记不上就不显示按钮，不冒充"能继续" */ }
+    // 2026-12-13：生成规划文档没有靶子两问，不该覆盖上一次真正规划记下的靶子。
+    if (payload.mode !== 'artifact') {
+      try {
+        window.tegula.prefsSet(planLastKey(d.project), {
+          decision: String(payload.decision || '').trim(),
+          better: String(payload.better || '').trim(),
+          mode: payload.mode,
+          at: Date.now(),
+        })?.catch?.(() => {})
+      } catch { /* 记不上就不显示按钮，不冒充"能继续" */ }
+    }
     closePlanDialog()
   }
 }
@@ -7175,23 +7155,61 @@ async function refreshMemoPending(): Promise<void> {
     memoFirstProject.value = String(pending[0]?.project || '')
   } catch { memoPending.value = 0; memoFirstProject.value = '' }
 }
-const todoTotal = computed(() =>
-  Number(memPending.value || 0) + Number(decPending.value || 0)
-  + Number(qnPending.value || 0) + Number(memoPending.value || 0)
-  + Number(ncUnread.value || 0))
+// 2026-12-13（用户：“项目记忆变草稿了也不提醒我”）：生成器把有效页改回草稿后，
+// 只有记忆页“项目记忆”子页签里有个计数 —— 顶栏一声不响。这里把它并进“待我处理”，
+// 点一行直达那个项目的项目记忆页。
+const pmDraft = ref(0)
+const pmDraftFirstProject = ref('')
+async function refreshProjectMemPending(): Promise<void> {
+  try {
+    const r: any = await (window as any).tegula.memoryProjectList?.()
+    const items: any[] = Array.isArray(r?.items) ? r.items : []
+    const drafts = items.filter((x) => String(x?.status || '') === '草稿')
+    pmDraft.value = drafts.length
+    pmDraftFirstProject.value = String(drafts[0]?.project || '')
+  } catch { pmDraft.value = 0; pmDraftFirstProject.value = '' }
+}
+/**
+ * 2026-12-13（用户：“这两玩意的重叠问题一直没解决”）：
+ * 通知中心本来就在推这四类；它们各自已经有“待我处理”的一行。
+ * 再算进“未读通知”就是把同一件事报两遍 —— 这里按类型扣掉。
+ */
+const TODO_NOTIFY_TYPES = ['memory-pending', 'decision-pending', 'questionnaire-pending', 'plan-draft']
+const ncUnreadOther = computed(() => {
+  const total = Number(ncUnread.value || 0)
+  const items = Array.isArray(ncItems.value) ? ncItems.value : []
+  // 列表还没拉到时（启动瞬间）不吞数字：先按全部算，列表到了再收敛。
+  if (!items.length) return total
+  const hidden = new Set<string>([
+    ...(Array.isArray(ncHidden.value) ? ncHidden.value : []),
+    ...(Array.isArray(ncHiddenProjects.value) ? ncHiddenProjects.value : []),
+  ].map(String))
+  const dup = items.filter((n: any) => {
+    if (n?.read) return false
+    const type = String(n?.type || '')
+    if (!TODO_NOTIFY_TYPES.includes(type)) return false
+    if (hidden.has(type) || (n?.project && hidden.has(String(n.project)))) return false
+    return ncShowAgent.value || !isAgentOwned(n)
+  }).length
+  return Math.max(0, total - dup)
+})
 /** 只列还有数的；为 0 的那类不出现（不拿“0 条”占位，那会被读成“这里有东西”） */
 const todoRows = computed(() => ([
   { id: 'memory', label: '记忆待审批', n: Number(memPending.value || 0) },
+  { id: 'projectMemory', label: '项目记忆待通过', n: Number(pmDraft.value || 0) },
   { id: 'decisions', label: '决策待审批', n: Number(decPending.value || 0) },
   { id: 'questionnaire', label: '问卷待答', n: Number(qnPending.value || 0) },
   { id: 'memo', label: '规划备忘待读', n: Number(memoPending.value || 0) },
-  // 2026-12-09（用户：「通知中默认隐藏，防止通知和待我处理双重干扰」）：
-  // 铃铛不再挂数字，未读改从这里进 —— 同一个数字只说一次。
-  { id: 'notify', label: '未读通知', n: Number(ncUnread.value || 0) },
+  // 2026-12-09：铃铛不再挂数字，未读改从这里进 —— 同一个数字只说一次。
+  // 2026-12-13：只算**不在这四类里**的未读，别把记忆/决策/问卷/备忘再算一遍。
+  { id: 'notify', label: '其他未读通知', n: Number(ncUnreadOther.value || 0) },
 ]).filter((r) => r.n > 0))
+/** 总数由行求和：不再另算一套口径，免得行和角标对不上。 */
+const todoTotal = computed(() => todoRows.value.reduce((s, r) => s + r.n, 0))
 function goTodo(id: string): void {
   todoOpen.value = false
   if (id === 'memory') { memFocusNonce.value++; switchView('memory'); return }
+  if (id === 'projectMemory') { goProjectMemoryDraft(); return }
   if (id === 'decisions') { switchView('decisions'); return }
   if (id === 'questionnaire') { qnOpen.value = true; return }
   if (id === 'notify') { ncToggle(); return }
@@ -7200,6 +7218,10 @@ function goTodo(id: string): void {
     if (memoFirstProject.value) openPlans({ id: memoFirstProject.value })
     else navigateTo('projects')
   }
+}
+/** 项目记忆草稿 → 记忆页项目记忆子页签（有草稿就选第一个，没有就只切页） */
+function goProjectMemoryDraft(): void {
+  openProjectMemory(pmDraftFirstProject.value)
 }
 /** 问卷「去开施工单」：把这一卷的名字带给决策页做过滤，别让用户在全量决策里找 */
 function onOpenWorkOrders(deck: string): void {
@@ -9471,6 +9493,9 @@ onMounted(() => {
   // 待我处理（2026-12-03）：规划备忘数进应用先读一次；它变得最少（agent 写备忘才变），60 秒一次够
   void refreshMemoPending()
   setInterval(() => { void refreshMemoPending() }, 60000)
+  // 项目记忆草稿（2026-12-13）：16 页小文件，60s 一拍足够；生成器改状态后无需用户手动刷。
+  void refreshProjectMemPending()
+  setInterval(() => { void refreshProjectMemPending() }, 60000)
   // 测试专用（假 preload 才有 __fcTest）：清空撤销栈。多级栈之后，
   // “撤一步 → 条子消失”不再天然成立，e2e 需要一个"从零开始"的按钮。
   const fcTest = (window as any).__fcTest

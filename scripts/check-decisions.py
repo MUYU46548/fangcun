@@ -30,6 +30,11 @@ import re
 import subprocess
 import sys
 
+# Windows 控制台默认 GBK：下面会打 ✅/👤 这类图标，不转 UTF-8 会直接
+# UnicodeEncodeError 崩掉（2026-12-13 实测）。只影响输出，不影响判定。
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DECISIONS = os.path.join('task-data', '决定.md')

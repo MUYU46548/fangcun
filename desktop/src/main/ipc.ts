@@ -246,14 +246,26 @@ export function registerIpcHandlers(): void {
   guardedHandle('memoryProjectList', () => memoryService.listProjectMemories())
   guardedHandle('memoryProjectRead', (_event, project: string) =>
     memoryService.readProjectMemory(String(project || ''), 20000))
-  guardedHandle('memoryProjectSetStatus', (_event, project: string, status: string) =>
-    memoryService.setProjectMemoryStatus(String(project || ''), String(status || '')))
+  guardedHandle('memoryProjectSetStatus', (_event, project: string, status: string) => {
+    const r = memoryService.setProjectMemoryStatus(String(project || ''), String(status || ''))
+    // 2026-12-13：通过 / 标过期后立刻收敛“项目记忆待通过”通知，不用等 60s 扫描。
+    if (r && (r as any).ok) {
+      try { notifierService.syncProjectMemoryDraftNotifications() } catch { /* 通知失败不影响状态写入 */ }
+    }
+    return r
+  })
   guardedHandle('memoryProjectSave', (_event, project: string, body: string) =>
     memoryService.saveProjectMemory(String(project || ''), String(body || '')))
   // 2026-12-11：人类界面的“重新生成草稿”—— 只跑仓库里的生成器，失败如实返回。
   // 第三个参数 = 连“有效”页也重生成（只由用户在详情页二次确认后触发，生成后标回草稿）。
-  guardedHandle('memoryProjectGenerate', (_event, project: string, all: boolean, forceValid: boolean) =>
-    memoryService.generateProjectMemory(String(project || ''), all === true, forceValid === true))
+  guardedHandle('memoryProjectGenerate', async (_event, project: string, all: boolean, forceValid: boolean) => {
+    const r = await memoryService.generateProjectMemory(String(project || ''), all === true, forceValid === true)
+    // 生成后可能把有效页改回草稿：立刻同步，别让用户以为“没发生”。
+    if (r && r.ok) {
+      try { notifierService.syncProjectMemoryDraftNotifications() } catch { /* 通知失败不影响生成 */ }
+    }
+    return r
+  })
   // 索引是派生数据：源文件改了之后重算（界面上的"刷新"走这条）
   guardedHandle('memoryRebuild', () => memoryService.rebuildIndex())
   // ── 记忆写入（2026-11-18 暮雨：“记忆页必须开放写，不然出问题用户想改都改不了”）──

@@ -461,6 +461,9 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   decisionOpenTask: (input: any) => ipcRenderer.invoke('decision:openTask', input),
   decisionAdd: (input: any) => ipcRenderer.invoke('decision:add', input),
   decisionSetStatus: (id: string, status: string, note?: string) => ipcRenderer.invoke('decision:setStatus', id, status, note),
+  /** S-02 ADR（2026-12-13）：oldId 被 newId 取代，两头都写。 */
+  decisionSupersede: (oldId: string, newId: string) => ipcRenderer.invoke('decision:supersede', oldId, newId),
+  decisionAmend: (oldId: string, newId: string, part: string) => ipcRenderer.invoke('decision:amend', oldId, newId, part),
   // 2026-10-17：编辑 / 删除（决策原来只能新增 + 改状态，"写错一句就只能撤销"）
   decisionUpdate: (id: string, patch: any) => ipcRenderer.invoke('decision:update', id, patch),
   decisionDelete: (id: string) => ipcRenderer.invoke('decision:delete', id),
@@ -469,6 +472,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 新规划总览（2026-12-11）：现状包 / 问卷 / 决定 / 已排除，只读 */
   planningOverview: (project: string) => ipcRenderer.invoke('planning:overview', project),
   planningOverviewAll: (projects: string[]) => ipcRenderer.invoke('planning:overviewAll', projects),
+  /** S-01 IBIS（2026-12-13）：只读议题文件，列表展示；第一版不做图。 */
+  ibisList: (project: string) => ipcRenderer.invoke('ibis:list', project),
   planningApprove: (project: string) => ipcRenderer.invoke('planning:approve', project),
   planningApproveSoft: (project: string) => ipcRenderer.invoke('planning:approveSoft', project),
 

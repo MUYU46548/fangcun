@@ -339,7 +339,11 @@ def main():
 
     tally = {'landed': 0, 'orphan': 0, 'no_ref': 0}
     for r in results:
-        tally[r['verdict']] += 1
+        # “不做 + 理由”是合法结局（见 judge 的 declared_skip），归到 landed。
+        # 2026-12-13：此前 tally 里没有这个键，遇到一条“不做”决策就 KeyError 崩掉；
+        # 三类加总也必须继续等于 decisions_live，不能把这类静默丢掉。
+        verdict = 'landed' if r['verdict'] == 'declared_skip' else r['verdict']
+        tally[verdict] += 1
 
     if a.check:
         print(json.dumps({

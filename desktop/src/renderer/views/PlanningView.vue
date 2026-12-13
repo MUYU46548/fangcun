@@ -144,7 +144,7 @@
                 <b>{{ overview.plan.generatedAt || '已生成' }}</b>
                 <span class="plp-muted"> · {{ Math.max(1, Math.round(overview.plan.bytes / 1024)) }} KB · {{ overview.plan.sections.length }} 节</span>
               </div>
-              <div v-else class="plp-line plp-muted">还没有规划产物 —— 点“让 DSH 生成规划”，它读现状包/决定/已排除后写一份计划文档。</div>
+              <div v-else class="plp-line plp-muted">还没有规划产物 —— 点上方“让 DSH 做规划…”，在弹窗里选“生成规划文档”；它读现状包/决定/已排除后写一份计划文档。</div>
               <div class="plp-line plp-converge" title="未答 = 问卷卷数；未决 = 还没跑绿/仍是人工判定的决定">未答 {{ overview.questionnaires.pending }} 卷 · 未决 {{ undecided }} 条</div>
             </div>
             <span class="plp-plan-state" :class="overview.plan.approved ? 'is-approved' : (overview.plan.exists ? 'is-pending' : 'is-none')">
@@ -153,9 +153,6 @@
           </div>
           <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
           <div class="plp-plan-actions">
-            <Button size="sm" variant="primary" :disabled="!project || generatingPlan" @click="generatePlan">
-              {{ generatingPlan ? '派单中…' : (overview.plan.exists ? '重新生成规划' : '让 DSH 生成规划') }}
-            </Button>
             <Button v-if="overview.plan.exists" size="sm" variant="outline" @click="openFile(overview.plan.path)">看规划</Button>
             <Button v-if="overview.plan.exists && !overview.plan.approved" size="sm" variant="primary"
               :disabled="approving" @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
@@ -176,7 +173,7 @@
             <div class="plp-skel-grid">
               <div v-for="s in planSkeleton" :key="s" class="plp-skel"><b>{{ s }}</b><span>未生成</span></div>
             </div>
-            <p class="plp-note">点“让 DSH 生成规划”：它读现状包 / 决定 / 已排除后写 <code>task-data/规划/{{ project }}.md</code>；批准后才允许执行。</p>
+            <p class="plp-note">生成入口只有一个：上方“让 DSH 做规划…”→ 选“生成规划文档”。它读现状包 / 决定 / 已排除后写 <code>task-data/规划/{{ project }}.md</code>；批准后才允许执行。</p>
           </div>
 
           <div v-if="overview.soft.exists" class="plp-soft">
@@ -456,6 +453,30 @@
             <div class="plp-note">只列项目已知文件；不扫整棵仓库、不复制、不上传。</div>
           </Card>
 
+          <!-- S-01 IBIS 第一版（2026-12-13）：数据层 + 列表；不做 issue map 图。 -->
+          <Card class="plp-card" data-planning-ibis>
+            <div class="plp-card-h">议题（IBIS）<span class="plp-muted">{{ ibisIssues.length }} 个</span></div>
+            <div v-if="ibisProblems.length" class="plp-note plp-err">读不全：{{ ibisProblems.join('；') }}</div>
+            <div v-if="!ibisIssues.length" class="plp-line plp-muted">
+              还没有议题 —— 写到 <code>task-data/议题/{{ project }}.md</code>；这里只读展示，第一版不做图。
+            </div>
+            <div v-else class="plp-issues">
+              <div v-for="i in ibisIssues" :key="i.id" class="plp-issue" :style="{ paddingLeft: (i.depth * 14) + 'px' }">
+                <div class="plp-issue-h">
+                  <b>{{ i.id }} · {{ i.title }}</b>
+                  <span class="plp-muted">{{ i.status }}<template v-if="i.positions.length"> · {{ i.positions.length }} 个方案</template></span>
+                </div>
+                <div v-for="p in i.positions" :key="p.id" class="plp-pos">
+                  <div class="plp-pos-h"><b>{{ p.id }} · {{ p.title }}</b><span class="plp-muted">{{ p.status }}</span></div>
+                  <div v-for="(a, ai) in p.arguments" :key="ai" class="plp-arg" :class="a.stance === 'pro' ? 'is-pro' : 'is-con'">
+                    <span class="plp-arg-tag">{{ a.stance === 'pro' ? '支持' : '反对' }}</span>{{ a.text }}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="plp-note">issue → position → argument 三层；issue 可嵌套。只读，不做图。</div>
+          </Card>
+
           <Card class="plp-card">
             <div class="plp-card-h">快捷入口</div>
             <div class="plp-list">
@@ -487,6 +508,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import Card from '../components/ui/Card.vue'
+import { flattenIbis, type IbisDoc } from '../../shared/ibis'
 
 interface Overview {
   ok: boolean
@@ -553,8 +575,8 @@ const props = defineProps<{
   } | null
 }>()
 const emit = defineEmits<{
-  (e: 'dispatch-plan', p: { id: string; name?: string }): void
-  (e: 'dispatch-artifact', p: { id: string; name?: string }): void
+  // 2026-12-13：规划只有一个派单事件；模式由 event 带过去，入口不再各开一条直发路径。
+  (e: 'dispatch-plan', p: { id: string; name?: string; mode?: 'asks' | 'targeted' | 'full' | 'artifact' }): void
   (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
   (e: 'open-questions', deck?: string): void
   (e: 'open-legacy-plan', id: string): void
@@ -567,6 +589,21 @@ const emit = defineEmits<{
 
 const overview = ref<Overview | null>(null)
 const loading = ref(false)
+// S-01 IBIS 第一版（2026-12-13）：只读列表，不做 issue map 图。
+const ibis = ref<IbisDoc | null>(null)
+const ibisIssues = computed(() => flattenIbis(ibis.value?.issues || []))
+const ibisProblems = computed(() => ibis.value?.problems || [])
+async function loadIbisList(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid) { ibis.value = null; return }
+  try {
+    const r: any = await (window as any).tegula?.ibisList?.(pid)
+    if (r && typeof r === 'object') ibis.value = r as IbisDoc
+    else ibis.value = { project: pid, issues: [], problems: ['这个版本还没有议题读口（重启/升级方寸后可用）'] }
+  } catch (e: any) {
+    ibis.value = { project: pid, issues: [], problems: ['读不到议题：' + (e?.message || e)] }
+  }
+}
 const dispatching = ref(false)
 const generatingPlan = ref(false)
 const approving = ref(false)
@@ -873,7 +910,7 @@ const nextStep = computed(() => {
     return { title: '模型题还没复核', why: '没复核的题不会进卷', action: '标记已复核', busy: approvingSoft.value, run: () => { void approveSoft() } }
   }
   if (!o.plan.exists) {
-    return { title: '还没有规划产物', why: '让 DSH 读现状包与决定，写一份规划文档', action: '让 DSH 生成规划', busy: generatingPlan.value, run: generatePlan }
+    return { title: '还没有规划产物', why: '让 DSH 读现状包与决定，写一份规划文档', action: '生成规划文档', busy: generatingPlan.value, run: generatePlan }
   }
   if (!o.plan.approved) {
     return { title: '规划待批准', why: '批准后才允许执行', action: '批准规划', busy: approving.value, run: () => { void approvePlan() } }
@@ -1274,6 +1311,7 @@ async function load(): Promise<void> {
   if (!pid) { overview.value = null; error.value = ''; return }
   loading.value = true
   error.value = ''
+  void loadIbisList()
   try {
     const r: any = await (window as any).tegula?.planningOverview?.(pid)
     if (!r || r.ok === false) {
@@ -1299,7 +1337,7 @@ function askDsh(): void {
   }
   dispatching.value = true
   // 派单/打开会话由 App 层做；这里只把“为哪个项目规划”交出去。
-  emit('dispatch-plan', { id: pid, name: props.projectName })
+  emit('dispatch-plan', { id: pid, name: props.projectName, mode: 'asks' })
   window.setTimeout(() => { dispatching.value = false }, 1200)
 }
 
@@ -1317,7 +1355,8 @@ function generatePlan(): void {
   const pid = String(props.project || '').trim()
   if (!pid || generatingPlan.value) return
   generatingPlan.value = true
-  emit('dispatch-artifact', { id: pid, name: props.projectName })
+  // 2026-12-13：同一个派单事件 + 同一个弹窗（artifact 模式），不再另开一条直发。
+  emit('dispatch-plan', { id: pid, name: props.projectName, mode: 'artifact' })
   window.setTimeout(() => { generatingPlan.value = false }, 1200)
 }
 
@@ -1627,6 +1666,20 @@ watch(deckBrief, (b) => {
 .plp-asset-main b { font-size: 12.5px; color: var(--ui-foreground); }
 .plp-asset-main .plp-muted { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plp-asset-meta { flex: none; font-size: 11.5px; color: var(--ui-muted-foreground); }
+
+/* IBIS 议题（2026-12-13 · S-01 第一版：列表，不做图） */
+.plp-issues { display: flex; flex-direction: column; gap: 8px; }
+.plp-issue { border-left: 2px solid var(--ui-border); padding: 2px 0 2px 8px; }
+.plp-issue-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.plp-issue-h b { font-size: 13px; color: var(--ui-foreground); }
+.plp-pos { margin: 4px 0 0 8px; }
+.plp-pos-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.plp-pos-h b { font-size: 12.5px; color: var(--ui-foreground); }
+.plp-arg { margin: 2px 0 0 8px; font-size: 12px; line-height: 1.55; color: var(--ui-muted-foreground); }
+.plp-arg-tag { display: inline-block; margin-right: 6px; padding: 0 4px; border-radius: 4px; font-size: 10.5px; font-weight: 600; }
+.plp-arg.is-pro .plp-arg-tag { background: var(--badge-ok-bg); color: var(--badge-ok-fg); }
+.plp-arg.is-con .plp-arg-tag { background: var(--badge-revoked-bg); color: var(--badge-revoked-fg); }
+
 @media (max-width: 900px) {
   .plp-grid, .plp-grid-3 { grid-template-columns: 1fr; }
   .plp-skel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -45,6 +45,14 @@ interface Decision {
   项目?: string
   出处?: string
   备注?: string
+  /** ADR（2026-12-13）：取代了谁 / 被谁取代（旧记录只改状态与指针，正文不改） */
+  取代?: string
+  被取代?: string
+  /** ADR amended：修正了谁 / 被谁部分修正；状态仍是有效，不是已取代 */
+  修正?: string
+  被修正?: string
+  修正部分?: string
+  被修正部分?: string
   /** 施工状态（主进程 `decision:list` 反推；老数据没有就是未开工） */
   work?: { state: WorkState; cardIds: string[] }
   /** AI 预写的施工单草稿（`task-data/workorders.json`） */
@@ -64,7 +72,7 @@ const props = defineProps<{ focusDeck?: string }>()
  * 2026-11-24：「待审批」排在最前（2026-11-23 问卷 K1：「决策应该有自己的审批入口」）。
  * 排最前的理由是它**需要你动手**——有效/已撤销/已合并都已定案，只有这一列在等人签。
  */
-const FILTERS = ['全部', '待审批', '有效', '已撤销', '已合并']
+const FILTERS = ['全部', '待审批', '有效', '已撤销', '已过期', '已取代', '已合并']
 /** 施工状态筛（2026-11-28）：与生命周期三态分开 —— 一边是“这条还算不算数”，一边是“有没有人干”。 */
 const WORK_FILTERS: { k: '全部' | WorkState; label: string }[] = [
   { k: '全部', label: '全部' },
@@ -124,7 +132,82 @@ const busy = ref(false)
 /** 当前打开状态菜单的决策 id（空 = 没开）；靠近底部的行向上弹，别掉出视口 */
 const statusMenuFor = ref('')
 const statusMenuUp = ref(false)
-const STATUSES = ['待审批', '有效', '已撤销', '已合并']
+/**
+ * S-02 ADR（2026-12-13）：取代不是“改个状态”，而是两头写指针。
+ * 这里只给**一条**入口：选一条新决定 → 旧记录标已取代 + 被取代，新记录写取代。
+ */
+const supersedeFor = ref('')
+const supersedeTarget = ref('')
+/** S-02 amended：当前在给哪条决定写“部分推翻” */
+const amendFor = ref('')
+const amendTarget = ref('')
+const amendPart = ref('')
+const isNewFileDecision = (id: string): boolean => /^D-\d{8}-\d+$/.test(String(id || ''))
+function supersedeCandidates(d: Decision): Decision[] {
+  return items.value.filter((x) => x.id !== d.id
+    && !isNewFileDecision(x.id)
+    && (x.状态 === '有效' || x.状态 === '待审批'))
+}
+function openSupersede(d: Decision): void {
+  amendFor.value = ''
+  supersedeFor.value = d.id
+  supersedeTarget.value = ''
+}
+async function doSupersede(d: Decision): Promise<void> {
+  const target = String(supersedeTarget.value || '').trim()
+  if (!target) return
+  busy.value = true
+  try {
+    const r: any = await (window as any).tegula.decisionSupersede(d.id, target)
+    if (r?.ok) {
+      emit('notify', r.message || `已用 ${target} 取代 ${d.id}`, 'success')
+      supersedeFor.value = ''
+      supersedeTarget.value = ''
+      await refresh()
+    } else {
+      emit('notify', r?.error || '取代失败', 'error')
+    }
+  } catch (e: any) {
+    emit('notify', '取代异常：' + (e?.message || e), 'error')
+  } finally {
+    busy.value = false
+  }
+}
+function amendCandidates(d: Decision): Decision[] {
+  return items.value.filter((x) => x.id !== d.id
+    && !isNewFileDecision(x.id)
+    && x.状态 === '有效')
+}
+function openAmend(d: Decision): void {
+  supersedeFor.value = ''
+  amendFor.value = d.id
+  amendTarget.value = ''
+  amendPart.value = ''
+}
+async function doAmend(d: Decision): Promise<void> {
+  const target = String(amendTarget.value || '').trim()
+  const part = String(amendPart.value || '').trim()
+  if (!target || !part) return
+  busy.value = true
+  try {
+    const r: any = await (window as any).tegula.decisionAmend(d.id, target, part)
+    if (r?.ok) {
+      emit('notify', r.message || `${d.id} 已被 ${target} 部分修正`, 'success')
+      amendFor.value = ''
+      amendTarget.value = ''
+      amendPart.value = ''
+      await refresh()
+    } else {
+      emit('notify', r?.error || '修正失败', 'error')
+    }
+  } catch (e: any) {
+    emit('notify', '修正异常：' + (e?.message || e), 'error')
+  } finally {
+    busy.value = false
+  }
+}
+// `已取代` 不在这里：它必须同时写“被哪条取代”，只走“取代…”那一个入口。
+const STATUSES = ['待审批', '有效', '已撤销', '已过期', '已合并']
 
 /**
  * 「待审批提醒」开关（2026-12-09 · 卡 bc08cefc）。
@@ -365,6 +448,8 @@ function badgeOf(s: string): 'ok' | 'revoked' | 'merged' | 'neutral' | 'pending'
   if (s === '有效') return 'ok'
   if (s === '已撤销') return 'revoked'
   if (s === '已合并') return 'merged'
+  if (s === '已取代') return 'merged'
+  if (s === '已过期') return 'neutral'
   return 'neutral'
 }
 
@@ -821,7 +906,7 @@ onUnmounted(() => {
         <div
           v-else
           data-dec="card"
-          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_260px] items-center gap-3 border-b border-[#f0eef6] px-4 py-3 transition-colors first:rounded-t-[14px] last:rounded-b-[14px] last:border-b-0 hover:bg-[var(--ui-muted)]"
+          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_300px] items-center gap-3 border-b border-[#f0eef6] px-4 py-3 transition-colors first:rounded-t-[14px] last:rounded-b-[14px] last:border-b-0 hover:bg-[var(--ui-muted)]"
           :class="[
             d.状态 === '有效' ? '' : 'bg-[var(--ui-muted)]',
             selected.includes(d.id) ? 'bg-[var(--ui-accent)]' : '',
@@ -846,6 +931,14 @@ onUnmounted(() => {
               class="truncate text-[14px] font-semibold leading-[1.5]"
               :class="d.状态 === '已撤销' ? 'line-through opacity-60' : d.状态 === '已合并' ? 'opacity-75' : ''"
             >{{ d.内容 }}</div>
+            <div v-if="d.被取代 || d.取代" data-dec="supersede-link" class="mt-1 truncate text-[11px] text-[var(--ui-muted-foreground)]">
+              <span v-if="d.被取代">已被 <b class="font-mono">{{ d.被取代 }}</b> 取代</span>
+              <span v-if="d.取代" class="ml-2">取代了 <b class="font-mono">{{ d.取代 }}</b></span>
+            </div>
+            <div v-if="d.被修正 || d.修正" data-dec="amend-link" class="mt-1 truncate text-[11px] text-[var(--ui-muted-foreground)]">
+              <span v-if="d.被修正">已被 <b class="font-mono">{{ d.被修正 }}</b> 修正：{{ d.被修正部分 }}</span>
+              <span v-if="d.修正" class="ml-2">修正了 <b class="font-mono">{{ d.修正 }}</b>：{{ d.修正部分 }}</span>
+            </div>
             <div class="mt-1 truncate text-[11.5px] text-[var(--ui-muted-foreground)]">
               <span class="rounded bg-[var(--ui-muted)] px-1 py-px font-mono text-[10.5px] text-[var(--ui-primary)]">{{ d.id }}</span>
               <span class="mx-1 opacity-50">·</span>{{ d.日期 }}
@@ -907,10 +1000,47 @@ onUnmounted(() => {
               </template>
               <Button v-if="canOpenWork(d)" variant="primary" size="sm" data-dec="open-work" @click="openWork([d])">开施工单</Button>
               <span v-else-if="d.work?.cardIds?.length" class="mr-1 text-[11px] text-[var(--ui-muted-foreground)]">已关联 {{ d.work.cardIds.length }} 张卡</span>
+              <Button v-if="!isNewFileDecision(d.id) && d.状态 !== '已取代'" variant="outline" size="sm" data-dec="supersede" @click="openSupersede(d)">取代…</Button>
+              <Button v-if="!isNewFileDecision(d.id) && d.状态 === '有效'" variant="outline" size="sm" data-dec="amend" @click="openAmend(d)">修正…</Button>
               <Button variant="outline" size="sm" data-dec="edit" @click="startEdit(d)">编辑</Button>
               <Button variant="outline" size="sm" data-dec="delete" @click="askDelete(d)">删除</Button>
             </template>
           </div>
+        </div>
+        <div
+          v-if="supersedeFor === d.id"
+          data-dec="supersede-panel"
+          class="flex flex-wrap items-center gap-1.5 border-b border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-2 text-[11px] last:rounded-b-[14px] last:border-b-0"
+        >
+          <span class="text-[var(--ui-muted-foreground)]">用哪条新决定取代 {{ d.id }}？旧记录只改状态与“被取代”，正文不改。</span>
+          <select
+            v-model="supersedeTarget"
+            data-dec="supersede-target"
+            class="h-[26px] rounded-[7px] border border-[var(--ui-border)] bg-[var(--ui-card)] px-2 text-[11.5px] text-[var(--ui-foreground)]"
+          >
+            <option value="">选一条…</option>
+            <option v-for="o in supersedeCandidates(d)" :key="o.id" :value="o.id">{{ o.id }} · {{ String(o.内容 || '').slice(0, 40) }}</option>
+          </select>
+          <Button variant="primary" size="sm" data-dec="supersede-confirm" :disabled="!supersedeTarget || busy" @click="doSupersede(d)">确认取代</Button>
+          <Button variant="ghost" size="sm" data-dec="supersede-cancel" @click="supersedeFor = ''">取消</Button>
+        </div>
+        <div
+          v-if="amendFor === d.id"
+          data-dec="amend-panel"
+          class="flex flex-wrap items-center gap-1.5 border-b border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-2 text-[11px] last:rounded-b-[14px] last:border-b-0"
+        >
+          <span class="text-[var(--ui-muted-foreground)]">只推翻 {{ d.id }} 的哪一部分？旧记录状态仍是“有效”，正文不改。</span>
+          <Input v-model="amendPart" data-dec="amend-part" class="w-[180px]" placeholder="例如：只推翻第 2 条" />
+          <select
+            v-model="amendTarget"
+            data-dec="amend-target"
+            class="h-[26px] rounded-[7px] border border-[var(--ui-border)] bg-[var(--ui-card)] px-2 text-[11.5px] text-[var(--ui-foreground)]"
+          >
+            <option value="">用哪条新决定修正…</option>
+            <option v-for="o in amendCandidates(d)" :key="o.id" :value="o.id">{{ o.id }} · {{ String(o.内容 || '').slice(0, 40) }}</option>
+          </select>
+          <Button variant="primary" size="sm" data-dec="amend-confirm" :disabled="!amendTarget || !amendPart.trim() || busy" @click="doAmend(d)">确认修正</Button>
+          <Button variant="ghost" size="sm" data-dec="amend-cancel" @click="amendFor = ''">取消</Button>
         </div>
       </template>
     </div>
@@ -937,4 +1067,3 @@ onUnmounted(() => {
     />
   </div>
 </template>
-

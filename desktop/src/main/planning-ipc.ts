@@ -4,6 +4,7 @@
  */
 import { guardedHandle } from './guarded-ipc'
 import { approvePlanningArtifact, approveSoftQuestions, getPlanningOverview, getPlanningSummaries } from './data/planning'
+import { loadIbis } from './data/ibis'
 
 export function registerPlanningIpcHandlers(): void {
   guardedHandle('planning:overview', (_event: any, project: string) => {
@@ -20,5 +21,9 @@ export function registerPlanningIpcHandlers(): void {
   // 用户点“标记模型题已复核”：只改 soft.json 的 reviewed，不改题目（B1）
   guardedHandle('planning:approveSoft', (_event: any, project: string) => {
     return approveSoftQuestions(String(project || ''))
+  })
+  // S-01 IBIS 第一版（2026-12-13）：只读议题文件，列表展示；不做图、不在界面里改。
+  guardedHandle('ibis:list', (_event: any, project: string) => {
+    return loadIbis(String(project || ''))
   })
 }

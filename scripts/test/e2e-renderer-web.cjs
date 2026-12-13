@@ -540,6 +540,10 @@ function main() {
       // 2026-10-31：外观“阴影”档下，决策页的卡片与按钮都要浮起来（此前只有老 .card 会变）
       ['决策', '', 'decisions-shadow', 'decshadow'],
       ['决策', '', 'decisions-act', 'decact'],
+      // 2026-12-13（S-02 ADR）：决策行的“取代…”入口与选择条 —— 取代是两头写，不是裸改状态。
+      ['决策', '', 'decisions-supersede', 'decsup'],
+      // 2026-12-13（S-02 amended）：部分推翻 —— 写清“哪一部分”，旧状态仍是有效。
+      ['决策', '', 'decisions-amend', 'decamend'],
       // 2026-10-14 任务卡右键菜单（第 ④ 步第二单）：换 reka-ui ContextMenu 后的成品长相
       ['看板', '列视图', 'ctx-menu', 'ctxmenu'],
       // 2026-10-31：任务预览弹窗此前**没有截图证据**（拆分浮层刀时最容易只剩 DOM 断言）。
@@ -621,6 +625,9 @@ function main() {
       ['看板', '信息卡墙', 'board-cards-no-blocker-badge', 'nobadge'],
       // 2026-12-05（抄 WorkBuddy 规划入口）：规划弹窗的「靶子两问」
       ['项目', '主从', 'plan-dialog', 'plandlg'],
+      // 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：
+      // 同一个弹窗的第 4 个模式“生成规划文档”—— 不再另开一条直发路径。
+      ['项目', '主从', 'plan-artifact', 'planart'],
       // 2026-12-05：规划备忘卡详情里的「方案拷问」条（与列表同一判定，卡面只读标红）。
       ['看板', '列视图', 'plan-memo-card', 'planmemocard'],
       // 2026-11-12：核心判词输入框 —— 已于 2026-11-14 **整块拆除**
@@ -842,6 +849,40 @@ function main() {
   if (decF) decF.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
   if (decF) decF.click()
   await sleep(500)` : ''}
+  ${extra === 'decsup' ? `
+  // 2026-12-13：S-02 ADR —— 点第一行的“取代…”，把“选新决定 + 确认取代”那条拍下来。
+  // 决策列表是异步加载的：等按钮真出现再点，别拍一张“什么都没发生”的图。
+  let supBtn = null
+  for (let i = 0; i < 16 && !supBtn; i++) {
+    await sleep(250)
+    supBtn = document.querySelector('[data-dec="supersede"]')
+  }
+  if (supBtn) {
+    supBtn.scrollIntoView({ block: 'center' })
+    supBtn.click()
+    for (let i = 0; i < 12 && !document.querySelector('[data-dec="supersede-panel"]'); i++) await sleep(200)
+  }
+  await sleep(300)
+` : ''}
+  ${extra === 'decamend' ? `
+  // 2026-12-13：S-02 amended —— 点“修正…”，填“哪一部分”，拍选择条。
+  let amendBtn = null
+  for (let i = 0; i < 16 && !amendBtn; i++) {
+    await sleep(250)
+    amendBtn = document.querySelector('[data-dec="amend"]')
+  }
+  if (amendBtn) {
+    amendBtn.scrollIntoView({ block: 'center' })
+    amendBtn.click()
+    for (let i = 0; i < 12 && !document.querySelector('[data-dec="amend-panel"]'); i++) await sleep(200)
+    const part = document.querySelector('[data-dec="amend-part"]')
+    if (part) {
+      part.value = '只推翻第 2 条'
+      part.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  }
+  await sleep(300)
+` : ''}
   ${extra === 'askans' ? `
   // 随问（2026-10-22 · 03 任务一）：点一个常用问题，把"问出来的答案"拍下来
   const chip = all('.ask-view .ask-chip').find((x) => (x.textContent || '').trim() === '欠着什么')
@@ -1283,6 +1324,17 @@ function main() {
   if (dlg) dlg.scrollTo(0, 0)
   await sleep(300)
 ` : ''}
+  ${extra === 'planart' ? `
+  // 2026-12-13：同一个弹窗的第 4 个模式“生成规划文档”—— 看看它长什么样、还逼不逼填两问。
+  const planBtn2 = all('button').find((b) => /让 DSH 做规划/.test(b.textContent || ''))
+  if (planBtn2) planBtn2.click()
+  await sleep(900)
+  const artRadio = document.querySelector('[data-plan-send] input[value="artifact"]')
+  if (artRadio) { artRadio.click(); await sleep(450) }
+  const artDlg = document.querySelector('[data-plan-send]')
+  if (artDlg) artDlg.scrollTo(0, 0)
+  await sleep(300)
+` : ''}
   ${extra === 'smapview' ? `
   // 造两条真数据：一条“结构大改已过期”（要看到橙字理由），一条“待签字的提议”
   if (window.__fcTest && window.__fcTest.setPolicies) {
@@ -1613,7 +1665,7 @@ function main() {
     const next = () => {
       if (n >= CASES.length) return done()
       const [page, view, name, extra, vtBudget] = CASES[n++]
-      fs.writeFileSync(harnessPath, harness(driver(page, view, extra), ACK_SEED + VER_SEED), 'utf-8')
+    fs.writeFileSync(harnessPath, harness(driver(page, view, extra), ACK_SEED + VER_SEED + 'window.__FC_SHOT=true;\n'), 'utf-8')
       const shotProf = mkProfile('fc-shot-')
       const png = path.join(outDir, name + '.png')
       // ⚠ 先删旧图再拍：判据是“这张图是**这次**拍出来的”，不是“目录里有这么个文件”。

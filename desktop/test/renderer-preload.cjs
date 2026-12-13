@@ -456,6 +456,44 @@ const store = {
   ],
 }
 
+// 2026-12-13：截图专用 —— 顶部“N 个文件无法解析”红灯是断言夹具故意造的，
+// 拍进 README 会像产品坏了。只在 __FC_SHOT 时清掉；断言流程照旧保留。
+if (typeof window !== 'undefined' && window.__FC_SHOT) store.parseErrors = []
+
+// 2026-12-13：截图对外公开 —— 真实项目名/决策不进 README。
+// 只在 __FC_SHOT 时换成演示数据；断言流程（含“司天”筛选）照旧用原夹具。
+if (typeof window !== 'undefined' && window.__FC_SHOT) {
+  store.memory = [
+    {
+      id: 'demo-inc-1', type: '事故', scope: '', project: 'demo',
+      time: '2026-12-01T10:00:00+08:00', status: '有效', impact: '高',
+      claim: '改完界面必须出真截图并自己看过：DOM 全绿不等于好看。',
+      title: '界面改完要出图', summary: '截图 + read_image 才算验收。',
+      confidence: 0.9, importance: 5, pinned: true, legacy: false,
+      evidence: '只读 DOM / CSS 就断言“好看了”，那是猜。',
+      file: 'memory/demo/a.md', tags: ['界面'],
+    },
+    {
+      id: 'demo-lesson-1', type: '纪律', scope: '跨项目', project: '跨项目',
+      time: '2026-12-02T10:00:00+08:00', status: '有效', impact: '高',
+      claim: '断言只增不减；新增断言必须做反例，注入坏值确认变红再还原。',
+      title: '断言与反例', summary: '不做反例的断言，不知道会不会红。',
+      confidence: 0.9, importance: 5, pinned: true, legacy: false,
+      evidence: '跑过不等于绿；绿要看到 n / 0。',
+      file: 'memory/demo/b.md', tags: ['纪律'],
+    },
+    {
+      id: 'demo-lesson-2', type: '教训', scope: '', project: 'demo',
+      time: '2026-12-03T10:00:00+08:00', status: '待审批', impact: '中',
+      claim: '任务数据与代码分家：task-data 不进 git，代码里不要写真实项目名。',
+      title: '数据与代码分家', summary: '公开仓库只放代码与演示数据。',
+      confidence: 0.8, importance: 4, pinned: false, legacy: false,
+      evidence: 'docs/ 含真实项目名与本机路径，所以不入库。',
+      file: 'memory/demo/c.md', tags: ['数据'],
+    },
+  ]
+}
+
 function rec(name, args) {
   store.calls.push({ name, args: JSON.parse(JSON.stringify(args || [])) })
 }
@@ -666,6 +704,18 @@ const projectMemoryStore = {
     project: 'python-workspace', name: 'Python工作区', status: '草稿', updated: '2026-12-11', review: '',
     text: '# Python工作区 · 项目记忆\n\n## 项目档案\n\n- **仓库**：`E:/CODE/CangKu/Python_Workspace`（读不到：不在本机或路径变了）\n- **状态**：档案薄——全群只有 registry 一行\n\n## 是什么\n\n- **使命**：自用脚本存放点。\n\n## 现在到哪\n\n- 没有找到执行日志（不是“没干过”，是日志没写）。\n\n## 不能碰\n\n方针里没有写边界（这是缺，不是“什么都能碰”）。\n\n## 下一步\n\n- 没有明确下一步。不要替项目编一个。\n',
   },
+}
+
+// 2026-12-13：截图对外公开 —— 项目记忆夹具里还留着旧定位，换掉再拍。
+// 断言流程用原夹具；只有 __FC_SHOT 时替换。
+if (typeof window !== 'undefined' && window.__FC_SHOT && projectMemoryStore['fangcun-base']) {
+  const p = projectMemoryStore['fangcun-base']
+  p.text = p.text
+    .replace(
+      '**本地优先的多 Agent 任务收口台。** 把任务、执行日志、项目方针对齐到同一个入口。',
+      '**本地优先的项目全周期管理台。** 项目从立项、决策、施工到验收，都有证据。',
+    )
+    .replace('0.9.23', '0.9.27')
 }
 
 contextBridge.exposeInMainWorld('tegula', {
@@ -3695,6 +3745,44 @@ contextBridge.exposeInMainWorld('tegula', {
     }
     return { ok: true, items }
   },
+  // S-01 IBIS 第一版（2026-12-13）：只读议题文件；夹具给 demo 两条议题（含嵌套）。
+  ibisList: (project) => {
+    const pid = String(project || '')
+    rec('ibisList', [pid])
+    return {
+      project: pid,
+      exists: pid === 'demo',
+      file: '议题/' + pid + '.md',
+      problems: [],
+      issues: pid === 'demo' ? [
+        {
+          id: 'I-001', title: '规划功能该产出什么', parent: '', status: '已答', source: '用户原话',
+          positions: [
+            {
+              id: 'P-001', title: '一份能读的规划文档 + 问卷', status: '采纳',
+              arguments: [
+                { stance: 'pro', text: '文档能解释目标 / 里程碑 / 验收' },
+                { stance: 'con', text: '生成要开一次 DSH 会话' },
+              ],
+            },
+            {
+              id: 'P-002', title: '阶段卡 + 规划备忘卡', status: '否决',
+              arguments: [{ stance: 'con', text: '用户说卡说明不了什么' }],
+            },
+          ],
+        },
+        {
+          id: 'I-002', title: '人工决定写在哪', parent: 'I-001', status: '已答', source: '用户原话',
+          positions: [
+            {
+              id: 'P-003', title: '读 task-data/决定.md', status: '采纳',
+              arguments: [{ stance: 'pro', text: '13 条新决定都在这' }],
+            },
+          ],
+        },
+      ] : [],
+    }
+  },
   planningApprove: (project) => {
     const pid = String(project || '')
     rec('planningApprove', [pid])
@@ -3824,8 +3912,12 @@ contextBridge.exposeInMainWorld('tegula', {
   // ⚠ 2026-10-14：三条各自带上“项目”（含一条刻意留空）—— 项目筛选与项目字段的断言靠它
   decisionList: () => {
     rec('decisionList')
-    const rows = [
-      { id: 'D-001', 内容: '司天不发版，唯一目标=标注+导出真图', 日期: '2026-10-11', 状态: '有效', 项目: '司天', 出处: '10-11 09:42 四答定调②', 备注: '', 更新: '' },
+    const rows = window.__FC_SHOT ? [
+      { id: 'D-001', 内容: '演示项目先做主线，不铺第二摊', 日期: '2026-10-11', 状态: '有效', 项目: 'demo', 出处: '演示数据', 备注: '', 更新: '', 修正: '', 被修正: 'D-003', 修正部分: '', 被修正部分: '演示数据：只推翻第 2 条' },
+      { id: 'D-002', 内容: '旧路线：先堆功能再收敛', 日期: '2026-09-14', 状态: '已撤销', 项目: 'demo', 出处: '演示数据', 备注: '被新路线取代', 更新: '' },
+      { id: 'D-003', 内容: '演示规划整包一次交齐', 日期: '2026-10-12', 状态: '已合并', 项目: 'demo', 出处: '演示数据', 备注: '并入演示计划', 更新: '' },
+    ] : [
+      { id: 'D-001', 内容: '司天不发版，唯一目标=标注+导出真图', 日期: '2026-10-11', 状态: '有效', 项目: '司天', 出处: '10-11 09:42 四答定调②', 备注: '', 更新: '', 修正: '', 被修正: 'D-003', 修正部分: '', 被修正部分: '演示数据：只推翻第 2 条' },
       { id: 'D-002', 内容: '启动台死因 10-14 前裁决', 日期: '2026-09-14', 状态: '已撤销', 项目: '绒花墨坊', 出处: '台账 #4', 备注: '被 10-12 快照复盘取代', 更新: '' },
       { id: 'D-003', 内容: '方寸 AI 规划整包一次交齐', 日期: '2026-10-12', 状态: '已合并', 出处: '12:21 群指令', 备注: '并入 10-14 交付计划', 更新: '' },
     ]
