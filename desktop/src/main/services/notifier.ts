@@ -50,6 +50,9 @@ import { detectAgentTargets } from './agents'
 // 记忆待审批（2026-11-25）：通知必须由**主进程**发，不能再靠渲染层 10s 轮询 ——
 // 窗口缩到托盘/后台时 Chromium 会把定时器节流到分钟级，用户看到的就是"很久才弹"。
 import * as memoryService from './memory'
+// 记忆缺口推送（2026-12-14 · 记忆三刀 C）：复核超期 / 项目记忆页缺页或过期，按项目推给用户。
+// 只取“当前缺口”；推送在本文件（通知只许 notifier 发 —— `check-notify-types.cjs` 钉着）。
+import { collectMemoryGaps } from './memoryGaps'
 import { getPref } from './prefs'
 // 本地/远程版本比大小（2026-12-06）：通知中心里的更新提醒是持久化的，装上新版后
 // 旧那条不会自己消失，必须在推送与开机两处按版本号清掉。
@@ -58,6 +61,15 @@ import { isNewerVersion } from '../../shared/updateBoot'
 let timer: NodeJS.Timeout | null = null
 /** 记忆待审批专用快轮询（2026-11-25）。不复用 60s 主扫描：用户等的是"一分钟内"以内。 */
 let memoryTimer: NodeJS.Timeout | null = null
+/**
+ * 记忆缺口（复核超期 / 项目记忆页三态）低频扫描（2026-12-14 · 记忆三刀 C）。
+ *
+ * 为什么单独一档 1 小时：这两类缺口不是分钟级变化，而 `scanEntries()` 要逐个读
+ * `memory/` 下的文件；挂进 60s 主扫描等于每小时白读 60 遍。
+ * 同一缺口由 `memoryGaps.syncMemoryGapNotifications()` 的指纹去重，只弹一次。
+ */
+let memoryGapTimer: NodeJS.Timeout | null = null
+export const MEMORY_GAP_SCAN_MS = 60 * 60 * 1000
 let running = false
 let lastScanAt: string | null = null
 /** 测试注入：跳过系统通知 */
@@ -712,6 +724,104 @@ export function syncProjectMemoryDraftNotifications(): { created: number; resolv
   return scanProjectMemoryDrafts()
 }
 
+// ── 9.6 记忆缺口：复核超期 / 项目记忆页缺页或过期（2026-12-14 · 记忆三刀 C）────
+//
+// 用户原话（2026-12-14）：“什么时候方寸记忆真有用了，模型能记住东西了，方寸能规划项目了，再说。”
+// 这一节只做**可枚举**的两种缺，且只推给人（通知中心），不在会话里插话：
+//   ① 有效记忆里 `复核` 超 180 天没核 → 按项目计数；
+//   ② 项目记忆页 缺页 / 过期（>30 天没核实）。
+// 页的“草稿”不在这里：2026-12-13 已有 `project-memory-draft` 聚合通知，同一件事不许两种通知。
+//
+// 同一缺口只弹一次：指纹 = 当前条数 / 页状态；状态没变 → 不重推（也不刷 updatedAt），
+// 状态变了 → 先清这个项目的旧条目再推新的一条；缺口消失 → 自动消解。
+
+/** 复核周期的文案值：从 memory 模块取同一常数，改一处两边一起变（别在文案里写死 180） */
+const REVIEW_DAYS_LABEL = memoryService.REVIEW_DAYS
+
+/** 这个 (type, 项目) 在面板里是否已经是同一状态（key 相同） */
+function gapAlreadyShown(type: string, project: string, key: string): boolean {
+  const rows = notifications.listNotifications().filter(
+    (n) => n.type === type && n.sourceId === project,
+  )
+  return rows.length > 0 && rows.every((n) => String(n.key || '') === key)
+}
+
+/** 状态变了：清掉这个项目的旧条目，避免叠成两条 */
+function clearGapOf(type: string, project: string): number {
+  return notifications.resolveNotifications(type, project)
+}
+
+export function syncMemoryGapNotifications(now: number = Date.now()): {
+  created: number
+  resolved: number
+  gaps: number
+  error?: string
+} {
+  const scan = collectMemoryGaps(now)
+  // 读不到 ≠ 没有缺口：不推也不消解，留待下一拍（与记忆待审批同一口径）
+  if (scan.error) {
+    appLog.warn('notifier', '记忆缺口扫描失败，本次不动通知：' + scan.error)
+    return { created: 0, resolved: 0, gaps: 0, error: scan.error }
+  }
+
+  let created = 0
+  let resolved = 0
+  const reviewProjects = new Set<string>()
+  const pageProjects = new Set<string>()
+
+  // ① 复核超期（按项目一条，key 带条数：条数变了才再提醒）
+  for (const g of scan.gaps) {
+    if (g.kind !== 'review-overdue') continue
+    reviewProjects.add(g.project)
+    const key = `over:${g.count}`
+    if (gapAlreadyShown('memory-review-overdue', g.project, key)) continue
+    clearGapOf('memory-review-overdue', g.project)
+    if (push({
+      type: 'memory-review-overdue', level: 'warning', owner: 'user', osNotify: false,
+      title: `${g.name}：${g.count} 条记忆超 ${REVIEW_DAYS_LABEL} 天没复核`,
+      body: `${g.detail} —— 去记忆页确认还成立吗（改了“复核”日期就不再提醒）`,
+      sourceId: g.project,
+      key,
+      project: g.project,
+    })) created++
+  }
+  for (const n of notifications.listNotifications()) {
+    if (n.type === 'memory-review-overdue' && !reviewProjects.has(String(n.sourceId || ''))) {
+      resolved += notifications.resolveNotifications(n.type, n.sourceId)
+    }
+  }
+
+  // ② 项目记忆页：缺页 / 过期（草稿交给已有的 project-memory-draft）
+  for (const g of scan.gaps) {
+    if (g.kind !== 'page-missing' && g.kind !== 'page-stale') continue
+    pageProjects.add(g.project)
+    const key = g.kind === 'page-stale' ? 'page:stale' : 'page:missing'
+    if (gapAlreadyShown('project-memory-gap', g.project, key)) continue
+    clearGapOf('project-memory-gap', g.project)
+    const title = g.kind === 'page-missing'
+      ? `${g.name}：还没有项目记忆页`
+      : `${g.name}：项目记忆页很久没核实`
+    const body = g.kind === 'page-missing'
+      ? '这是缺，不是“没有历史”。项目页 → 记忆 → 生成草稿，或让 agent 补'
+      : `${g.detail} —— 30 天前的“现在到哪”基本不能信，去核对一遍`
+    if (push({
+      type: 'project-memory-gap', level: 'info', owner: 'user', osNotify: false,
+      title,
+      body,
+      sourceId: g.project,
+      key,
+      project: g.project,
+    })) created++
+  }
+  for (const n of notifications.listNotifications()) {
+    if (n.type === 'project-memory-gap' && !pageProjects.has(String(n.sourceId || ''))) {
+      resolved += notifications.resolveNotifications(n.type, n.sourceId)
+    }
+  }
+
+  return { created, resolved, gaps: scan.gaps.length }
+}
+
 // ── 10. 日志过了保留期还没清（2026-11-11）─────────────────────────────────
 // 「清理超期」这个按钮一直**要人主动去点**；过了 retain_until 还挂在“已完成”里的日志，
 // 没人提醒就会一直占着面板。口径：只提「已完成 **且** retain_until 已过」。
@@ -957,6 +1067,18 @@ export function startScanner(intervalMs = 60000): void {
     }, 5000)
     if (typeof memoryTimer.unref === 'function') memoryTimer.unref()
   }
+  // 记忆缺口（记忆三刀 C）：1 小时一拍 + 启动后 20s 先跑一次（当天就能看到，不用等满一小时）
+  if (!memoryGapTimer) {
+    const run = (): void => {
+      try { syncMemoryGapNotifications() } catch (e: any) {
+        appLog.warn('notifier', '记忆缺口扫描失败：' + (e?.message || e))
+      }
+    }
+    memoryGapTimer = setInterval(run, MEMORY_GAP_SCAN_MS)
+    if (typeof memoryGapTimer.unref === 'function') memoryGapTimer.unref()
+    const first = setTimeout(run, 20000)
+    if (typeof first.unref === 'function') first.unref()
+  }
 }
 
 export function stopScanner(): void {
@@ -967,6 +1089,10 @@ export function stopScanner(): void {
   if (memoryTimer) {
     clearInterval(memoryTimer)
     memoryTimer = null
+  }
+  if (memoryGapTimer) {
+    clearInterval(memoryGapTimer)
+    memoryGapTimer = null
   }
   closeMemoryOsNotification()
 }

@@ -74,6 +74,9 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     // 2026-12-13（用户：“项目记忆变草稿了也不提醒我”）：项目记忆页改回草稿，
     // 通过权在用户手里；它与原子记忆的“待审批”是两类东西，不并进记忆待审批。
     'project-memory-draft': { icon: 'approve', label: '项目记忆待通过', glyph: '页' },
+    // 2026-12-14 · 记忆三刀 C：可枚举的记忆缺口（复核超期 / 项目记忆页缺页或过期）
+    'memory-review-overdue': { icon: 'approve', label: '记忆该复核', glyph: '核' },
+    'project-memory-gap': { icon: 'approve', label: '项目记忆缺页', glyph: '页' },
   }
   const ncOpen = ref(false)
   const ncReady = ref(false)
@@ -324,6 +327,8 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     // 2026-12-10（卡 bc08cefc）：决策待审批 → 决策页「待审批」那一列
     if (t === 'decision-pending') return '去决策页审批'
     if (t === 'project-memory-draft') return '去通过项目记忆'
+    if (t === 'memory-review-overdue') return '去记忆页复核'
+    if (t === 'project-memory-gap') return '去补项目记忆'
     return null
   }
 
@@ -366,6 +371,8 @@ export function useNotifications(ctx: UseNotificationsOptions) {
       else ctx.navigateTo('memory')
       return
     }
+    // 2026-12-14 · 记忆三刀 C：缺口都落在记忆页（复核那一列 / 项目记忆页）
+    if (t === 'memory-review-overdue' || t === 'project-memory-gap') { ctx.navigateTo('memory'); return }
     if (t === 'parse-error') { ctx.showParseErrors(); return }
     if (t === 'backup-failed' || t === 'update-downloaded' || t === 'update-available') { ctx.openSettings(); return }
     // 2026-11-11：草案 → 作战计划（sourceId 是草案文件名，项目名就是它的前缀）
