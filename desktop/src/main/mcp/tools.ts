@@ -15,6 +15,10 @@ import * as ideasService from '../services/ideas'
 import type { Task } from '../data'
 import { appendTrace } from '../llm/trace'
 import { buildExternalUsageRecord, isUsageReportOk } from '../../shared/usageReport'
+// 代码事实（2026-12-14 · 卡 `1213-方寸还在丢东西--记不住项目司-e2df34de`）：
+// 上一棒顺着**未提交的重写**做错了两小时。`fangcun_context`（插件）要读得到
+// “HEAD 是哪版、工作区脏不脏”，所以它必须是 MCP 工具表里的一等只读口。
+import { gitFactsOfProject } from '../services/gitFacts'
 // 开工拷问（2026-11-28）：进「进行中」/「待验收」前必须写全 5 答。判法只有一份，在 shared。
 // 收工闸（2026-11-29）：待验收要有结果记录。同一份判法。
 // ⚠ 「在制上限」那道闸 2026-11-29 暮雨否掉并撤回 —— 进行中几张是工作习惯，产品不该硬拦。
@@ -503,6 +507,23 @@ export const MCP_TOOLS: MCPTool[] = [
     name: 'find_blockers',
     description: 'Find tasks with blocking dependencies',
     inputSchema: { type: 'object', properties: {} },
+  },
+  // 代码事实（2026-12-14 · 卡 `1213-方寸还在丢东西--记不住项目司-e2df34de`）。
+  // 司天两小时的事故：卡上写着“已修”，磁盘上却是**未提交重写**，接手者顺着它做错方向。
+  // 所以把“HEAD 是哪版 / 工作区脏几个文件”变成 agent 能直接问的事实。
+  {
+    name: 'git_facts',
+    description: 'Read-only code facts for a project: HEAD sha + last commit subject + dirty working-tree file count. '
+      + 'Use it before trusting a card that says "fixed" -- the implementation on disk may be an uncommitted rewrite. '
+      + 'When the project has no registered repo, is not a git repo, or git fails, it returns ok:false with a reason '
+      + '(never dirtyCount 0 -- "unreadable" is not "clean").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project ID (from list_projects)' },
+      },
+      required: ['project'],
+    },
   },
   // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：项目级「在等谁」的写口。
   // 只写 flags.yaml 的关系行，**不碰卡状态、不自动解旗**（旗是用户可解的；
@@ -1931,6 +1952,28 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
     case 'find_blockers': {
       const blockers = tasks.getBlockerChains()
       return { content: [{ type: 'text', text: JSON.stringify(blockers, null, 2) }] }
+    }
+
+    /**
+     * 代码事实（2026-12-14 · 卡 `1213-方寸还在丢东西--记不住项目司-e2df34de`）。
+     *
+     * 只读、只跑 git 查询；读不到就 `ok:false` + reason。
+     * `dirtyCount` 在 `ok:false` 时恒为 -1 —— 不回 0：0 是“工作区干净”的断言，
+     * 把“读不到”说成“干净”正是司天那两小时的病灶。
+     */
+    case 'git_facts': {
+      const id = String(args.project || '').trim()
+      if (!id) {
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'project 必填（先确认是哪个项目）' }) }],
+          isError: true,
+        }
+      }
+      // handleMCPToolCall 本身不是 async（只有 arch_generate 之类才走 Promise 分支），
+      // 所以这里返回 Promise：协议层 handler 认得 thenable，会照常 await 后回包。
+      return gitFactsOfProject(id).then((facts) => ({
+        content: [{ type: 'text', text: JSON.stringify(facts, null, 2) }],
+      }))
     }
 
     /**
