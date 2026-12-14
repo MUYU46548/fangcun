@@ -597,6 +597,8 @@ function main() {
       ['看板', '列视图', 'questionnaire-opinion', 'qnopinion'],
       // 2026-12-14（拆组件第四刀）：输入框（改一句/反问/作废）抽成 QnEditBox 后的样子。
       ['看板', '列视图', 'questionnaire-edit', 'qnedit'],
+      // 2026-12-14（拆组件第五刀）：整卷视图（一叠题卡）—— 两处题面已共用 QnQuestion。
+      ['看板', '列视图', 'questionnaire-all', 'qnall'],
       // 2026-12-01：需求锁定书（已批准卷 → 已锁定 / 未决分开的下游依据）
       ['看板', '列视图', 'questionnaire-lock', 'qnlock'],
       // 2026-11-08：日志「关联任务」候选按项目分组（暮雨：“实战中就是不可用”那一条的成品）。
@@ -1572,6 +1574,18 @@ function main() {
   const ed = all('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('改一句') >= 0)
   if (ed) ed.click()
   await sleep(400)
+` : ''}
+  ${extra === 'qnall' ? `
+  // 2026-12-14（拆组件第五刀）：开问卷 → 点第一卷 → 切“整卷”—— 拍题卡流。
+  const qbtnA = all('#bar button, #views button').find((b) => (b.textContent || '').indexOf('问卷') >= 0)
+  if (qbtnA) qbtnA.click()
+  await sleep(900)
+  const dA = document.querySelector('#qn-modal .qn-deck')
+  if (dA) dA.click()
+  await sleep(1200)
+  const allSeg = all('#qn-modal .qn-seg button').find((b) => (b.textContent || '').trim() === '整卷')
+  if (allSeg) allSeg.click()
+  await sleep(500)
 ` : ''}
   ${extra === 'helptab' ? `
   // 顶栏 ? 按钮 → 使用手册（它不在页签里，按文字点 '?'）

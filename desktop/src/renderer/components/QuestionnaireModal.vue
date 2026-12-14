@@ -115,103 +115,22 @@
               @close="extra = ''" @copy-prompt="copyPrompt" @copy-lock="copyLock" @open-lock-dir="openLockDir"
               @audit="doAudit" @audit-draft="(id: string, v: string) => (auditDraft[id] = v)" />
             <div v-else-if="view === 'all'" class="qn-all">
-              <div v-for="q in deck.parsed.questions" :key="q.id" class="qn-card"
-                :class="{ ans: isAnswered(q.id), askc: answers[q.id] && answers[q.id].kind === 'askback' }">
-                <div class="qc-hd"><span class="qc-id">{{ q.id }}</span><span class="qc-ask">{{ q.ask || q.nav }}</span></div>
-                <div v-if="q.look" class="qn-look">
-                  <button class="look-hd" @click="toggleLook(q.id)">
-                    <span class="arw" :class="{ open: lookOpen[q.id] }">▶</span>
-                    看一眼 · 不用懂名词，点开照着眼就行
-                  </button>
-                  <div v-if="lookOpen[q.id]" class="look-bd">{{ q.look }}</div>
-                </div>
-                <div v-if="q.prefilled" class="qn-note">这题答过 —— 沿用就打勾，变则改一句</div>
-                <div class="qn-opts">
-                  <button v-for="o in q.options" :key="o.k" class="qn-opt"
-                    :class="{ on: answers[q.id] && answers[q.id].kind === 'pick' && answers[q.id].k === o.k }"
-                    @click="pick(q.id, o.k)">
-                    <span class="kk">{{ o.k }}</span>
-                    <span class="txt"><b>{{ o.t }}</b><small v-if="o.d">{{ o.d }}</small></span>
-                  </button>
-                </div>
-                <div v-if="answers[q.id]" class="qn-state">
-                  {{ stateText(q.id) }}
-                  <!-- 回程（卡 20261107-004）：这条答案有没有对应的卡、卡现在什么状态 -->
-                  <span v-if="deliveryText(q.id)" class="qn-deliver" :class="{ bad: deliveryOf(q.id).status === 'rejected' }">
-                    · {{ deliveryText(q.id) }}
-                  </span>
-                  <button class="undo" @click="reset(q.id)">撤销这次操作</button>
-                </div>
-                <div class="qn-acts">
-                  <Button variant="ghost" size="tool" @click="mark(q.id, 'skip')">跳过</Button>
-                  <button class="danger" @click="mark(q.id, 'reject')">否决</button>
-                  <button class="ask" @click="startEdit(q.id, 'askback')">❗ 反问…</button>
-                  <Button variant="ghost" size="tool" @click="startEdit(q.id, 'amend')">改一句…</Button>
-                  <Button variant="ghost" size="tool" @click="mark(q.id, 'self')"
-                    title="这题以后不用再问方寸 —— 进题库黑名单，永不复问">你自判</Button>
-                  <Button variant="ghost" size="tool" v-if="answers[q.id] && answers[q.id].kind !== 'void'" @click="startVoid(q.id)">⌫ 作废…</Button>
-                </div>
-                <QnEditBox v-if="editing && editing.id === q.id" :kind="editing.kind" :seed="editText" :rows="2"
-                  @input="onEditInput" @confirm="commitEdit" @cancel="cancelEdit" />
-                <div class="qn-meta">
-                  <Button class="meta-t" variant="ghost" size="sm" @click="toggleMeta(q.id + '-src')">▸ 出处{{ metaOpen[q.id + '-src'] ? '：' + q.src : '' }}</Button>
-                  <Button class="meta-t" variant="ghost" size="sm" @click="toggleMeta(q.id + '-line')">▸ 验收线{{ metaOpen[q.id + '-line'] ? '：' + q.line : '' }}</Button>
-                </div>
-              </div>
+              <QnQuestion v-for="q in deck.parsed.questions" :key="q.id" mode="all" :q="q"
+                :answers="answers" :answered="isAnswered(q.id)" :editing="editing" :edit-text="editText"
+                :meta-open="metaOpen" :look-open="lookOpen" :state-text="stateText"
+                :delivery-text="deliveryText" :delivery-of="deliveryOf"
+                @pick="pick" @reset="reset" @toggle-meta="toggleMeta" @toggle-look="toggleLook"
+                @mark="mark" @start-edit="startEdit" @start-void="startVoid"
+                @edit-input="onEditInput" @edit-confirm="commitEdit" @edit-cancel="cancelEdit" />
             </div>
 
             <!-- 一次一题 -->
             <div v-else-if="currentQ" class="qn-one">
-              <div class="q-id">{{ currentQ.id }}</div>
-              <div class="q-ask">{{ currentQ.ask || currentQ.nav }}</div>
-              <div v-if="currentQ.prefilled" class="qn-note">这题答过 —— {{ currentQ.prefilledNote || '沿用就打勾，变则改一句' }}</div>
-              <div v-if="currentQ.look" class="qn-look">
-                <button class="look-hd" @click="toggleLook(currentQ.id)">
-                  <span class="arw" :class="{ open: lookOpen[currentQ.id] }">▶</span>
-                  看一眼 · 不用懂名词，点开照着眼就行
-                </button>
-                <div v-if="lookOpen[currentQ.id]" class="look-bd">{{ currentQ.look }}</div>
-              </div>
-              <!-- 我的意见（2026-11-15 暮雨：「不要只是给我看不懂的问题，这是方寸本身也存在的问题」）。
-                   卷子只给选项 = 把决策成本原样转嫁回用户。这一块把"我怎么想"摆出来：
-                   推荐哪一档、为什么、以及**我有没有把握**。
-                   ⚠ 三态必须分开，否则这道题等于没答：
-                     · 有推荐 → 「我倾向 B」+ 理由
-                     · 写了意见但没点名 → 「我有想法但没定档」+ 理由
-                     · 一个字没写 → 「这一题我没有把握」**明说**，不许静默留白
-                       （静默留白会被读成"方寸觉得随便都行"，那是替人下了结论）。 -->
-              <div class="qn-opinion" :class="{ weak: !currentQ.recommend, none: !currentQ.opinion }">
-                <span class="qo-hd">
-                  {{ currentQ.recommend ? '我倾向 ' + currentQ.recommend
-                    : currentQ.opinion ? '我有想法，但没定档'
-                    : '这一题我没有把握' }}
-                </span>
-                <span v-if="currentQ.opinion" class="qo-bd">{{ currentQ.opinion }}</span>
-                <span v-else class="qo-bd">（写卷的 agent 没给意见 —— 这一题只能你自己判）</span>
-              </div>
-              <div class="qn-opts">
-                <button v-for="o in currentQ.options" :key="o.k" class="qn-opt"
-                  :class="{ on: answers[currentQ.id] && answers[currentQ.id].kind === 'pick' && answers[currentQ.id].k === o.k,
-                            rec: currentQ.recommend === o.k }"
-                  @click="pick(currentQ.id, o.k)">
-                  <span class="kk">{{ o.k }}</span>
-                  <span class="txt"><b>{{ o.t }}</b><small v-if="o.d">{{ o.d }}</small></span>
-                  <span v-if="currentQ.recommend === o.k" class="qo-rec">我的意见</span>
-                </button>
-              </div>
-              <div v-if="answers[currentQ.id]" class="qn-state">
-                {{ stateText(currentQ.id) }}
-                <span v-if="deliveryText(currentQ.id)" class="qn-deliver" :class="{ bad: deliveryOf(currentQ.id).status === 'rejected' }">
-                  · {{ deliveryText(currentQ.id) }}
-                </span>
-                <button class="undo" @click="reset(currentQ.id)">撤销这次操作</button>
-              </div>
-              <QnEditBox v-if="editing && editing.id === currentQ.id" :kind="editing.kind" :seed="editText" :rows="3"
-                @input="onEditInput" @confirm="commitEdit" @cancel="cancelEdit" />
-              <div class="qn-meta">
-                <Button class="meta-t" variant="ghost" size="sm" @click="toggleMeta(currentQ.id + '-src')">▸ 出处{{ metaOpen[currentQ.id + '-src'] ? '：' + currentQ.src : '' }}</Button>
-                <Button class="meta-t" variant="ghost" size="sm" @click="toggleMeta(currentQ.id + '-line')">▸ 验收线{{ metaOpen[currentQ.id + '-line'] ? '：' + currentQ.line : '' }}</Button>
-              </div>
+              <QnQuestion mode="one" :q="currentQ" :answers="answers" :editing="editing" :edit-text="editText"
+                :meta-open="metaOpen" :look-open="lookOpen" :state-text="stateText"
+                :delivery-text="deliveryText" :delivery-of="deliveryOf"
+                @pick="pick" @reset="reset" @toggle-meta="toggleMeta" @toggle-look="toggleLook"
+                @edit-input="onEditInput" @edit-confirm="commitEdit" @edit-cancel="cancelEdit" />
             </div>
           </div>
         </div>
@@ -298,6 +217,7 @@ import QnRail from './QnRail.vue'
 import QnDeckList from './QnDeckList.vue'
 import QnExtras from './QnExtras.vue'
 import QnEditBox from './QnEditBox.vue'
+import QnQuestion from './QnQuestion.vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 列表分组口径（2026-11-11）：待答 / 已处理 / 历史卷三条的判定在纯函数里，e2e 能直接断言
@@ -1261,66 +1181,12 @@ onBeforeUnmount(() => {
 .qn-main > div { flex: 1; min-height: 0; overflow: auto; }
 .qn-one, .qn-all { padding: 16px 20px; }
 .qn-all { display: flex; flex-direction: column; gap: 12px; }
-.q-id { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--accent); font-weight: 700; }
-.q-ask { font-size: 16px; font-weight: 700; line-height: 1.45; margin: 3px 0 11px; }
-.qn-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
-.qn-card.ans { border-color: var(--accent-soft); background:var(--accent-soft); }
-.qn-card.askc { border-color: var(--warning); background:var(--warning-soft); }
-.qc-hd { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.qc-id { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--accent); font-weight: 700; }
-.qc-ask { font-size: 14px; font-weight: 700; line-height: 1.5; }
-.qn-note { font-size: 12px; color: var(--warning); background:var(--warning-soft); border: 1px solid var(--warn-text); border-radius: 8px; padding: 6px 9px; margin: 8px 0; line-height: 1.65; }
-
-.qn-look { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: 8px 0; }
-.look-hd { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border: 0; background: var(--tint-2); padding: 7px 10px; font-size: 12px; color: var(--ink); }
-.look-hd:hover { background: var(--tint); }
-.look-hd .arw { font-size: 12px; color: var(--muted); transition: transform .15s; }
-.look-hd .arw.open { transform: rotate(90deg); }
-.look-bd { padding: 7px 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); line-height: 1.8; white-space: pre-wrap; }
-
-/* 我的意见（2026-11-15）：把"我怎么想"摆在选项**上方** ——
-   先看判断再看选项，而不是让人先被四个选项淹没再想起问"那你怎么想"。
-   三态各有各的长相：有推荐 = 品牌色左边条；有想法没定档 = 中性；没把握 = 虚线弱化。
-   ⚠ 第三态**必须**出现（不是不渲染）—— 静默留白会被读成"随便都行"，那是替人下结论。 */
-.qn-opinion { display: flex; flex-direction: column; gap: 3px; margin-top: 8px;
-  padding: 7px 11px; border-radius: 10px; border: 1px solid var(--accent-soft);
-  border-left: 3px solid var(--accent); background: var(--tint-2); }
-.qn-opinion.weak { border-left-color: var(--muted); border-color: var(--border); }
-.qn-opinion.none { border-style: dashed; border-left-style: dashed; background: transparent; }
-.qn-opinion .qo-hd { font-size: 12px; font-weight: 700; color: var(--accent); }
-.qn-opinion.weak .qo-hd, .qn-opinion.none .qo-hd { color: var(--muted); }
-.qn-opinion .qo-bd { font-size: 12px; color: var(--ink); line-height: 1.65; white-space: pre-wrap; }
-.qn-opt .qo-rec { flex: none; align-self: center; font-size: 12px; padding: 1px 7px;
-  border-radius: 999px; background: var(--tint); color: var(--accent); font-weight: 600; }
-.qn-opt.rec { border-color: var(--accent-soft); }
-.qn-opts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.qn-opt { display: flex; gap: 9px; align-items: flex-start; width: 100%; text-align: left; border: 1px solid var(--border); background: var(--card); border-radius: 10px; padding: 9px 11px; }
-.qn-opt:hover { border-color: var(--accent-soft); background:var(--accent-soft); }
-.qn-opt.on { border-color: var(--accent); background: var(--tint); }
-.qn-opt .kk { flex: none; width: 20px; height: 20px; line-height: 18px; text-align: center; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
-.qn-opt.on .kk { background: var(--accent); border-color: var(--accent); color:var(--on-solid); }
-.qn-opt .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.qn-opt .txt b { font-size: 14px; font-weight: 600; }
-.qn-opt .txt small { font-size: 12px; color: var(--muted); line-height: 1.6; }
-
-.qn-state { margin-top: 9px; font-size: 12px; color: var(--muted); background: var(--tint-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; line-height: 1.7; }
-.qn-state .undo { border: 0; background: transparent; color: var(--accent); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; margin-left: 8px; padding: 0; }
-/* 交付状态（2026-11-11 回程）：绿=已交付，红=被驳回；只展示，不改答案 */
-.qn-deliver { margin-left: 6px; color: var(--success); }
-.qn-deliver.bad { color: var(--danger); }
-.qn-deliver code { font-size: 12px; }
-.qn-acts { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
-.qn-acts button { font-size: 12px; padding: 3px 10px; }
-.qn-acts .ask { color: var(--warning); border-color:var(--warning-line); }
 
 
 /* 额外页（预埋表 / 入口总表 / 提示词）—— 它们不是题，所以不带选项和动作 */
 .xe-hd b { font-size: 14px; }
 .qn-ft-note { font-size: 12px; color: var(--muted); }
 
-.qn-meta { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 7px; display: flex; flex-direction: column; gap: 2px; }
-.meta-t { border: 0; background: transparent; text-align: left; color: var(--muted); font-size: 12px; padding: 2px 0; line-height: 1.7; }
-.meta-t:hover { color: var(--accent); }
 
 .qn-ft { border-top: 1px solid var(--border); padding: 10px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .qn-ft button { font-size: 12px; }
