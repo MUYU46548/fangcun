@@ -108,101 +108,12 @@
             @goto="goto" @extra="toggleExtra" />
 
           <div class="qn-main">
-            <!-- 额外页：预埋表 / 入口总表 / 提示词。⚠ 一定是链头，插到中间会让后面整段不渲染 -->
-            <div v-if="extra === 'parked'" class="qn-extra">
-              <div class="xe-hd">
-                <b>预埋 {{ parked.length }} 项</b>
-                <span class="xe-sub">现在答不了 —— 不是遗漏，是等条件。条件到了 agent 会把它变成正式题。</span>
-                <span class="qn-grow"></span>
-                <Button variant="ghost" size="tool" @click="extra = ''">收起</Button>
-              </div>
-              <table class="xe-tb">
-                <thead>
-                  <tr><th v-for="(h, hi) in parkedHead" :key="hi">{{ h }}</th></tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(p, i) in parked" :key="i">
-                    <td class="xe-q">{{ p.q }}</td>
-                    <td>{{ p.need }}</td>
-                    <td>{{ p.when }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div v-else-if="extra === 'look'" class="qn-extra">
-              <div class="xe-hd">
-                <b>看一眼 · 入口总表</b>
-                <span class="xe-sub">全卷共用 —— 答题时不用懂名词，照着看就行。</span>
-                <span class="qn-grow"></span>
-                <Button variant="ghost" size="tool" @click="extra = ''">收起</Button>
-              </div>
-              <table class="xe-tb">
-                <thead><tr><th>名字</th><th>一句话</th><th>入口</th></tr></thead>
-                <tbody>
-                  <tr v-for="(r, i) in lookRows" :key="i">
-                    <td class="xe-q">{{ r.nm }}</td>
-                    <td>{{ r.ds }}</td>
-                    <td class="xe-url">{{ r.url }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div v-else-if="extra === 'prompt'" class="qn-extra">
-              <div class="xe-hd">
-                <b>{{ promptKind === 'rewrite' ? '重出题提示词' : '出施工单提示词' }}</b>
-                <span class="xe-sub">{{ promptKind === 'rewrite'
-                  ? '粘给 agent：它只重写被反问的那几题，不重发整卷'
-                  : '粘给 agent：把已定的翻成可验收的小步，没定的标成待定' }}</span>
-                <span class="qn-grow"></span>
-                <Button variant="ghost" size="tool" @click="copyPrompt">⧉ 复制</Button>
-                <Button variant="ghost" size="tool" @click="extra = ''">收起</Button>
-              </div>
-              <pre class="xe-pre">{{ promptText }}</pre>
-            </div>
-
-            <div v-else-if="extra === 'lock'" class="qn-extra">
-              <div class="xe-hd">
-                <b>需求锁定书</b>
-                <span class="xe-sub">下游按「已锁定」执行；未决项不许自行拍板</span>
-                <span class="qn-grow"></span>
-                <Button variant="ghost" size="tool" @click="copyLock">⧉ 复制</Button>
-                <Button variant="ghost" size="tool" @click="openLockDir">打开目录</Button>
-                <Button variant="ghost" size="tool" @click="extra = ''">收起</Button>
-              </div>
-              <pre class="xe-pre">{{ lockText }}</pre>
-            </div>
-
-            <div v-else-if="extra === 'audit'" class="qn-extra">
-              <div class="xe-hd">
-                <b>事后校验 · {{ auditable.length }} 条</b>
-                <span class="xe-sub">只列“有答案 + 有验收线”的题 —— 没有验收线就没有判据，硬列出来只能自欺</span>
-                <span class="qn-grow"></span>
-                <Button variant="ghost" size="tool" @click="extra = ''">收起</Button>
-              </div>
-              <div v-if="!auditable.length" class="qn-empty">
-                这卷还没有可校验的答案（跳过 / 否决 / 反问 / 作废都不算答案）。
-              </div>
-              <div v-for="q in auditable" :key="q.id" class="au-row">
-                <div class="au-hd">
-                  <span class="au-id">{{ q.id }}</span>
-                  <span class="au-ask">{{ q.ask || q.nav }}</span>
-                  <span class="au-v" :class="audits[q.id] ? (audits[q.id].verdict === 'ok' ? 'ok' : 'bad') : ''">
-                    {{ !audits[q.id] ? '没校验' : (audits[q.id].verdict === 'ok' ? '仍成立' : '已被推翻') }}
-                  </span>
-                </div>
-                <div class="au-line">验收线：{{ q.line }}</div>
-                <div v-if="audits[q.id] && audits[q.id].evidence" class="au-ev">证据：{{ audits[q.id].evidence }}</div>
-                <div class="au-acts">
-                  <input v-model="auditDraft[q.id]" class="au-in" placeholder="一句证据（判“被推翻”必须写）" />
-                  <Button variant="outline" size="sm" @click="doAudit(q.id, 'ok')">✓ 仍成立</Button>
-                  <Button variant="danger" size="sm" @click="doAudit(q.id, 'refuted')">✗ 已被推翻</Button>
-                </div>
-              </div>
-            </div>
-
-            <!-- 整卷 -->
+            <!-- 2026-12-14（拆组件第三刀）：额外页整条链抽成 QnExtras（预埋 / 入口表 / 提示词 / 锁定书 / 待校验） -->
+            <QnExtras v-if="extra" :extra="extra" :parked="parked" :parked-head="parkedHead" :look-rows="lookRows"
+              :prompt-kind="promptKind" :prompt-text="promptText" :lock-text="lockText"
+              :auditable="auditable" :audits="audits" :audit-draft="auditDraft"
+              @close="extra = ''" @copy-prompt="copyPrompt" @copy-lock="copyLock" @open-lock-dir="openLockDir"
+              @audit="doAudit" @audit-draft="(id: string, v: string) => (auditDraft[id] = v)" />
             <div v-else-if="view === 'all'" class="qn-all">
               <div v-for="q in deck.parsed.questions" :key="q.id" class="qn-card"
                 :class="{ ans: isAnswered(q.id), askc: answers[q.id] && answers[q.id].kind === 'askback' }">
@@ -405,6 +316,7 @@
 import Button from './ui/Button.vue'
 import QnRail from './QnRail.vue'
 import QnDeckList from './QnDeckList.vue'
+import QnExtras from './QnExtras.vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 列表分组口径（2026-11-11）：待答 / 已处理 / 历史卷三条的判定在纯函数里，e2e 能直接断言
@@ -1366,7 +1278,6 @@ onBeforeUnmount(() => {
 .qn-approved .qa-sub { font-size: 12px; color: var(--muted); }
 .qn-approved .qa-stat { font-size: 12px; color: var(--muted); }
 .qn-approved button { min-height: 28px; }
-.qn-empty { font-size: 12px; color: var(--muted); line-height: 2; }
 /* 搜索行（2026-11-11 问卷管理）：卷多到只能搜时，输入框要一直在、不要藏进弹层 */
 /* 2026-12-03（第三刀）：筛选行 + 分段头。字号按 ui-loop 基线（正文 13、元信息 12），
    不再用 10.5px 那种"看得见但费眼"的档位。 */
@@ -1442,23 +1353,7 @@ onBeforeUnmount(() => {
 .qe-row button { font-size: 12px; }
 
 /* 额外页（预埋表 / 入口总表 / 提示词）—— 它们不是题，所以不带选项和动作 */
-.qn-extra { padding: 16px 20px; }
-.xe-hd { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .xe-hd b { font-size: 14px; }
-.xe-sub { font-size: 12px; color: var(--muted); line-height: 1.7; }
-.xe-tb { width: 100%; border-collapse: collapse; font-size: 12px; }
-.xe-tb th {
-  text-align: left; font-weight: 600; font-size: 12px; color: var(--muted);
-  border-bottom: 1px solid var(--border); padding: 5px 8px; background: var(--tint-2);
-}
-.xe-tb td { border-bottom: 1px solid var(--tint-2); padding: 6px 8px; vertical-align: top; line-height: 1.7; }
-.xe-tb .xe-q { font-weight: 600; color: var(--ink); }
-.xe-tb .xe-url { color: var(--accent); word-break: break-all; font-size: 12px; }
-.xe-pre {
-  margin: 0; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px;
-  background: var(--tint-2); font-size: 12px; line-height: 1.8; white-space: pre-wrap;
-  word-break: break-word; font-family: ui-monospace, Consolas, monospace; color: var(--ink);
-}
 .qn-ft-note { font-size: 12px; color: var(--muted); }
 
 .qn-meta { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 7px; display: flex; flex-direction: column; gap: 2px; }
@@ -1489,18 +1384,6 @@ onBeforeUnmount(() => {
 /* 选卷页：跨卷“该看一眼了” */
 
 /* 事后校验页 */
-.au-row { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-bottom: 9px; background: var(--card); }
-.au-hd { display: flex; align-items: center; gap: 8px; }
-.au-id { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); }
-.au-ask { font-size: 14px; color: var(--ink); flex: 1 1 auto; }
-.au-v { font-size: 12px; padding: 1px 6px; border-radius: 6px; background: var(--tint-3); color: var(--muted); white-space: nowrap; }
-.au-v.ok { background: var(--tint-2); color: var(--success); }
-.au-v.bad { background:var(--danger-soft); color: var(--danger); }
-.au-line { margin-top: 5px; font-size: 12px; color: var(--muted); line-height: 1.7; }
-.au-ev { margin-top: 3px; font-size: 12px; color: var(--danger); line-height: 1.7; }
-.au-acts { margin-top: 7px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.au-in { flex: 1 1 220px; min-width: 160px; font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--ink); }
-.au-in:focus { outline: none; border-color: var(--accent); }
 .qn-sel {
   font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--border);
   border-radius: 7px; background: var(--card); color: var(--ink); max-width: 160px;
