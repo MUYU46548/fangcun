@@ -151,18 +151,8 @@
                     title="这题以后不用再问方寸 —— 进题库黑名单，永不复问">你自判</Button>
                   <Button variant="ghost" size="tool" v-if="answers[q.id] && answers[q.id].kind !== 'void'" @click="startVoid(q.id)">⌫ 作废…</Button>
                 </div>
-                <div v-if="editing && editing.id === q.id" class="qn-edit" :class="{ ask: editing.kind === 'askback' }">
-                  <div class="qe-hint">{{ editing.kind === 'askback'
-                    ? '这题问错了 —— 说一句真正该问的（会回给 agent 重写这一题；留空 = 否决）'
-                    : editing.kind === 'void'
-                      ? '作废这一项：当时答得对、现在不作数了。必须写原因（三个月后只有这句话能解释）'
-                      : '选项都不对？补一句（会原样落进 decision-log）' }}</div>
-                  <textarea ref="editAllEl" rows="2" @input="onEditInput"></textarea>
-                  <div class="qe-row">
-                    <Button variant="ghost" size="tool" @click="cancelEdit">取消</Button>
-                    <button class="pri" @click="commitEdit">确定</button>
-                  </div>
-                </div>
+                <QnEditBox v-if="editing && editing.id === q.id" :kind="editing.kind" :seed="editText" :rows="2"
+                  @input="onEditInput" @confirm="commitEdit" @cancel="cancelEdit" />
                 <div class="qn-meta">
                   <Button class="meta-t" variant="ghost" size="sm" @click="toggleMeta(q.id + '-src')">▸ 出处{{ metaOpen[q.id + '-src'] ? '：' + q.src : '' }}</Button>
                   <Button class="meta-t" variant="ghost" size="sm" @click="toggleMeta(q.id + '-line')">▸ 验收线{{ metaOpen[q.id + '-line'] ? '：' + q.line : '' }}</Button>
@@ -216,18 +206,8 @@
                 </span>
                 <button class="undo" @click="reset(currentQ.id)">撤销这次操作</button>
               </div>
-              <div v-if="editing && editing.id === currentQ.id" class="qn-edit" :class="{ ask: editing.kind === 'askback' }">
-                <div class="qe-hint">{{ editing.kind === 'askback'
-                  ? '这题问错了 —— 说一句真正该问的（会回给 agent 重写这一题；留空 = 否决）'
-                  : editing.kind === 'void'
-                    ? '作废这一项：当时答得对、现在不作数了。必须写原因（三个月后只有这句话能解释）'
-                    : '选项都不对？补一句（会原样落进 decision-log）' }}</div>
-                <textarea ref="editOneEl" rows="3" @input="onEditInput"></textarea>
-                <div class="qe-row">
-                  <Button variant="ghost" size="tool" @click="cancelEdit">取消</Button>
-                  <button class="pri" @click="commitEdit">确定</button>
-                </div>
-              </div>
+              <QnEditBox v-if="editing && editing.id === currentQ.id" :kind="editing.kind" :seed="editText" :rows="3"
+                @input="onEditInput" @confirm="commitEdit" @cancel="cancelEdit" />
               <div class="qn-meta">
                 <Button class="meta-t" variant="ghost" size="sm" @click="toggleMeta(currentQ.id + '-src')">▸ 出处{{ metaOpen[currentQ.id + '-src'] ? '：' + currentQ.src : '' }}</Button>
                 <Button class="meta-t" variant="ghost" size="sm" @click="toggleMeta(currentQ.id + '-line')">▸ 验收线{{ metaOpen[currentQ.id + '-line'] ? '：' + currentQ.line : '' }}</Button>
@@ -317,6 +297,7 @@ import Button from './ui/Button.vue'
 import QnRail from './QnRail.vue'
 import QnDeckList from './QnDeckList.vue'
 import QnExtras from './QnExtras.vue'
+import QnEditBox from './QnEditBox.vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 列表分组口径（2026-11-11）：待答 / 已处理 / 历史卷三条的判定在纯函数里，e2e 能直接断言
@@ -661,15 +642,6 @@ const editText = ref('')
  * 现在文本域是**非受控**：打开时用 ref 填一次初值，之后不再绑定 value；
  * 重渲染不会碰它，输入只走 `editDraftText` + 防抖落盘。
  */
-const editOneEl = ref<HTMLTextAreaElement | null>(null)
-const editAllEl = ref<HTMLTextAreaElement | null>(null)
-function fillEditArea(): void {
-  void nextTick(() => {
-    const el = editOneEl.value || editAllEl.value
-    if (el) el.value = editText.value
-  })
-}
-watch(view, () => { if (editing.value) fillEditArea() })
 /**
  * 正在编辑的**原文**（非响应式）。
  *
@@ -704,9 +676,8 @@ function flushEditDraft(): void {
  * 输入防抖落盘（350ms）—— 打字不丢，也不至于每个字符一次 IPC。
  * ⚠ 只把原文写进**普通变量**：不碰 ref，输入过程中不触发整页重渲染。
  */
-function onEditInput(ev: Event): void {
-  const el = ev.target as HTMLTextAreaElement | null
-  editDraftText = el ? el.value : ''
+function onEditInput(text: string): void {
+  editDraftText = String(text || '')
   if (editTimer) clearTimeout(editTimer)
   editTimer = setTimeout(() => { editTimer = null; flushEditDraft() }, 350)
 }
@@ -993,7 +964,6 @@ function startEdit(id: string, kind: 'askback' | 'amend'): void {
   editText.value = cur && cur.kind === kind ? String(cur.text || '') : ''
   editDraftText = editText.value
   editBefore.value = cur ? { ...cur } : null
-  fillEditArea()
 }
 function commitEdit(): void {
   const e = editing.value
@@ -1135,7 +1105,6 @@ function startVoid(id: string): void {
   editText.value = cur && cur.kind === 'void' ? String(cur.text || '') : ''
   editDraftText = editText.value
   editBefore.value = cur ? { ...cur } : null
-  fillEditArea()
 }
 
 /** 整卷作废（要求写原因 —— 三个月后唯一能救命的线索就是那句原因） */
@@ -1344,13 +1313,6 @@ onBeforeUnmount(() => {
 .qn-acts button { font-size: 12px; padding: 3px 10px; }
 .qn-acts .ask { color: var(--warning); border-color:var(--warning-line); }
 
-.qn-edit { margin-top: 9px; border: 1px solid var(--accent-soft); background: var(--tint); border-radius: 10px; padding: 9px 10px; }
-.qn-edit.ask { border-color:var(--warning-line); background:var(--warning-soft); }
-.qe-hint { font-size: 12px; color: var(--muted); margin-bottom: 6px; line-height: 1.7; }
-.qn-edit.ask .qe-hint { color: var(--warning); }
-.qn-edit textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 14px; color: var(--ink); background: var(--card); outline: none; resize: vertical; }
-.qe-row { display: flex; gap: 7px; justify-content: flex-end; margin-top: 7px; }
-.qe-row button { font-size: 12px; }
 
 /* 额外页（预埋表 / 入口总表 / 提示词）—— 它们不是题，所以不带选项和动作 */
 .xe-hd b { font-size: 14px; }

@@ -595,6 +595,8 @@ function main() {
       // 2026-11-15：问卷弹窗**从来没有过任何截图** —— 而这一轮刚给它加了「我的意见」三态。
       // 没被拍过的界面 = 从没被看过的界面（作战计划页就是这么攒出"一坨"的）。
       ['看板', '列视图', 'questionnaire-opinion', 'qnopinion'],
+      // 2026-12-14（拆组件第四刀）：输入框（改一句/反问/作废）抽成 QnEditBox 后的样子。
+      ['看板', '列视图', 'questionnaire-edit', 'qnedit'],
       // 2026-12-01：需求锁定书（已批准卷 → 已锁定 / 未决分开的下游依据）
       ['看板', '列视图', 'questionnaire-lock', 'qnlock'],
       // 2026-11-08：日志「关联任务」候选按项目分组（暮雨：“实战中就是不可用”那一条的成品）。
@@ -1558,6 +1560,18 @@ function main() {
   const d1 = document.querySelector('#qn-modal .qn-deck')
   if (d1) d1.click()
   await sleep(1200)
+` : ''}
+  ${extra === 'qnedit' ? `
+  // 2026-12-14（拆组件第四刀）：开问卷 → 点第一卷 → 点“改一句…”→ 拍输入框
+  const qbtnE = all('#bar button, #views button').find((b) => (b.textContent || '').indexOf('问卷') >= 0)
+  if (qbtnE) qbtnE.click()
+  await sleep(900)
+  const dE = document.querySelector('#qn-modal .qn-deck')
+  if (dE) dE.click()
+  await sleep(1200)
+  const ed = all('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('改一句') >= 0)
+  if (ed) ed.click()
+  await sleep(400)
 ` : ''}
   ${extra === 'helptab' ? `
   // 顶栏 ? 按钮 → 使用手册（它不在页签里，按文字点 '?'）
