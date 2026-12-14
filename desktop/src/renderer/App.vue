@@ -8694,26 +8694,29 @@ function dupAsk(facts: DupDispatchFacts): Promise<boolean> {
   })
 }
 
+/** 复制这次重复派单对应的会话 id（DSH 没有会话深链，id 是人工排查的入口） */
+function copyDupSession(): void {
+  const sid = String(costAskForm.value?.dup?.sessionId || '').trim()
+  if (!sid) return
+  try { void (window as any).tegula?.clipboardWriteText?.(sid) } catch { /* 复制失败不该影响弹窗 */ }
+}
+/** 在资源管理器里指出会话存档（只定位，不开任何会话） */
+async function revealDupSession(): Promise<void> {
+  const sid = String(costAskForm.value?.dup?.sessionId || '').trim()
+  if (!sid) return
+  try {
+    const r: any = await (window as any).tegula?.dispatchRevealSession?.(sid)
+    if (!r || r.ok === false) showToast(String(r?.error || '找不到这次会话的存档'), 'error')
+  } catch (e: any) {
+    showToast('定位失败：' + (e?.message || e), 'error')
+  }
+}
+
 const costAskCtl = reactive({
   get costAskForm() { return costAskForm.value },
   finishCostAsk,
-  /** 复制这次重复派单对应的会话 id（DSH 没有会话深链，id 是人工排查的入口） */
-  copyDupSession(): void {
-    const sid = String(costAskForm.value?.dup?.sessionId || '').trim()
-    if (!sid) return
-    try { void (window as any).tegula?.clipboardWriteText?.(sid) } catch { /* 复制失败不该影响弹窗 */ }
-  },
-  /** 在资源管理器里指出会话存档（只定位，不开任何会话） */
-  async revealDupSession(): Promise<void> {
-    const sid = String(costAskForm.value?.dup?.sessionId || '').trim()
-    if (!sid) return
-    try {
-      const r: any = await (window as any).tegula?.dispatchRevealSession?.(sid)
-      if (!r || r.ok === false) showToast(String(r?.error || '找不到这次会话的存档'), 'error')
-    } catch (e: any) {
-      showToast('定位失败：' + (e?.message || e), 'error')
-    }
-  },
+  copyDupSession,
+  revealDupSession,
 })
 
 // ── Toast ───────────────────────────────────────────────────────────────
