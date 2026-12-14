@@ -29,168 +29,22 @@
           <Button variant="ghost" size="tool" @click="openDir">📂 问卷目录</Button>
           <Button variant="ghost" size="tool" @click="$emit('close')">关闭</Button>
         </div>
-        <div class="qn-body">
-          <div v-if="!decks.length" class="qn-empty">
-            还没有问卷。<br>
-            把 agent 写的问卷 md 放进 <code>{{ dir || 'task-data/questionnaires/' }}</code>，
-            格式照 <code>## S1 题名</code> + <code>- **A. 选项**——说明</code>，刷新即可。
-          </div>
-          <!-- 2026-11-08：这里原来是 `v-if="auditDue.length"` / `v-else` —— 只要有一条
-               “该看一眼了”，**卷列表就整块消失**，想开某一卷只能先点那行 due 进别的卷。
-               真机截图（.shots-tmp/02）一眼看得到：弹窗里只剩一条 due，两卷都不见了。 -->
-          <div v-if="auditDue.length" class="qn-due">
-            <div class="qd-hd">
-              <b>🔍 {{ auditDue.length }} 条答案该看一眼了</b>
-              <span class="qd-sub">决策库的价值不在“记下来”，在事后能拿它验 —— 点进去逐条判“仍成立 / 已被推翻”</span>
-            </div>
-            <button v-for="(a, i) in auditDue.slice(0, 6)" :key="i" class="qd-row" @click="openDeck(a.deck)">
-              <span class="qd-tag" :class="{ bad: a.refuted }">{{ a.refuted ? '已被推翻' : a.days + ' 天没看' }}</span>
-              <span class="qd-q">{{ a.id }} · {{ a.ask }}</span>
-              <span class="qd-d">{{ a.deck }}</span>
-            </button>
-            <div v-if="auditDue.length > 6" class="qd-more">还有 {{ auditDue.length - 6 }} 条，进各卷看</div>
-          </div>
-          <!-- 搜索（2026-11-11）：卷多了只能扫。题面命中由主进程给（卷名/标题/项目/题面一起搜）。 -->
-          <div class="qn-search-row" v-if="decks.length">
-            <input class="qn-search" v-model="q" placeholder="搜卷名 / 标题 / 项目 / 题面…（输入即搜）" />
-            <span class="qn-search-tip" v-if="searchBusy">搜索中…</span>
-            <span class="qn-search-tip" v-else-if="q">命中 {{ searchRows.length }} 卷</span>
-            <Button variant="ghost" size="tool" v-if="q" @click="q = ''">清空</Button>
-          </div>
-          <!-- 筛选（2026-12-03 第三刀）：看哪段 + 哪个项目；改了立刻收窄，不用再靠"扫" -->
-          <div class="qn-filter-row" v-if="decks.length && !q">
-            <span class="qn-filter-label">看</span>
-            <div class="qn-seg qn-seg-sm">
-              <button :class="{ on: listStatus === 'all' }" @click="listStatus = 'all'">全部 {{ pendingDecks.length + doneDecks.length }}</button>
-              <button :class="{ on: listStatus === 'pending' }" @click="listStatus = 'pending'">待答 {{ pendingDecks.length }}</button>
-              <button :class="{ on: listStatus === 'done' }" @click="listStatus = 'done'">已答 {{ doneDecks.length }}</button>
-            </div>
-            <select class="qn-proj-sel" v-model="listProject" title="按项目筛卷（只列真出现过的项目）">
-              <option value="">全部项目</option>
-              <option v-for="p in deckProjects" :key="'qp-' + p" :value="p">{{ projectLabel(p) }}</option>
-            </select>
-          </div>
-          <!-- 搜索态：平铺结果 + 说清「哪一段命中了」，不用再猜为什么这卷在列表里 -->
-          <div v-if="q" class="qn-decks">
-            <button v-for="d in searchRows" :key="'s-' + d.deck" class="qn-deck" @click="openDeck(d.deck)">
-              <span class="qd-main">
-                <b>{{ d.title || d.deck }}</b>
-                <span class="qd-badge" v-if="d.project">{{ projectLabel(d.project) }}</span>
-                <span class="qd-badge" v-for="(w, wi) in (searchHits[d.deck] || [])" :key="wi" :class="{ bad: w === '卷名' }">{{ w }}</span>
-                <span class="qd-badge ok" v-if="d.approved">已批准</span>
-                <span class="qd-badge bad" v-if="d.voided">已作废</span>
-                <span class="qd-badge" v-if="d.archived">历史卷</span>
-              </span>
-              <span class="qd-meta">{{ d.answered }} / {{ d.total }} 题</span>
-            </button>
-            <div v-if="!searchRows.length && !searchBusy" class="qn-empty">没有命中「{{ q }}」的问卷。</div>
-          </div>
-          <template v-else>
-            <!-- 题库 ↔ 卷（0.7.0 P11）：卷多了以后，用户真正要问的两句话 ——
-                 “这条结论是从哪卷来的”“哪条答了却还没落地”—— 得有个地方能一眼查。 -->
-            <div class="qn-hint">
-              <Button variant="ghost" size="tool" :disabled="bankBusy" @click="toggleBank">
-                📚 {{ showBank ? '收起题库' : '题库（哪条结论来自哪卷）' }}
-              </Button>
-              <Button variant="ghost" size="tool" @click="toggleBatch">{{ batchMode ? '退出多选' : '☑ 多选卷' }}</Button>
-              <span class="qn-search-tip" v-if="bankMsg">{{ bankMsg }}</span>
-            </div>
-            <div v-if="batchMode" class="qn-hint">
-              <span class="qn-search-tip">已选 {{ batchSel.length }} 卷</span>
-              <Button variant="ghost" size="tool" :disabled="batchBusy || !batchSel.length" @click="runBatch('archive')">📦 归档所选卷</Button>
-              <Button variant="ghost" size="tool" :disabled="batchBusy || !batchSel.length" @click="runBatch('void')">⌫ 作废所选卷…</Button>
-              <span class="qn-search-tip" v-if="batchMsg">{{ batchMsg }}</span>
-            </div>
-            <div v-if="showBank" class="qn-bank">
-              <div v-if="!bankRows.length" class="qn-empty">{{ bankBusy ? '读取题库关系中…' : '题库是空的（还没有任何题被记进 question-bank.md）' }}</div>
-              <table v-else class="qb-tb">
-                <thead>
-                  <tr><th>题</th><th>状态</th><th>来自哪卷</th><th>引用它的卡</th><th>缺什么</th></tr>
-                </thead>
-                <tbody>
-                  <tr v-for="r in bankRows" :key="r.id">
-                    <td class="qb-q"><b>{{ r.id }}</b> {{ r.ask }}</td>
-                    <td>{{ r.status }}</td>
-                    <td>
-                      <template v-if="r.sources && r.sources.length">
-                        <span v-for="s in r.sources" :key="s.deck + '#' + s.qid" class="qb-src">
-                          {{ s.deck }} #{{ s.qid }} · {{ s.answered ? '已答' : '未答' }}<template v-if="s.delivered && s.delivered.length"> · 交付 {{ s.delivered.length }} 张</template>
-                        </span>
-                      </template>
-                      <span v-else class="qb-none">没有卷问过它</span>
-                    </td>
-                    <td>
-                      <template v-if="r.cards && r.cards.length">
-                        <span v-for="c in r.cards" :key="c" class="qb-src">{{ c }}</span>
-                      </template>
-                      <span v-else class="qb-none">—</span>
-                    </td>
-                    <td class="qb-note">{{ (r.notes || []).join('；') || '齐全' }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <!-- 归档候选（2026-11-11）：已批准 ≥30 天 + 没有任何卡引用，才够格收起。
-                 两个条件都在数据层判；这里只说清“为什么不能” —— 藏起来不等于删掉。 -->
-            <div v-if="archivable.length" class="qn-hint">
-              <Button variant="ghost" size="tool" :disabled="archiveBusy" @click="archiveAllCandidates">
-                📦 把 {{ archivable.length }} 卷已批准 ≥30 天、无卡引用的卷移入历史卷
-              </Button>
-              <span class="qn-search-tip" v-if="archiveMsg">{{ archiveMsg }}</span>
-            </div>
-            <div v-if="archivableBlocked.length" class="qn-search-tip">
-              {{ archivableBlocked.length }} 卷够天数但先不动：{{ archivableBlocked.slice(0, 3).map((b) => b.deck + '（' + b.why + '）').join('；') }}
-            </div>
-            <!-- 2026-12-03（第三刀 · 暮雨：「问卷 1 份找不到…找不到，筛不出，点不到，看了乱」）：
-                 答过的卷**不许消失**。原来它收在「▾ 展开已处理」一行小字后面 —— 答完就等于找不到。
-                 现在待答 / 已答两段同屏，段头写清各几卷；上面一条筛选（看哪段 + 哪个项目）。 -->
-            <div v-if="!filteredPending.length && !filteredDone.length" class="qn-empty">
-              没有符合当前筛选的卷 —— 把上面「看」切回“全部”、项目切回“全部项目”试试。
-            </div>
-            <template v-for="sec in deckSections" :key="sec.key">
-              <div class="qn-decks" :data-qn-section="sec.key">
-                <div class="qn-sec">
-                  <b>{{ sec.label }}</b>
-                  <span class="qn-sec-hint">{{ sec.hint }}</span>
-                </div>
-                <button v-for="d in sec.rows" :key="d.deck" class="qn-deck"
-                  :class="{ picked: batchMode && batchSel.includes(d.deck) }"
-                  @click="batchMode ? toggleBatchSel(d.deck) : openDeck(d.deck)">
-                  <span v-if="batchMode" class="qd-check">{{ batchSel.includes(d.deck) ? '☑' : '☐' }}</span>
-                  <span class="qd-main">
-                    <b>{{ d.title || d.deck }}</b>
-                    <span class="qd-badge" v-if="d.project">{{ projectLabel(d.project) }}</span>
-                    <span class="qd-badge" v-if="d.layer">{{ d.layer }}</span>
-                    <span class="qd-badge ok" v-if="d.approved">已批准</span>
-                    <span class="qd-badge bad" v-if="d.voided">已作废</span>
-                    <span class="qd-badge" v-if="d.replacedBy" :title="'已被《' + d.replacedBy + '》取代'">已被取代</span>
-                    <span class="qd-badge" v-if="d.archived">历史卷</span>
-                    <span class="qd-badge bad" v-if="d.error">解析有问题</span>
-                  </span>
-                  <span class="qd-meta">
-                    {{ d.answered }} / {{ d.total }} 题<template v-if="d.delivered"> · {{ d.delivered }} 题已交付</template><template v-if="d.refCount"> · {{ d.refCount }} 张卡引用</template>{{ d.error ? ' · ' + d.error : '' }}
-                  </span>
-                </button>
-              </div>
-            </template>
-            <div v-if="archivedDecks.length" class="qn-hint">
-              <Button variant="ghost" size="tool" @click="showArchived = !showArchived">
-                {{ showArchived ? '▴ 收起历史卷' : '▾ 历史卷' }}（{{ archivedDecks.length }} 卷 · 不进列表，但仍参与裁决）
-              </Button>
-            </div>
-            <div v-if="showArchived && archivedDecks.length" class="qn-decks" data-qn-section="archived">
-              <div class="qn-sec"><b>历史卷 · {{ archivedDecks.length }} 卷</b><span class="qn-sec-hint">不进列表，但仍参与裁决</span></div>
-              <button v-for="d in archivedDecks" :key="'ar-' + d.deck" class="qn-deck" @click="openDeck(d.deck)">
-                <span class="qd-main">
-                  <b>{{ d.title || d.deck }}</b>
-                  <span class="qd-badge" v-if="d.project">{{ projectLabel(d.project) }}</span>
-                  <span class="qd-badge" v-if="d.archived">历史卷</span>
-                </span>
-                <span class="qd-meta">{{ d.answered }} / {{ d.total }} 题</span>
-              </button>
-            </div>
-          </template>
-        </div>
+        <!-- 2026-12-14（卡 22149a16 拆组件第二刀）：列表页整块抽成 QnDeckList（只读 props + 事件回父） -->
+        <QnDeckList
+          :dir="dir" :decks="decks" :pending-count="pendingDecks.length" :done-count="doneDecks.length"
+          :audit-due="auditDue"
+          v-model:q="q" v-model:list-status="listStatus" v-model:list-project="listProject"
+          :search-busy="searchBusy" :search-rows="searchRows" :search-hits="searchHits"
+          :deck-projects="deckProjects"
+          :show-bank="showBank" :bank-busy="bankBusy" :bank-rows="bankRows" :bank-msg="bankMsg"
+          :batch-mode="batchMode" :batch-sel="batchSel" :batch-busy="batchBusy" :batch-msg="batchMsg"
+          :archivable="archivable" :archive-busy="archiveBusy" :archive-msg="archiveMsg"
+          :archivable-blocked="archivableBlocked"
+          :show-archived="showArchived" :archived-decks="archivedDecks" :deck-sections="deckSections"
+          :filtered-count="filteredPending.length + filteredDone.length"
+          @open-deck="openDeck" @toggle-bank="toggleBank" @toggle-batch="toggleBatch"
+          @run-batch="runBatch" @toggle-batch-sel="toggleBatchSel"
+          @archive-all-candidates="archiveAllCandidates" @toggle-archived="showArchived = !showArchived" />
       </template>
 
       <!-- ── 答题 ─────────────────────────────────────────── -->
@@ -550,6 +404,7 @@
 // UI 基座 · 第一刀迁移（2026-11-07）：本轮新增的三个按钮走 components/ui/Button.vue
 import Button from './ui/Button.vue'
 import QnRail from './QnRail.vue'
+import QnDeckList from './QnDeckList.vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 列表分组口径（2026-11-11）：待答 / 已处理 / 历史卷三条的判定在纯函数里，e2e 能直接断言
@@ -1511,45 +1366,13 @@ onBeforeUnmount(() => {
 .qn-approved .qa-sub { font-size: 12px; color: var(--muted); }
 .qn-approved .qa-stat { font-size: 12px; color: var(--muted); }
 .qn-approved button { min-height: 28px; }
-.qn-body { padding: 16px; overflow: auto; flex: 1; }
 .qn-empty { font-size: 12px; color: var(--muted); line-height: 2; }
 /* 搜索行（2026-11-11 问卷管理）：卷多到只能搜时，输入框要一直在、不要藏进弹层 */
-.qn-search-row { display: flex; align-items: center; gap: 8px; padding: 0 16px 10px; }
-.qn-search { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12px; }
-.qn-search-tip { font-size: 12px; color: var(--muted); }
 /* 2026-12-03（第三刀）：筛选行 + 分段头。字号按 ui-loop 基线（正文 13、元信息 12），
    不再用 10.5px 那种"看得见但费眼"的档位。 */
-.qn-filter-row { display: flex; align-items: center; gap: 8px; padding: 0 16px 10px; flex-wrap: wrap; }
-.qn-filter-label { font-size: 12px; color: var(--muted); }
-.qn-seg-sm button { font-size: 12px; padding: 4px 10px; }
-.qn-proj-sel { border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px;
-  font: inherit; font-size: 12px; background: var(--card); color: var(--ink); max-width: 180px; }
 /* 段头：左边标题、右边一句说明；与卷行同一栏宽 */
-.qn-sec { display: flex; align-items: baseline; gap: 8px; padding: 6px 2px 2px; font-size: 14px; color: var(--ink); }
-.qn-sec-hint { font-size: 12px; color: var(--muted); }
-.qn-empty code { background: var(--tint-3); padding: 1px 5px; border-radius: 4px; }
-.qn-decks { display: flex; flex-direction: column; gap: 8px; }
 /* 多选态的卷行（0.7.0 P11）：勾选靠左侧方块 + 行体加一道强调环，不改按钮本身的几何 */
-.qn-deck.picked { border-color: var(--accent); background: var(--tint); }
-.qd-check { flex: none; font-size: 14px; color: var(--accent); }
 /* 题库 ↔ 卷 关系表（P11）：一行一题，右三栏回答“哪卷问过 / 哪张卡引用 / 缺什么” */
-.qn-bank { margin: 8px 0 4px; border: 1px solid var(--border); border-radius: 10px; overflow: auto; max-height: 46vh; }
-.qb-tb { width: 100%; border-collapse: collapse; font-size: 12px; }
-.qb-tb th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px;
-  padding: 7px 9px; background: var(--tint-2); position: sticky; top: 0; }
-.qb-tb td { padding: 7px 9px; border-top: 1px solid var(--border); vertical-align: top; line-height: 1.6; }
-.qb-q { min-width: 220px; max-width: 420px; }
-.qb-src { display: inline-block; margin: 0 6px 2px 0; padding: 0 6px; border-radius: 6px;
-  background: var(--tint-2); color: var(--ink); font-size: 12px; white-space: nowrap; }
-.qb-none { color: var(--muted); font-size: 12px; }
-.qb-note { color: var(--muted); font-size: 12px; min-width: 160px; }
-.qn-deck { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px solid var(--border); background: var(--card); border-radius: 10px; padding: 10px 13px; }
-.qn-deck:hover { border-color: var(--accent-soft); background:var(--accent-soft); }
-.qd-main { flex: 1; min-width: 0; font-size: 14px; display: flex; align-items: center; gap: 7px; }
-.qd-badge { font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; }
-.qd-badge.ok { color: var(--success); border-color:var(--success-line); }
-.qd-badge.bad { color: var(--danger); border-color: var(--danger); }
-.qd-meta { font-size: 12px; color: var(--muted); flex: none; }
 
 .qn-cols { display: flex; flex: 1; min-height: 0; }
 /* 2026-12-14：左栏样式随 QnRail 一起搬走了（.ri-* / .qn-rail-x 都不在这里了）。 */
@@ -1664,17 +1487,6 @@ onBeforeUnmount(() => {
 .qn-voidbox b { color: var(--danger); }
 
 /* 选卷页：跨卷“该看一眼了” */
-.qn-due { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--tint-2); }
-.qd-hd { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
-.qd-hd b { font-size: 14px; color: var(--ink); }
-.qd-sub { font-size: 12px; color: var(--muted); line-height: 1.6; }
-.qd-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent; padding: 4px 0; color: var(--ink); font-size: 12px; }
-.qd-row:hover { color: var(--accent); }
-.qd-tag { flex: 0 0 auto; font-size: 12px; padding: 1px 6px; border-radius: 6px; background: var(--tint-3); color: var(--muted); }
-.qd-tag.bad { background:var(--danger-soft); color: var(--danger); }
-.qd-q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qd-d { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.qd-more { font-size: 12px; color: var(--muted); padding-top: 4px; }
 
 /* 事后校验页 */
 .au-row { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-bottom: 9px; background: var(--card); }
