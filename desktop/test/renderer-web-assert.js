@@ -7031,14 +7031,12 @@
         return !!st && !!st.querySelector('.undo')
       })())
 
-      // 反问：这题问错了的出口（2026-12-14 方案 B：收进底栏“…”菜单，不再是裸按钮）
-      const moreBtn = $('#qn-modal .qn-ft [data-qn="more"]')
-      check('★★ 底栏有“…”菜单（反问/否决不再和跳过平排）', !!moreBtn)
-      if (moreBtn) moreBtn.click()
-      await sleep(250)
-      const askBtn = $$('.more-pop [data-qn="askback"]')[0]
-      check('★★ “…”里有“反问”（用户最看重的那条，一个字没少）', !!askBtn,
-        $$('.more-pop .more-opt').map((b) => (b.textContent || '').trim()).join(' | '))
+      // 反问：这题问错了的出口（2026-12-14 用户：“反问、否决建议继续并排，不要重叠”）
+      const ftBtns = $$('#qn-modal .qn-ft button')
+      const askBtn = ftBtns.find((b) => (b.textContent || '').indexOf('反问') >= 0)
+      const rejBtn = ftBtns.find((b) => (b.textContent || '').trim() === '否决')
+      check('★★ 底栏“反问”“否决”并排常驻（高频动作不进菜单）', !!askBtn && !!rejBtn,
+        ftBtns.map((b) => (b.textContent || '').trim()).join(' | '))
       if (askBtn) askBtn.click()
       await sleep(250)
       check('★ 点反问 → 出输入框，并写明会回给 agent 重写',

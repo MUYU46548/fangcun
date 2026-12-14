@@ -505,24 +505,12 @@
           </template>
           <template v-else-if="!summary">
             <Button variant="ghost" size="tool" @click="mark(curId, 'skip')">跳过</Button>
+            <button class="danger" @click="mark(curId, 'reject')">否决</button>
+            <button class="ask" @click="startEdit(curId, 'askback')">❗ 反问…</button>
             <Button variant="ghost" size="tool" @click="startEdit(curId, 'amend')">改一句…</Button>
             <Button variant="ghost" size="tool" @click="mark(curId, 'self')"
               title="这题以后不用再问方寸 —— 进题库黑名单，永不复问">你自判</Button>
-            <!-- 2026-12-14（用户拍板方案 B）：底栏只留一个实心主动作（下一题）。
-                 否决（破坏性）和反问（反直觉）收进“…”菜单 —— 不再和“跳过”平排；
-                 菜单本身用 reka-ui Popover + 现有 .more-pop/.more-opt（App 顶栏同一套），不新造组件。 -->
-            <PopoverRoot v-model:open="moreOpen">
-              <PopoverTrigger as-child>
-                <Button variant="outline" size="tool" data-qn="more" title="反问 / 否决 / 作废">…</Button>
-              </PopoverTrigger>
-              <PopoverPortal>
-                <PopoverContent class="more-pop" side="top" align="start" :side-offset="6" :collision-padding="8">
-                  <button class="more-opt" data-qn="askback" @click="moreAction('askback')">❗ 反问…（回给 agent 重写这题）</button>
-                  <button class="more-opt" data-qn="reject" @click="moreAction('reject')">✕ 否决这题</button>
-                  <button v-if="answers[curId] && answers[curId].kind !== 'void'" class="more-opt" data-qn="void" @click="moreAction('void')">⌫ 作废这题…</button>
-                </PopoverContent>
-              </PopoverPortal>
-            </PopoverRoot>
+            <Button variant="ghost" size="tool" v-if="answers[curId] && answers[curId].kind !== 'void'" @click="startVoid(curId)">⌫ 作废…</Button>
             <span class="qn-grow"></span>
             <Button variant="ghost" size="tool" @click="prev" :disabled="idx === 0">← 上一题</Button>
             <button class="pri" @click="next">{{ idx === total - 1 ? '答完了 · 看结果' : '下一题 →' }}</button>
@@ -565,7 +553,7 @@
         </div>
 
         <div class="qn-hint">
-          <template v-if="!summary">草稿每改一下就存 · “否决 / 反问”收在 … 里 · 点“批准并落库”才真正写入决策卡</template>
+          <template v-if="!summary">草稿每改一下就存 · 点“批准并落库”才真正写入决策卡</template>
           <template v-else-if="!approved">上面是草稿 —— 没批准就关掉 = 什么都没发生（也不能落成任务卡）</template>
           <template v-else>已批准：决策卡已建、decision-log 段落已导出；去决策页「开施工单」才会进 task-data 被派活（不再自动生成回执卡）</template>
         </div>
@@ -577,7 +565,6 @@
 <script setup lang="ts">
 // UI 基座 · 第一刀迁移（2026-11-07）：本轮新增的三个按钮走 components/ui/Button.vue
 import Button from './ui/Button.vue'
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { projectLabel } from '../composables/useProjectNames'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 列表分组口径（2026-11-11）：待答 / 已处理 / 历史卷三条的判定在纯函数里，e2e 能直接断言
@@ -909,8 +896,6 @@ const voidOpen = ref(false)
 /** 校验里的证据输入（按 qid 存，避免一个错字串到别题） */
 const auditDraft = ref<Record<string, string>>({})
 const view = ref<'one' | 'all'>('one')
-/** “…”菜单（2026-12-14 方案 B）：反问 / 否决 / 作废收在这里，打开后点一项就关 */
-const moreOpen = ref(false)
 const curId = ref('')
 const summary = ref(false)
 const editing = ref<null | { id: string; kind: 'askback' | 'amend' }>(null)
@@ -1426,16 +1411,6 @@ function startVoid(id: string): void {
   editDraftText = editText.value
   editBefore.value = cur ? { ...cur } : null
   fillEditArea()
-}
-
-/** “…”菜单里的三项（2026-12-14 方案 B）：点完先关菜单再动作，别让浮层压着下一步 */
-function moreAction(kind: 'askback' | 'reject' | 'void'): void {
-  moreOpen.value = false
-  const id = curId.value
-  if (!id) return
-  if (kind === 'askback') startEdit(id, 'askback')
-  else if (kind === 'reject') mark(id, 'reject')
-  else startVoid(id)
 }
 
 /** 整卷作废（要求写原因 —— 三个月后唯一能救命的线索就是那句原因） */
