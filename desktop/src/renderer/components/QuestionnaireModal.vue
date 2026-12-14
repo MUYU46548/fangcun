@@ -247,27 +247,11 @@
         </div>
 
         <div class="qn-cols">
-          <div class="qn-rail">
-            <button v-for="q in deck.parsed.questions" :key="q.id" class="qn-rail-i"
-              :title="q.nav || q.ask || q.id"
-              :class="{ on: view === 'one' && q.id === curId }" @click="goto(q.id)">
-              <span class="ri-k">{{ q.id }}</span>
-              <span class="ri-t">{{ q.nav || q.ask || q.id }}</span>
-              <span class="ri-s" :class="[stateClass(q.id), { cur: view === 'one' && q.id === curId }]">{{ railWord(q.id) }}</span>
-            </button>
-            <button v-if="parked.length" class="qn-rail-x" :class="{ on: extra === 'parked' }"
-              @click="toggleExtra('parked')">
-              📌 预埋 {{ parked.length }} 项<span class="rx-n">现在答不了</span>
-            </button>
-            <button v-if="lookRows.length" class="qn-rail-x" :class="{ on: extra === 'look' }"
-              @click="toggleExtra('look')">
-              🔗 入口总表 {{ lookRows.length }} 条<span class="rx-n">照着看</span>
-            </button>
-            <button v-if="auditable.length" class="qn-rail-x" :class="{ on: extra === 'audit' }"
-              @click="toggleExtra('audit')">
-              🔍 待校验 {{ auditable.length }} 条<span class="rx-n">已校验 {{ auditDone }}</span>
-            </button>
-          </div>
+          <!-- 2026-12-14（卡 22149a16 拆组件第一刀）：左栏抽成 QnRail（只读 props + 两个事件） -->
+          <QnRail :questions="deck.parsed.questions" :current-id="curId" :view="view" :extra="extra"
+            :answers="answers" :parked-count="parked.length" :look-count="lookRows.length"
+            :auditable-count="auditable.length" :audit-done="auditDone"
+            @goto="goto" @extra="toggleExtra" />
 
           <div class="qn-main">
             <!-- 额外页：预埋表 / 入口总表 / 提示词。⚠ 一定是链头，插到中间会让后面整段不渲染 -->
@@ -565,6 +549,7 @@
 <script setup lang="ts">
 // UI 基座 · 第一刀迁移（2026-11-07）：本轮新增的三个按钮走 components/ui/Button.vue
 import Button from './ui/Button.vue'
+import QnRail from './QnRail.vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 列表分组口径（2026-11-11）：待答 / 已处理 / 历史卷三条的判定在纯函数里，e2e 能直接断言
@@ -1056,33 +1041,6 @@ function isAnswered(id: string): boolean {
   if (!a) return false
   if (a.kind === 'amend' || a.kind === 'askback') return !!(a.text || '').trim()
   return true
-}
-/**
- * 左栏状态只留一个词（2026-12-14 用户拍板方案 B）。
- * 原来用符号（· ○ ✕ ❗ ⌫），底下还要配一条图例去对照 —— 一行字能说清的事，不要两张表。
- */
-function railWord(id: string): string {
-  if (view.value === 'one' && id === curId.value) return '当前'
-  const a = answers.value[id]
-  // 预填的旧答案（q.prefilled）不算“没答” —— 左栏写“已答”，别和题面里那句
-  // “这题答过，沿用就打勾”自相矛盾（2026-12-14 截图抓到 S5 写着“已答过”却标“没答”）。
-  if (!a) return deck.value?.parsed?.questions?.some((q) => q.id === id && q.prefilled) ? '已答' : '没答'
-  if (a.kind === 'skip') return '跳过'
-  if (a.kind === 'reject') return '否决'
-  if (a.kind === 'askback') return '反问'
-  if (a.kind === 'void') return '作废'
-  if (a.kind === 'self') return '自判'
-  return '已答'
-}
-function stateClass(id: string): string {
-  const a = answers.value[id]
-  if (!a) return deck.value?.parsed?.questions?.some((q) => q.id === id && q.prefilled) ? 'ans' : ''
-  if (a.kind === 'skip') return 'skip'
-  if (a.kind === 'reject') return 'rej'
-  if (a.kind === 'askback') return 'ask'
-  if (a.kind === 'void') return 'void'
-  if (a.kind === 'self') return 'self'
-  return 'ans'
 }
 function stateText(id: string): string {
   const a = answers.value[id]
@@ -1594,26 +1552,7 @@ onBeforeUnmount(() => {
 .qd-meta { font-size: 12px; color: var(--muted); flex: none; }
 
 .qn-cols { display: flex; flex: 1; min-height: 0; }
-.qn-rail { width: 172px; flex: none; border-right: 1px solid var(--border); background: var(--tint-2); padding: 8px; overflow: auto; }
-.qn-rail-i { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--muted); }
-.qn-rail-i:hover { background: var(--card); }
-.qn-rail-i.on { background: var(--card); border-color: var(--accent-soft); color: var(--ink); font-weight: 600; }
-  .ri-k { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--accent); flex: none; width: 26px; }
-  .ri-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ri-s { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .ri-s.cur { color: var(--accent); }
-.ri-s.ans { color: var(--success); }
-.ri-s.rej { color: var(--danger); }
-.ri-s.ask { color: var(--warning); }
-.ri-s.self { color: var(--muted); }
-.qn-rail-x {
-  display: flex; align-items: center; gap: 5px; width: 100%; margin-top: 6px;
-  border: 1px dashed var(--border); background: transparent; border-radius: 8px;
-  padding: 6px 8px; font-size: 12px; color: var(--muted); text-align: left;
-}
-.qn-rail-x:hover { background: var(--card); color: var(--ink); }
-.qn-rail-x.on { background: var(--card); border-style: solid; border-color: var(--accent-soft); color: var(--ink); font-weight: 600; }
-.qn-rail-x .rx-n { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
+/* 2026-12-14：左栏样式随 QnRail 一起搬走了（.ri-* / .qn-rail-x 都不在这里了）。 */
 
 .qn-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .qn-main > div { flex: 1; min-height: 0; overflow: auto; }
@@ -1708,7 +1647,6 @@ onBeforeUnmount(() => {
 .qn-ft .ask { color: var(--warning); border-color:var(--warning-line); }
 .qn-ok { font-size: 12px; color: var(--success); }
 .qn-hint { padding: 6px 16px 10px; font-size: 12px; color: var(--muted); }
-@media (max-width: 860px) { .qn-rail { display: none; } }
 /* ── 作废 / 事后校验 / 缺代价（2026-11-07）─────────────────────────
    三块都是一个目的：让"这卷答过什么、现在还作不作数"在界面上说得清。
    颜色只用主题里真有的变量（--warning / --danger / --success），不新造。 */
@@ -1737,9 +1675,6 @@ onBeforeUnmount(() => {
 .qd-q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qd-d { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .qd-more { font-size: 12px; color: var(--muted); padding-top: 4px; }
-
-/* 左栏状态点：作废 */
-.ri-s.void { color: var(--danger); }
 
 /* 事后校验页 */
 .au-row { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-bottom: 9px; background: var(--card); }
