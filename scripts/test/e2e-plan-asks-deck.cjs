@@ -57,6 +57,8 @@ const INPUT = [
   {
     ask: '这三件里先做哪个？',
     why: '当前阶段三张卡互斥，卡里没写先后',
+    // 2026-12-14（卡 67bcf48c）：出卷方必须给推荐，否则这条提问不许变成卷
+    opinion: 'A：政治档是海面最亮的一条，本轮 3 张卡都等它；先做它再做底图',
     options: [
       { k: 'A', t: '先做政治档去栅格', d: '海面最亮的一条；但会拖住底图生成' },
       { k: 'B', t: '先做底图程序化生成', d: '决定后面所有图；但用户看不到变化' },
@@ -64,7 +66,11 @@ const INPUT = [
     ],
     line: '选了却没做 = 违规',
   },
-  { ask: '编辑器这条你是不是根本不想做？', why: '多次提到但一直没动，怀疑是假需求' },
+  {
+    ask: '编辑器这条你是不是根本不想做？',
+    why: '多次提到但一直没动，怀疑是假需求',
+    opinion: 'B：搁置，库里 0 张编辑器相关卡，最近 30 天也没人提',
+  },
 ]
 const spec = asks.asksToDeckSpec({ title: '规划提问', project: 'fangcun-base', asks: INPUT, deck: 'plan-ask-test' })
 
@@ -112,6 +118,13 @@ check('⑤ 反例：只给 1 个选项 → 不许静默补成 2 个，必须拒�
   JSON.stringify({ n: bad1.questions.length, err: bad1.error }))
 const bad2 = asks.asksToDeckSpec({ title: 'x', project: 'p', asks: [{ ask: '   ', why: 'y' }] })
 check('⑥ 反例：空 ask → 拒绝并点名', bad2.questions.length === 0 && !!bad2.error, JSON.stringify(bad2.error))
+const bad3 = asks.asksToDeckSpec({
+  title: 'x', project: 'p',
+  asks: [{ ask: '没给意见的问法', why: 'y' }],
+})
+check('⑥b 反例：提问没给 opinion → 拒绝并点名（不替它编推荐）',
+  bad3.questions.length === 0 && /意见/.test(String(bad3.error || '')),
+  JSON.stringify({ n: bad3.questions.length, err: bad3.error }))
 
 // ── ⑦ 真落盘 ───────────────────────────────────────────────────────
 {
@@ -138,7 +151,10 @@ check('⑥ 反例：空 ask → 拒绝并点名', bad2.questions.length === 0 &&
     title: '规划提问 · 闭环',
     project: 'fangcun-base',
     deck,
-    asks: [{ ask: '这三件里先做哪个？', why: '卡里没写先后' }],
+    asks: [{
+      ask: '这三件里先做哪个？', why: '卡里没写先后',
+      opinion: 'A：3 张卡里只有它同时挡着另外两张，先解它',
+    }],
   })
   const made = qn.createDeck({ spec: sp, agent: 'e2e' })
   check('⑧ 闭环第一步：规划提问落成问卷', made.ok === true, JSON.stringify(made))

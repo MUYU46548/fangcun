@@ -8,11 +8,19 @@
  * 这一层只做两件事：
  *   ① `validateDeckSpec`：按暮雨 2026-11-05 认下的两条硬规矩机检
  *      —— **没写代价的选项不许进卷**、**没验收线的题不许出**；
+ *      2026-12-14（卡 `治不给信息就让人决策的病…67bcf48c`）再加第三条：
+ *      **选项 ≥2 的题必须给【意见】**（推荐哪个 + 为什么 + 至少一个数字/路径）——
+ *      卷面早就能解析 `【意见】`、界面早就会显示，只是出卷规格里一直没这个字段，
+ *      于是 23 张真卷里只有 1 张带意见（0.6%），每道题都只能让用户自己权衡。
  *   ② `buildDeckMarkdown`：吐成 `shared/questionnaire.ts` 能直接解析的格式
  *      （`## S1 题名` + 题干 + `- **A. 标题**——是什么；代价`+ 【看一眼】【出处】【验收线】）。
  *
  * 纯函数、零依赖 —— 用例直接喂规格断言，不经过 Electron。
  */
+
+// `recommendOf` 是卷面解析那边的同一份口径（认“B：… / 选 B / 推荐 B”）。
+// 为什么不在本文件再写一份：两份认法一旦分叉，校验过“点了 B”的意见到界面又认不出来。
+import { recommendOf } from './questionnaire'
 
 export interface QnOptSpec {
   /** A / B / C（单个字母或 1-3 位字母数字） */
@@ -31,6 +39,14 @@ export interface QnItemSpec {
   /** 题干（可缺，但缺了人不知道在问什么） */
   ask?: string
   options: QnOptSpec[]
+  /**
+   * “我的意见”：推荐哪个选项 + 为什么 + 至少一个数字/路径。
+   *
+   * 2026-12-14 起**必填**（选项 ≥2 的题）：卷面的 `【意见】` 行、界面“我的意见”块都认它。
+   * 写法必须能被 `recommendOf()` 认出一个选项键（`B：…` / `选 B` / `推荐 B`）；
+   * 只写“都行 / 看你”会被拒 —— 那不是意见。
+   */
+  opinion?: string
   /** 参照物 / 入口（可选） */
   look?: string
   /** 证据来源（可选） */
@@ -100,6 +116,27 @@ export function validateDeckSpec(spec: QnDeckSpec): QnSpecIssue[] {
       if (!String(o?.d || '').trim()) out.push({ id, msg: `选项 ${k || '?'} 没写代价（只写“是什么”不够）` })
     }
     if (!String(q?.line || '').trim()) out.push({ id, msg: '没写【验收线】—— 事后拿什么判违约' })
+
+    // 第三条硬闸（2026-12-14 · 卡 67bcf48c）：不许“不给信息就让人决策”。
+    // 选项 ≥2 的题必须给意见，且意见要能被卷面解析认出一个**存在的选项键**、带一个数字或路径。
+    if (opts.length >= 2) {
+      const op = String(q?.opinion || '').trim()
+      if (!op) {
+        out.push({ id, msg: '没写【意见】—— 出卷方必须给“推荐哪个 + 一句为什么”；只丢两个选项让人自己权衡，就是这张卡要治的病' })
+      } else {
+        const rec = recommendOf(op)
+        if (!rec || !keys.has(rec)) {
+          out.push({
+            id,
+            msg: `【意见】没点名推荐哪个选项（认不出 ${[...keys].join(' / ') || '选项键'}）—— 写“都行 / 看你”不算意见`,
+          })
+        }
+        // 没有数字的“我认为 A 更好”是表态，不是依据。
+        if (!/\d|[A-Za-z]:[\\/]|\//.test(op)) {
+          out.push({ id, msg: '【意见】里没有一个可核对的事实（数字 / 文件路径）—— 用户没法据此决定' })
+        }
+      }
+    }
   }
   return out
 }
@@ -141,6 +178,8 @@ export function buildDeckMarkdown(spec: QnDeckSpec): string {
       const d = String(o.d || '').trim()
       L.push(`- **${k}. ${t}**——${d}`)
     }
+    // 卷面写法与解析器同一套：`【意见】B：…`
+    if (String(q.opinion || '').trim()) L.push(`【意见】${String(q.opinion).trim()}`)
     if (String(q.look || '').trim()) L.push(`【看一眼】${String(q.look).trim()}`)
     if (String(q.src || '').trim()) L.push(`【出处】${String(q.src).trim()}`)
     if (String(q.line || '').trim()) L.push(`【验收线】${String(q.line).trim()}`)

@@ -54,6 +54,7 @@ const spec = (title, ask, project = 'fangcun-base') => ({
       { k: 'A', t: '甲', d: '代价甲' },
       { k: 'B', t: '乙', d: '代价乙' },
     ],
+    opinion: 'A：夹具里只有 1 条路径，先验甲',
     src: '测试夹具', line: '出现反例即违约',
   }],
 })
@@ -129,9 +130,10 @@ console.log('== ⑥ 从题库提请的题：问法变了也要按 ref 归并 =='
     spec: {
       title: '归并卷', project: 'fangcun-base', deck: '归并卷',
       questions: [{
-        id: 'S1', nav: '复问', ask: '换个问法：这件事怎么定下来？',
-        options: [{ k: 'A', t: '甲', d: '代价甲' }, { k: 'B', t: '乙', d: '代价乙' }],
-        src: `题库 ${before.id}；原题改问法`, line: '出现反例即违约',
+          id: 'S1', nav: '复问', ask: '换个问法：这件事怎么定下来？',
+          options: [{ k: 'A', t: '甲', d: '代价甲' }, { k: 'B', t: '乙', d: '代价乙' }],
+          opinion: 'A：本题只为验证归并，选甲即可；夹具 1 条',
+          src: `题库 ${before.id}；原题改问法`, line: '出现反例即违约',
       }],
     },
   })
@@ -215,8 +217,9 @@ console.log('== ⑨ 验收线随答案落进题库（卷删了线还在）==')
       title: '验收线落库卷', project: 'fangcun-base', deck: '验收线落库卷',
       questions: [{
         id: 'S1', nav: '线', ask,
-        options: [{ k: 'A', t: '甲', d: '代价甲' }, { k: 'B', t: '乙', d: '代价乙' }],
-        src: '测试夹具', line: '这条线必须留在题库里',
+          options: [{ k: 'A', t: '甲', d: '代价甲' }, { k: 'B', t: '乙', d: '代价乙' }],
+          opinion: 'A：夹具里只有 1 条路，先验甲',
+          src: '测试夹具', line: '这条线必须留在题库里',
       }],
     },
   })

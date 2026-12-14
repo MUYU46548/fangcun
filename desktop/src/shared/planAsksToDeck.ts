@@ -15,6 +15,9 @@
  *     只有"没给选项"（纯提问）才由这里补成互斥二选一 —— 否则等于替人编答案。
  *   · **不许改写 ask 原文**：问卷是给人答的，改写成空话就答不出真东西。
  *   · **题号必须可复现**：同一批问题两次出同一个 id，题库查重才认得出"这题问过了"。
+ * 2026-12-14（卡 `治不给信息就让人决策…67bcf48c`）加第四条：
+ *   · **必须带 opinion**：出卷方要给“推荐哪个 + 为什么 + 一个数字/路径”。
+ *     没有就整条丢掉并报错 —— 不许替它编推荐（那是另一种编答案）。
  */
 
 import type { QnDeckSpec, QnItemSpec, QnOptSpec } from './qnDeckSpec'
@@ -23,6 +26,8 @@ import type { QnDeckSpec, QnItemSpec, QnOptSpec } from './qnDeckSpec'
 export interface PlanAskInput {
   ask?: string
   why?: string
+  /** 出卷方的推荐（2026-12-14 起必填）：点名一个选项键 + 为什么 + 至少一个数字/路径 */
+  opinion?: string
   /** 显式给出的互斥选项；**给了就必须 ≥2 条且每条有代价** */
   options?: QnOptSpec[]
   /** 显式给出的验收线 */
@@ -124,11 +129,21 @@ export function asksToDeckSpec(input: {
       continue
     }
 
+    // 2026-12-14：推荐意见必填。缺了就丢这一条 —— 不替它编推荐。
+    const opinion = String(a?.opinion || '').trim()
+    if (!opinion) {
+      const msg = `“${ask.slice(0, 30)}”没给【意见】（推荐哪个 + 为什么 + 一个数字/路径）—— 出卷方必须表态`
+      errors.push(msg)
+      dropped.push(msg)
+      continue
+    }
+
     questions.push({
       id: stableId(ask, used),
       nav: ask.length > 14 ? ask.slice(0, 14) + '…' : ask,
       ask,
       options,
+      opinion,
       look: String(a?.look || '').trim() || undefined,
       // why 放进【出处】：人答的时候要看见"为什么现在问这个"
       src: String(a?.src || '').trim() || String(a?.why || '').trim() || undefined,

@@ -73,6 +73,7 @@ const spec = (deck, title) => ({
   questions: [{
     id: 'A1', nav: '测试', ask: '选哪个？',
     options: [{ k: 'A', t: '甲', d: '代价甲' }, { k: 'B', t: '乙', d: '代价乙' }],
+    opinion: 'A：夹具里只有 1 条路径，先验甲的代价',
     line: '选 A 后 3 轮内仍复发 → 视为违约',
   }],
 })

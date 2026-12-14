@@ -925,7 +925,9 @@ export const MCP_TOOLS: MCPTool[] = [
     name: 'qn_propose',
     description: 'Write a NEW questionnaire deck (task-data/questionnaires/<deck>.md) for the user to answer. '
       + 'Hard checks, nothing is written unless all pass: every question needs an id like S1, at least 2 options, '
-      + 'every option needs a COST description (d), and every question needs a 验收线 (line). '
+      + 'every option needs a COST description (d), every question needs a 验收线 (line), and every question with '
+      + '≥2 options needs an 意见 (opinion) that names ONE recommended option and carries at least one number or path '
+      + '(2026-12-14：不给推荐就让人选 = 用户看不到依据；"都行/看你"会被拒). '
       + 'It never overwrites an existing deck — pick another deck name for a revision. '
       + 'This only asks questions; it writes no decision and no task card.',
     inputSchema: {
@@ -956,11 +958,16 @@ export const MCP_TOOLS: MCPTool[] = [
                   required: ['k', 't', 'd'],
                 },
               },
+              opinion: {
+                type: 'string',
+                description: '【意见】your recommendation: name ONE option key (B：… / 选 B / 推荐 B) + why + at least '
+                  + 'one number or file path. Required when there are ≥2 options; “都行/看你” is rejected.',
+              },
               look: { type: 'string', description: '【看一眼】reference / entry point (optional)' },
               src: { type: 'string', description: '【出处】where the evidence comes from (optional)' },
               line: { type: 'string', description: '【验收线】what counts as a violation after choosing (required)' },
             },
-            required: ['id', 'options', 'line'],
+            required: ['id', 'options', 'line', 'opinion'],
           },
         },
       },
@@ -1496,7 +1503,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
               title: `规划提问 · ${input.projectName || proj}`,
               project: proj,
               deck: `plan-asks-${proj}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
-              asks: (r.asks || []).map((a: any) => ({ ask: a.ask, why: a.why })),
+              asks: (r.asks || []).map((a: any) => ({ ask: a.ask, why: a.why, opinion: a.opinion })),
             })
             return {
               ok: d.questions.length > 0 && !d.error,
@@ -3022,6 +3029,8 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             options: Array.isArray(q?.options)
               ? q.options.map((o: any) => ({ k: String(o?.k || ''), t: String(o?.t || ''), d: String(o?.d || '') }))
               : [],
+            // 2026-12-14（卡 67bcf48c）：出卷方必须给推荐，否则就是“不给信息就让人决策”。
+            opinion: q?.opinion ? String(q.opinion) : '',
             look: q?.look ? String(q.look) : '',
             src: q?.src ? String(q.src) : '',
             line: q?.line ? String(q.line) : '',
@@ -3032,7 +3041,8 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       if (!r.ok) {
         return { content: [{ type: 'text', text: JSON.stringify({
           ok: false, error: r.error, issues: r.issues,
-          hint: '一个字节都没写。每题必须有 ≥2 个选项、每个选项写清代价（d）、每题有验收线（line）。',
+          hint: '一个字节都没写。每题必须有 ≥2 个选项、每个选项写清代价（d）、每题有验收线（line），'
+            + '且必须写【意见】（opinion）：点名推荐哪个选项 + 为什么 + 至少一个数字或路径。',
         }, null, 2) }], isError: true }
       }
       return { content: [{ type: 'text', text: JSON.stringify({

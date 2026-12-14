@@ -194,6 +194,8 @@ function slice(fileText, from, to) {
         { k: 'A', t: '分两件', d: '抄业界主流；代价是联调成本翻倍' },
         { k: 'B', t: '合一件', d: '上手快；代价是后期拆不动' },
       ],
+      // 2026-12-14（卡 67bcf48c）：出卷方必须给推荐（点名选项键 + 事实）。
+      opinion: 'B：现在只有 1 个页面在用它，拆件的联调成本换不来收益',
       src: '四问总表§一', line: '跨形态派单的任务卡一律打回',
     }],
   }
@@ -210,11 +212,37 @@ function slice(fileText, from, to) {
   const badId = JSON.parse(JSON.stringify(good))
   badId.questions[0].id = '第1题'
   check('题号不是字母+数字 → 报出来', qnSpec.validateDeckSpec(badId).some((i) => /题号/.test(i.msg)))
+
+  // ── 4b. 意见硬闸（2026-12-14 · 卡 67bcf48c：不许“不给信息就让人决策”）──
+  const noOpinion = JSON.parse(JSON.stringify(good))
+  delete noOpinion.questions[0].opinion
+  check('★★ 没写【意见】→ 报出来（只丢两个选项让人自己选，就是用户说的病）',
+    qnSpec.validateDeckSpec(noOpinion).some((i) => /意见/.test(i.msg)),
+    JSON.stringify(qnSpec.validateDeckSpec(noOpinion)))
+  const vague = JSON.parse(JSON.stringify(good))
+  vague.questions[0].opinion = '都行，看你'
+  check('★★ 意见写“都行/看你”（认不出选项键）→ 报出来',
+    qnSpec.validateDeckSpec(vague).some((i) => /没点名推荐/.test(i.msg)),
+    JSON.stringify(qnSpec.validateDeckSpec(vague)))
+  const noFact = JSON.parse(JSON.stringify(good))
+  noFact.questions[0].opinion = '我认为 B 更好'
+  check('★★ 意见有选项键但没有数字/路径 → 报出来（表态不是依据）',
+    qnSpec.validateDeckSpec(noFact).some((i) => /可核对/.test(i.msg)),
+    JSON.stringify(qnSpec.validateDeckSpec(noFact)))
+  const badKey = JSON.parse(JSON.stringify(good))
+  badKey.questions[0].opinion = 'C：C 最好，实测 3 处'
+  check('★★ 推荐了不存在的选项键 → 报出来（不许把意见指错方向）',
+    qnSpec.validateDeckSpec(badKey).some((i) => /没点名推荐/.test(i.msg)),
+    JSON.stringify(qnSpec.validateDeckSpec(badKey)))
+
   const md = qnSpec.buildDeckMarkdown(good)
   const parsed = parseQuestionnaire(md)
   check('生成的 md 能被解析器读回 1 题', parsed.questions.length === 1, parsed.error)
   check('读回的选项带代价', (parsed.questions[0].options[0].d || '').includes('代价'))
   check('读回的验收线在', (parsed.questions[0].line || '').includes('一律打回'))
+  check('★★ 读回的【意见】在，且能认出推荐档 = B',
+    (parsed.questions[0].opinion || '').includes('B：') && parsed.questions[0].recommend === 'B',
+    JSON.stringify({ opinion: parsed.questions[0].opinion, recommend: parsed.questions[0].recommend }))
 
   console.log('---- 5. 问卷落盘：不合格零写入 / 不覆盖同名 ----')
   const qdir = path.join(DATA, 'task-data', 'questionnaires')

@@ -214,11 +214,15 @@ export interface ValidConstRow {
 export interface RawAsk {
   ask?: string
   why?: string
+  /** 出卷方的推荐（2026-12-14）：点名选项键 + 为什么 + 一个数字/路径 */
+  opinion?: string
 }
 
 export interface ValidAsk {
   ask: string
   why: string
+  /** 出卷方的推荐（2026-12-14）：没给这条时，问卷转换会整条丢掉并报错 */
+  opinion: string
 }
 
 /**
@@ -449,7 +453,8 @@ export function buildPlanDraftPrompt(input: PlanDraftInput): { system: string; u
   const system = [
     '你是“方寸”的作战计划起草器。只输出一个 JSON 对象，不要 Markdown 代码围栏、不要解释。',
     '形状：{"constitution":[{"kind":"已定|待定|冲突|作废","text":"...","cites":["decision:D-xxx"]}],'
-      + '"asks":[{"ask":"...","why":"..."}],"asksNote":"（没有新问题时写理由）",'
+      + '"asks":[{"ask":"...","why":"...","opinion":"推荐 B：…（必须点一个选项字母 + 至少一个数字或路径）"}],'
+      + '"asksNote":"（没有新问题时写理由）",'
       + '"stages":[{"id":"P0","title":"...","what":"...",'
       + '"orderWhy":"为什么是现在做这一步（必填，不许照抄 what）",'
       + '"cuts":[{"what":"建议砍掉什么","why":"为什么砍"}],'
@@ -467,8 +472,10 @@ export function buildPlanDraftPrompt(input: PlanDraftInput): { system: string; u
       + '原样搬进来并 cite 它；不许改写成语义相近的空话。',
     '8) **constitution 必须给**：至少 1 行，且至少 1 行 kind="已定"；每行 text 是一句结论、cites 至少 1 个依据。'
       + '这一页是“旗帜”的正面，缺了整份草案不合格（不是少一段）。',
-    '9) **asks 必须给**：这一轮还缺哪些只有用户能答的问题；每条写清 why（为什么现在问）。'
-      + '没有就写空数组 []，同时用 asksNote 说明为什么没有（例如“现有决策已覆盖本阶段全部取舍”）。'
+    '9) **asks 必须给**：这一轮还缺哪些只有用户能答的问题；每条写清 why（为什么现在问），'
+      + '**并且必须给 opinion**：点名你推荐哪个选择（写成 `B：…` / `选 B` / `推荐 B`）+ 一句为什么 + 至少一个数字或文件路径。'
+      + '不给推荐的问题会变成一张“两个选项你自己选”的问卷 —— 用户明确说过这是病。'
+      + '没有新问题就写空数组 []，同时用 asksNote 说明为什么没有（例如“现有决策已覆盖本阶段全部取舍”）。'
       + '不许既不问、也不说理由。',
     '10) criteria 不许写“现在就已经满足”的东西：一个早就存在的文件只是存在，不构成验收。'
       + '判据要指向本次要产出/改动的东西，或者一个现在会失败的检查。',
@@ -905,6 +912,8 @@ export function parsePlanDraftPayload(text: string): {
     ? obj.asks.filter((a: any) => a && typeof a === 'object').map((a: any) => ({
       ask: a.ask ? String(a.ask) : '',
       why: a.why ? String(a.why) : '',
+      // 2026-12-14（卡 67bcf48c）：出卷方必须给推荐，否则问卷转换会拒这条。
+      opinion: a.opinion ? String(a.opinion) : '',
     }))
     : []
   return {
@@ -1373,7 +1382,11 @@ export async function generatePlanDraft(input: PlanDraftInput, deps: PlanDraftDe
 
   // ── 本轮要先问的问题（2026-11-10）：没有新问题也必须说理由 ──────────
   const asks: ValidAsk[] = (parsed.asks || [])
-    .map((a) => ({ ask: String(a?.ask || '').trim(), why: String(a?.why || '').trim() }))
+    .map((a) => ({
+      ask: String(a?.ask || '').trim(),
+      why: String(a?.why || '').trim(),
+      opinion: String(a?.opinion || '').trim(),
+    }))
     .filter((a) => a.ask.length > 0)
   const asksNote = String(parsed.asksNote || '').trim()
   if (!parsed.hasAsks) {
