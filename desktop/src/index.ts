@@ -22,6 +22,25 @@ import { installLogAutoClose } from './main/services/logAutoClose'
 import { planWindowBoot, planSecondInstance } from './shared/windowBoot'
 import * as appLog from './main/services/appLog'
 
+// ── userData 目录统一（发版阻塞项，2026-09-20 修复）──
+// Electron 默认 userData 在打包态取 productName（= %APPDATA%/方寸），
+// dev 态取 package.json name（= %APPDATA%/fangcun-desktop）——
+// 两侧不一致会让安装版的 LLM 配置/通知/备份状态读不到或重新初始化。
+// 统一固定为 fangcun-desktop（dev 态真实数据所在，保持连续性）。
+// 必须在 app ready 之前执行；已核实全部消费方（llm/config、backup/config、
+// launchpad/config、data/index）均为函数内懒调用 getPath，import 阶段无读取。
+//
+// ⚠ 2026-12-14：本块从 appLog.installProcessHandlers() **之后**挪到之前 ——
+//   第一行应用日志（“方寸启动”）就要落在这个 userData 下，否则 e2e 用
+//   FC_TEST_USERDATA 隔离时，那一行会写进用户真实日志、测试却读不到。
+// FC_TEST_USERDATA 是测试专用重定向（与 FC_MCP_PIPE 同一套）：e2e 要起真 Electron
+//   双开验单实例锁，不能碰用户真实 userData（真实实例正占着锁）。
+const userDataDir = process.env.FC_TEST_USERDATA
+  ? path.resolve(process.env.FC_TEST_USERDATA)
+  : path.join(app.getPath('appData'), 'fangcun-desktop')
+if (process.env.FC_TEST_USERDATA) fs.mkdirSync(userDataDir, { recursive: true })
+app.setPath('userData', userDataDir)
+
 // ── 入口分流的说明（2026-10-18）──────────────────────────────────────────
 // 本文件**不再**自己判断 `--mcp-bridge`：TypeScript 把所有 import 编译成顶部 require，
 // 写在文件中间的分流判断永远晚于 `require('./main/ipc')` 的顶层副作用（实测死在 ipc.js:897，
@@ -39,15 +58,6 @@ appLog.installProcessHandlers()
 // 不这么做，日志会一直留在「待处理」，下一轮开工又把过时的“下一步”当交接单读。
 // 只挂回调、不 import 日志实现到 data 层（避免成环），失败也不影响任务写盘。
 installLogAutoClose()
-
-// ── userData 目录统一（发版阻塞项，2026-09-20 修复）──
-// Electron 默认 userData 在打包态取 productName（= %APPDATA%/方寸），
-// dev 态取 package.json name（= %APPDATA%/fangcun-desktop）——
-// 两侧不一致会让安装版的 LLM 配置/通知/备份状态读不到或重新初始化。
-// 统一固定为 fangcun-desktop（dev 态真实数据所在，保持连续性）。
-// 必须在 app ready 之前执行；已核实全部消费方（llm/config、backup/config、
-// launchpad/config、data/index）均为函数内懒调用 getPath，import 阶段无读取。
-app.setPath('userData', path.join(app.getPath('appData'), 'fangcun-desktop'))
 
 // ── 关掉 Windows 原生遮挡检测（2026-10-10，用户复报“对话框偶发无法输入”）────
 // 复现描述：编辑框点不动/打不进字，**点一下别的窗口再回来就好了**。
@@ -132,7 +142,13 @@ if (!gotLock) {
     + '若要在 dev 里调试，请先在托盘右键“退出”正在运行的方寸，再启动 dev。'
   try { console.warn('[boot] ' + msg) } catch { /* ignore */ }
   try { appLog.warn('boot', msg) } catch { /* 日志走不通也不能改变控制流 */ }
-  app.quit()
+  // ⚠ 2026-12-14（事故《方寸双 main》第 2 条）：这里原来是 app.quit() ——
+  //   **ready 之前不生效**。2026-12-14 09:31 的现场：进程打了上面那行“本次启动退出”，
+  //   88ms 后又写了“主进程自证 / MCP 服务 已启动 / 全部子系统启动流程结束”，
+  //   并把 \\.\pipe\tegula-mcp 撞成 EADDRINUSE —— 当天进程表里两个 main 就是这么来的。
+  //   app.exit(0) 是“立即终止、不 emit before-quit/will-quit”；2 秒兜底防极端环境被吞。
+  try { app.exit(0) } catch { /* 极端情况下 exit 也抛：交给下面的兜底 */ }
+  setTimeout(() => process.exit(0), 2000)
 } else {
   app.on('second-instance', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -420,7 +436,19 @@ function createTray(): void {
   tray.on('click', () => mainWindow?.show())
 }
 
-app.whenReady().then(() => {
+/**
+ * 只有拿到单实例锁的进程才注册启动链（2026-12-14 事故第 2 条）。
+ *
+ * 没拿到锁的进程在上面的分支里已经被 app.exit(0) 终止；这里再挡一道，
+ * 防止极端情况下 whenReady 抢在退出之前触发，又建出一个窗口 / 起一套子系统
+ * （那正是 09:31 那次的形态：日志写着“本次启动退出”，却也写了“全部子系统启动流程结束”）。
+ */
+function whenReadyIfLocked(fn: () => void): void {
+  if (!gotLock) return
+  app.whenReady().then(fn)
+}
+
+whenReadyIfLocked(() => {
   createWindow()
   createTray()
 

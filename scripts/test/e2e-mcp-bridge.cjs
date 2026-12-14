@@ -59,7 +59,11 @@ function startFakeHost(handler) {
 function runBridge(lines, { timeoutMs = 6000, expectExit = null } = {}) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [BRIDGE], {
-      env: { ...process.env, FC_MCP_PIPE: PIPE, ELECTRON_RUN_AS_NODE: '' },
+      // NODE_NO_WARNINGS：本机 Node 24 启动时会对 undici 的 EnvHttpProxyAgent 发一条实验性警告，
+      // 那是 **Node 运行时** 的噪声，不是桥在 stderr 上乱写。不加这条，下面"stderr 安静"的断言
+      // 会被环境噪声判红（2026-12-14 实测：本机有代理环境变量，每次起桥必现），
+      // 而它要守的是桥自己不许往 stderr 喷无关内容 —— 桥自己的报错仍会被捕获并断言。
+      env: { ...process.env, FC_MCP_PIPE: PIPE, ELECTRON_RUN_AS_NODE: '', NODE_NO_WARNINGS: '1' },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
     let out = ''

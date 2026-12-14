@@ -30,7 +30,12 @@ let inWrite = false // 防 console 包装递归
 export function getLogDir(): string {
   if (LOG_DIR) return LOG_DIR
   try {
-    LOG_DIR = path.join(app.getPath('userData'), 'logs')
+    // FC_TEST_LOG_DIR 是测试专用重定向（与 FC_MCP_PIPE 同一套）：
+    // e2e 起真 Electron 双开验单实例锁时，有些模块在 index.ts 钉 userData **之前**就会写日志
+    // （main/ipc.ts 顶层的 autoCheckSkills() 就是一例）—— 不重定向，第一行会落进用户真实日志，
+    // 测试却读不到自己隔离的那份。
+    const override = String(process.env.FC_TEST_LOG_DIR || '').trim()
+    LOG_DIR = override ? path.resolve(override) : path.join(app.getPath('userData'), 'logs')
   } catch {
     LOG_DIR = path.join(process.cwd(), 'logs')
   }

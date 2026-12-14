@@ -45,8 +45,14 @@ function connect(pipe: string, timeoutMs = 10000): Promise<net.Socket> {
       clearTimeout(timer)
       const code = e && e.code
       if (code === 'ENOENT' || code === 'ECONNREFUSED') {
+        // 2026-12-14（事故《方寸双 main》第 3 条）：原来这里一口咬定“方寸桌面版没有在运行”。
+        // 可 12-14 17:36 用户明明看着窗口开着，agent 却读到这句 —— 管道不存在有两种原因：
+        //   ① 方寸真没开；② 方寸开着，但接线服务正被另一个实例占着 / 在重绑（15s 内会自愈）。
+        // 说成一种，用户就会去“重启”，而重启恰恰是当时最没用的动作（双 main 又添一个）。
         reject(new Error(
-          `方寸桌面版没有在运行（管道 ${pipe} 不存在）。请先打开方寸，再让 agent 重试。`,
+          `连不上方寸的接线服务（管道 ${pipe} 不存在）。`
+          + '两种可能：① 方寸没打开 —— 打开它；② 方寸开着但服务正在重绑'
+          + '（被另一个实例占用过时，最多 15 秒会自己接上）—— 稍等重试，别反复重启。',
         ))
       } else {
         reject(new Error(`连接方寸失败：${e && e.message ? e.message : String(e)}`))
