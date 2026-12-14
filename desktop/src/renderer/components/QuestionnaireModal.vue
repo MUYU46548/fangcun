@@ -197,7 +197,7 @@
       <template v-else>
         <div class="qn-hd">
           <Button class="qn-back" variant="ghost" size="tool" @click="backToList">← 全部问卷</Button>
-          <span class="qn-ttl">{{ deck.parsed.title || deck.deck }}</span>
+          <span class="qn-ttl" :title="deck.parsed.title || deck.deck">{{ deck.parsed.title || deck.deck }}</span>
           <span class="qn-sub">已答 {{ answeredCount }} / {{ total }}<template v-if="bank && bank.total"> · 本项目题库 已答 {{ bank.answered }} / 待答 {{ bank.open }}</template><template v-if="conv"> · {{ conv.summary }}</template></span>
           <span class="qn-grow"></span>
           <div class="qn-seg">
@@ -249,10 +249,11 @@
         <div class="qn-cols">
           <div class="qn-rail">
             <button v-for="q in deck.parsed.questions" :key="q.id" class="qn-rail-i"
+              :title="q.nav || q.ask || q.id"
               :class="{ on: view === 'one' && q.id === curId }" @click="goto(q.id)">
               <span class="ri-k">{{ q.id }}</span>
               <span class="ri-t">{{ q.nav || q.ask || q.id }}</span>
-              <span class="ri-s" :class="stateClass(q.id)">{{ stateGlyph(q.id) }}</span>
+              <span class="ri-s" :class="[stateClass(q.id), { cur: view === 'one' && q.id === curId }]">{{ railWord(q.id) }}</span>
             </button>
             <button v-if="parked.length" class="qn-rail-x" :class="{ on: extra === 'parked' }"
               @click="toggleExtra('parked')">
@@ -260,15 +261,12 @@
             </button>
             <button v-if="lookRows.length" class="qn-rail-x" :class="{ on: extra === 'look' }"
               @click="toggleExtra('look')">
-              🔗 入口总表 {{ lookRows.length }} 条<span class="rx-n">照着眼就行</span>
+              🔗 入口总表 {{ lookRows.length }} 条<span class="rx-n">照着看</span>
             </button>
             <button v-if="auditable.length" class="qn-rail-x" :class="{ on: extra === 'audit' }"
               @click="toggleExtra('audit')">
               🔍 待校验 {{ auditable.length }} 条<span class="rx-n">已校验 {{ auditDone }}</span>
             </button>
-            <div class="qn-rail-foot">
-              · 没答　○ 跳过　✕ 否决<br>❗ 反问（回给 agent）　✓ 已答
-            </div>
           </div>
 
           <div class="qn-main">
@@ -507,12 +505,24 @@
           </template>
           <template v-else-if="!summary">
             <Button variant="ghost" size="tool" @click="mark(curId, 'skip')">跳过</Button>
-            <button class="danger" @click="mark(curId, 'reject')">否决</button>
-            <button class="ask" @click="startEdit(curId, 'askback')">❗ 反问…</button>
             <Button variant="ghost" size="tool" @click="startEdit(curId, 'amend')">改一句…</Button>
             <Button variant="ghost" size="tool" @click="mark(curId, 'self')"
               title="这题以后不用再问方寸 —— 进题库黑名单，永不复问">你自判</Button>
-            <Button variant="ghost" size="tool" v-if="answers[curId] && answers[curId].kind !== 'void'" @click="startVoid(curId)">⌫ 作废…</Button>
+            <!-- 2026-12-14（用户拍板方案 B）：底栏只留一个实心主动作（下一题）。
+                 否决（破坏性）和反问（反直觉）收进“…”菜单 —— 不再和“跳过”平排；
+                 菜单本身用 reka-ui Popover + 现有 .more-pop/.more-opt（App 顶栏同一套），不新造组件。 -->
+            <PopoverRoot v-model:open="moreOpen">
+              <PopoverTrigger as-child>
+                <Button variant="outline" size="tool" data-qn="more" title="反问 / 否决 / 作废">…</Button>
+              </PopoverTrigger>
+              <PopoverPortal>
+                <PopoverContent class="more-pop" side="top" align="start" :side-offset="6" :collision-padding="8">
+                  <button class="more-opt" data-qn="askback" @click="moreAction('askback')">❗ 反问…（回给 agent 重写这题）</button>
+                  <button class="more-opt" data-qn="reject" @click="moreAction('reject')">✕ 否决这题</button>
+                  <button v-if="answers[curId] && answers[curId].kind !== 'void'" class="more-opt" data-qn="void" @click="moreAction('void')">⌫ 作废这题…</button>
+                </PopoverContent>
+              </PopoverPortal>
+            </PopoverRoot>
             <span class="qn-grow"></span>
             <Button variant="ghost" size="tool" @click="prev" :disabled="idx === 0">← 上一题</Button>
             <button class="pri" @click="next">{{ idx === total - 1 ? '答完了 · 看结果' : '下一题 →' }}</button>
@@ -555,7 +565,7 @@
         </div>
 
         <div class="qn-hint">
-          <template v-if="!summary">草稿每改一下就存 · 点「批准并落库」才真正写入决策卡</template>
+          <template v-if="!summary">草稿每改一下就存 · “否决 / 反问”收在 … 里 · 点“批准并落库”才真正写入决策卡</template>
           <template v-else-if="!approved">上面是草稿 —— 没批准就关掉 = 什么都没发生（也不能落成任务卡）</template>
           <template v-else>已批准：决策卡已建、decision-log 段落已导出；去决策页「开施工单」才会进 task-data 被派活（不再自动生成回执卡）</template>
         </div>
@@ -567,6 +577,7 @@
 <script setup lang="ts">
 // UI 基座 · 第一刀迁移（2026-11-07）：本轮新增的三个按钮走 components/ui/Button.vue
 import Button from './ui/Button.vue'
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { projectLabel } from '../composables/useProjectNames'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 // 列表分组口径（2026-11-11）：待答 / 已处理 / 历史卷三条的判定在纯函数里，e2e 能直接断言
@@ -898,6 +909,8 @@ const voidOpen = ref(false)
 /** 校验里的证据输入（按 qid 存，避免一个错字串到别题） */
 const auditDraft = ref<Record<string, string>>({})
 const view = ref<'one' | 'all'>('one')
+/** “…”菜单（2026-12-14 方案 B）：反问 / 否决 / 作废收在这里，打开后点一项就关 */
+const moreOpen = ref(false)
 const curId = ref('')
 const summary = ref(false)
 const editing = ref<null | { id: string; kind: 'askback' | 'amend' }>(null)
@@ -1059,19 +1072,26 @@ function isAnswered(id: string): boolean {
   if (a.kind === 'amend' || a.kind === 'askback') return !!(a.text || '').trim()
   return true
 }
-function stateGlyph(id: string): string {
+/**
+ * 左栏状态只留一个词（2026-12-14 用户拍板方案 B）。
+ * 原来用符号（· ○ ✕ ❗ ⌫），底下还要配一条图例去对照 —— 一行字能说清的事，不要两张表。
+ */
+function railWord(id: string): string {
+  if (view.value === 'one' && id === curId.value) return '当前'
   const a = answers.value[id]
-  if (!a) return '·'
-  if (a.kind === 'skip') return '○'
-  if (a.kind === 'reject') return '✕'
-  if (a.kind === 'askback') return '❗'
-  if (a.kind === 'void') return '⌫'
-  if (a.kind === 'self') return '自'
-  return '✓'
+  // 预填的旧答案（q.prefilled）不算“没答” —— 左栏写“已答”，别和题面里那句
+  // “这题答过，沿用就打勾”自相矛盾（2026-12-14 截图抓到 S5 写着“已答过”却标“没答”）。
+  if (!a) return deck.value?.parsed?.questions?.some((q) => q.id === id && q.prefilled) ? '已答' : '没答'
+  if (a.kind === 'skip') return '跳过'
+  if (a.kind === 'reject') return '否决'
+  if (a.kind === 'askback') return '反问'
+  if (a.kind === 'void') return '作废'
+  if (a.kind === 'self') return '自判'
+  return '已答'
 }
 function stateClass(id: string): string {
   const a = answers.value[id]
-  if (!a) return ''
+  if (!a) return deck.value?.parsed?.questions?.some((q) => q.id === id && q.prefilled) ? 'ans' : ''
   if (a.kind === 'skip') return 'skip'
   if (a.kind === 'reject') return 'rej'
   if (a.kind === 'askback') return 'ask'
@@ -1408,6 +1428,16 @@ function startVoid(id: string): void {
   fillEditArea()
 }
 
+/** “…”菜单里的三项（2026-12-14 方案 B）：点完先关菜单再动作，别让浮层压着下一步 */
+function moreAction(kind: 'askback' | 'reject' | 'void'): void {
+  moreOpen.value = false
+  const id = curId.value
+  if (!id) return
+  if (kind === 'askback') startEdit(id, 'askback')
+  else if (kind === 'reject') mark(id, 'reject')
+  else startVoid(id)
+}
+
 /** 整卷作废（要求写原因 —— 三个月后唯一能救命的线索就是那句原因） */
 async function doVoidDeck(): Promise<void> {
   if (!deck.value || voidBusy.value) return
@@ -1518,15 +1548,19 @@ onBeforeUnmount(() => {
 <style scoped>
 .qn { position: fixed; inset: 0; background: rgba(60, 65, 80, .42); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 60; }
 .qn-dlg { width: min(920px, 100%); max-height: min(90vh, 800px); background: var(--card); border: 1px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; }
-.qn-hd { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-.qn-ttl { font-size: 14px; font-weight: 700; }
-.qn-sub { font-size: 12px; color: var(--muted); }
+  .qn-hd { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
+  /* 2026-12-14（方案 B）：页头不许换行 —— 一换行“关闭”就掉到第二行，把弹窗顶成两层。
+     长标题/长口径在各自格子里截断，右侧按钮组（seg + 关闭）不许被挤走。 */
+  .qn-ttl { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 200px; }
+  .qn-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; max-width: 40%; }
 .qn-grow { flex: 1; }
 .qn-back { font-size: 12px; }
 /* 2026-12-06（P22 · 问卷 S3=A）：卷页头「继续上次规划」—— 不换行，免得把页头挤成两行 */
 .qn-continue-plan { white-space: nowrap; }
-.qn-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.qn-seg button { border: 0; background: var(--card); color: var(--muted); font-size: 12px; padding: 4px 10px; }
+  /* 2026-12-14：页头改成 nowrap 之后，分段控件会被压扁到“一次一题”四个字折成两行 ——
+     它不许缩，要缩的是标题/口径那两格（白底黑字折行比截断难看得多）。 */
+  .qn-seg { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .qn-seg button { border: 0; background: var(--card); color: var(--muted); font-size: 12px; padding: 4px 10px; white-space: nowrap; }
 .qn-seg button.on { background: var(--accent); color:var(--on-solid); font-weight: 600; }
 .qn-bar { height: 3px; background: var(--tint-2); }
 .qn-bar i { display: block; height: 100%; background: var(--accent); transition: width .25s; }
@@ -1589,9 +1623,10 @@ onBeforeUnmount(() => {
 .qn-rail-i { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--muted); }
 .qn-rail-i:hover { background: var(--card); }
 .qn-rail-i.on { background: var(--card); border-color: var(--accent-soft); color: var(--ink); font-weight: 600; }
-.ri-k { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--accent); flex: none; width: 22px; }
-.ri-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ri-s { flex: none; font-size: 12px; }
+  .ri-k { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--accent); flex: none; width: 26px; }
+  .ri-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ri-s { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .ri-s.cur { color: var(--accent); }
 .ri-s.ans { color: var(--success); }
 .ri-s.rej { color: var(--danger); }
 .ri-s.ask { color: var(--warning); }
@@ -1604,7 +1639,6 @@ onBeforeUnmount(() => {
 .qn-rail-x:hover { background: var(--card); color: var(--ink); }
 .qn-rail-x.on { background: var(--card); border-style: solid; border-color: var(--accent-soft); color: var(--ink); font-weight: 600; }
 .qn-rail-x .rx-n { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
-.qn-rail-foot { margin-top: 8px; padding: 8px; font-size: 12px; color: var(--muted); line-height: 1.8; border-top: 1px dashed var(--border); }
 
 .qn-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .qn-main > div { flex: 1; min-height: 0; overflow: auto; }
@@ -1750,4 +1784,3 @@ onBeforeUnmount(() => {
   border-radius: 7px; background: var(--card); color: var(--ink); max-width: 160px;
 }
 </style>
-
