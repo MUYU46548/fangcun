@@ -280,6 +280,56 @@ async function main() {
     check('★★ 坏行跳过，好行照常出回执', rows.length >= 4, `rows=${rows.length}`)
   }
 
+  // ── ⑦ 同一日志派过几次（2026-12-14 · 用户“点错了排了一个同样的方寸日志，浪费了钱”）──
+  //
+  // 钉的不是"界面弹不弹"，是**主进程给的事实对不对**：同 logId 两单要 count=2、
+  // 最近一次被接单的会话是哪一个、队列里还剩一份时 last 与 lastAccepted 必须分开。
+  console.log('\n---- ⑦ 同一日志派过几次：count / last / lastAccepted ----')
+  {
+    writeSession('--proj-A--', 'sid-prior', doneLines, { mtimeMs: FRESH })
+    const idx = path.join(DATA, '.dispatch-dsh', 'receipts.jsonl')
+    const audit = path.join(DATA, '.dispatch-dsh', 'audit.jsonl')
+    const LOGX = 'log_20261214111324_j2ligp'
+    const f1 = 'dispatch-proj-A-20261214111328.md'
+    const f2 = 'dispatch-proj-A-20261214111748.md'
+    const f3 = 'dispatch-proj-A-20261214112000.md'
+    const rowA = (file, sid, at) => JSON.stringify({ at, ok: true, source: 'gui', project: 'proj-A', kind: 'work', sessionId: sid, file })
+    fs.writeFileSync(audit, [
+      rowA(f1, 'sid-prior', '2026-12-14T11:13:31.000Z'),
+      rowA(f2, 'sid-running', '2026-12-14T11:17:55.000Z'),
+    ].join('\n') + '\n', 'utf-8')
+    fs.writeFileSync(idx, [
+      { at: '2026-12-14T11:13:28.000Z', file: f1, project: 'proj-A', kind: 'work', logId: LOGX },
+      { at: '2026-12-14T11:17:48.000Z', file: f2, project: 'proj-A', kind: 'work', logId: LOGX },
+    ].map((o) => JSON.stringify(o)).join('\n') + '\n', 'utf-8')
+
+    const two = rec.priorOfLog(LOGX, { sessionsRoot: SESS, now: NOW })
+    check('★★ 同一 logId 派过两次 → count=2', two.count === 2, JSON.stringify(two).slice(0, 200))
+    check('★★ lastAccepted 指向最近一次被接单的会话（sid-running）',
+      !!two.lastAccepted && two.lastAccepted.sessionId === 'sid-running', JSON.stringify(two.lastAccepted).slice(0, 200))
+    check('★ lastAccepted 带状态与会话文件（不是空壳）',
+      !!two.lastAccepted && two.lastAccepted.status === '在跑' && /sid-running/.test(two.lastAccepted.sessionFile),
+      JSON.stringify(two.lastAccepted && { status: two.lastAccepted.status, sf: two.lastAccepted.sessionFile }))
+    check('★★ last 是最近一次派出的时间（11:17:48），不是最老的',
+      !!two.last && two.last.at === '2026-12-14T11:17:48.000Z', two.last && two.last.at)
+
+    // 队列里还剩一份（还没被接单）：last 与 lastAccepted 必须分开说
+    fs.appendFileSync(idx, JSON.stringify({ at: '2026-12-14T11:20:00.000Z', file: f3, project: 'proj-A', kind: 'work', logId: LOGX }) + '\n', 'utf-8')
+    const three = rec.priorOfLog(LOGX, { sessionsRoot: SESS, now: NOW })
+    check('★★ 队列里还有一份：count=3，last 是那份排队的（sessionId 为空）',
+      three.count === 3 && !!three.last && three.last.sessionId === '' && /队列/.test(three.last.reason),
+      JSON.stringify(three.last).slice(0, 200))
+    check('★★ 排队的那份不影响 lastAccepted（仍是最近一次被接单的 sid-running）',
+      !!three.lastAccepted && three.lastAccepted.sessionId === 'sid-running',
+      three.lastAccepted && three.lastAccepted.sessionId)
+
+    const none = rec.priorOfLog('log-not-dispatched', { sessionsRoot: SESS, now: NOW })
+    check('★★ 没派过的日志：count=0，last/lastAccepted 都是 null（界面据此走原来的费用确认）',
+      none.count === 0 && none.last === null && none.lastAccepted === null, JSON.stringify(none))
+    const blank = rec.priorOfLog('', { sessionsRoot: SESS, now: NOW })
+    check('★ 空 logId：给空结果，不抛', blank.count === 0 && blank.last === null)
+  }
+
   console.log('')
   if (FAILS.length) {
     console.log(`FAILED (${FAILS.length}):`)

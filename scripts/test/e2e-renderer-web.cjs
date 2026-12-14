@@ -276,10 +276,16 @@ function main() {
 
   // ⚠ seed 必须在 preload 之前执行：preload 那个 IIFE 是**立刻**创建 window.tegula 的，
   //   桩在创建时就要读 `window.__FC_VER`（放后面读到的就是 undefined → v0.0.0，2026-11-06 实测）。
+  // 2026-12-14：花钱确认弹窗的截图要 `costConfirm=true`，而假 preload 读的是
+  //   `process.env.FC_E2E_COST_CONFIRM` —— 浏览器里没有 process，所以默认恒为 false。
+  //   只有带 FC_E2E_COST_CONFIRM=1 跑截图时才注入这个壳，其余用例（断言/普通截图）不受影响。
+  const ENV_SEED = process.env.FC_E2E_COST_CONFIRM === '1'
+    ? "window.process={env:{FC_E2E_COST_CONFIRM:'1'}};\n"
+    : ''
   const headFor = (seed) => [
     '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>FC harness</title>',
     cssMatch ? `<link rel="stylesheet" href="./${cssMatch[1]}">` : '',
-    '<script>', (seed || ''), browserPreload(), '</script>',
+    '<script>', (seed || ''), ENV_SEED, browserPreload(), '</script>',
     '</head><body><div id="app"></div>',
     '<script>', bundle, '</script>',
   ]
@@ -417,6 +423,11 @@ function main() {
       // 2026-10-27 暮雨截图抓到的 bug：**日志页**上菜单被 sticky 栏压住只露半截。
       // 这张图放在日志页，就是为了让"层级"这种只在特定页面出现的错有机会被看见。
       ['日志', '', 'log-more', 'logmore'],
+      // 2026-12-14（用户：点错派单，同一条日志开了两个会话，浪费钱且无提示）：
+      // 前 = 没派过的日志 → 通用费用确认（旧行为，用户就是这么点下去的）；
+      // 后 = 已派出过一次 → 重复确认（上次时间 / 会话 id / 上次结论 / 没有“不再提示”）。
+      ['日志', '', 'log-dup-before', 'logdupbefore'],
+      ['日志', '', 'log-dup-after', 'logdupafter'],
       // 2026-10-25 卡 004：同步状态胶囊（进行中那一帧）—— 真的按住 push、真的喂阶段，
       // 截图里要看得出“⟳ 推送 2s”而不是光秃秃一个转圈图标。
       // 第 5 项 = 本张图的 virtual-time 预算（毫秒）。默认 20000，但这张不能给那么大：
@@ -662,7 +673,26 @@ function main() {
     ]
     // FC_SHOT_THEME=<id>：整套截图换个主题拍（2026-09-29 用户第 4 条）——
     // 主题是纯 CSS 令牌，但"看着对不对"仍然只能靠真渲染截图目检。
-    const THEME_SHOT = process.env.FC_SHOT_THEME || ''
+const THEME_SHOT = process.env.FC_SHOT_THEME || ''
+/**
+ * 2026-12-14（用户：点错派单，同一条日志开了两个会话）：重复派单确认弹窗的夹具 ——
+ * “这条日志已经派出过 2 次，最近一次被 DSH 接单”的真实形状（时间/会话 id/上次结论）。
+ */
+const SHOT_PRIOR = {
+  ok: true,
+  count: 2,
+  last: {
+    at: '2026-12-14T11:20:00.000Z', file: 'dispatch-demo-shot-20261214112000.md', project: 'demo-shot',
+    kind: 'work', logId: 'log-shot-dup', sessionId: '', status: '在跑',
+    reason: '还在队列里没人取走', conclusion: '', turns: 0, sessionFile: '',
+  },
+  lastAccepted: {
+    at: '2026-12-14T11:17:55.000Z', file: 'dispatch-demo-shot-20261214111748.md', project: 'demo-shot',
+    kind: 'work', logId: 'log-shot-dup', sessionId: 'fangcun-dispatch-mxn6i6jo-gpcqhlhp', status: '在跑',
+    reason: '最后一轮没收口', conclusion: '上次写到一半：判据还没跑，先补了 2 个文件。',
+    turns: 3, sessionFile: 'C:/Users/x/.dsh/sessions/--E-CODE-CangKu-fangcun--/fangcun-dispatch-mxn6i6jo-gpcqhlhp/session.v4.jsonl.zstd',
+  },
+}
     const driver = (page, view, extra) => `
 ;(async () => {
   // 截图基线可复现（2026-12-03）：把过渡 / 动画 / 光标闪烁全停掉。
@@ -1701,6 +1731,21 @@ function main() {
     if (opt) { opt.click(); await sleep(900) }
   }
 ` : ''}
+  ${(extra === 'logdupbefore' || extra === 'logdupafter') ? `
+  // 2026-12-14（用户：点错派单，同一条日志开了两个会话）：日志页“发送给 DSH”的确认弹窗。
+  // 前 = 没有派单历史（通用费用确认）；后 = 已派出过一次（重复确认，带上次时间/会话 id/结论）。
+  window.__fcTest.setLogs([
+    { id: 'log-shot-dup', title: '把这条日志的下一步发给 DSH',
+      content: '正文片段：服务起不来，先看现状再改。', nextSteps: '先做 A，再做 B。',
+      status: 'active', project: 'demo-shot', agentName: 'DSH', created: '2026-12-14T03:00:00.000Z' },
+  ])
+  window.__fcTest.setDispatchPrior(${extra === 'logdupafter' ? JSON.stringify(SHOT_PRIOR) : 'null'})
+  clickText('看板'); await sleep(300); clickText('日志'); await sleep(900)
+  {
+    const dbtn = document.querySelector('.log-card[data-log-id="log-shot-dup"] .log-dsh-btn')
+    if (dbtn) { dbtn.click(); await sleep(800) }
+  }
+  ` : ''}
   ${extra === '2026-09-30' ? `
   // 日历“改法 A”的展开态：点开 9-30 那格的“+N 条”，截图里要能看到"铺满整格"的样子
   const cells = all('main.calendar-view .calcell').filter(c => (c.textContent || '').indexOf('日历密度样例一') >= 0)

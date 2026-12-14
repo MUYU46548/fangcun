@@ -1147,6 +1147,42 @@ export function registerIpcHandlers(): void {
     }
   })
 
+  /**
+   * “这条日志以前派过几次”（2026-12-14 · 用户报“重复派单没确认”）。
+   *
+   * 只读：读回执索引 + audit + 最近一次被接单的会话存档。不解历史会话（毫秒级）——
+   * 它是“发送给 DSH”按钮按下前的**一问**，不能为了确认让按钮转几秒。
+   * 读不到就把原因带出去：界面据此说“读不到，无法判断是不是重复”，不许静默当没派过。
+   */
+  guardedHandle('dispatch:logPrior', (_event, logId?: string) => {
+    try {
+      const r = receipts.priorOfLog(String(logId || ''))
+      return { ok: true, count: r.count, last: r.last, lastAccepted: r.lastAccepted }
+    } catch (e: any) {
+      return { ok: false, error: e?.message || String(e), count: 0, last: null, lastAccepted: null }
+    }
+  })
+
+  /**
+   * 定位一次派单会话的存档（2026-12-14 · 重复派单的“去人工排查”出口）。
+   *
+   * DSH 没有会话深链（`app.asar/lib/main.js:27401` 只认 `dsh://open`），所以这里只能
+   * 在资源管理器里指出 `~/.dsh/sessions/<workspace>/<sessionId>/session.v4.jsonl.zstd`，
+   * 让用户带着会话 id 去 DSH 的会话列表里搜。**只定位，不开任何会话。**
+   */
+  guardedHandle('dispatch:revealSession', (_event, sessionId?: string) => {
+    const sid = String(sessionId || '').trim()
+    if (!sid) return { ok: false, error: '没有会话 id' }
+    const f = receipts.findSessionFile(sid)
+    if (!f) return { ok: false, error: '找不到这次会话的存档（可能已被清理）' }
+    try {
+      shell.showItemInFolder(f)
+      return { ok: true, path: f }
+    } catch (e: any) {
+      return { ok: false, error: `定位失败：${e?.message || e}` }
+    }
+  })
+
   // ── 开工简报（2026-11-16 · 治病①「没有记忆」的入口）─────────────────────
   // 卡 `最高优先级ai-施工的五种病…` 的验收线：跑一轮新入口，agent 必须能答对
   // 「上次做到哪 / 这次先做什么 / 有哪些规矩别犯」，且输出 <= 8KB。

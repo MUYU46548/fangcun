@@ -4260,6 +4260,90 @@
         window.__fcTest.callCount('dispatchMessageDsh') === n0,
         `before=${n0} after=${window.__fcTest.callCount('dispatchMessageDsh')}`)
     }
+    // ── 2026-12-14（用户：点错派单，同一条日志开了两个会话，浪费钱且无提示）──
+    // 判据三件：① 有“已派出过”的事实 → 弹出**重复确认**（不是原来的费用确认）；
+    //           ② 确认之前一单都不许发；③ 弹窗里给得出会话 id 与上次结论，且**没有**
+    //           “以后不再提示”（关掉费用提示不该绕开这一问）。
+    // ⚠ 包成函数、在下面**这一整段日志派单断言跑完之后**再调：它要换 logs 夹具，
+    //   不能覆盖后面还要用的 log-dsh-1 / log-dsh-noproj（2026-12-14 实测：放前面会让
+    //   下面 6 条断言找不到卡）。
+    const assertDupDispatchGuard = async () => {
+      window.__fcTest.setLogs([
+        { id: 'log-dup-1', title: '重复派单的日志', content: '正文', nextSteps: '继续做', status: 'active',
+          project: 'disp-dup', created: '2026-12-14T03:00:00.000Z' },
+      ])
+      window.__fcTest.setDispatchPrior({
+        ok: true,
+        count: 2,
+        last: {
+          at: '2026-12-14T11:20:00.000Z', file: 'dispatch-disp-dup-20261214112000.md', project: 'disp-dup',
+          kind: 'work', logId: 'log-dup-1', sessionId: '', status: '在跑',
+          reason: '还在队列里没人取走', conclusion: '', turns: 0, sessionFile: '',
+        },
+        lastAccepted: {
+          at: '2026-12-14T11:17:55.000Z', file: 'dispatch-disp-dup-20261214111748.md', project: 'disp-dup',
+          kind: 'work', logId: 'log-dup-1', sessionId: 'fangcun-dispatch-mxn6i6jo-gpcqhlhp', status: '在跑',
+          reason: '最后一轮没收口', conclusion: '上次写到一半：判据还没跑。', turns: 3, sessionFile: 'C:/x/session.v4.jsonl.zstd',
+        },
+      })
+      clickText('看板'); await sleep(250); clickText('日志'); await sleep(900)
+      const n1 = window.__fcTest.callCount('dispatchMessageDsh')
+      const dupCard = $('.log-card[data-log-id="log-dup-1"]')
+      const dupBtn = dupCard && dupCard.querySelector('.log-dsh-btn')
+      check('★★ 夹具：这条日志有“发送给 DSH”按钮（项目 disp-dup 不在冷却里）', !!dupBtn,
+        dupCard ? (dupCard.textContent || '').replace(/\s+/g, ' ').slice(0, 100) : 'no card')
+      if (dupBtn) dupBtn.click()
+      const dupShown = await waitFor(() => !!$('#cost-confirm-modal [data-dup-facts]'), 4000, '重复确认弹窗')
+      const facts = $('#cost-confirm-modal [data-dup-facts]')
+      check('★★ 已派出过的日志再点派单 → 先弹“重复确认”，不是直接发', dupShown && !!facts,
+        facts ? (facts.textContent || '').replace(/\s+/g, ' ').slice(0, 160) : '没有重复确认块')
+      const modal = $('#cost-confirm-modal')
+      check('★★ 重复确认说清派过几次 + 最近一次时间', !!facts && /派出过/.test(facts.textContent || '') &&
+        /2/.test(facts.textContent || '') && /\d{4}-\d{2}-\d{2}|\d{2}:\d{2}/.test(facts.textContent || ''),
+        (facts && facts.textContent || '').replace(/\s+/g, ' ').slice(0, 160))
+      check('★★ 确认之前一单都没发（第二次钱不是点一下就花出去的）',
+        window.__fcTest.callCount('dispatchMessageDsh') === n1,
+        `before=${n1} after=${window.__fcTest.callCount('dispatchMessageDsh')}`)
+      const sess = modal && modal.querySelector('[data-dup-session]')
+      check('★★ 弹窗给得出上次那次的会话 id（人工排查入口）',
+        !!sess && /fangcun-dispatch-mxn6i6jo-gpcqhlhp/.test(sess.textContent || ''),
+        sess ? (sess.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '没有会话 id')
+      const concl = modal && modal.querySelector('[data-dup-conclusion]')
+      check('★ 弹窗带上次结论（不只是一句“派过了”）',
+        !!concl && /判据还没跑/.test(concl.textContent || ''),
+        concl ? concl.textContent : '没有结论')
+      check('★★ 重复确认里**没有**“以后不再提示”勾选框（关掉费用提示不该绕开这一问）',
+        !!modal && !modal.querySelector('.chk'), modal ? 'has-chk=' + !!modal.querySelector('.chk') : 'no modal')
+      const n2 = window.__fcTest.callCount('dispatchMessageDsh')
+      const copyBtn = modal && modal.querySelector('[data-dup-copy]')
+      if (copyBtn) copyBtn.click()
+      await sleep(200)
+      const clip = window.__fcTest.calls().filter((c) => c.name === 'clipboardWriteText')
+      check('★ “复制会话 ID”真把 id 写进剪贴板通道',
+        clip.length > 0 && String(clip[clip.length - 1].args[0] || '') === 'fangcun-dispatch-mxn6i6jo-gpcqhlhp',
+        JSON.stringify((clip[clip.length - 1] || {}).args || null).slice(0, 120))
+      const confirmBtn = modal && Array.from(modal.querySelectorAll('.acts button')).find((b) => /仍然再派一份/.test(b.textContent || ''))
+      if (confirmBtn) confirmBtn.click()
+      const sent = await waitFor(() => window.__fcTest.callCount('dispatchMessageDsh') === n2 + 1, 4000, '确认后发出这一单')
+      check('★★ 点“仍然再派一份”才真的发（且只发一单）', sent,
+        `before=${n2} after=${window.__fcTest.callCount('dispatchMessageDsh')}`)
+
+      // 反例：没有派过历史的日志不该被这条闸拦（仍走原来的路径）
+      window.__fcTest.setDispatchPrior(null)
+      window.__fcTest.setLogs([
+        { id: 'log-plain-1', title: '没派过的日志', content: '正文', nextSteps: '继续做', status: 'active',
+          project: 'disp-plain', created: '2026-12-14T03:00:00.000Z' },
+      ])
+      clickText('看板'); await sleep(250); clickText('日志'); await sleep(900)
+      const n3 = window.__fcTest.callCount('dispatchMessageDsh')
+      const plainBtn = $('.log-card[data-log-id="log-plain-1"] .log-dsh-btn')
+      if (plainBtn) plainBtn.click()
+      const plainSent = await waitFor(() => window.__fcTest.callCount('dispatchMessageDsh') === n3 + 1, 4000, '没派过的日志照常发')
+      check('★★ 反例：没派过的日志不弹重复确认，照常发（闸只拦重复）',
+        plainSent && !$('#cost-confirm-modal [data-dup-facts]'),
+        `sent=${plainSent} dup=${!!$('#cost-confirm-modal [data-dup-facts]')}`)
+      window.__fcTest.setDispatchPrior(null)
+    }
     // 2026-12-03（暮雨：「不开 DSH 派单…日志本身也没有任何标记，鬼知道到底派出去没有？
     //   你但凡给日志卡片加个标记提示用户去开 DSH 并检查呢？」）：
     // 判据三件 —— ① 队列里有东西时页顶**常驻**一条；② 那条日志的卡面挂角标并报已等多久；
@@ -4315,6 +4399,8 @@
         !!logNoprojCard && getComputedStyle(logNoprojCard).cursor === 'pointer',
         logNoprojCard ? getComputedStyle(logNoprojCard).cursor : 'no card')
     }
+    // 2026-12-14：重复派单闸的断言放在这一整段之后跑（它会换 logs 夹具，见上面的注释）
+    await assertDupDispatchGuard()
 
     // ══ 日志卡面上的关联任务：长的一条日志要能看见**全部**（2026-11-13 卡 2b1e3d59）══
     // 病根：卡面只渲染 `log.taskId`，而它恒等于 `taskIds[0]`（logs.ts:285）→

@@ -180,6 +180,16 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
    * ⚠ 读不到 ≠ 没派过：`ok:false` 时界面要写「读不到」，不能写 0。
    */
   dispatchReceipts: (projectId?: string) => ipcRenderer.invoke('dispatch:receipts', projectId),
+  /**
+   * “这条日志以前派过几次”（2026-12-14）：发送给 DSH 前的一问。
+   *
+   * 返回 `{ ok, count, last, lastAccepted }`：`lastAccepted` = 最近一次**被 DSH 接单**的
+   * （带 `sessionId` / `status` / `conclusion`）；`ok:false` 时界面要说“读不到，无法判断”，
+   * 不许静默按“没派过”放行。
+   */
+  dispatchLogPrior: (logId: string) => ipcRenderer.invoke('dispatch:logPrior', logId),
+  /** 定位一次派单会话的存档（DSH 没有会话深链，只能指到 `~/.dsh/sessions/...`） */
+  dispatchRevealSession: (sessionId: string) => ipcRenderer.invoke('dispatch:revealSession', sessionId),
   /** 开工简报（2026-11-16 · 治病①）：上次做到哪 / 这次先做什么 / 有哪些规矩别犯。只读 */
   brief: (projectId: string) => ipcRenderer.invoke('brief:get', projectId),
   briefFile: (projectId: string) => ipcRenderer.invoke('brief:write', projectId),

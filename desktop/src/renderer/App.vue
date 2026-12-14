@@ -5232,6 +5232,48 @@ function logDispatchButtonText(log: any): string {
   return left > 0 ? `冷却中 ${left}s` : '发送给 DSH'
 }
 
+/**
+ * 这条日志“以前派过没有”（2026-12-14 · 用户：“点错了排了一个同样的方寸日志，浪费了钱而且无任何提示”）。
+ *
+ * 返回 null = 没有历史、不在队列里、回执也读得到 → 走原来的费用确认；
+ * 非 null = 要过一道重复确认（已被接单 / 还在排队 / 回执读不到，三种状态分别写清楚）。
+ * 只读，不在这里发任何单。
+ */
+async function buildDupFacts(log: any): Promise<DupDispatchFacts | null> {
+  const id = String(log?.id || '')
+  if (!id) return null
+  const tegula = (window as any).tegula
+  const queued = !!pendingByLog(log)
+  let prior: any = null
+  let readError = ''
+  if (typeof tegula?.dispatchLogPrior === 'function') {
+    try {
+      const r: any = await tegula.dispatchLogPrior(id)
+      if (r && r.ok === false) readError = String(r.error || '原因未知')
+      else prior = r || {}
+    } catch (e: any) {
+      readError = String(e?.message || e || '原因未知')
+    }
+  }
+  const accepted = prior && prior.lastAccepted && prior.lastAccepted.sessionId ? prior.lastAccepted : null
+  const last = prior && prior.last ? prior.last : null
+  const count = Number(prior && prior.count) || 0
+  if (!accepted && !last && !queued && !readError) return null
+  const row: any = accepted || last || {}
+  return {
+    count: count || (queued ? 1 : 0),
+    lastAtText: row.at ? formatDateTime(row.at) : '',
+    status: row.sessionId
+      ? String(row.status || '')
+      : (row.at ? '排队中（没人取走）' : ''),
+    sessionId: String(row.sessionId || ''),
+    conclusion: String(row.conclusion || '').slice(0, 160),
+    queued,
+    readError: !!readError,
+    error: readError,
+  }
+}
+
 async function dispatchLogToDsh(log: any): Promise<void> {
   const id = String(log?.id || '')
   const pid = String(log?.project || '').trim()
@@ -5264,12 +5306,21 @@ async function dispatchLogToDsh(log: any): Promise<void> {
   }
   logDispatchSending[id] = true
   try {
-    const go = await costAsk({
-      title: `发送给 DSH：日志「${log.title || id}」`,
-      detail: '会把这条日志的「下一步」+ 正文节选写成任务书，并在 DSH 里开一个新会话；DSH 会用你配置的模型继续做，可能产生真实费用。',
-      confirmText: '继续（会开 DSH 会话）',
-    })
-    if (!go) return
+    // 2026-12-14（用户：重复派单没确认）：先问主进程这条日志以前派过没有。
+    // 已被接单 / 还在队列 / 回执读不到 → 过一道不受“花钱确认”偏好影响的重复确认；
+    // 没有历史才走原来的费用确认（两件事不叠成两个弹窗）。
+    const dup = await buildDupFacts(log)
+    if (dup) {
+      const goDup = await dupAsk(dup)
+      if (!goDup) return
+    } else {
+      const go = await costAsk({
+        title: `发送给 DSH：日志“${log.title || id}”`,
+        detail: '会把这条日志的“下一步”+ 正文节选写成任务书，并在 DSH 里开一个新会话；DSH 会用你配置的模型继续做，可能产生真实费用。',
+        confirmText: '继续（会开 DSH 会话）',
+      })
+      if (!go) return
+    }
     // 2026-12-05（卡 `续作单上下文再精简…703cee59`）：正文规则抽到 shared ——
     // 有「下一步」时正文不进包（实测占一单 43%），只有在没有下一步时才带 ≤800 字节选。
     const msg = buildLogDispatchMessage({
@@ -8553,12 +8604,28 @@ function importTasksFromFile() {
 // 口径：默认**每次**点都拦一下（只提示一次防不住第二次误触）；弹窗里勾"不再提示"
 // 或 设置 → Agent 关掉。它是提示，不是授权 —— 点"继续"仍走原有冷却/确认链路。
 const costConfirm = ref(true)
+/**
+ * 重复派单确认的“事实”（2026-12-14 · 用户：“本来想派司天日志，点错了排了一个同样的方寸日志，
+ * 浪费了钱而且无任何提示”）。只装主进程给的事实 + 已格式化好的时间；措辞在弹窗里，不在这里拼。
+ */
+interface DupDispatchFacts {
+  count: number
+  lastAtText: string
+  status: string
+  sessionId: string
+  conclusion: string
+  queued: boolean
+  readError: boolean
+  error: string
+}
 /** null = 没有待确认的花钱动作；非 null 时弹窗显示（Promise 挂起等用户点） */
 const costAskForm = ref<{
   title: string
   detail: string
   confirmText: string
   noMore: boolean
+  /** 非 null = 这是“重复派单”确认（不是花钱确认）：不显示“以后不再提示”，也不受 costConfirm 偏好跳过 */
+  dup: DupDispatchFacts | null
   resolve: (v: boolean) => void
 } | null>(null)
 
@@ -8600,6 +8667,28 @@ function costAsk(opts: { title: string; detail: string; confirmText?: string }):
       detail: opts.detail,
       confirmText: opts.confirmText || '继续（可能计费）',
       noMore: false,
+      dup: null,
+      resolve,
+    }
+  })
+}
+
+/**
+ * 重复派单确认（2026-12-14）——**不受“花钱确认”偏好影响**。
+ *
+ * 它与 costAsk 不是一回事：costAsk 防新手误触（可在设置里关掉），这里防的是
+ * “同一条日志又开一个会话”—— 用户把费用提示关掉了，重复这件事仍然必须问一句，
+ * 否则就是今天 11:13 / 11:17 两单、两笔钱、零提示。
+ */
+function dupAsk(facts: DupDispatchFacts): Promise<boolean> {
+  if (costAskForm.value) return Promise.resolve(false) // 已有弹窗在等：不叠第二个
+  return new Promise<boolean>((resolve) => {
+    costAskForm.value = {
+      title: facts.readError ? '读不到上次派出记录 —— 还要再派一份吗？' : '这条日志派过了 —— 确定再派一份？',
+      detail: '同一条日志再派一次 = 再开一个 DSH 会话、再花一次钱。',
+      confirmText: '仍然再派一份',
+      noMore: false,
+      dup: facts,
       resolve,
     }
   })
@@ -8608,6 +8697,23 @@ function costAsk(opts: { title: string; detail: string; confirmText?: string }):
 const costAskCtl = reactive({
   get costAskForm() { return costAskForm.value },
   finishCostAsk,
+  /** 复制这次重复派单对应的会话 id（DSH 没有会话深链，id 是人工排查的入口） */
+  copyDupSession(): void {
+    const sid = String(costAskForm.value?.dup?.sessionId || '').trim()
+    if (!sid) return
+    try { void (window as any).tegula?.clipboardWriteText?.(sid) } catch { /* 复制失败不该影响弹窗 */ }
+  },
+  /** 在资源管理器里指出会话存档（只定位，不开任何会话） */
+  async revealDupSession(): Promise<void> {
+    const sid = String(costAskForm.value?.dup?.sessionId || '').trim()
+    if (!sid) return
+    try {
+      const r: any = await (window as any).tegula?.dispatchRevealSession?.(sid)
+      if (!r || r.ok === false) showToast(String(r?.error || '找不到这次会话的存档'), 'error')
+    } catch (e: any) {
+      showToast('定位失败：' + (e?.message || e), 'error')
+    }
+  },
 })
 
 // ── Toast ───────────────────────────────────────────────────────────────

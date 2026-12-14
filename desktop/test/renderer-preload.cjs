@@ -49,6 +49,11 @@ const store = {
    */
   pendingDispatches: [],
   /**
+   * “这条日志以前派过几次”（2026-12-14 · 用户报重复派单没确认）。
+   * 默认 null = 没派过；断言用 `__fcTest.setDispatchPrior({...})` 造。
+   */
+  dispatchPrior: null,
+  /**
    * 派单回执（2026-12-08 · 卡 1207-1）。默认 4 条、四种状态各一条 ——
    * 只给"跑完"的话，界面四态的配色与「读不到 ≠ 没派过」这条一条都验不到。
    * 用 `__fcTest.setDispatchReceipts([...])` 改。
@@ -1131,6 +1136,27 @@ contextBridge.exposeInMainWorld('tegula', {
       //   桩不倒序的话，界面上"最后一次"会取到最老的那条 —— 那是假红，也是假绿。
       .sort((a, b) => String(b.at).localeCompare(String(a.at)))
     return { ok: true, rows, total: rows.length, truncated: false }
+  },
+  /**
+   * “这条日志以前派过几次”（2026-12-14）：与真 preload 同名同形状。
+   * 用 `__fcTest.setDispatchPrior({...})` 造；零参/传 null = 没派过（默认）。
+   */
+  dispatchLogPrior: (logId) => {
+    rec('dispatchLogPrior', [logId])
+    const p = store.dispatchPrior
+    if (!p) return { ok: true, count: 0, last: null, lastAccepted: null }
+    return {
+      ok: p.ok !== false,
+      error: String(p.error || ''),
+      count: Number(p.count) || 0,
+      last: p.last || null,
+      lastAccepted: p.lastAccepted || null,
+    }
+  },
+  /** 定位会话存档（真身是 shell.showItemInFolder）：夹具只记账，不开任何东西 */
+  dispatchRevealSession: (sessionId) => {
+    rec('dispatchRevealSession', [sessionId])
+    return { ok: true, path: '（夹具）' + String(sessionId || '') }
   },
   /**
    * 同步阶段流（2026-10-25 卡 004）：与真 preload 同名同形状，返回退订函数。
@@ -4049,6 +4075,11 @@ contextBridge.exposeInMainWorld('__fcTest', {
   setDispatchReceipts: (list) => {
     store.dispatchReceipts = Array.isArray(list) ? list.slice() : []
     return store.dispatchReceipts.length
+  },
+  /** 造/清“这条日志以前派过几次”（2026-12-14）：传对象 = 覆盖，零参 = 清空 */
+  setDispatchPrior: (v) => {
+    store.dispatchPrior = v || null
+    return store.dispatchPrior
   },
   /** 2026-11-21：把“派单密钥还没生成”这个形态造出来，验主动修复按钮 */
   setDshSecretMissing: (v) => { store.dshSecretMissing = v !== false; return store.dshSecretMissing },

@@ -663,6 +663,119 @@ export function receiptsOfProjectDetailed(projectId: string, opts: ReceiptOption
   return buildReceiptsDetailed({ ...opts, projectId: pid })
 }
 
+/* ── 单条日志以前派过几次（2026-12-14 · 用户报“重复派单没确认”）──────────────
+ *
+ * 用户原话：“本来想派司天日志，点错了排了一个同样的方寸日志，浪费了钱而且无任何提示。”
+ * 同一条日志 11:13 / 11:17 各开了一个 DSH 会话 —— `receipts.jsonl` 里 `logId` 明明对得上，
+ * 但派单路径从来不回头看一眼。
+ *
+ * 这里只回答事实（派过几次 / 最近一次被谁接单 / 那次现在什么状态），不替界面做判断：
+ * 拦不拦、怎么措辞由渲染层决定；主进程不因为“派过”就拒绝第二次（重试是合法操作）。
+ */
+export interface PriorDispatchRow {
+  at: string
+  file: string
+  project: string
+  kind: string
+  logId: string
+  /** 插件开会话后写的会话 id；空 = 这一单还在队列里没人取走 */
+  sessionId: string
+  status: ReceiptStatus
+  reason: string
+  conclusion: string
+  turns: number
+  sessionFile: string
+}
+
+export interface PriorDispatchResult {
+  /** 这条日志一共派出过几次（含还在队列里的） */
+  count: number
+  /** 最近一次派出（不管有没有被接单）；没有 = null */
+  last: PriorDispatchRow | null
+  /** 最近一次**被 DSH 接单**的；没有 = null */
+  lastAccepted: PriorDispatchRow | null
+}
+
+/** 单个会话文件的尾部摘要（与 buildReceiptsDetailed 同一口径，只是不带缓存） */
+function digestOneSession(sessionFile: string, now: number): SessionDigest | null {
+  let st: fs.Stats
+  try { st = fs.statSync(sessionFile) } catch { return null }
+  let buf: Buffer
+  try { buf = fs.readFileSync(sessionFile) } catch { return null }
+  const d = decompressTailFrames(buf, TAIL_FRAMES)
+  const dig = digestTail(d.text, st.mtimeMs, now)
+  const bad = d.failed > 0 ? `（尾部 ${d.failed} 帧解不开，结论可能不全）` : ''
+  return {
+    status: dig.status,
+    reason: dig.reason + bad,
+    conclusion: dig.conclusion.length > CONCLUSION_CHARS
+      ? dig.conclusion.slice(0, CONCLUSION_CHARS) + '…'
+      : dig.conclusion,
+    turns: dig.turns,
+  }
+}
+
+/**
+ * 某条日志的派单历史（只读，毫秒级：不解历史会话，最多解“最近被接单的那一个”）。
+ *
+ * 为什么单独开一个口而不是复用 `receiptsOfProjectDetailed`：那个按项目解最多 24 个会话
+ * （第一次冷启要几秒），而这里只是用户点“发送给 DSH”之前的一问 —— 不能为了
+ * 一次确认让按钮转好几秒。
+ */
+export function priorOfLog(logId: string, opts: ReceiptOptions = {}): PriorDispatchResult {
+  const id = String(logId || '').trim()
+  if (!id) return { count: 0, last: null, lastAccepted: null }
+  const root = opts.sessionsRoot || sessionsRoot()
+  const now = Number.isFinite(opts.now as number) ? Number(opts.now) : Date.now()
+  const index = readReceiptIndex().filter((e) => String(e.logId || '').trim() === id)
+  if (!index.length) return { count: 0, last: null, lastAccepted: null }
+
+  const audit = readDispatchAudit()
+  const byFile = new Map<string, any>()
+  for (const row of audit) {
+    if (!row || row.ok !== true) continue
+    const f = String(row.file || '').trim()
+    if (f) byFile.set(f, row)
+  }
+
+  const rows: PriorDispatchRow[] = index
+    .map((e) => {
+      const a = byFile.get(String(e.file || ''))
+      return {
+        at: String(e.at || (a && a.at) || ''),
+        file: String(e.file || ''),
+        project: String(e.project || (a && a.project) || ''),
+        kind: String(e.kind || (a && a.kind) || ''),
+        logId: id,
+        sessionId: String((a && a.sessionId) || ''),
+        status: '读不到' as ReceiptStatus,
+        reason: '',
+        conclusion: '',
+        turns: 0,
+        sessionFile: '',
+      }
+    })
+    .sort((x, y) => String(y.at).localeCompare(String(x.at)))
+
+  const hydrate = (row: PriorDispatchRow): PriorDispatchRow => {
+    if (!row.sessionId) {
+      return { ...row, status: '在跑', reason: '还在队列里没人取走（DSH 没开 / 插件没装时就会这样）' }
+    }
+    const sf = findSessionFile(row.sessionId, root)
+    if (!sf) {
+      return { ...row, status: '读不到', reason: '找不到会话存档（不是“跑完了”）—— 会话可能被清理过' }
+    }
+    const dig = digestOneSession(sf, now)
+    if (!dig) return { ...row, sessionFile: sf, status: '读不到', reason: '会话文件读不出来（不是“跑完了”）' }
+    return { ...row, sessionFile: sf, status: dig.status, reason: dig.reason, conclusion: dig.conclusion, turns: dig.turns }
+  }
+
+  const last = hydrate(rows[0])
+  const acc = rows.find((r) => !!r.sessionId) || null
+  const lastAccepted = acc ? (acc === rows[0] ? last : hydrate(acc)) : null
+  return { count: rows.length, last, lastAccepted }
+}
+
 /**
  * 某个阶段派过几次 + 最后一次是哪条。界面上一行就够，不要在这儿拼文案。
  */
