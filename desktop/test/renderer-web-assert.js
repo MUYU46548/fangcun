@@ -8090,6 +8090,12 @@
         rqt.slice(0, 120))
       check('★★ 需求块给「打开需求」（不是只显示状态）',
         !!rq && Array.prototype.some.call(rq.querySelectorAll('button'), (b) => /打开需求/.test(b.textContent || '')))
+      check('★★ 未决问题逐条列在需求块里（问题池入口，不只给条数）',
+        !!$('[data-planning-req-questions]')
+          && $$('[data-planning-req-questions] .plp-req-q').length === 2
+          && /Q-001/.test(String(($('[data-planning-req-questions]') || {}).textContent || ''))
+          && /入口放哪个页签/.test(String(($('[data-planning-req-questions]') || {}).textContent || '')),
+        String(($('[data-planning-req-questions]') || {}).textContent || '').slice(0, 80))
     }
     check('★★ 动态页签有跨源时间线（日志/卡/决定/问卷）',
       $$('[data-planning-activity] .plp-act').length >= 4

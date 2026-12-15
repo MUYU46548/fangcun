@@ -199,6 +199,8 @@ export interface PlanningOverview {
     success: string
     missingSections: string[]
     questions: number
+    /** 未决问题逐条（规划页问题池入口用；不放正文进详情，只给 id / 文本 / 状态） */
+    questionItems: { id: string; text: string; status: string }[]
     duplicates: number
     issues: string[]
   }
@@ -397,6 +399,14 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
   }
   if (rq.issues.length || rq.missingSections.length) {
     return { ok: false, error: '需求文件机检没过：' + (rq.issues.length ? rq.issues.join('；') : '缺节 ' + rq.missingSections.join(' / ')) }
+  }
+  // 切片必须指回需求（2026-12-15 · 卡 72c9db7d）：全文里至少要有一条需求编号（Q-xxx）。
+  const reqIds = rq.questions.map((q) => q.id).filter(Boolean)
+  if (reqIds.length && !reqIds.some((id) => readText(file).includes(id))) {
+    return {
+      ok: false,
+      error: `规划产物没有一条指回需求编号（${reqIds.slice(0, 3).join(' / ')}）—— 只写“调研 / 开会 / 评审”这类活动不算切片；在工作分解 / 里程碑里写明它服务哪个需求`,
+    }
   }
   const text = readText(file)
   const old = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
@@ -786,7 +796,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     pack: { exists: false, path: '', relPath: '', generatedAt: '', bytes: 0, excerpt: '' },
     plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], nextSteps: [], productAcceptance: emptyProductAcceptance() },
     current: { exists: false, id: '', title: '', status: '', updated: '' },
-    requirements: { exists: false, path: '', relPath: '', ready: false, success: '', missingSections: [], questions: 0, duplicates: 0, issues: [] },
+    requirements: { exists: false, path: '', relPath: '', ready: false, success: '', missingSections: [], questions: 0, questionItems: [], duplicates: 0, issues: [] },
     soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', count: 0, error: '' },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
@@ -824,6 +834,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
           success: rq.success,
           missingSections: rq.missingSections,
           questions: rq.questions.length,
+          questionItems: rq.questions.map((q) => ({ id: q.id, text: q.text, status: q.status })),
           duplicates: rq.duplicates.length,
           issues: rq.issues,
         }

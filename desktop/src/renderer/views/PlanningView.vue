@@ -148,6 +148,15 @@
           <div v-if="overview.requirements.success" class="plp-note">成功标准：{{ overview.requirements.success.split('\n')[0] }}</div>
           <div v-for="(x, i) in overview.requirements.issues" :key="i" class="plp-note plp-err">{{ x }}</div>
           <div v-if="overview.requirements.exists && overview.requirements.missingSections.length" class="plp-note plp-err">缺节：{{ overview.requirements.missingSections.join(' / ') }}</div>
+          <!-- 问题池（2026-12-15）：未决问题逐条摆出来，不再只是“N 条” -->
+          <div v-if="overview.requirements.questionItems.length" class="plp-req-qs" data-planning-req-questions>
+            <div class="plp-req-qs-h">未决问题（问题池）</div>
+            <div v-for="q in overview.requirements.questionItems" :key="q.id" class="plp-req-q">
+              <span class="plp-req-id">{{ q.id }}</span>
+              <span class="plp-req-text">{{ q.text }}</span>
+              <span class="plp-muted">{{ q.status }}</span>
+            </div>
+          </div>
         </Card>
 
         <Card class="plp-plan" data-planning-plan>
@@ -590,6 +599,7 @@ interface Overview {
   requirements: {
     exists: boolean; path: string; relPath: string; ready: boolean; success: string
     missingSections: string[]; questions: number; duplicates: number; issues: string[]
+    questionItems: { id: string; text: string; status: string }[]
   }
   soft: {
     exists: boolean
@@ -1587,6 +1597,12 @@ watch(deckBrief, (b) => {
 .plp-run-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .plp-run-actions .plp-muted { font-size: 12px; line-height: 1.55; max-width: 620px; }
 .plp-run-msg { margin-top: 6px; font-size: 12.5px; line-height: 1.6; color: var(--ui-foreground); }
+/* 需求块里的未决问题（问题池，2026-12-15） */
+.plp-req-qs { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ui-border); display: flex; flex-direction: column; gap: 4px; }
+.plp-req-qs-h { font-size: 12px; font-weight: 600; color: var(--ui-muted-foreground); }
+.plp-req-q { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; line-height: 1.6; }
+.plp-req-id { flex: none; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--ui-primary); }
+.plp-req-text { flex: 1 1 auto; min-width: 0; color: var(--ui-foreground); }
 .plp-soft {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ui-border);

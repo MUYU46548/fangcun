@@ -76,6 +76,9 @@ try {
     '',
     '## 目标',
     '演示',
+    '',
+    '## 工作分解',
+    '- Q-001 · 先把启动跑通',
   ].join('\n'))
   const ok = planning.approvePlanningArtifact('demo')
   check('3 条机检 + 2 条人检 → 允许批准', ok.ok === true, JSON.stringify(ok))

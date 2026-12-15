@@ -3906,6 +3906,10 @@ contextBridge.exposeInMainWorld('tegula', {
         success: pid === 'demo' ? '用户看一眼，说“好”，不用再问' : '',
         missingSections: [],
         questions: pid === 'demo' ? 2 : 0,
+        questionItems: pid === 'demo' ? [
+          { id: 'Q-001', text: '入口放哪个页签', status: '待答' },
+          { id: 'Q-002', text: '规划产物要不要改成交付物切片', status: '待答' },
+        ] : [],
         duplicates: 0,
         issues: [],
       },
