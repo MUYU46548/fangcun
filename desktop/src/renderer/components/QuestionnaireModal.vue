@@ -262,7 +262,7 @@ const {
   lockPathValue, total, idx, currentQ,
   answeredCount, parked, parkedHead, lookRows,
   askCount, auditable, auditDone, auditRefuted,
-  loadPlanLast, runSearch, toggleBank, toggleBatch,
+  loadPlanLast, continuePlan, runSearch, toggleBank, toggleBatch,
   toggleBatchSel, runBatch, toggleBankProxy, deliveryOf,
   deliveryText, flushEditDraft, onEditInput, cancelEdit,
   doLock, copyLock, openLockDir, startVoidDeckFromBar,
