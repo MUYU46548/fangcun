@@ -8184,6 +8184,25 @@
       check('★★ 点批准真调 planningApprove（不是只改前端状态）',
         window.__fcTest.calls().some((c) => c.name === 'planningApprove'),
         JSON.stringify(window.__fcTest.calls().map((c) => c.name).filter((n) => /planning/i.test(n))))
+      // 2026-12-15（卡 7703adbd · 执行链）：批准只说明计划定了，还得有“现在干哪件”。
+      // 这一段验的是链子两截：① 下一步逐条读得出来；② 点一下就真建出一张当前施工卡。
+      await sleep(400)
+      check('★★ 批准后计划页出现“下一步”区块，逐条列出规划产物的下一步',
+        !!$('[data-planning-run]') && $$('[data-planning-run] .plp-run-item').length >= 2,
+        'items=' + $$('[data-planning-run] .plp-run-item').length)
+      const buildBtn = $$('[data-planning-run] button').find((b) => /建当前施工卡/.test(b.textContent || ''))
+      check('★★ 批准了但还没有施工卡 → 给“建当前施工卡”（不是只显示“已批准”）', !!buildBtn)
+      if (buildBtn) {
+        buildBtn.click()
+        await sleep(700)
+        check('★★ 点“建当前施工卡”真调 planningCurrentTaskCreate（不是只改前端）',
+          window.__fcTest.calls().some((c) => c.name === 'planningCurrentTaskCreate' && (c.args || [])[0] === 'demo'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => /PlanningCurrentTask|planning/i.test(c.name)).map((c) => [c.name, c.args])))
+        const curRow = $('[data-planning-run] .plp-run-cur')
+        check('★★ 建完就显示“当前施工卡：…”（这一页终于回答“现在做哪件”）',
+          !!curRow && /当前施工卡/.test(String(curRow.textContent || '')),
+          String((curRow || {}).textContent || '').slice(0, 120))
+      }
     }
     check('★★ 规划页显示“未答 + 未决”收敛数',
       /未答 \d+ 卷 · 未决 \d+ 条/.test(String(($('[data-planning-plan]') || {}).textContent || '')))

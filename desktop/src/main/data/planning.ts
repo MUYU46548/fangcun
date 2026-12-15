@@ -15,6 +15,8 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { getDataDir, getTaskDir, loadTasks, readProjectPaths } from './index'
+// 执行链（2026-12-15 · 卡 7703adbd）：批准后的“当前施工卡”走同一条建卡路径，不另开写口。
+import { createTask } from './tasks'
 import { listDecks, lockPathOf } from './questionnaires'
 import { listLogs } from '../services/logs'
 import { PROJECT_TEMPLATES } from '../../shared/projectTemplates'
@@ -87,6 +89,11 @@ export interface PlanningPlan {
   excerpt: string
   sections: { key: string; title: string; chars: number; text: string }[]
   /**
+   * “## 下一步”里逐行列出的动作（2026-12-15 · 卡 7703adbd 的“执行链”那一半）。
+   * 批准后要能一眼看到现在干什么；拿不出下一步 = 这份规划还没有执行入口。
+   */
+  nextSteps: string[]
+  /**
    * 成品验收（2026-12-13 · 规划定义改造第一刀）：
    * 规划文档必须先写清“用户拿到什么 + 怎么机检 + 谁来目检”，
    * 缺了它不许批准；源码文本判据只能当回归证据，不能冒充成品验收。
@@ -97,6 +104,21 @@ export interface PlanningPlan {
     human: number
     ok: boolean
   }
+}
+
+/**
+ * “当前施工卡”：规划产物批准后从“## 下一步”长出来的那张任务卡（2026-12-15）。
+ *
+ * 为什么要有：卡 `规划后施工交接批准计划后必须生成当前施工-9325211a` 记着用户原话
+ * “方寸从没跑过规划后施工的阶段，到这里已经空白了，我不知道干什么”——
+ * 批准完只剩一行“已批准”，等于没有执行入口。一张卡 + 项目级唯一，就够回答“现在做哪件”。
+ */
+export interface PlanningCurrentTask {
+  exists: boolean
+  id: string
+  title: string
+  status: string
+  updated: string
 }
 
 function emptyProductAcceptance(): PlanningPlan['productAcceptance'] {
@@ -164,6 +186,8 @@ export interface PlanningOverview {
   }
   /** 规划产物（`task-data/规划/<project>.md`）：目标/范围/里程碑/工作分解/依赖/风险/验收/下一步 */
   plan: PlanningPlan
+  /** 当前施工卡（批准后从“## 下一步”长出来；项目级唯一） */
+  current: PlanningCurrentTask
   /** 模型补的软问题（`task-data/现状包/<project>.soft.json`）：未复核不许进卷（B1） */
   soft: PlanningSoft
   decisions: {
@@ -272,7 +296,7 @@ function readPlan(project: string): PlanningPlan {
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
   const relPath = `task-data/规划/${project}.md`
   if (!fs.existsSync(file)) {
-    return { exists: false, path: file, relPath, generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], productAcceptance: emptyProductAcceptance() }
+    return { exists: false, path: file, relPath, generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], nextSteps: [], productAcceptance: emptyProductAcceptance() }
   }
   const text = readText(file)
   const gm = />\s*生成于\s*([0-9-]{10}\s+[0-9:]+)/.exec(text)
@@ -305,8 +329,38 @@ function readPlan(project: string): PlanningPlan {
     bytes: Buffer.byteLength(text, 'utf8'),
     excerpt,
     sections,
+    nextSteps: extractNextSteps(sections),
     productAcceptance,
   }
+}
+
+/**
+ * 从“## 下一步”抽可执行行（2026-12-15）。
+ *
+ * 只认这一节里逐行列出的条目（`- ` / `1. ` / `* `）：正文里随口提一句“下一步再说”不算。
+ * 返回 1–5 条、每条 ≤120 字；抽不出来就空数组 —— 空数组会让“造施工卡”这条路明确拒绝，
+ * 不会拿一份没有下一步的规划假装能开工。
+ */
+function extractNextSteps(sections: { key: string; title: string; text: string }[]): string[] {
+  const sec = sections.find((s) => /下一步|当前施工|先做/.test(s.title))
+  if (!sec) return []
+  const out: string[] = []
+  for (const raw of String(sec.text || '').split('\n')) {
+    const line = raw.trim()
+    if (!line) continue
+    const m = /^(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line)
+    if (!m) continue
+    const body = m[1]
+      // 去掉 Markdown 强调与行内代码标记，卡标题里不留 `**` / 反引号
+      .replace(/\*\*|__/g, '')
+      .replace(/`/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!body) continue
+    out.push(body.slice(0, 120))
+    if (out.length >= 5) break
+  }
+  return out
 }
 
 /** 用户点“批准规划”：只写一行批准标记，不改规划正文 */
@@ -334,6 +388,143 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
   lines.splice(idx + 1, 0, '', `> 批准：${stamp}`)
   fs.writeFileSync(file, lines.join('\n'), 'utf8')
   return { ok: true, approvedAt: stamp }
+}
+
+// ── 执行链：批准后的“当前施工卡”（2026-12-15 · 卡 7703adbd / 9325211a）────────
+
+/** 卡正文里的来源标记 —— 方寸靠它认“当前施工卡”，不靠标题猜（人改标题也不会丢）。 */
+function currentMarker(project: string): string {
+  return `[规划产物:${project}]`
+}
+
+function isOpenTaskStatus(status: string): boolean {
+  return ['待办', '进行中', '待验收'].includes(String(status || '').trim())
+}
+
+/**
+ * 找出这个项目现有的“当前施工卡”：卡正文带来源标记且还没结。
+ * 只读 `loadTasks('active')`（与看板同一份，mtime 缓存），不扫归档 / 回收站。
+ */
+export function readCurrentBuild(project: string): PlanningCurrentTask {
+  const pid = String(project || '').trim()
+  const empty: PlanningCurrentTask = { exists: false, id: '', title: '', status: '', updated: '' }
+  if (!pid) return empty
+  const marker = currentMarker(pid)
+  const hits: PlanningCurrentTask[] = []
+  try {
+    for (const t of loadTasks('active')) {
+      const projects = (() => {
+        const raw = (t.fm as any).project
+        return Array.isArray(raw) ? raw : [raw]
+      })()
+      if (!projects.some((x) => String(x || '').trim() === pid)) continue
+      if (String(t.body || '').indexOf(marker) < 0) continue
+      const status = String((t.fm as any).status || '')
+      if (!isOpenTaskStatus(status)) continue
+      hits.push({
+        exists: true,
+        id: String(t.id || ''),
+        title: String((t.fm as any).title || t.id || ''),
+        status,
+        updated: String((t.fm as any).updated || ''),
+      })
+    }
+  } catch {
+    return empty
+  }
+  if (!hits.length) return empty
+  // 多张只可能是人手造的第二张：按更新时间给最新的那张，界面会提示“只该有一张”。
+  hits.sort((a, b) => String(b.updated).localeCompare(String(a.updated)))
+  return hits[0]
+}
+
+/** “## 成品验收”里逐行按标签分组：机检 / 人检 / 不做。 */
+function pickAcceptance(plan: PlanningPlan): { machine: string[]; human: string[]; notDo: string[] } {
+  const pa = plan.sections.find((s) => /成品验收|成品规格/.test(s.title))
+  const machine: string[] = []
+  const human: string[] = []
+  const notDo: string[] = []
+  if (!pa) return { machine, human, notDo }
+  for (const raw of String(pa.text || '').split('\n')) {
+    const line = raw.trim().replace(/^[-*+]\s+/, '')
+    if (!line) continue
+    if (/^(机检|cmd\s*[:：]|num\s*[:：])/.test(line)) machine.push(line.replace(/^机检\s*[:：]\s*/, ''))
+    else if (/^(人检|截图|录屏|人工)/.test(line)) human.push(line.replace(/^人检\s*[:：]\s*/, ''))
+    else if (/^(不做|排除|不做：)/.test(line)) notDo.push(line.replace(/^(不做|排除)\s*[:：]\s*/, ''))
+  }
+  return { machine, human, notDo }
+}
+
+/**
+ * 用户点“建当前施工卡”/ 批准规划后：从规划产物长出一张“当前施工”任务卡。
+ *
+ * 边界：
+ *   · 只认**已批准**的规划产物（没批准 = 计划还没定，不许开工）；
+ *   · “## 下一步”为空就拒绝，不拿空话建卡；
+ *   · 项目级只许一张：已有未结的当前施工卡就原样返回（`existed: true`），不建第二张。
+ */
+export function createCurrentTask(rawProject: string): {
+  ok: boolean
+  id?: string
+  title?: string
+  existed?: boolean
+  error?: string
+} {
+  const project = String(rawProject || '').trim()
+  if (!project) return { ok: false, error: '没有选中项目' }
+  const plan = readPlan(project)
+  if (!plan.exists) return { ok: false, error: `还没有规划产物：task-data/规划/${project}.md` }
+  if (!plan.approved) return { ok: false, error: '规划产物还没批准 —— 批准前不许开工' }
+  const steps = plan.nextSteps || []
+  if (!steps.length) {
+    return { ok: false, error: '规划产物的“## 下一步”里没有逐行列出的动作 —— 先让 DSH 补下一步，再建施工卡' }
+  }
+  const existing = readCurrentBuild(project)
+  if (existing.exists) return { ok: true, id: existing.id, title: existing.title, existed: true }
+
+  const acc = pickAcceptance(plan)
+  const first = steps[0]
+  const title = `施工：${first}`.slice(0, 60)
+  const lines: string[] = [
+    `# ${title}`,
+    '',
+    `> 来源：规划产物 \`${plan.relPath}\`（已批准 ${plan.approvedAt || '已记录'}）`,
+    `> ${currentMarker(project)}   ← 方寸靠这个标记认“当前施工卡”，删了会再建一张`,
+    '',
+    '## 这一刀只做什么',
+    '',
+    ...steps.map((s) => `- ${s}`),
+    '',
+    '## 开工先做',
+    '',
+    `- 读规划产物 \`${plan.relPath}\`：先看“## 成品验收”，再看“## 工作分解”`,
+    '- 只做上面“这一刀”那件；做完把证据（命令输出 / 文件路径 / 截图）写回本卡',
+    '- 推进到“待验收”就停手；“完成 / 驳回”是用户的签字',
+    '',
+    '## 判据',
+    '',
+    ...(acc.machine.length
+      ? acc.machine.map((s) => `- 机检：${s}`)
+      : ['- 机检：待补 —— 规划产物没有可机检的行为，先补再开工']),
+    ...(acc.human.length ? acc.human.map((s) => `- 人检：${s}`) : []),
+    '',
+    '## 不做什么',
+    '',
+    ...(acc.notDo.length ? acc.notDo.map((s) => `- ${s}`) : ['- 规划产物没写排除项；开工前先问清楚不该碰什么']),
+  ]
+  try {
+    const task = createTask({
+      title,
+      project,
+      status: '待办',
+      priority: '高',
+      tags: ['施工', '规划产物'],
+      body: lines.join('\n'),
+    })
+    return { ok: true, id: task.id, title, existed: false }
+  } catch (e: any) {
+    return { ok: false, error: '建卡失败：' + (e?.message || e) }
+  }
 }
 
 function readSoft(project: string): PlanningSoft {
@@ -571,7 +762,8 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
   const empty: PlanningOverview = {
     ok: false, error: '没有选中项目', project,
     pack: { exists: false, path: '', relPath: '', generatedAt: '', bytes: 0, excerpt: '' },
-    plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], productAcceptance: emptyProductAcceptance() },
+    plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], nextSteps: [], productAcceptance: emptyProductAcceptance() },
+    current: { exists: false, id: '', title: '', status: '', updated: '' },
     soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', count: 0, error: '' },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
@@ -598,6 +790,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
       project,
       pack: readPack(project),
       plan: readPlan(project),
+      current: readCurrentBuild(project),
       soft: readSoft(project),
       decisions: {
         total: items.length,

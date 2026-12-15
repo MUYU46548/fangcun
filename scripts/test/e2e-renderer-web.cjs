@@ -489,6 +489,11 @@ function main() {
       // 2026-12-13（S-03）：资料页的“项目模板”五套骨架。
       ['规划', '', 'planning-templates', 'plantemplates'],
       ['规划', '', 'project-search', 'projectsearch'],
+      // 2026-12-15（卡 7703adbd · 执行链）：批准后没有施工卡 = 现在没有入口。
+      // 这一张要看的是：下一步逐条可读 + “建当前施工卡”是页面上唯一该点的东西。
+      ['规划', '', 'planning-next', 'plannext'],
+      // 同一状态点过之后：施工卡接住“现在做哪件”。
+      ['规划', '', 'planning-next-card', 'plannextcard'],
       // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
       ['看板', '列视图', 'global-search', 'gs'],
       ['项目', '项目墙', 'project-tiles'],
@@ -748,6 +753,19 @@ const SHOT_PRIOR = {
   // 2026-12-11：规划页“任务”页签 —— 项目卡表，不再只有问卷。
   const ptTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf('任务') >= 0)
   if (ptTab) { ptTab.click(); await sleep(500) }` : ''}
+  ${extra === 'plannext' || extra === 'plannextcard' ? `
+  // 2026-12-15（卡 7703adbd · 执行链）：造“规划已批准”的状态，再看计划页有没有施工入口。
+  if (window.__fcTest?.setPlanningPlanApproved) {
+    window.__fcTest.setPlanningPlanApproved(true)
+    window.__fcTest.setPlanningCurrentTask(${extra === 'plannextcard'
+      ? `{ exists: true, id: 'task-demo-build-001', title: '施工：先把规划页面板补到可读', status: '待办', updated: '2026-12-15T01:00:00.000Z' }`
+      : 'null'})
+  }
+  // 切走再切回来 = 让规划总览按新状态重读（光改后端夹具，页面不会自己变）。
+  clickText('看板'); await sleep(500)
+  clickText('规划'); await sleep(1000)
+  // 不额外滚动：改前/改后是同视口同滚动位置，比较才成立。
+  ` : ''}
   ${extra === 'projectsearch' ? `
   // 2026-12-11：规划页“项目内搜索”—— 同一面板，作用域限定当前项目。
   const psBtn = all('[data-planning-quick] button').find((x) => (x.textContent || '').indexOf('项目内搜索') >= 0)

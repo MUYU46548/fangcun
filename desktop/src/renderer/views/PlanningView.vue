@@ -159,6 +159,28 @@
             <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
           </div>
 
+          <!-- 执行链（2026-12-15 · 卡 7703adbd）：批准只说明计划定了；没有施工卡 = 现在没有活干。
+               ⚠ 这一类名不能叫 plp-next：页头那条“下一步”卡已经占了 plp-next / data-planning-next。 -->
+          <div class="plp-run" data-planning-run>
+            <div class="plp-run-h">下一步 <span class="plp-muted">来自规划产物的“## 下一步”</span></div>
+            <div v-if="nextSteps.length" class="plp-run-list">
+              <div v-for="(s, i) in nextSteps" :key="i" class="plp-run-item">{{ i + 1 }}. {{ s }}</div>
+            </div>
+            <div v-else-if="overview.plan.exists" class="plp-run-empty">规划产物里没有逐行列出的“## 下一步”—— 现在没有可开工的一件。</div>
+            <div v-if="overview.current.exists" class="plp-run-cur">
+              <span>当前施工卡：<b>{{ overview.current.title }}</b></span>
+              <span class="plp-muted">{{ overview.current.status }} · {{ shortDate(overview.current.updated) }}</span>
+              <Button size="tool" variant="ghost" @click="emit('open-task', overview.current.id)">打开 →</Button>
+            </div>
+            <div v-else-if="overview.plan.approved" class="plp-run-actions">
+              <Button size="tool" variant="primary" :disabled="creatingCurrent || !nextSteps.length" @click="createCurrent">
+                {{ creatingCurrent ? '建卡中…' : '建当前施工卡' }}
+              </Button>
+              <span class="plp-muted">批准了但还没有施工卡 = 现在没有执行入口；这一下会建一张任务卡（标题取自下一步第一条）。</span>
+            </div>
+            <div v-if="currentMsg" class="plp-run-msg" data-planning-current-msg>{{ currentMsg }}</div>
+          </div>
+
           <div v-if="overview.plan.exists && overview.plan.sections.length" class="plp-plan-sections">
             <details v-for="(s, i) in overview.plan.sections" :key="s.key" class="plp-sec" :open="i < 2">
               <summary class="plp-sec-h">
@@ -546,7 +568,10 @@ interface Overview {
     bytes: number
     excerpt: string
     sections: { key: string; title: string; chars: number; text: string }[]
+    nextSteps: string[]
   }
+  /** 当前施工卡（批准后从“## 下一步”长出来；项目级唯一） */
+  current: { exists: boolean; id: string; title: string; status: string; updated: string }
   soft: {
     exists: boolean
     path: string
@@ -655,6 +680,9 @@ const dispatching = ref(false)
 const generatingPlan = ref(false)
 const approving = ref(false)
 const approvingSoft = ref(false)
+// 执行链（2026-12-15 · 卡 7703adbd）：批准后建“当前施工卡”；失败原因照实显示，不静默。
+const creatingCurrent = ref(false)
+const currentMsg = ref('')
 const error = ref('')
 const exclusionQuery = ref('')
 /** 规划页签（2026-12-11 第三条反馈）：默认停在“计划”，不再让整页看起来像问卷。 */
@@ -934,9 +962,12 @@ const answeredCount = computed(() => questionList.value.filter((q: any) => q.ans
 const unansweredCount = computed(() => Math.max(0, questionList.value.length - answeredCount.value))
 const inlineReadonly = computed(() => !!(deckBrief.value?.approved || deckBrief.value?.voided))
 
+/** 规划产物“## 下一步”里逐行列出的动作（数据层抽好，界面只显示）。 */
+const nextSteps = computed(() => overview.value?.plan.nextSteps || [])
+
 /**
  * 下一步只有一个。顺序按“卡在哪”算，不按卡片顺序算：
- * 待答 → 缺现状包 / 模型题未复核 → 缺规划 → 待批准 → 已批准可看。
+ * 待答 → 缺现状包 / 模型题未复核 → 缺规划 → 待批准 → 已批准没有施工卡 → 施工卡。
  */
 const nextStep = computed(() => {
   const o = overview.value
@@ -963,7 +994,14 @@ const nextStep = computed(() => {
   if (!o.plan.approved) {
     return { title: '规划待批准', why: '批准后才允许执行', action: '批准规划', busy: approving.value, run: () => { void approvePlan() } }
   }
-  return { title: '规划已批准', why: '可以看规划，或执行绿色决定', action: '看规划', busy: false, run: () => { void openFile(o.plan.path) } }
+  // 批准 ≠ 有活干：执行链要落到一张“当前施工卡”上（卡 9325211a 的原话是“到这里已经空白了”）。
+  if (!o.current.exists) {
+    if (!nextSteps.value.length) {
+      return { title: '规划已批准，但没有施工卡', why: '规划产物没写可执行的下一步，等于没有入口', action: '看规划', busy: false, run: () => { void openFile(o.plan.path) } }
+    }
+    return { title: '规划已批准，还没有施工卡', why: '下一步已写在规划里；建一张卡才算开始', action: '建当前施工卡', busy: creatingCurrent.value, run: () => { void createCurrent() } }
+  }
+  return { title: `施工中：${o.current.title}`, why: '当前施工卡就是现在该做的那一件', action: '打开施工卡', busy: false, run: () => { emit('open-task', o.current.id) } }
 })
 
 const filteredExclusions = computed(() => {
@@ -1408,6 +1446,35 @@ function generatePlan(): void {
   window.setTimeout(() => { generatingPlan.value = false }, 1200)
 }
 
+/**
+ * 批准后建“当前施工卡”（2026-12-15 · 卡 7703adbd / 9325211a）。
+ *
+ * 判定全在数据层（`createCurrentTask`）：没批准 / 没下一步 → 拒；已有未结卡 → 原样返回那张。
+ * 界面只负责显示结果，不自己判断能不能开工 —— 否则又会出现“界面能点、数据层不认”。
+ */
+async function createCurrent(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || creatingCurrent.value) return
+  creatingCurrent.value = true
+  currentMsg.value = ''
+  try {
+    const r: any = await (window as any).tegula?.planningCurrentTaskCreate?.(pid)
+    if (!r || r.ok === false) {
+      currentMsg.value = String(r?.error || '没建出施工卡')
+      emit('notify', currentMsg.value, 'error')
+    } else {
+      currentMsg.value = r.existed ? `已有当前施工卡：${r.id}` : `已建当前施工卡：${r.id}`
+      emit('notify', r.existed ? '这个项目已有一张当前施工卡' : '已建当前施工卡', 'success')
+      await load()
+    }
+  } catch (e: any) {
+    currentMsg.value = '建卡失败：' + (e?.message || e)
+    emit('notify', currentMsg.value, 'error')
+  } finally {
+    creatingCurrent.value = false
+  }
+}
+
 async function approvePlan(): Promise<void> {
   const pid = String(props.project || '').trim()
   if (!pid || approving.value) return
@@ -1490,6 +1557,17 @@ watch(deckBrief, (b) => {
 .plp-plan-state.is-none { background: var(--ui-accent); color: var(--ui-muted-foreground); }
 .plp-plan-excerpt { margin-top: 8px; font-size: 12.5px; line-height: 1.65; color: var(--ui-muted-foreground); }
 .plp-plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+/* 执行链（2026-12-15）：下一步 + 当前施工卡。批准后没有卡时这块就是页面上唯一该点的东西。
+   ⚠ 前缀是 plp-run，不是 plp-next —— 页头“下一步”卡已经占了后者（新块不许复用旧 class）。 */
+.plp-run { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-accent); }
+.plp-run-h { font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.plp-run-list { display: flex; flex-direction: column; gap: 4px; }
+.plp-run-item { font-size: 13px; line-height: 1.6; color: var(--ui-foreground); }
+.plp-run-empty { font-size: 12.5px; line-height: 1.6; color: var(--ui-warning-foreground); }
+.plp-run-cur { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; }
+.plp-run-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.plp-run-actions .plp-muted { font-size: 12px; line-height: 1.55; max-width: 620px; }
+.plp-run-msg { margin-top: 6px; font-size: 12.5px; line-height: 1.6; color: var(--ui-foreground); }
 .plp-soft {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ui-border);

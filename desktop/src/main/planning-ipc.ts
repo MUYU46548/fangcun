@@ -3,7 +3,7 @@
  * 数据解析在 `data/planning.ts`（纯文件读，可被 Node 直接测）。
  */
 import { guardedHandle } from './guarded-ipc'
-import { approvePlanningArtifact, approveSoftQuestions, getPlanningOverview, getPlanningSummaries } from './data/planning'
+import { approvePlanningArtifact, approveSoftQuestions, createCurrentTask, getPlanningOverview, getPlanningSummaries } from './data/planning'
 import { loadIbis } from './data/ibis'
 import { applyProjectTemplate } from './data/projectTemplates'
 
@@ -18,6 +18,11 @@ export function registerPlanningIpcHandlers(): void {
   // 用户点“批准规划”：只写批准标记；不改规划正文
   guardedHandle('planning:approve', (_event: any, project: string) => {
     return approvePlanningArtifact(String(project || ''))
+  })
+  // 执行链（2026-12-15 · 卡 7703adbd）：批准后从规划产物“## 下一步”长出一张当前施工卡。
+  // 只在数据层判定（未批准 / 没有下一步 / 已有未结卡 → 明确拒绝或原样返回），界面不自己判。
+  guardedHandle('planning:currentTaskCreate', (_event: any, project: string) => {
+    return createCurrentTask(String(project || ''))
   })
   // 用户点“标记模型题已复核”：只改 soft.json 的 reviewed，不改题目（B1）
   guardedHandle('planning:approveSoft', (_event: any, project: string) => {

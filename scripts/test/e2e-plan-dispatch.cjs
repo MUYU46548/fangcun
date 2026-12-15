@@ -173,12 +173,21 @@ const qnModal = read('desktop/src/renderer/components/QuestionnaireModal.vue')
 const qnModalCode = qnModal.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 // 2026-11-29 修：这条断言停在旧实现上 —— 现在文本域是**非受控**的，
 // 既不 v-model 也不 :value（2026-11-27 的注释原话：「之后不再绑定 value」）。
-// 判据改成：① 不再逐字 v-model；② 有 ref + 打开时填一次初值的机制；③ 没有把 value 绑回去。
-check('问卷长文本不再 v-model 逐字重渲染', !/v-model="editText"/.test(qnModalCode))
+// 2026-12-15 再修（卡 7703adbd 顺手收红）：22149a16 拆组件后实现搬走了 ——
+//   · textarea 在 `components/QnEditBox.vue`（ref + 打开时填一次初值）；
+//   · 防抖草稿在 `composables/useQuestionnaire.ts`（`editDraftText`）。
+// 断言改成按现在的真源查，而不是按旧文件名查（否则红的永远是守卫，不是代码）。
+const qnEdit = read('desktop/src/renderer/components/QnEditBox.vue')
+const qnEditCode = qnEdit.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+const qnUse = read('desktop/src/renderer/composables/useQuestionnaire.ts')
+const qnUseCode = qnUse.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+check('问卷长文本不再 v-model 逐字重渲染',
+  !/v-model="editText"/.test(qnModalCode) && !/v-model/.test(qnEditCode))
 check('问卷文本域改成非受控（ref + 初值填充，不绑 value）',
-  /editOneEl|editAllEl/.test(qnModalCode) && /el\.value = editText\.value/.test(qnModalCode)
-  && !/:value="editText"/.test(qnModalCode))
-check('问卷输入落到非响应式原文（防抖落盘仍保留）', /let editDraftText/.test(qnModalCode) && /editDraftText = el \? el\.value/.test(qnModalCode))
+  /ref="el"/.test(qnEditCode) && /el\.value = props\.seed/.test(qnEditCode)
+  && !/:value=/.test(qnEditCode) && !/v-model/.test(qnEditCode))
+check('问卷输入落到非响应式原文（防抖落盘仍保留）',
+  /let editDraftText/.test(qnUseCode) && /editDraftText = String\(text/.test(qnUseCode))
 
 console.log('')
 if (failures.length) {

@@ -3824,12 +3824,30 @@ contextBridge.exposeInMainWorld('tegula', {
   planningApprove: (project) => {
     const pid = String(project || '')
     rec('planningApprove', [pid])
+    // 真 IPC 会往规划产物里写一行 `> 批准：…`，再读就是已批准 —— 夹具跟着翻状态，
+    // 否则“批准后建施工卡”这条路在断言里永远是“批准了但页面没变”（假象）。
+    if (pid === 'demo') store.planningPlanApproved = true
     return { ok: true, approvedAt: '2026-12-11 10:40' }
   },
   planningApproveSoft: (project) => {
     const pid = String(project || '')
     rec('planningApproveSoft', [pid])
     return { ok: true, reviewedAt: '2026-12-11 11:20' }
+  },
+  // 执行链（2026-12-15 · 卡 7703adbd）：批准后从“## 下一步”建当前施工卡。
+  // 夹具真身：建一次记一次，`setPlanningCurrentTask` 可以预置/清空，界面断言靠它。
+  planningCurrentTaskCreate: (project) => {
+    const pid = String(project || '')
+    rec('planningCurrentTaskCreate', [pid])
+    if (pid !== 'demo') return { ok: false, error: '夹具只支持 demo' }
+    if (store.planningCurrentTask && store.planningCurrentTask.exists) {
+      return { ok: true, id: store.planningCurrentTask.id, title: store.planningCurrentTask.title, existed: true }
+    }
+    store.planningCurrentTask = {
+      exists: true, id: 'task-demo-build-001', title: '施工：先把规划页面板补到可读',
+      status: '待办', updated: '2026-12-15T01:00:00.000Z',
+    }
+    return { ok: true, id: store.planningCurrentTask.id, title: store.planningCurrentTask.title, existed: false }
   },
   planningOverview: (project) => {
     const pid = String(project || '')
@@ -3853,11 +3871,12 @@ contextBridge.exposeInMainWorld('tegula', {
         path: 'E:/demo/task-data/规划/demo.md',
         relPath: 'task-data/规划/demo.md',
         generatedAt: pid === 'demo' ? '2026-12-11 09:00' : '',
-        approved: false,
-        approvedAt: '',
+        approved: pid === 'demo' ? !!store.planningPlanApproved : false,
+        approvedAt: pid === 'demo' && store.planningPlanApproved ? '2026-12-15 09:30' : '',
         bytes: pid === 'demo' ? 1024 : 0,
         excerpt: pid === 'demo' ? '目标：演示规划；范围：演示项目' : '',
         productAcceptance: { present: true, machine: 3, human: 2, ok: true },
+        nextSteps: pid === 'demo' ? ['先把规划页面板补到可读', '再把施工卡接上，让批准后立刻有活干'] : [],
         sections: pid === 'demo' ? [
           { key: '成品验收', title: '成品验收', chars: 200, text: '- 产物：可启动的演示构建\n- 机检：启动\n- 机检：核心闭环\n- 机检：存档读回\n- 人检：截图\n- 人检：录屏' },
           { key: '目标', title: '目标', chars: 80, text: '把规划页做成项目的主视图：能看见计划、任务、问卷、决定与资料，不再像问卷换了个位置。' },
@@ -3865,6 +3884,15 @@ contextBridge.exposeInMainWorld('tegula', {
           { key: '里程碑', title: '里程碑', chars: 80, text: 'M1 计划页可读；M2 任务表可用；M3 已批准卷动作可见。' },
         ] : [],
       },
+      current: pid === 'demo' && store.planningCurrentTask && store.planningCurrentTask.exists
+        ? {
+          exists: true,
+          id: store.planningCurrentTask.id,
+          title: store.planningCurrentTask.title,
+          status: store.planningCurrentTask.status,
+          updated: store.planningCurrentTask.updated,
+        }
+        : { exists: false, id: '', title: '', status: '', updated: '' },
       soft: {
         exists: pid === 'demo',
         path: 'E:/demo/task-data/现状包/demo.soft.json',
@@ -4066,6 +4094,20 @@ contextBridge.exposeInMainWorld('__fcTest', {
   setUsageRecent: (v) => { store.usageRecent = v !== false; return store.usageRecent },
   /** 2026-12-10（卡 bc08cefc 驳回返工）：造 N 条「待审批」决策，验「待我处理 → 决策待审批」那条路 */
   setDecPending: (n) => { store.decPending = Math.max(0, Math.floor(Number(n) || 0)); return store.decPending },
+  /** 执行链（2026-12-15 · 卡 7703adbd）：把规划产物改成已批准 / 预置或清空当前施工卡 */
+  setPlanningPlanApproved: (v) => { store.planningPlanApproved = v !== false; return store.planningPlanApproved },
+  setPlanningCurrentTask: (v) => {
+    store.planningCurrentTask = v && v.exists
+      ? {
+        exists: true,
+        id: String(v.id || 'task-demo-build-001'),
+        title: String(v.title || '施工：演示'),
+        status: String(v.status || '待办'),
+        updated: String(v.updated || '2026-12-15T01:00:00.000Z'),
+      }
+      : null
+    return store.planningCurrentTask
+  },
   /** 造/清「队列里还躺着的派单」（2026-12-03）：传数组 = 覆盖，零参 = 清空 */
   setPendingDispatches: (list) => {
     store.pendingDispatches = Array.isArray(list) ? list.slice() : []
