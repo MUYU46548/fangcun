@@ -928,6 +928,11 @@ export const MCP_TOOLS: MCPTool[] = [
       + 'every option needs a COST description (d), every question needs a 验收线 (line), and every question with '
       + '≥2 options needs an 意见 (opinion) that names ONE recommended option and carries at least one number or path '
       + '(2026-12-14：不给推荐就让人选 = 用户看不到依据；"都行/看你"会被拒). '
+      + 'Six-item rule (2026-12-15 · 六样): every question needs 现状 (now: what happens now, with a real example) and '
+      + '不答的代价 (notAnswer: what happens if the user leaves it unanswered); every option needs 日常后果 (daily: what '
+      + 'the user will see tomorrow after picking it, in plain words) and 可回滚 (rollback: how to switch back and what '
+      + 'is lost); the deck needs 术语 (glossary: at least one {term, plain} pair translating an internal word). '
+      + 'Options without these are rejected — 只写代价还不够，用户要能判断。 '
       + 'It never overwrites an existing deck — pick another deck name for a revision. '
       + 'This only asks questions; it writes no decision and no task card.',
     inputSchema: {
@@ -937,6 +942,18 @@ export const MCP_TOOLS: MCPTool[] = [
         title: { type: 'string', description: 'Deck title; include 宪法层 / 裁决层 to tag the layer' },
         project: { type: 'string', description: 'Project id this deck is about (optional)' },
         boundary: { type: 'string', description: '使用边界 sentence for the deck (optional)' },
+        glossary: {
+          type: 'array',
+          description: '【术语】term → plain translation (at least one). e.g. [{term:"队列",plain:"还没开工的卡排在哪"}]',
+          items: {
+            type: 'object',
+            properties: {
+              term: { type: 'string', description: 'Internal word used in the deck' },
+              plain: { type: 'string', description: 'One plain-language sentence explaining it' },
+            },
+            required: ['term', 'plain'],
+          },
+        },
         questions: {
           type: 'array',
           description: 'Questions in order',
@@ -954,10 +971,14 @@ export const MCP_TOOLS: MCPTool[] = [
                     k: { type: 'string', description: 'A / B / C' },
                     t: { type: 'string', description: 'Option title' },
                     d: { type: 'string', description: 'What it is + what it costs (required)' },
+                    daily: { type: 'string', description: '【日常后果】what the user will see tomorrow after picking this option (user language, required)' },
+                    rollback: { type: 'string', description: '【可回滚】how to switch back if wrong + what is lost (required)' },
                   },
-                  required: ['k', 't', 'd'],
+                  required: ['k', 't', 'd', 'daily', 'rollback'],
                 },
               },
+              now: { type: 'string', description: '【现状】what happens now by default — best with one real example (required)' },
+              notAnswer: { type: 'string', description: '【不答的代价】what happens if left unanswered / what is lost (required)' },
               opinion: {
                 type: 'string',
                 description: '【意见】your recommendation: name ONE option key (B：… / 选 B / 推荐 B) + why + at least '
@@ -967,11 +988,11 @@ export const MCP_TOOLS: MCPTool[] = [
               src: { type: 'string', description: '【出处】where the evidence comes from (optional)' },
               line: { type: 'string', description: '【验收线】what counts as a violation after choosing (required)' },
             },
-            required: ['id', 'options', 'line', 'opinion'],
+            required: ['id', 'options', 'line', 'opinion', 'now', 'notAnswer'],
           },
         },
       },
-      required: ['title', 'questions'],
+      required: ['title', 'questions', 'glossary'],
     },
   },
   // ── 结构地图：提议 → 用户签字 → 落地（2026-11-08 暮雨拍板）─────────────────
@@ -1503,7 +1524,12 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
               title: `规划提问 · ${input.projectName || proj}`,
               project: proj,
               deck: `plan-asks-${proj}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
-              asks: (r.asks || []).map((a: any) => ({ ask: a.ask, why: a.why, opinion: a.opinion })),
+              glossary: Array.isArray((r as any).glossary) ? (r as any).glossary : [],
+              asks: (r.asks || []).map((a: any) => ({
+                ask: a.ask, why: a.why, opinion: a.opinion,
+                // 六样（2026-12-15）：现状 / 不答的代价 / 选项（带日常后果与可回滚）/ 验收线 一并透传。
+                now: a.now, notAnswer: a.notAnswer, options: a.options, line: a.line, look: a.look, src: a.src,
+              })),
             })
             return {
               ok: d.questions.length > 0 && !d.error,
@@ -3021,16 +3047,28 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         title: String(args.title || ''),
         project: args.project ? String(args.project) : '',
         boundary: args.boundary ? String(args.boundary) : '',
+        // 六样之六（2026-12-15）：全卷术语白话（至少一条）。
+        glossary: Array.isArray(args.glossary)
+          ? args.glossary.map((g: any) => ({ term: String(g?.term || ''), plain: String(g?.plain || '') }))
+          : [],
         questions: Array.isArray(args.questions)
           ? args.questions.map((q: any) => ({
             id: String(q?.id || ''),
             nav: q?.nav ? String(q.nav) : '',
             ask: q?.ask ? String(q.ask) : '',
             options: Array.isArray(q?.options)
-              ? q.options.map((o: any) => ({ k: String(o?.k || ''), t: String(o?.t || ''), d: String(o?.d || '') }))
+              ? q.options.map((o: any) => ({
+                k: String(o?.k || ''), t: String(o?.t || ''), d: String(o?.d || ''),
+                // 六样之二 / 之四：每个选项的日常后果 + 可回滚。
+                daily: o?.daily ? String(o.daily) : '',
+                rollback: o?.rollback ? String(o.rollback) : '',
+              }))
               : [],
             // 2026-12-14（卡 67bcf48c）：出卷方必须给推荐，否则就是“不给信息就让人决策”。
             opinion: q?.opinion ? String(q.opinion) : '',
+            // 六样之一 / 之五：现状 + 不答的代价。
+            now: q?.now ? String(q.now) : '',
+            notAnswer: q?.notAnswer ? String(q.notAnswer) : '',
             look: q?.look ? String(q.look) : '',
             src: q?.src ? String(q.src) : '',
             line: q?.line ? String(q.line) : '',
@@ -3042,7 +3080,9 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         return { content: [{ type: 'text', text: JSON.stringify({
           ok: false, error: r.error, issues: r.issues,
           hint: '一个字节都没写。每题必须有 ≥2 个选项、每个选项写清代价（d）、每题有验收线（line），'
-            + '且必须写【意见】（opinion）：点名推荐哪个选项 + 为什么 + 至少一个数字或路径。',
+            + '且必须写【意见】（opinion）：点名推荐哪个选项 + 为什么 + 至少一个数字或路径；'
+            + '六样还要求：每题【现状】（now）+【不答的代价】（notAnswer），'
+            + '每个选项【日常后果】（daily）+【可回滚】（rollback），全卷【术语】（glossary）。',
         }, null, 2) }], isError: true }
       }
       return { content: [{ type: 'text', text: JSON.stringify({

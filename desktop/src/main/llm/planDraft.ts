@@ -216,6 +216,10 @@ export interface RawAsk {
   why?: string
   /** 出卷方的推荐（2026-12-14）：点名选项键 + 为什么 + 一个数字/路径 */
   opinion?: string
+  /** 六样（2026-12-15）：现状 / 不答的代价 / 选项（每个带日常后果 + 可回滚） */
+  now?: string
+  notAnswer?: string
+  options?: any[]
 }
 
 export interface ValidAsk {
@@ -223,6 +227,9 @@ export interface ValidAsk {
   why: string
   /** 出卷方的推荐（2026-12-14）：没给这条时，问卷转换会整条丢掉并报错 */
   opinion: string
+  now: string
+  notAnswer: string
+  options?: any[]
 }
 
 /**
@@ -321,6 +328,8 @@ export interface PlanDraftResult {
   /** 本轮要先问的问题（空数组 = 明说了没有新问题，理由在 asksNote） */
   asks?: ValidAsk[]
   asksNote?: string
+  /** 术语翻译（2026-12-15 · 六样之六）：转出卷时当全卷【术语】用；至少一条 */
+  glossary?: { term: string; plain: string }[]
   /** 判据“现状就已经满足”被丢掉的阶段数（2026-11-10） */
   alreadyGreen?: number
   stages?: ValidDraftStage[]
@@ -453,7 +462,10 @@ export function buildPlanDraftPrompt(input: PlanDraftInput): { system: string; u
   const system = [
     '你是“方寸”的作战计划起草器。只输出一个 JSON 对象，不要 Markdown 代码围栏、不要解释。',
     '形状：{"constitution":[{"kind":"已定|待定|冲突|作废","text":"...","cites":["decision:D-xxx"]}],'
-      + '"asks":[{"ask":"...","why":"...","opinion":"推荐 B：…（必须点一个选项字母 + 至少一个数字或路径）"}],'
+      + '"asks":[{"ask":"...","why":"...","opinion":"推荐 B：…（必须点一个选项字母 + 至少一个数字或路径）",'
+      + '"now":"现状：现在默认会发生什么（最好一条真实样例）","notAnswer":"不答的代价：不答默认走哪条、会失去什么",'
+      + '"options":[{"k":"A","t":"...","d":"是什么+代价","daily":"选了它明天会看到什么","rollback":"怎么改回来、会丢什么"}]}],'
+      + '"glossary":[{"term":"内部词","plain":"一句白话"}],'
       + '"asksNote":"（没有新问题时写理由）",'
       + '"stages":[{"id":"P0","title":"...","what":"...",'
       + '"orderWhy":"为什么是现在做这一步（必填，不许照抄 what）",'
@@ -475,6 +487,9 @@ export function buildPlanDraftPrompt(input: PlanDraftInput): { system: string; u
     '9) **asks 必须给**：这一轮还缺哪些只有用户能答的问题；每条写清 why（为什么现在问），'
       + '**并且必须给 opinion**：点名你推荐哪个选择（写成 `B：…` / `选 B` / `推荐 B`）+ 一句为什么 + 至少一个数字或文件路径。'
       + '不给推荐的问题会变成一张“两个选项你自己选”的问卷 —— 用户明确说过这是病。'
+      + '**六样（2026-12-15）**：每条再写 now（现状，最好一条真实样例）与 notAnswer（不答的代价）；'
+      + '给了 options 就每个选项都要 d + daily（日常后果）+ rollback（可回滚）；'
+      + '顶层还要给 glossary（至少一条 {term, plain} 术语翻译）。缺任何一样，这条提问会被整条丢掉。'
       + '没有新问题就写空数组 []，同时用 asksNote 说明为什么没有（例如“现有决策已覆盖本阶段全部取舍”）。'
       + '不许既不问、也不说理由。',
     '10) criteria 不许写“现在就已经满足”的东西：一个早就存在的文件只是存在，不构成验收。'
@@ -865,6 +880,8 @@ export function parsePlanDraftPayload(text: string): {
   constitution?: RawConstRow[]
   asks?: RawAsk[]
   asksNote?: string
+  /** 术语翻译（六样之六）：给 asks→卷 当全卷【术语】 */
+  glossary?: { term: string; plain: string }[]
   /** `asks` 这个键到底有没有出现过 —— 缺失 ≠ 空数组，前者要判不合格 */
   hasAsks?: boolean
   hasConstitution?: boolean
@@ -914,10 +931,20 @@ export function parsePlanDraftPayload(text: string): {
       why: a.why ? String(a.why) : '',
       // 2026-12-14（卡 67bcf48c）：出卷方必须给推荐，否则问卷转换会拒这条。
       opinion: a.opinion ? String(a.opinion) : '',
+      // 2026-12-15（六样）：现状 / 不答的代价 / 选项（带日常后果与可回滚）。
+      now: a.now ? String(a.now) : '',
+      notAnswer: a.notAnswer ? String(a.notAnswer) : '',
+      options: Array.isArray(a.options) ? a.options : undefined,
     }))
     : []
+  // 六样之六（2026-12-15）：术语翻译随 asks 一起走，出卷时当全卷【术语】。
+  const glossary = Array.isArray(obj?.glossary)
+    ? obj.glossary
+      .filter((g: any) => g && String(g.term || '').trim() && String(g.plain || '').trim())
+      .map((g: any) => ({ term: String(g.term).trim(), plain: String(g.plain).trim() }))
+    : []
   return {
-    stages, constitution, asks,
+    stages, constitution, asks, glossary,
     asksNote: obj?.asksNote ? String(obj.asksNote) : '',
     hasAsks: Object.prototype.hasOwnProperty.call(obj || {}, 'asks'),
     hasConstitution: Array.isArray(obj?.constitution),
@@ -1386,6 +1413,9 @@ export async function generatePlanDraft(input: PlanDraftInput, deps: PlanDraftDe
       ask: String(a?.ask || '').trim(),
       why: String(a?.why || '').trim(),
       opinion: String(a?.opinion || '').trim(),
+      now: String(a?.now || '').trim(),
+      notAnswer: String(a?.notAnswer || '').trim(),
+      options: Array.isArray(a?.options) ? a.options : undefined,
     }))
     .filter((a) => a.ask.length > 0)
   const asksNote = String(parsed.asksNote || '').trim()
@@ -1492,6 +1522,8 @@ export async function generatePlanDraft(input: PlanDraftInput, deps: PlanDraftDe
     ok: true, file, markdown: withRebuttal, stages: v.stages, dropped: v.dropped,
     missingCitations: v.missingCitations, alreadyGreen: v.alreadyGreen,
     constitution: cons.rows, asks, asksNote,
+    // 六样之六（2026-12-15）：术语表随结果返回；asks→卷 时当全卷【术语】。
+    glossary: (parsed as any).glossary || [],
     rebuttal,
     // 2026-12-07：这一版到底带没带上一版的问题，要在返回值里说清 ——
     // 否则界面上「这次规划没犯上次的毛病」永远无从核对。

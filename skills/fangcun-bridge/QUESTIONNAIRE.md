@@ -26,6 +26,11 @@
 | 【出处】 | 证据来源 | 默认折叠 |
 | 【验收线】 | 选它之后什么算违约 | 默认折叠；批准后挂成验收条件 |
 | 【意见】 | 推荐哪档 + 一句为什么 + 至少一个数字/路径 | **必填**（2026-12-14 起）；写“都行 / 看你”会被拒 |
+| 【现状】 | 现在默认会发生什么（最好一条真实样例） | **必填**（2026-12-15 起 · 六样之一） |
+| 选项的 日常后果 | 选它之后明天打开方寸会看到 / 不会看到什么（用户语言） | **必填**（六样之二） |
+| 选项的 可回滚 | 选错了怎么改回来、改回来会丢什么 | **必填**（六样之四） |
+| 【不答的代价】 | 不答默认走哪条、会失去什么 | **必填**（六样之五） |
+| 【术语】 | 内部词=一句白话；全卷至少一条 | **必填**（六样之六） |
 
 没有“其他（请说明）”大文本框。选项都不对就「改一句」；觉得题问错了就「反问」——
 **反问才是这个系统最值钱的动作**：它推翻的是问题本身，不是选项。
@@ -44,10 +49,11 @@
 ## 合同（可直接照抄的字段）
 
 ```ts
-type Deck = { title, project?, boundary?, questions: Question[] }
-type Question = { id: "S1", nav?, ask?, options: Option[], look?, src?, line, opinion }
+type Deck = { title, project?, boundary?, glossary: Glossary[], questions: Question[] }
+type Question = { id: "S1", nav?, ask?, now, notAnswer, options: Option[], look?, src?, line, opinion }
 // opinion 必填：点名一个选项键（B：… / 选 B）+ 为什么 + 至少一个数字或路径
-type Option = { k: "A", t: "标题", d: "是什么 + 代价" }   // d 必填
+type Option = { k: "A", t: "标题", d: "是什么 + 代价", daily: "明天会看到什么", rollback: "怎么改回来" }   // d / daily / rollback 都必填
+type Glossary = { term: "内部词", plain: "一句白话" }
 ```
 
 硬闸（不满足就整批拒收，零写入）：
@@ -56,6 +62,7 @@ type Option = { k: "A", t: "标题", d: "是什么 + 代价" }   // d 必填
 3. 每题必须有 `line`（验收线）；
 4. 每题必须有 `opinion`（意见）：点名推荐哪个选项、且带一个数字或路径；
 5. 题号必须是 `字母+数字`，卷内不重复。
+6. 六样（2026-12-15 起，缺一项整批拒收）：每题有 `now`（现状）与 `notAnswer`（不答的代价）；每个选项有 `daily`（日常后果）与 `rollback`（可回滚）；全卷有 `glossary`（术语表，至少一条）。
 
 用户答案的六种状态：`pick` / `amend` / `askback` / `reject` / `skip` / `self`。
 

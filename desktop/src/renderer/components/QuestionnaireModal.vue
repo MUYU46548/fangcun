@@ -116,6 +116,7 @@
               @audit="doAudit" @audit-draft="(id: string, v: string) => (auditDraft[id] = v)" />
             <div v-else-if="view === 'all'" class="qn-all">
               <QnQuestion v-for="q in deck.parsed.questions" :key="q.id" mode="all" :q="q"
+                :glossary="deck.parsed.glossary || []"
                 :answers="answers" :answered="isAnswered(q.id)" :editing="editing" :edit-text="editText"
                 :meta-open="metaOpen" :look-open="lookOpen" :state-text="stateText"
                 :delivery-text="deliveryText" :delivery-of="deliveryOf"
@@ -127,6 +128,7 @@
             <!-- 一次一题 -->
             <div v-else-if="currentQ" class="qn-one">
               <QnQuestion mode="one" :q="currentQ" :answers="answers" :editing="editing" :edit-text="editText"
+                :glossary="deck.parsed.glossary || []"
                 :meta-open="metaOpen" :look-open="lookOpen" :state-text="stateText"
                 :delivery-text="deliveryText" :delivery-of="deliveryOf"
                 @pick="pick" @reset="reset" @toggle-meta="toggleMeta" @toggle-look="toggleLook"

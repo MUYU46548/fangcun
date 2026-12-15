@@ -188,12 +188,16 @@ function slice(fileText, from, to) {
   const good = {
     title: '夹具问卷·裁决层A',
     project: 'has-card',
+    // 2026-12-15 · 六样（卡 67bcf48c 的 11-28 追加）：全卷术语白话。
+    glossary: [{ term: '联调', plain: '两块代码接起来一起跑一遍' }],
     questions: [{
       id: 'S1', nav: '最终形态', ask: '做一件还是两件？',
       options: [
-        { k: 'A', t: '分两件', d: '抄业界主流；代价是联调成本翻倍' },
-        { k: 'B', t: '合一件', d: '上手快；代价是后期拆不动' },
+        { k: 'A', t: '分两件', d: '抄业界主流；代价是联调成本翻倍', daily: '明天打开方寸，两块页面各走各的入口', rollback: '合回一件要改 2 个文件；已写的联调测试作废' },
+        { k: 'B', t: '合一件', d: '上手快；代价是后期拆不动', daily: '明天打开方寸，还是现在这一个页面', rollback: '想拆随时拆；已写的一体化代码要迁移' },
       ],
+      now: '现在只有一个页面在用它（2026-12-14 实测 2 个入口）',
+      notAnswer: '不答就按现状走：继续一体化，以后拆的成本更高',
       // 2026-12-14（卡 67bcf48c）：出卷方必须给推荐（点名选项键 + 事实）。
       opinion: 'B：现在只有 1 个页面在用它，拆件的联调成本换不来收益',
       src: '四问总表§一', line: '跨形态派单的任务卡一律打回',
@@ -235,6 +239,24 @@ function slice(fileText, from, to) {
     qnSpec.validateDeckSpec(badKey).some((i) => /没点名推荐/.test(i.msg)),
     JSON.stringify(qnSpec.validateDeckSpec(badKey)))
 
+  // ── 4c. 六样硬闸（2026-12-15 · 卡 67bcf48c 的 11-28 追加）──
+  // 用户原话：“每次都不给我足够的信息，我怎么判断？”—— 缺一样就要红，不许靠一句【意见】糊过去。
+  const noNow = JSON.parse(JSON.stringify(good))
+  delete noNow.questions[0].now
+  check('★★ 缺【现状】→ 报出来', qnSpec.validateDeckSpec(noNow).some((i) => /现状/.test(i.msg)), JSON.stringify(qnSpec.validateDeckSpec(noNow)))
+  const noNotAnswer = JSON.parse(JSON.stringify(good))
+  delete noNotAnswer.questions[0].notAnswer
+  check('★★ 缺【不答的代价】→ 报出来', qnSpec.validateDeckSpec(noNotAnswer).some((i) => /不答的代价/.test(i.msg)))
+  const noDaily = JSON.parse(JSON.stringify(good))
+  delete noDaily.questions[0].options[0].daily
+  check('★★ 选项缺【日常后果】→ 报出来', qnSpec.validateDeckSpec(noDaily).some((i) => /日常后果/.test(i.msg)))
+  const noRollback = JSON.parse(JSON.stringify(good))
+  delete noRollback.questions[0].options[0].rollback
+  check('★★ 选项缺【可回滚】→ 报出来', qnSpec.validateDeckSpec(noRollback).some((i) => /可回滚/.test(i.msg)))
+  const noGlossary = JSON.parse(JSON.stringify(good))
+  delete noGlossary.glossary
+  check('★★ 缺【术语】→ 报出来', qnSpec.validateDeckSpec(noGlossary).some((i) => /术语/.test(i.msg)))
+
   const md = qnSpec.buildDeckMarkdown(good)
   const parsed = parseQuestionnaire(md)
   check('生成的 md 能被解析器读回 1 题', parsed.questions.length === 1, parsed.error)
@@ -243,6 +265,14 @@ function slice(fileText, from, to) {
   check('★★ 读回的【意见】在，且能认出推荐档 = B',
     (parsed.questions[0].opinion || '').includes('B：') && parsed.questions[0].recommend === 'B',
     JSON.stringify({ opinion: parsed.questions[0].opinion, recommend: parsed.questions[0].recommend }))
+  // 六样读回（2026-12-15）：解析器要把现状 / 日常后果 / 可回滚 / 不答代价 / 术语都读出来。
+  check('★★ 六样读得回：现状 / 不答的代价',
+    (parsed.questions[0].now || '').includes('只有一个页面') && (parsed.questions[0].notAnswer || '').includes('按现状走'))
+  check('★★ 六样读得回：每选项的日常后果 + 可回滚',
+    (parsed.questions[0].options[0].daily || '').includes('各走各的入口')
+    && (parsed.questions[0].options[1].rollback || '').includes('想拆随时拆'))
+  check('★★ 六样读得回：全卷术语表白话',
+    (parsed.glossary || []).some((g) => g.term === '联调' && g.plain.includes('接起来')))
 
   console.log('---- 5. 问卷落盘：不合格零写入 / 不覆盖同名 ----')
   const qdir = path.join(DATA, 'task-data', 'questionnaires')

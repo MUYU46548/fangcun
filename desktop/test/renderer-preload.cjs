@@ -2457,6 +2457,7 @@ contextBridge.exposeInMainWorld('tegula', {
       costGaps: [],
       parsed: {
         title: '司天问卷·宪法层（2026-11-04）',
+        glossary: [{ term: '栅格', plain: '把画面切成小格再着色' }],
         layer: '宪法层',
         boundary: '给暮雨答（打勾/否决/改一句）；答案落 decision-log',
         // 「入口总表」：裁决层 A 靠这张表给链接，不逐题重复贴
@@ -2474,10 +2475,13 @@ contextBridge.exposeInMainWorld('tegula', {
         questions: [
           {
             id: 'S1', nav: '最终形态', ask: '司天做一件还是两件？',
+            // 2026-12-15 · 六样（卡 67bcf48c）：首屏要能看到现状 / 日常后果 / 可回滚 / 不答的代价 / 术语。
+            now: '现在只有一个生成器页面在用它（2026-12-14 实测 1 个入口）',
+            notAnswer: '不答就按现状走：继续单件，拆件的成本以后更高',
             options: [
-              { k: 'A', t: '生成器 + 编辑器分两件', d: '抄业界主流（Gaea 生成 → WorldPainter 编辑）' },
-              { k: 'B', t: '一体化单件', d: '抄易制地图形态，每样都得自己写' },
-              { k: 'C', t: '只做编辑器', d: '生成外包给现成件' },
+              { k: 'A', t: '生成器 + 编辑器分两件', d: '抄业界主流（Gaea 生成 → WorldPainter 编辑）', daily: '明天打开地图，生成和编辑各走各的入口', rollback: '合回一件要改 2 个文件；已写的联调测试作废' },
+              { k: 'B', t: '一体化单件', d: '抄易制地图形态，每样都得自己写', daily: '明天打开地图，还是现在这一个页面', rollback: '想拆随时拆；已写的一体化代码要迁移' },
+              { k: 'C', t: '只做编辑器', d: '生成外包给现成件', daily: '明天打开地图，只能编辑、不能生成', rollback: '把生成入口加回来即可；已删的生成代码要重写' },
             ],
             src: '四问总表§一', line: '凡跨形态派单的司天任务卡一律打回',
             look: 'WorldPainter — 桌面手绘；易制地图 — 网页涂色', prefilled: false, prefilledNote: '',

@@ -9,11 +9,13 @@
 import Button from './ui/Button.vue'
 import QnEditBox from './QnEditBox.vue'
 
-interface QOption { k: string; t: string; d?: string }
+interface QOption { k: string; t: string; d?: string; daily?: string; rollback?: string }
 interface QItem {
   id: string
   ask?: string
   nav?: string
+  now?: string
+  notAnswer?: string
   prefilled?: boolean
   prefilledNote?: string
   look?: string
@@ -36,6 +38,8 @@ const props = defineProps<{
   stateText: (id: string) => string
   deliveryText: (id: string) => string
   deliveryOf: (id: string) => { status?: string }
+  /** 六样之六（2026-12-15）：全卷术语表白话，首屏可见 */
+  glossary?: { term: string; plain: string }[]
 }>()
 
 const emit = defineEmits<{
@@ -61,6 +65,11 @@ const emit = defineEmits<{
       <div class="q-id">{{ q.id }}</div>
       <div class="q-ask">{{ q.ask || q.nav }}</div>
     </template>
+
+    <!-- 六样之一（2026-12-15 · 卡 67bcf48c）：先让人看清现在发生什么，再谈选哪个。 -->
+    <div v-if="q.now" class="qn-six qn-now" data-qn-now>
+      <span class="qn-six-h">现状</span><span class="qn-six-b">{{ q.now }}</span>
+    </div>
 
     <div v-if="q.look" class="qn-look">
       <button class="look-hd" @click="emit('toggle-look', q.id)">
@@ -89,9 +98,23 @@ const emit = defineEmits<{
                   rec: mode === 'one' && q.recommend === o.k }"
         @click="emit('pick', q.id, o.k)">
         <span class="kk">{{ o.k }}</span>
-        <span class="txt"><b>{{ o.t }}</b><small v-if="o.d">{{ o.d }}</small></span>
+        <span class="txt">
+          <b>{{ o.t }}</b>
+          <small v-if="o.d">{{ o.d }}</small>
+          <small v-if="o.daily" class="qn-six-opt" data-qn-daily><span class="qn-six-h">日常后果</span>{{ o.daily }}</small>
+          <small v-if="o.rollback" class="qn-six-opt" data-qn-rollback><span class="qn-six-h">可回滚</span>{{ o.rollback }}</small>
+        </span>
         <span v-if="mode === 'one' && q.recommend === o.k" class="qo-rec">我的意见</span>
       </button>
+    </div>
+
+    <div v-if="q.notAnswer" class="qn-six qn-notans" data-qn-notanswer>
+      <span class="qn-six-h">不答的代价</span><span class="qn-six-b">{{ q.notAnswer }}</span>
+    </div>
+
+    <div v-if="glossary && glossary.length" class="qn-gloss" data-qn-glossary>
+      <span class="qn-gloss-h">术语</span>
+      <span v-for="(g, i) in glossary" :key="i" class="qn-gloss-i"><b>{{ g.term }}</b>={{ g.plain }}</span>
     </div>
 
     <div v-if="answers[q.id]" class="qn-state">
@@ -141,6 +164,19 @@ const emit = defineEmits<{
 .qn-opinion .qo-hd { font-size: 12px; font-weight: 700; color: var(--accent); }
 .qn-opinion.weak .qo-hd, .qn-opinion.none .qo-hd { color: var(--muted); }
 .qn-opinion .qo-bd { font-size: 12px; color: var(--ink); line-height: 1.65; white-space: pre-wrap; }
+/* 六样（2026-12-15 · 卡 67bcf48c）：现状 / 日常后果 / 可回滚 / 不答的代价 / 术语 —— 首屏就看得见，不用展开出处。 */
+.qn-six { display: flex; gap: 7px; align-items: baseline; margin-top: 8px; padding: 7px 10px;
+  border-radius: 9px; border: 1px solid var(--border); background: var(--tint-2); }
+.qn-now { margin-top: 8px; }
+.qn-six-h { flex: none; font-size: 11.5px; font-weight: 700; color: var(--accent); letter-spacing: .2px; }
+.qn-six-b { font-size: 12.5px; color: var(--ink); line-height: 1.65; white-space: pre-wrap; }
+.qn-notans { margin-top: 8px; }
+.qn-six-opt { display: flex; gap: 6px; align-items: baseline; }
+.qn-six-opt .qn-six-h { font-size: 11.5px; }
+.qn-gloss { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; padding-top: 6px;
+  border-top: 1px dashed var(--border); font-size: 12px; color: var(--muted); line-height: 1.7; }
+.qn-gloss-h { font-weight: 700; color: var(--ink); }
+.qn-gloss-i b { font-weight: 600; color: var(--ink); }
 .qn-opt .qo-rec { flex: none; align-self: center; font-size: 12px; padding: 1px 7px;
   border-radius: 999px; background: var(--tint); color: var(--accent); font-weight: 600; }
 .qn-opt.rec { border-color: var(--accent-soft); }

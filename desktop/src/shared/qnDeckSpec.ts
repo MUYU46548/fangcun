@@ -29,6 +29,10 @@ export interface QnOptSpec {
   t: string
   /** 说明：**必须写“这是什么 + 选它要付什么”**，空 = 不合格 */
   d?: string
+  /** 日常后果（2026-12-15 · 六样之二）：选它之后明天打开方寸会看到 / 不会看到什么（用户语言） */
+  daily?: string
+  /** 可回滚（六样之四）：选错了怎么改回来、改回来会丢什么 */
+  rollback?: string
 }
 
 export interface QnItemSpec {
@@ -53,6 +57,10 @@ export interface QnItemSpec {
   src?: string
   /** 验收线：**必填** —— 事后校验的唯一依据 */
   line?: string
+  /** 现状（2026-12-15 · 六样之一）：现在默认会发生什么（最好一条真实样例） */
+  now?: string
+  /** 不答的代价（六样之五）：不答默认走哪条、会失去什么 */
+  notAnswer?: string
 }
 
 export interface QnDeckSpec {
@@ -65,6 +73,8 @@ export interface QnDeckSpec {
   questions: QnItemSpec[]
   /** 文件名（不含 .md）；缺省从标题派生 */
   deck?: string
+  /** 术语翻译（六样之六）：内部词=白话；至少一条（写在卷面 `【术语】`） */
+  glossary?: { term: string; plain: string }[]
 }
 
 export interface QnSpecIssue {
@@ -114,8 +124,15 @@ export function validateDeckSpec(spec: QnDeckSpec): QnSpecIssue[] {
       if (!String(o?.t || '').trim()) out.push({ id, msg: `选项 ${k || '?'} 没写标题` })
       // 暮雨 11-05 原话认可的第一条：没写代价的选项不许进卷
       if (!String(o?.d || '').trim()) out.push({ id, msg: `选项 ${k || '?'} 没写代价（只写“是什么”不够）` })
+      // 2026-12-15 · 六样（卡 67bcf48c 的 11-28 追加）：
+      // 光有代价还是抽象话 —— 必须写“选它之后明天打开方寸会看到什么”和“选错了怎么改回来”。
+      if (!String(o?.daily || '').trim()) out.push({ id, msg: `选项 ${k || '?'} 没写日常后果（选它之后明天会看到 / 不会看到什么）` })
+      if (!String(o?.rollback || '').trim()) out.push({ id, msg: `选项 ${k || '?'} 没写可回滚（选错了怎么改回来、会丢什么）` })
     }
     if (!String(q?.line || '').trim()) out.push({ id, msg: '没写【验收线】—— 事后拿什么判违约' })
+    // 六样之一 / 之五：现状与不答的代价，每道题都要有。
+    if (!String(q?.now || '').trim()) out.push({ id, msg: '没写【现状】—— 现在默认会发生什么（最好一条真实样例），不写就只能凭想象选' })
+    if (!String(q?.notAnswer || '').trim()) out.push({ id, msg: '没写【不答的代价】—— 不答默认走哪条、会失去什么' })
 
     // 第三条硬闸（2026-12-14 · 卡 67bcf48c）：不许“不给信息就让人决策”。
     // 选项 ≥2 的题必须给意见，且意见要能被卷面解析认出一个**存在的选项键**、带一个数字或路径。
@@ -138,6 +155,11 @@ export function validateDeckSpec(spec: QnDeckSpec): QnSpecIssue[] {
       }
     }
   }
+  // 六样之六：全卷至少一条“内部词=白话”。
+  const gl = Array.isArray(s.glossary)
+    ? s.glossary.filter((g) => g && String(g.term || '').trim() && String(g.plain || '').trim())
+    : []
+  if (!gl.length) out.push({ id: '', msg: '没写【术语】—— 全卷至少一条“内部词=白话”（如 `队列=还没开工的卡排在哪`），用户看不懂内部词就没法判断' })
   return out
 }
 
@@ -165,6 +187,8 @@ export function buildDeckMarkdown(spec: QnDeckSpec): string {
   L.push('')
   if (spec.project) L.push(`**项目**：${spec.project}`)
   L.push(`**使用边界**：${String(spec.boundary || '').trim() || DEFAULT_BOUNDARY}`)
+  const gl = (spec.glossary || []).filter((g) => g && String(g.term || '').trim() && String(g.plain || '').trim())
+  if (gl.length) L.push(`【术语】${gl.map((g) => `${String(g.term).trim()}=${String(g.plain).trim()}`).join('；')}`)
   L.push('')
   for (const q of spec.questions || []) {
     const id = String(q.id || '').trim()
@@ -172,14 +196,19 @@ export function buildDeckMarkdown(spec: QnDeckSpec): string {
     L.push(`## ${id}${nav ? ' ' + nav : ''}`)
     const ask = String(q.ask || '').trim()
     if (ask) L.push(ask)
+    // 现状（六样之一）摆在选项前：先让人看清现在发生什么，再谈选哪个。
+    if (String(q.now || '').trim()) L.push(`【现状】${String(q.now).trim()}`)
     for (const o of q.options || []) {
       const k = String(o.k || '').trim().toUpperCase()
       const t = String(o.t || '').trim()
       const d = String(o.d || '').trim()
       L.push(`- **${k}. ${t}**——${d}`)
+      if (String(o.daily || '').trim()) L.push(`  - 日常后果：${String(o.daily).trim()}`)
+      if (String(o.rollback || '').trim()) L.push(`  - 可回滚：${String(o.rollback).trim()}`)
     }
     // 卷面写法与解析器同一套：`【意见】B：…`
     if (String(q.opinion || '').trim()) L.push(`【意见】${String(q.opinion).trim()}`)
+    if (String(q.notAnswer || '').trim()) L.push(`【不答的代价】${String(q.notAnswer).trim()}`)
     if (String(q.look || '').trim()) L.push(`【看一眼】${String(q.look).trim()}`)
     if (String(q.src || '').trim()) L.push(`【出处】${String(q.src).trim()}`)
     if (String(q.line || '').trim()) L.push(`【验收线】${String(q.line).trim()}`)

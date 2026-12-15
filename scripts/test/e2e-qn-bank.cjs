@@ -48,11 +48,14 @@ function check(name, cond, detail = '') {
 
 const spec = (title, ask, project = 'fangcun-base') => ({
   title, project, deck: title,
+  glossary: [{ term: '题库', plain: '出过的题都记在这一本里，答过的不会再问' }],
   questions: [{
     id: 'S1', nav: '形状', ask,
+    now: '现在题库里这道题还没问过（夹具 1 条）',
+    notAnswer: '不答就继续挂着：以后还会再问一遍',
     options: [
-      { k: 'A', t: '甲', d: '代价甲' },
-      { k: 'B', t: '乙', d: '代价乙' },
+      { k: 'A', t: '甲', d: '代价甲', daily: '明天打开方寸，先做甲', rollback: '改回乙只要在问卷里重答；已做的甲要退回' },
+      { k: 'B', t: '乙', d: '代价乙', daily: '明天打开方寸，先做乙', rollback: '改回甲只要在问卷里重答；已做的乙要退回' },
     ],
     opinion: 'A：夹具里只有 1 条路径，先验甲',
     src: '测试夹具', line: '出现反例即违约',
@@ -129,9 +132,15 @@ console.log('== ⑥ 从题库提请的题：问法变了也要按 ref 归并 =='
   const r = store.createDeck({
     spec: {
       title: '归并卷', project: 'fangcun-base', deck: '归并卷',
+      glossary: [{ term: '指纹', plain: '按问题文字算出的固定编号' }],
       questions: [{
           id: 'S1', nav: '复问', ask: '换个问法：这件事怎么定下来？',
-          options: [{ k: 'A', t: '甲', d: '代价甲' }, { k: 'B', t: '乙', d: '代价乙' }],
+          now: '现在这条还在题库里待答（夹具 1 条）',
+          notAnswer: '不答就继续挂着：下一批还会问它',
+          options: [
+            { k: 'A', t: '甲', d: '代价甲', daily: '明天按甲走', rollback: '重答即可改回' },
+            { k: 'B', t: '乙', d: '代价乙', daily: '明天按乙走', rollback: '重答即可改回' },
+          ],
           opinion: 'A：本题只为验证归并，选甲即可；夹具 1 条',
           src: `题库 ${before.id}；原题改问法`, line: '出现反例即违约',
       }],
@@ -215,9 +224,15 @@ console.log('== ⑨ 验收线随答案落进题库（卷删了线还在）==')
   const r = store.createDeck({
     spec: {
       title: '验收线落库卷', project: 'fangcun-base', deck: '验收线落库卷',
+      glossary: [{ term: '验收线', plain: '选完之后什么情况算违约的那句话' }],
       questions: [{
         id: 'S1', nav: '线', ask,
-          options: [{ k: 'A', t: '甲', d: '代价甲' }, { k: 'B', t: '乙', d: '代价乙' }],
+          now: '现在验收线只写在卷里（夹具 1 条）',
+          notAnswer: '不答就按现状走：这条线不落库',
+          options: [
+            { k: 'A', t: '甲', d: '代价甲', daily: '明天这条线能在题库里查到', rollback: '重答即可改回' },
+            { k: 'B', t: '乙', d: '代价乙', daily: '明天这条线只留在卷里', rollback: '重答即可改回' },
+          ],
           opinion: 'A：夹具里只有 1 条路，先验甲',
           src: '测试夹具', line: '这条线必须留在题库里',
       }],

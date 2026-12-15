@@ -28,6 +28,10 @@ export interface PlanAskInput {
   why?: string
   /** 出卷方的推荐（2026-12-14 起必填）：点名一个选项键 + 为什么 + 至少一个数字/路径 */
   opinion?: string
+  /** 现状（2026-12-15 · 六样之一）：现在默认会发生什么（必填，最好带一条真实样例） */
+  now?: string
+  /** 不答的代价（六样之五）：不答默认走哪条、会失去什么（必填） */
+  notAnswer?: string
   /** 显式给出的互斥选项；**给了就必须 ≥2 条且每条有代价** */
   options?: QnOptSpec[]
   /** 显式给出的验收线 */
@@ -71,8 +75,16 @@ function stableId(ask: string, used: Set<string>): string {
 /** 纯提问没给选项时，补一对互斥二选一（“要做 / 不做”），不是替人编答案 */
 function defaultOptions(): QnOptSpec[] {
   return [
-    { k: 'A', t: '要，而且现在就排进来', d: '占用本轮工期；不做完会挡住后续依赖它的卡' },
-    { k: 'B', t: '不要，先搁置', d: '省下本轮工期；但相关卡继续停在原状态，且可能反复被提起' },
+    {
+      k: 'A', t: '要，而且现在就排进来', d: '占用本轮工期；不做完会挡住后续依赖它的卡',
+      daily: '明天打开方寸，推荐执行里就会出现这件事；本轮先做它',
+      rollback: '把这张卡移回原状态就能停手；已花掉的轮次不会回来',
+    },
+    {
+      k: 'B', t: '不要，先搁置', d: '省下本轮工期；但相关卡继续停在原状态，且可能反复被提起',
+      daily: '明天打开方寸，这一项不会出现在推荐执行里；相关卡仍在原地',
+      rollback: '想捡回来时重新提一次即可；期间不会有人替你做它',
+    },
   ]
 }
 
@@ -88,6 +100,8 @@ export function asksToDeckSpec(input: {
   asks: PlanAskInput[]
   deck?: string
   boundary?: string
+  /** 术语翻译（六样之六）：全卷至少一条 */
+  glossary?: { term: string; plain: string }[]
 }): AskToDeckResult {
   const asks = Array.isArray(input?.asks) ? input.asks : []
   const used = new Set<string>()
@@ -118,6 +132,8 @@ export function asksToDeckSpec(input: {
         k: String(o.k || String.fromCharCode(65 + i)).trim(),
         t: String(o.t || '').trim(),
         d: String(o.d || '').trim(),
+        daily: String(o.daily || '').trim(),
+        rollback: String(o.rollback || '').trim(),
       }))
       : defaultOptions()
 
@@ -138,12 +154,44 @@ export function asksToDeckSpec(input: {
       continue
     }
 
+    // 2026-12-15 · 六样（卡 67bcf48c 的 11-28 追加）：光有推荐还不够，用户要能判断。
+    const now = String(a?.now || '').trim()
+    const notAnswer = String(a?.notAnswer || '').trim()
+    const badDaily = options.filter((o) => !String(o?.daily || '').trim())
+    if (!now) {
+      const msg = `“${ask.slice(0, 30)}”没给【现状】（现在默认会发生什么）—— 六样之一，缺了就只能凭想象选`
+      errors.push(msg)
+      dropped.push(msg)
+      continue
+    }
+    if (!notAnswer) {
+      const msg = `“${ask.slice(0, 30)}”没给【不答的代价】—— 六样之五，缺了用户不知道会失去什么`
+      errors.push(msg)
+      dropped.push(msg)
+      continue
+    }
+    if (badDaily.length) {
+      const msg = `“${ask.slice(0, 30)}”有 ${badDaily.length} 个选项没写日常后果（六样之二）—— 只写代价不够`
+      errors.push(msg)
+      dropped.push(msg)
+      continue
+    }
+    const badRollback = options.filter((o) => !String(o?.rollback || '').trim())
+    if (badRollback.length) {
+      const msg = `“${ask.slice(0, 30)}”有 ${badRollback.length} 个选项没写可回滚（六样之四）`
+      errors.push(msg)
+      dropped.push(msg)
+      continue
+    }
+
     questions.push({
       id: stableId(ask, used),
       nav: ask.length > 14 ? ask.slice(0, 14) + '…' : ask,
       ask,
       options,
       opinion,
+      now,
+      notAnswer,
       look: String(a?.look || '').trim() || undefined,
       // why 放进【出处】：人答的时候要看见"为什么现在问这个"
       src: String(a?.src || '').trim() || String(a?.why || '').trim() || undefined,
@@ -157,6 +205,9 @@ export function asksToDeckSpec(input: {
     project: input?.project ? String(input.project) : undefined,
     boundary: String(input?.boundary || '').trim() || DEFAULT_BOUNDARY,
     deck: input?.deck ? String(input.deck).replace(/[\\/:*?"<>|]/g, '_') : undefined,
+    glossary: (Array.isArray(input?.glossary) ? input.glossary : [])
+      .filter((g) => g && String(g.term || '').trim() && String(g.plain || '').trim())
+      .map((g) => ({ term: String(g.term).trim(), plain: String(g.plain).trim() })),
     questions,
     error: errors.length ? errors.join('；') : '',
     dropped,

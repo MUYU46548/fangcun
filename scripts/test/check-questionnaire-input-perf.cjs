@@ -26,6 +26,10 @@ const { mkTmp } = require('./_tmp.cjs')
 const REPO = path.resolve(__dirname, '..', '..')
 const DIST = path.join(REPO, 'desktop', 'dist', 'main')
 const VUE_PATH = path.join(REPO, 'desktop', 'src', 'renderer', 'components', 'QuestionnaireModal.vue')
+// 2026-12-15（卡 7703adbd 顺手收红）：22149a16 拆组件后，非受控 textarea 在 QnEditBox.vue，
+// 防抖草稿变量在 composables/useQuestionnaire.ts —— 旧守卫只读 QuestionnaireModal.vue，停在了旧实现上。
+const EDIT_PATH = path.join(REPO, 'desktop', 'src', 'renderer', 'components', 'QnEditBox.vue')
+const USE_PATH = path.join(REPO, 'desktop', 'src', 'renderer', 'composables', 'useQuestionnaire.ts')
 const IPC_PATH = path.join(REPO, 'desktop', 'src', 'main', 'questionnaire-ipc.ts')
 
 let pass = 0
@@ -37,20 +41,23 @@ function check(name, cond, detail = '') {
 }
 
 // ── ① 渲染层：纯函数，便于变异自测 ────────────────────────────────────
-function vueIssues(src) {
+function vueIssues(src, editSrc, useSrc) {
   const issues = []
-  for (const ref of ['editAllEl', 'editOneEl']) {
-    const i = src.indexOf('ref="' + ref + '"')
-    if (i < 0) { issues.push('找不到编辑框 ref=' + ref); continue }
-    const start = src.lastIndexOf('<', i)
-    const end = src.indexOf('>', i)
-    const tag = src.slice(start, end + 1)
-    if (/v-model=/.test(tag)) issues.push('编辑框 ' + ref + ' 又用了 v-model（每字触发整页重渲染）')
-    if (!/@input="onEditInput"/.test(tag)) issues.push('编辑框 ' + ref + ' 没有 @input="onEditInput"')
+  if (/v-model="editText"/.test(src)) issues.push('QuestionnaireModal 又绑了 v-model="editText"（每字触发整页重渲染）')
+  const i = String(editSrc || '').indexOf('<textarea')
+  if (i < 0) issues.push('QnEditBox 里找不到 <textarea>')
+  else {
+    const end = editSrc.indexOf('>', i)
+    const tag = editSrc.slice(i, end + 1)
+    if (/v-model=/.test(tag)) issues.push('编辑框又用了 v-model（每字触发整页重渲染）')
+    if (!/ref="el"/.test(tag)) issues.push('编辑框没有 ref="el"（非受控初值填充靠它）')
+    if (!/@input=/.test(tag)) issues.push('编辑框没有 @input（输入要落进非响应式草稿）')
   }
-  if (!/let editDraftText\s*=/.test(src)) issues.push('editDraftText 不再是普通变量（写成 ref 会退回每字重渲染）')
-  if (/(?:const|let)\s+editDraftText\s*=\s*ref\(/.test(src)) issues.push('editDraftText 是 ref —— 输入不该过响应式')
-  if (!/\},\s*350\)/.test(src)) issues.push('找不到 350ms 防抖落盘（settle: setTimeout(..., 350)）')
+  if (!/el\.value = props\.seed/.test(String(editSrc || ''))) issues.push('找不到初值填充 el.value = props.seed')
+  const use = String(useSrc || '')
+  if (!/let editDraftText\s*=/.test(use)) issues.push('editDraftText 不再是普通变量（写成 ref 会退回每字重渲染）')
+  if (/(?:const|let)\s+editDraftText\s*=\s*ref\(/.test(use)) issues.push('editDraftText 是 ref —— 输入不该过响应式')
+  if (!/\},\s*350\)/.test(use)) issues.push('找不到 350ms 防抖落盘（settle: setTimeout(..., 350)）')
   return issues
 }
 
@@ -90,16 +97,18 @@ function ipcIssues(src) {
 
 console.log('== ① 渲染层结构（编辑框非受控 + 350ms 防抖）==')
 const vueSrc = fs.readFileSync(VUE_PATH, 'utf-8')
-const vueReal = vueIssues(vueSrc)
+const editSrc = fs.readFileSync(EDIT_PATH, 'utf-8')
+const useSrc = fs.readFileSync(USE_PATH, 'utf-8')
+const vueReal = vueIssues(vueSrc, editSrc, useSrc)
 check('★★ 真实源码 0 问题', vueReal.length === 0, vueReal.join('；'))
 
 // 变异自测：把坏写法塞进内存副本，守卫必须精确报
-const vueMut1 = vueSrc.replace('@input="onEditInput"', 'v-model="editText"')
+const vueMut1 = editSrc.replace('@input="onInput"', 'v-model="seed"')
 check('★★ 变异①：编辑框改回 v-model → 守卫必须红（报 v-model）',
-  vueIssues(vueMut1).some((x) => /v-model/.test(x)), JSON.stringify(vueIssues(vueMut1)))
-const vueMut2 = vueSrc.replace("let editDraftText = ''", "const editDraftText = ref('')")
+  vueIssues(vueSrc, vueMut1, useSrc).some((x) => /v-model/.test(x)), JSON.stringify(vueIssues(vueSrc, vueMut1, useSrc)))
+const vueMut2 = useSrc.replace("let editDraftText = ''", "const editDraftText = ref('')")
 check('★★ 变异②：输入变量改成 ref → 守卫必须红（报 ref）',
-  vueIssues(vueMut2).some((x) => /ref/.test(x)), JSON.stringify(vueIssues(vueMut2)))
+  vueIssues(vueSrc, editSrc, vueMut2).some((x) => /ref/.test(x)), JSON.stringify(vueIssues(vueSrc, editSrc, vueMut2)))
 
 console.log('\n== ② 主进程保存路径（只读当前卷）==')
 const ipcSrc = fs.readFileSync(IPC_PATH, 'utf-8')
@@ -129,9 +138,15 @@ console.log('\n== ③ 行为面：写 A 卷不碰 B/C 卷 ==')
   const qn = require(path.join(DIST, 'data', 'questionnaires.js'))
   const spec = (deck) => ({
     deck, title: deck, project: 'demo', boundary: '夹具',
+    glossary: [{ term: '夹具', plain: '测试用的固定数据' }],
     questions: [{
       id: 'S1', nav: '夹具', ask: '选哪个？',
-      options: [{ k: 'A', t: '甲', d: '代价甲' }, { k: 'B', t: '乙', d: '代价乙' }],
+      now: '现在还没选（夹具 1 条）',
+      notAnswer: '不答就继续挂着',
+      options: [
+        { k: 'A', t: '甲', d: '代价甲', daily: '明天按甲走', rollback: '重答即可改回' },
+        { k: 'B', t: '乙', d: '代价乙', daily: '明天按乙走', rollback: '重答即可改回' },
+      ],
       opinion: 'A：夹具里只有 1 条路，先验甲',
       line: '出现反例即违约',
     }],

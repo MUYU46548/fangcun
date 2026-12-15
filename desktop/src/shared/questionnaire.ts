@@ -36,6 +36,10 @@ export interface QOption {
   t: string
   /** 选项说明（破折号后面那段；可以是空串） */
   d: string
+  /** 日常后果（2026-12-15 · 六样之二）：选它之后明天打开方寸会看到 / 不会看到什么（用户语言） */
+  daily: string
+  /** 可回滚（六样之四）：选错了怎么改回来、改回来会丢什么 */
+  rollback: string
 }
 
 export interface QItem {
@@ -62,6 +66,10 @@ export interface QItem {
   opinion: string
   /** 意见里点名推荐的那一档（`【意见】B：…` 里的 B）；认不出就空串 */
   recommend: string
+  /** 现状（六样之一）：现在默认会发生什么（最好一条真实样例） */
+  now: string
+  /** 不答的代价（六样之五）：不答默认走哪条、会失去什么 */
+  notAnswer: string
 }
 
 export interface QLookRow {
@@ -78,6 +86,8 @@ export interface QParked {
 
 export interface QDeck {
   title: string
+  /** 术语翻译（六样之六）：卷面 `【术语】词=白话；词2=白话2`，每个内部词旁一句白话 */
+  glossary: { term: string; plain: string }[]
   /** 卷面 `**项目**：xxx` 的原文（可能空）。落决策卡必须带归属，不能一律当全局。 */
   project: string
   /** 宪法层 / 裁决层（从标题里认；认不出就空串） */
@@ -148,18 +158,36 @@ export function recommendOf(opinion: string): string {
  * ⚠ 一律**不抛异常**：解析失败返回 `{ questions: [], error }` —— 调用方要把错误摆到界面上。
  *   静默返回空卷 = “这卷 0 题”，用户会以为问卷丢了（方寸历史上就是被这种静默坑过）。
  */
+/** `【术语】词=白话；词2=白话2` → 逐条进 deck.glossary（认 `=` 优先，其次第一个冒号）。 */
+function pushGlossary(deck: QDeck, value: string): void {
+  for (const part of String(value || '').split(/[；;]/)) {
+    const s = part.trim()
+    if (!s) continue
+    const eq = s.indexOf('=')
+    const colon = s.search(/[:：]/)
+    const cut = eq >= 0 ? eq : colon
+    if (cut < 0) continue
+    const term = s.slice(0, cut).trim()
+    const plain = s.slice(cut + 1).trim()
+    if (!term || !plain) continue
+    deck.glossary.push({ term, plain })
+  }
+}
+
 export function parseQuestionnaire(md: string): QDeck {
   const text = String(md || '').replace(/\r\n/g, '\n')
   const deck: QDeck = {
     title: '', project: '', layer: '', boundary: '',
-    questions: [], lookTable: [], parked: [], parkedHead: [],
+    questions: [], lookTable: [], parked: [], parkedHead: [], glossary: [],
   }
   if (!text.trim()) return { ...deck, error: '文件是空的' }
 
   const lines = text.split('\n')
   let cur: QItem | null = null
   /** 当前正在收「出处 / 验收线 / 看一眼 / 意见」这种跨行的字段 */
-  let field: '' | 'src' | 'line' | 'look' | 'opinion' = ''
+  let field: '' | 'src' | 'line' | 'look' | 'opinion' | 'now' | 'notAnswer' = ''
+  /** 上一条选项（选项下的 `日常后果：` / `可回滚：` 子行挂在它上面） */
+  let lastOpt: QOption | null = null
   let inLookTable = false
   let inParked = false
   let parkedHeader: string[] = []
@@ -172,6 +200,7 @@ export function parseQuestionnaire(md: string): QDeck {
     //   按 options.length 收题会把它整题丢掉 —— 丢的恰是“不用重答”的那题，最难察觉。
     if (cur && (cur.options.length || cur.ask.trim())) deck.questions.push(cur)
     cur = null
+    lastOpt = null
     field = ''
   }
 
@@ -208,8 +237,10 @@ export function parseQuestionnaire(md: string): QDeck {
         id: h2[1], nav: (h2[2] || '').trim(),
         ask: '', options: [], src: '', line: '', look: '',
         prefilled: false, prefilledNote: '', opinion: '', recommend: '',
+        now: '', notAnswer: '',
       }
       askTaken = false
+      lastOpt = null
       continue
     }
 
@@ -257,7 +288,8 @@ export function parseQuestionnaire(md: string): QDeck {
       continue
     }
     if (inBoundary) {
-      if (/^\*\*/.test(line)) { inBoundary = false }
+      // 【术语】/【现状】这类字段行也要能结束边界段 —— 否则写在边界后面的【术语】会被吃进 boundary。
+      if (/^\*\*/.test(line) || /^【/.test(line)) { inBoundary = false }
       else { deck.boundary += '\n' + line.trim(); continue }
     }
 
@@ -266,10 +298,14 @@ export function parseQuestionnaire(md: string): QDeck {
     if (f) {
       const name = f[1]
       const val = f[2] || ''
+      // 术语（六样之六）是全卷共享的：写在第一题之前、题与题之间、或题内都收进 deck.glossary。
+      if (/术语/.test(name)) { pushGlossary(deck, val); field = ''; continue }
       if (!cur) continue
       if (/出处/.test(name)) { cur.src = val; field = 'src' }
       else if (/验收线/.test(name)) { cur.line = val; field = 'line' }
       else if (/看一眼/.test(name)) { cur.look = val; field = 'look' }
+      else if (/现状/.test(name)) { cur.now = val; field = 'now' }
+      else if (/不答/.test(name)) { cur.notAnswer = val; field = 'notAnswer' }
       else if (/意见|建议|推荐/.test(name)) {
         // 【意见】B：理由…… —— 三个写法都认（意见 / 建议 / 推荐），因为写卷的是 agent，
         // 它会挑一个顺手的词；只认一个就等于让另一种写法静默失效。
@@ -283,10 +319,14 @@ export function parseQuestionnaire(md: string): QDeck {
     }
 
     // 字段续行
-    if (field && cur) {
+    // ⚠ 2026-12-15：选项行不算续行 —— 【现状】写在选项之前，若不排除，field='now' 会把
+    //   下面整块选项吞进 now（读回 0 个选项）。续行只收普通文字。
+    if (field && cur && !RE_OPT.test(line)) {
       if (field === 'src') cur.src += '\n' + line.trim()
       else if (field === 'line') cur.line += '\n' + line.trim()
       else if (field === 'look') cur.look += '\n' + line.trim()
+      else if (field === 'now') cur.now += '\n' + line.trim()
+      else if (field === 'notAnswer') cur.notAnswer += '\n' + line.trim()
       else if (field === 'opinion') {
         cur.opinion += '\n' + line.trim()
         // 续行里也可能才出现选项字母（`【意见】` 单独一行、下一行写 `B —— 因为…`）
@@ -298,10 +338,26 @@ export function parseQuestionnaire(md: string): QDeck {
       continue
     }
 
+    // 选项下的子行（六样之二 / 之四）：
+    //   - **A. 标题**——是什么；代价
+    //     - 日常后果：选 A 后明天打开会看到…
+    //     - 可回滚：改回只要…，会丢…
+    const sub = /^\s+[-*]\s*(日常后果|日常|后果|可回滚|回滚)\s*[:：]\s*(.+)$/.exec(line)
+    if (sub && cur && lastOpt) {
+      const label = sub[1]
+      const body = sub[2].trim()
+      if (/回滚/.test(label)) lastOpt.rollback = body
+      else lastOpt.daily = body
+      continue
+    }
+
     // 选项
     const opt = RE_OPT.exec(line)
     if (opt && cur) {
-      cur.options.push({ k: opt[1].toUpperCase(), t: opt[2].trim(), d: (opt[3] || '').trim() })
+      field = ''
+      const o: QOption = { k: opt[1].toUpperCase(), t: opt[2].trim(), d: (opt[3] || '').trim(), daily: '', rollback: '' }
+      cur.options.push(o)
+      lastOpt = o
       continue
     }
 

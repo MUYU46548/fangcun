@@ -70,9 +70,15 @@ fs.writeFileSync(path.join(TD, 'todo.md'), card('todo', '待办'), 'utf-8')
 // ── 夹具：问卷（用真 createDeck / writeAnswers，别手搓格式）────────────
 const spec = (deck, title) => ({
   deck, title, project: 'demo', boundary: '只决定测试范围',
+  glossary: [{ term: '待我处理', plain: '顶栏那个数字：所有等你点的事' }],
   questions: [{
     id: 'A1', nav: '测试', ask: '选哪个？',
-    options: [{ k: 'A', t: '甲', d: '代价甲' }, { k: 'B', t: '乙', d: '代价乙' }],
+    now: '现在这道题还没答（夹具 1 条）',
+    notAnswer: '不答就继续挂在待我处理里',
+    options: [
+      { k: 'A', t: '甲', d: '代价甲', daily: '明天按甲走', rollback: '重答即可改回' },
+      { k: 'B', t: '乙', d: '代价乙', daily: '明天按乙走', rollback: '重答即可改回' },
+    ],
     opinion: 'A：夹具里只有 1 条路径，先验甲的代价',
     line: '选 A 后 3 轮内仍复发 → 视为违约',
   }],

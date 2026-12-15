@@ -7038,6 +7038,22 @@
           !!op && /短篇能把管线跑通/.test(op.textContent || ''))
       }
 
+      // ── 六样（2026-12-15 · 卡 67bcf48c 的 11-28 追加）：首屏就能判断，不用展开出处/验收线 ──
+      {
+        check('★★ 题目首屏有【现状】（先看清现在发生什么）',
+          !!$('#qn-modal [data-qn-now]') && /只有一个生成器页面/.test(String(($('#qn-modal [data-qn-now]') || {}).textContent || '')),
+          String(($('#qn-modal [data-qn-now]') || {}).textContent || '').slice(0, 60))
+        check('★★ 每个选项都有日常后果 + 可回滚（不是只写代价）',
+          $$('#qn-modal [data-qn-daily]').length >= 3 && $$('#qn-modal [data-qn-rollback]').length >= 3,
+          'daily=' + $$('#qn-modal [data-qn-daily]').length + ' rollback=' + $$('#qn-modal [data-qn-rollback]').length)
+        check('★★ 首屏有【不答的代价】',
+          !!$('#qn-modal [data-qn-notanswer]') && /按现状走/.test(String(($('#qn-modal [data-qn-notanswer]') || {}).textContent || '')))
+        check('★★ 首屏有术语白话（内部词旁一句人话）',
+          !!$('#qn-modal [data-qn-glossary]') && /栅格/.test(String(($('#qn-modal [data-qn-glossary]') || {}).textContent || ''))
+            && /把画面切成小格/.test(String(($('#qn-modal [data-qn-glossary]') || {}).textContent || '')),
+          String(($('#qn-modal [data-qn-glossary]') || {}).textContent || '').slice(0, 60))
+      }
+
       // 批 5（2026-11-11）：问卷弹窗这一刀只迁了两件 —— `qn-back`（工具行 28）与 `meta-t`（密集档 24）。
       // 判据仍是几何：迁过去要落在它该在的那一档，而不是"能点就行"。
       {

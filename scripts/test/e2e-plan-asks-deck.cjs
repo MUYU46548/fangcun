@@ -59,10 +59,12 @@ const INPUT = [
     why: '当前阶段三张卡互斥，卡里没写先后',
     // 2026-12-14（卡 67bcf48c）：出卷方必须给推荐，否则这条提问不许变成卷
     opinion: 'A：政治档是海面最亮的一条，本轮 3 张卡都等它；先做它再做底图',
+    now: '现在是三张卡都要做，卡里没写先后（2026-12-14 实测 3 张）',
+    notAnswer: '不答就按现在的顺序做：政治档继续等，底图也出不来',
     options: [
-      { k: 'A', t: '先做政治档去栅格', d: '海面最亮的一条；但会拖住底图生成' },
-      { k: 'B', t: '先做底图程序化生成', d: '决定后面所有图；但用户看不到变化' },
-      { k: 'C', t: '两个都不急，先做编辑器', d: '立刻能用；但观感问题会继续被骂' },
+      { k: 'A', t: '先做政治档去栅格', d: '海面最亮的一条；但会拖住底图生成', daily: '明天打开地图，海面先变成可读的政治档', rollback: '把分支切回 main 即可；已改的 3 个文件要重做' },
+      { k: 'B', t: '先做底图程序化生成', d: '决定后面所有图；但用户看不到变化', daily: '明天打开地图，底图换了但标签还是旧的', rollback: '把底图提交 revert 即可；已生成的底图缓存作废' },
+      { k: 'C', t: '两个都不急，先做编辑器', d: '立刻能用；但观感问题会继续被骂', daily: '明天打开方寸，编辑器多一个新按钮', rollback: '把编辑器提交回退即可；已保存的地图不受影响' },
     ],
     line: '选了却没做 = 违规',
   },
@@ -70,9 +72,12 @@ const INPUT = [
     ask: '编辑器这条你是不是根本不想做？',
     why: '多次提到但一直没动，怀疑是假需求',
     opinion: 'B：搁置，库里 0 张编辑器相关卡，最近 30 天也没人提',
+    now: '现在是编辑器没动、库里 0 张相关卡（最近 30 天）',
+    notAnswer: '不答就继续挂着：每轮规划都会被重新提起，继续占位置',
   },
 ]
-const spec = asks.asksToDeckSpec({ title: '规划提问', project: 'fangcun-base', asks: INPUT, deck: 'plan-ask-test' })
+const GLOSSARY = [{ term: '栅格', plain: '把画面切成小格再着色' }]
+const spec = asks.asksToDeckSpec({ title: '规划提问', project: 'fangcun-base', asks: INPUT, deck: 'plan-ask-test', glossary: GLOSSARY })
 
 check('① 出卷规格能过 validateDeckSpec（一条 issue 都不许有）',
   Array.isArray(spec.questions) && qnSpec.validateDeckSpec(spec).length === 0,
@@ -97,7 +102,7 @@ check('② 没给验收线的题 → 自动补一条（问卷硬要求「验收�
   !!String(q2.line || '').trim(), q2.line)
 
 // ── ③ 题号可复现（题库查重要靠它） ─────────────────────────────────
-const spec2 = asks.asksToDeckSpec({ title: '规划提问', project: 'fangcun-base', asks: INPUT, deck: 'plan-ask-test' })
+const spec2 = asks.asksToDeckSpec({ title: '规划提问', project: 'fangcun-base', asks: INPUT, deck: 'plan-ask-test', glossary: GLOSSARY })
 check('③ 同一批 ask 两次出同样题号（否则题库当成新题重复问）',
   spec2.questions.map((q) => q.id).join(',') === spec.questions.map((q) => q.id).join(','),
   spec2.questions.map((q) => q.id).join(','))
@@ -151,9 +156,12 @@ check('⑥b 反例：提问没给 opinion → 拒绝并点名（不替它编推�
     title: '规划提问 · 闭环',
     project: 'fangcun-base',
     deck,
+    glossary: [{ term: 'ruling', plain: '你答过、已经作数的验收线' }],
     asks: [{
       ask: '这三件里先做哪个？', why: '卡里没写先后',
       opinion: 'A：3 张卡里只有它同时挡着另外两张，先解它',
+      now: '现在是三件都停在待办（2026-12-14 实测 3 张）',
+      notAnswer: '不答就继续三件并列：没有先后，谁也推不动',
     }],
   })
   const made = qn.createDeck({ spec: sp, agent: 'e2e' })
