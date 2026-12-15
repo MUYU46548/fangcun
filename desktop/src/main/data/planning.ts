@@ -19,9 +19,15 @@ import { getDataDir, getTaskDir, loadTasks, readProjectPaths } from './index'
 import { createTask } from './tasks'
 // 需求入口（2026-12-15 · 卡 72c9db7d）：规划与问卷都要指回需求，不再悬空。
 import { readRequirements } from './requirements'
-import { listDecks, lockPathOf } from './questionnaires'
+import { readResourceCalendar } from './resourceCalendar'
+import { readAcceptance } from './acceptance'
+import { listDecks, lockPathOf, readDeckText } from './questionnaires'
 import { listLogs } from '../services/logs'
 import { PROJECT_TEMPLATES } from '../../shared/projectTemplates'
+import {
+  extractPlanNextSteps, parsePlanArtifact, validatePlanArtifact,
+  type PlanRiskEntry, type PlanSlice,
+} from '../../shared/planArtifact'
 
 export interface PlanningJudge {
   kind: string
@@ -106,6 +112,12 @@ export interface PlanningPlan {
     human: number
     ok: boolean
   }
+  /** 交付物切片（2026-12-15 · 卡 27d2327f）：主节；活动只能挂在切片下。 */
+  slices: PlanSlice[]
+  /** 风险 / 依赖结构化条目：依据 → 传导路径 → 先处理哪条。 */
+  risks: PlanRiskEntry[]
+  /** 结构校验结果（批准闸用同一套口径）。 */
+  validation: { ok: boolean; errors: string[] }
 }
 
 /**
@@ -127,6 +139,15 @@ function emptyProductAcceptance(): PlanningPlan['productAcceptance'] {
   return { present: false, machine: 0, human: 0, ok: false }
 }
 
+function emptyPlan(): PlanningPlan {
+  return {
+    exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '',
+    bytes: 0, excerpt: '', sections: [], nextSteps: [],
+    productAcceptance: emptyProductAcceptance(),
+    slices: [], risks: [], validation: { ok: false, errors: [] },
+  }
+}
+
 /** 项目卡一览（任务页签用）：只给规划页需要的列，不给正文。 */
 export interface PlanningCardRow {
   id: string
@@ -136,6 +157,8 @@ export interface PlanningCardRow {
   assignee: string
   tags: string[]
   updated: string
+  /** 卡正文里的 [切片:S-xx] 标记（验收页按切片挂施工卡）。 */
+  sliceIds: string[]
 }
 
 export interface PlanningCards {
@@ -160,7 +183,7 @@ export interface PlanningActivity {
 
 /** 资产（工作台第二块）：项目里真有文件可打开的东西；不存在也列出来，标“未生成”。 */
 export interface PlanningAsset {
-  kind: 'repo' | 'pack' | 'plan' | 'decisions' | 'exclusions' | 'memory' | 'lock' | 'legacy' | 'template'
+  kind: 'repo' | 'pack' | 'plan' | 'decisions' | 'exclusions' | 'memory' | 'lock' | 'legacy' | 'template' | 'resource' | 'acceptance'
   label: string
   path: string
   relPath: string
@@ -172,6 +195,13 @@ export interface PlanningAsset {
 export interface PlanningAssets {
   total: number
   items: PlanningAsset[]
+}
+
+/** 偏差（2026-12-15 · 闭环第一步）：切片验收不好 / 施工卡被驳回 → 建议重排的输入。 */
+export interface PlanningDeviation {
+  sliceId: string
+  kind: 'acceptance' | 'card'
+  reason: string
 }
 
 export interface PlanningOverview {
@@ -203,7 +233,28 @@ export interface PlanningOverview {
     questionItems: { id: string; text: string; status: string }[]
     duplicates: number
     issues: string[]
+    /** 七节原文（开工访谈表单回填用）。 */
+    sectionBodies: Record<string, string>
   }
+  /** 资源日历（`task-data/资源日历/<project>.md`）：成员 + 可用时间 + 占用。 */
+  resourceCalendar: {
+    exists: boolean
+    path: string
+    relPath: string
+    ready: boolean
+    members: { name: string; role: string; availability: string; note: string }[]
+    bookings: { when: string; member: string; what: string; load: string }[]
+    issues: string[]
+  }
+  /** 验收页数据（`task-data/验收/<project>.md`）。 */
+  acceptance: {
+    exists: boolean
+    path: string
+    relPath: string
+    entries: Record<string, { sliceId: string; verdict: string; evidence: string; at: string }>
+  }
+  /** 偏差：验收不好 / 施工卡驳回；有偏差就可以让 DSH 提议重排（仍由用户批准）。 */
+  deviations: PlanningDeviation[]
   /** 模型补的软问题（`task-data/现状包/<project>.soft.json`）：未复核不许进卷（B1） */
   soft: PlanningSoft
   decisions: {
@@ -312,7 +363,7 @@ function readPlan(project: string): PlanningPlan {
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
   const relPath = `task-data/规划/${project}.md`
   if (!fs.existsSync(file)) {
-    return { exists: false, path: file, relPath, generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], nextSteps: [], productAcceptance: emptyProductAcceptance() }
+    return { ...emptyPlan(), path: file, relPath }
   }
   const text = readText(file)
   const gm = />\s*生成于\s*([0-9-]{10}\s+[0-9:]+)/.exec(text)
@@ -330,13 +381,18 @@ function readPlan(project: string): PlanningPlan {
   const excerpt = text.split('\n')
     .filter((l) => l.trim() && !l.trim().startsWith('#') && !l.trim().startsWith('>'))
     .slice(0, 3).join(' ').replace(/\s+/g, ' ').slice(0, 200)
-  // 成品验收：必须有独立一节，且至少 3 条机检行为 + 2 条人检（截图/录屏/人工）。
-  // 只认“这一节里逐行列出的”，不认正文里随口提一句“验收”。
-  const pa = sections.find((s) => /成品验收|成品规格/.test(s.title))
-  const paLines = pa ? pa.text.split('\n').map((l) => l.trim()).filter(Boolean) : []
-  const machine = paLines.filter((l) => /机检|cmd\s*[:：]|num\s*[:：]/.test(l)).length
-  const human = paLines.filter((l) => /人检|截图|录屏|人工/.test(l)).length
-  const productAcceptance = { present: !!pa, machine, human, ok: !!pa && machine >= 3 && human >= 2 }
+  // 2026-12-15（卡 27d2327f）：旧八节推倒 —— 验收看“交付物切片”：
+  // 每片有机检 / 人检 / 需求编号；风险与依赖必须结构化（依据 → 传导路径 → 先处理）。
+  const analysis = parsePlanArtifact(text)
+  const structural = validatePlanArtifact({ text, requireRisks: true })
+  const machine = analysis.slices.reduce((n, s) => n + s.machine.length, 0)
+  const human = analysis.slices.reduce((n, s) => n + s.human.length, 0)
+  const productAcceptance = {
+    present: analysis.slices.length > 0,
+    machine,
+    human,
+    ok: structural.ok,
+  }
   return {
     exists: true, path: file, relPath,
     generatedAt: gm ? gm[1].trim() : '',
@@ -345,8 +401,11 @@ function readPlan(project: string): PlanningPlan {
     bytes: Buffer.byteLength(text, 'utf8'),
     excerpt,
     sections,
-    nextSteps: extractNextSteps(sections),
+    nextSteps: extractPlanNextSteps(text),
     productAcceptance,
+    slices: analysis.slices,
+    risks: analysis.risks,
+    validation: { ok: structural.ok, errors: structural.errors },
   }
 }
 
@@ -357,41 +416,13 @@ function readPlan(project: string): PlanningPlan {
  * 返回 1–5 条、每条 ≤120 字；抽不出来就空数组 —— 空数组会让“造施工卡”这条路明确拒绝，
  * 不会拿一份没有下一步的规划假装能开工。
  */
-function extractNextSteps(sections: { key: string; title: string; text: string }[]): string[] {
-  const sec = sections.find((s) => /下一步|当前施工|先做/.test(s.title))
-  if (!sec) return []
-  const out: string[] = []
-  for (const raw of String(sec.text || '').split('\n')) {
-    const line = raw.trim()
-    if (!line) continue
-    const m = /^(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line)
-    if (!m) continue
-    const body = m[1]
-      // 去掉 Markdown 强调与行内代码标记，卡标题里不留 `**` / 反引号
-      .replace(/\*\*|__/g, '')
-      .replace(/`/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-    if (!body) continue
-    out.push(body.slice(0, 120))
-    if (out.length >= 5) break
-  }
-  return out
-}
-
 /** 用户点“批准规划”：只写一行批准标记，不改规划正文 */
 export function approvePlanningArtifact(project: string): { ok: boolean; approvedAt?: string; error?: string } {
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
   if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
   const plan = readPlan(project)
-  // 已批准的旧文档不回头追认；新批准必须先过成品验收闸。
+  // 已批准的旧文档不回头追认；新批准必须先过交付物切片 / 风险依赖闸。
   if (plan.approved) return { ok: true, approvedAt: plan.approvedAt }
-  if (!plan.productAcceptance.ok) {
-    return {
-      ok: false,
-      error: '缺成品验收：规划文档要有“## 成品验收”一节，至少 3 条机检行为（cmd/num/可观察行为）+ 2 条人检（截图/录屏/人工勾选）；源码文本判据不能代替。',
-    }
-  }
   // 2026-12-15（卡 72c9db7d）：没有需求就不许批准 —— 判据悬空时的“批准”是虚假确定性。
   const rq = readRequirements(project)
   if (!rq.exists) {
@@ -400,15 +431,16 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
   if (rq.issues.length || rq.missingSections.length) {
     return { ok: false, error: '需求文件机检没过：' + (rq.issues.length ? rq.issues.join('；') : '缺节 ' + rq.missingSections.join(' / ')) }
   }
-  // 切片必须指回需求（2026-12-15 · 卡 72c9db7d）：全文里至少要有一条需求编号（Q-xxx）。
+  const text = readText(file)
+  // 2026-12-15（卡 27d2327f）：逐切片机检 + 风险依赖结构化；不再是“全文出现一条 Q 编号”。
   const reqIds = rq.questions.map((q) => q.id).filter(Boolean)
-  if (reqIds.length && !reqIds.some((id) => readText(file).includes(id))) {
+  const check = validatePlanArtifact({ text, requirementIds: reqIds, requireRisks: true })
+  if (!check.ok) {
     return {
       ok: false,
-      error: `规划产物没有一条指回需求编号（${reqIds.slice(0, 3).join(' / ')}）—— 只写“调研 / 开会 / 评审”这类活动不算切片；在工作分解 / 里程碑里写明它服务哪个需求`,
+      error: '规划产物机检没过：' + check.errors.slice(0, 6).join('；') + (check.errors.length > 6 ? `；…共 ${check.errors.length} 条` : ''),
     }
   }
-  const text = readText(file)
   const old = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
   if (old) return { ok: true, approvedAt: old[1].trim() }
   const d = new Date()
@@ -508,41 +540,53 @@ export function createCurrentTask(rawProject: string): {
   if (!plan.exists) return { ok: false, error: `还没有规划产物：task-data/规划/${project}.md` }
   if (!plan.approved) return { ok: false, error: '规划产物还没批准 —— 批准前不许开工' }
   const steps = plan.nextSteps || []
-  if (!steps.length) {
-    return { ok: false, error: '规划产物的“## 下一步”里没有逐行列出的动作 —— 先让 DSH 补下一步，再建施工卡' }
+  // 2026-12-15（卡 27d2327f）：没有切片不许立卡；活动只能挂在切片下。
+  const slices = plan.slices || []
+  if (!slices.length) {
+    return { ok: false, error: '规划产物没有交付物切片 —— 没有切片不许立卡；先让 DSH 按“## 交付物切片”补切片' }
   }
   const existing = readCurrentBuild(project)
   if (existing.exists) return { ok: true, id: existing.id, title: existing.title, existed: true }
 
   const acc = pickAcceptance(plan)
-  const first = steps[0]
+  const notDoSection = plan.sections.find((s) => /^不做|范围外|排除/.test(s.title))
+  const notDo = notDoSection
+    ? notDoSection.text.split('\n').map((l) => l.trim().replace(/^[-*+]\s+/, '')).filter(Boolean)
+    : acc.notDo
+  const slice = slices.find((s) => s.status !== '被验') || slices[0]
+  const first = `${slice.id} · ${slice.title}`
   const title = `施工：${first}`.slice(0, 60)
   const lines: string[] = [
     `# ${title}`,
     '',
     `> 来源：规划产物 \`${plan.relPath}\`（已批准 ${plan.approvedAt || '已记录'}）`,
     `> ${currentMarker(project)}   ← 方寸靠这个标记认“当前施工卡”，删了会再建一张`,
+    `> [切片:${slice.id}]   ← 验收页靠这个标记把卡挂回切片`,
     '',
     '## 这一刀只做什么',
     '',
-    ...steps.map((s) => `- ${s}`),
+    `- 切片 ${slice.id} · ${slice.title}`,
+    `- 用户能做什么 / 看到什么：${slice.what}`,
+    `- 对应需求：${slice.requirement}`,
+    ...(slice.activities.length ? ['', '### 活动（只能挂在这一片下）', '', ...slice.activities.map((s) => `- ${s}`)] : []),
+    ...(steps.length ? ['', '### 规划产物写的下一步', '', ...steps.map((s) => `- ${s}`)] : []),
     '',
     '## 开工先做',
     '',
-    `- 读规划产物 \`${plan.relPath}\`：先看“## 成品验收”，再看“## 工作分解”`,
+    `- 读规划产物 \`${plan.relPath}\`：先看“## 交付物切片”，再看“## 风险与依赖”`,
     '- 只做上面“这一刀”那件；做完把证据（命令输出 / 文件路径 / 截图）写回本卡',
     '- 推进到“待验收”就停手；“完成 / 驳回”是用户的签字',
     '',
     '## 判据',
     '',
-    ...(acc.machine.length
-      ? acc.machine.map((s) => `- 机检：${s}`)
-      : ['- 机检：待补 —— 规划产物没有可机检的行为，先补再开工']),
-    ...(acc.human.length ? acc.human.map((s) => `- 人检：${s}`) : []),
+    ...(slice.machine.length
+      ? slice.machine.map((s) => `- 机检：${s}`)
+      : (acc.machine.length ? acc.machine.map((s) => `- 机检：${s}`) : ['- 机检：待补 —— 这一片没有可机检的行为，先补再开工'])),
+    ...(slice.human.length ? slice.human.map((s) => `- 人检：${s}`) : []),
     '',
     '## 不做什么',
     '',
-    ...(acc.notDo.length ? acc.notDo.map((s) => `- ${s}`) : ['- 规划产物没写排除项；开工前先问清楚不该碰什么']),
+    ...(notDo.length ? notDo.map((s) => `- ${s}`) : ['- 规划产物没写排除项；开工前先问清楚不该碰什么']),
   ]
   try {
     const task = createTask({
@@ -693,6 +737,9 @@ function readCards(project: string): PlanningCards {
           ? rawTags.map((x: any) => String(x || '').trim()).filter(Boolean)
           : String(rawTags || '').split(/[,，\s]+/).map((x) => x.trim()).filter(Boolean),
         updated: String((t.fm as any).updated || ''),
+        sliceIds: [...new Set((String(t.body || '').match(/\[切片:([^\]]+)\]/g) || [])
+          .map((x) => x.replace(/^\[切片:/, '').replace(/\]$/, '').trim().toUpperCase())
+          .filter(Boolean))],
       })
     }
   } catch {
@@ -768,6 +815,8 @@ function readAssets(project: string, decks: PlanningOverview['questionnaires']['
   }
   items.push(statAsset('pack', '现状包', path.join(taskDir, '现状包', project + '.md'), 'task-data/现状包/' + project + '.md'))
   items.push(statAsset('plan', '规划产物', path.join(taskDir, '规划', project + '.md'), 'task-data/规划/' + project + '.md'))
+  items.push(statAsset('resource', '资源日历', path.join(taskDir, '资源日历', project + '.md'), 'task-data/资源日历/' + project + '.md'))
+  items.push(statAsset('acceptance', '验收记录', path.join(taskDir, '验收', project + '.md'), 'task-data/验收/' + project + '.md'))
   items.push(statAsset('decisions', '决定.md', path.join(taskDir, '决定.md'), 'task-data/决定.md'))
   items.push(statAsset('exclusions', '已排除.md', path.join(taskDir, '已排除.md'), 'task-data/已排除.md'))
   items.push(statAsset('memory', '项目记忆', path.join(dataRoot, 'memory', 'projects', project + '.md'), 'memory/projects/' + project + '.md'))
@@ -794,9 +843,12 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
   const empty: PlanningOverview = {
     ok: false, error: '没有选中项目', project,
     pack: { exists: false, path: '', relPath: '', generatedAt: '', bytes: 0, excerpt: '' },
-    plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], nextSteps: [], productAcceptance: emptyProductAcceptance() },
+    plan: emptyPlan(),
     current: { exists: false, id: '', title: '', status: '', updated: '' },
-    requirements: { exists: false, path: '', relPath: '', ready: false, success: '', missingSections: [], questions: 0, questionItems: [], duplicates: 0, issues: [] },
+    requirements: { exists: false, path: '', relPath: '', ready: false, success: '', missingSections: [], questions: 0, questionItems: [], duplicates: 0, issues: [], sectionBodies: {} },
+    resourceCalendar: { exists: false, path: '', relPath: '', ready: false, members: [], bookings: [], issues: [] },
+    acceptance: { exists: false, path: '', relPath: '', entries: {} },
+    deviations: [],
     soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', count: 0, error: '' },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
@@ -818,14 +870,49 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     const exclusions = readExclusions()
     const cards = readCards(project)
     const questionnaires = readDecks(project)
+    const plan = readPlan(project)
+    const acc = readAcceptance(project)
+    const deviations: PlanningDeviation[] = []
+    for (const s of plan.slices) {
+      const hit = acc.entries[s.id]
+      if (hit && hit.verdict === '不好') {
+        deviations.push({
+          sliceId: s.id, kind: 'acceptance',
+          reason: '验收不好' + (hit.evidence ? '：' + hit.evidence : ''),
+        })
+      }
+      for (const c of cards.items) {
+        if ((c.sliceIds || []).includes(s.id) && c.status === '驳回') {
+          deviations.push({
+            sliceId: s.id, kind: 'card',
+            reason: `施工卡被驳回：${c.title}`,
+          })
+        }
+      }
+    }
     return {
       ok: true,
       project,
       pack: readPack(project),
-      plan: readPlan(project),
+      plan,
       current: readCurrentBuild(project),
       requirements: (() => {
         const rq = readRequirements(project)
+        const approvedDecks = questionnaires.decks.filter((d) => d.approved && !d.voided)
+        const statusOf = (q: { id: string; status: string }): string => {
+          const hitEx = exclusions.find((x) => (x.what + ' ' + x.why).indexOf(q.id) >= 0)
+          if (hitEx) return `已排除：${hitEx.what}`
+          const hitD = items.find((d) => (d.title + ' ' + d.source + ' ' + d.whenChange).indexOf(q.id) >= 0)
+          if (hitD) return `已成决定：${hitD.id}`
+          for (const d of approvedDecks) {
+            try {
+              if (readDeckText(d.deck).indexOf(q.id) >= 0) return `已答（卷 ${d.deck} 已批准）`
+            } catch { /* 单卷读不到不影响其他来源 */ }
+          }
+          return q.status
+        }
+        const sectionBodies: Record<string, string> = {}
+        for (const s of rq.sections) sectionBodies[s.title] = s.body
         return {
           exists: rq.exists,
           path: rq.path,
@@ -834,11 +921,26 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
           success: rq.success,
           missingSections: rq.missingSections,
           questions: rq.questions.length,
-          questionItems: rq.questions.map((q) => ({ id: q.id, text: q.text, status: q.status })),
+          questionItems: rq.questions.map((q) => ({ id: q.id, text: q.text, status: statusOf(q) })),
           duplicates: rq.duplicates.length,
           issues: rq.issues,
+          sectionBodies,
         }
       })(),
+      resourceCalendar: (() => {
+        const rc = readResourceCalendar(project)
+        return {
+          exists: rc.exists,
+          path: rc.path,
+          relPath: rc.relPath,
+          ready: rc.exists && rc.issues.length === 0 && rc.members.length > 0,
+          members: rc.members,
+          bookings: rc.bookings,
+          issues: rc.issues,
+        }
+      })(),
+      acceptance: { exists: acc.exists, path: acc.path, relPath: acc.relPath, entries: acc.entries },
+      deviations,
       soft: readSoft(project),
       decisions: {
         total: items.length,

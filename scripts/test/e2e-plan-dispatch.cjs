@@ -124,7 +124,7 @@ const dialog = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
 check('规划弹窗无预选时默认定向、全项目要手点',
   /const mode = ref<PlanMode>\(props\.initialMode \|\| 'targeted'\)/.test(dialog))
 check('★★ 规划页“让 DSH 出题”走同一个弹窗（预选 asks，不再自己直发）',
-  /openPlanDialog\(p, p\?\.mode === 'artifact' \? 'artifact' : 'asks'\)/.test(read('desktop/src/renderer/App.vue'))
+  /openPlanDialog\(p, p\?\.mode === 'artifact' \? 'artifact' : 'asks'[,)]/.test(read('desktop/src/renderer/App.vue'))
     && /mode: 'asks'/.test(read('desktop/src/renderer/views/PlanningView.vue')))
 check('★★ 四个模式共用一条任务书构建（asks / targeted / full / artifact）',
   /export const PLAN_MODES = \['asks', 'targeted', 'full', 'artifact'\]/.test(read('desktop/src/shared/planDispatch.ts')))
@@ -137,7 +137,7 @@ check('★★ 生成规划文档任务书与另外三个模式同住 shared/plan
   /buildArtifactPlanTaskBook\(/.test(read('desktop/src/shared/planDispatch.ts'))
     && /task-data\/规划\//.test(read('desktop/src/shared/planDispatch.ts')))
 check('★★ 生成规划文档也走同一个弹窗（不再另开直发）',
-  /openPlanDialog\(p, p\?\.mode === 'artifact' \? 'artifact' : 'asks'\)/.test(read('desktop/src/renderer/App.vue')))
+  /openPlanDialog\(p, p\?\.mode === 'artifact' \? 'artifact' : 'asks'[,)]/.test(read('desktop/src/renderer/App.vue')))
 check('★★ 规划页不再有 dispatch-artifact 第二跳',
   !/dispatch-artifact/.test(read('desktop/src/renderer/views/PlanningView.vue'))
     && !/@dispatch-artifact/.test(read('desktop/src/renderer/App.vue')))

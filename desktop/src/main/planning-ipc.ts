@@ -6,6 +6,9 @@ import { guardedHandle } from './guarded-ipc'
 import { approvePlanningArtifact, approveSoftQuestions, createCurrentTask, getPlanningOverview, getPlanningSummaries } from './data/planning'
 import { loadIbis } from './data/ibis'
 import { applyProjectTemplate } from './data/projectTemplates'
+import { createResourceCalendarSkeleton } from './data/resourceCalendar'
+import { addRequirementQuestion, saveRequirementsSections, setRequirementQuestionStatus } from './data/requirements'
+import { setSliceVerdict } from './data/acceptance'
 
 export function registerPlanningIpcHandlers(): void {
   guardedHandle('planning:overview', (_event: any, project: string) => {
@@ -35,5 +38,23 @@ export function registerPlanningIpcHandlers(): void {
   // S-03 项目管理模板（2026-12-13）：只写 task-data/模板/<项目>/<模板>.md；已存在不覆盖。
   guardedHandle('template:apply', (_event: any, project: string, templateId: string) => {
     return applyProjectTemplate(String(project || ''), String(templateId || ''))
+  })
+  // 资源日历（2026-12-15 · 用户拍板新建）：只落空骨架，成员 / 可用时间由用户填。
+  guardedHandle('planning:resourceCalendarCreate', (_event: any, project: string) => {
+    return createResourceCalendarSkeleton(String(project || ''))
+  })
+  // 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 / 加问题 / 改问题状态。
+  guardedHandle('requirements:save', (_event: any, project: string, patch: any) => {
+    return saveRequirementsSections(String(project || ''), patch || {})
+  })
+  guardedHandle('requirements:addQuestion', (_event: any, project: string, input: any) => {
+    return addRequirementQuestion(String(project || ''), input || {})
+  })
+  guardedHandle('requirements:setQuestionStatus', (_event: any, project: string, id: string, status: string) => {
+    return setRequirementQuestionStatus(String(project || ''), String(id || ''), String(status || ''))
+  })
+  // 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。
+  guardedHandle('acceptance:setVerdict', (_event: any, project: string, sliceId: string, verdict: string, evidence: string) => {
+    return setSliceVerdict(String(project || ''), String(sliceId || ''), String(verdict || '未验') as any, String(evidence || ''))
   })
 }

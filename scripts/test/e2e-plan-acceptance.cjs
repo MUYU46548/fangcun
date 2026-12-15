@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * 规划产物 · 成品验收闸（2026-12-13）
+ * 规划产物 · 交付物切片 / 风险依赖闸（2026-12-15 · 卡 27d2327f）
  *
- * 由来：用户评审指出“规划只证明我写过这句话，不证明东西做出来了”。
- * 这一刀只加一道硬闸：
- *   · 规划文档必须有 `## 成品验收`；
- *   · 至少 3 条机检行为 + 2 条人检（截图/录屏/人工勾选）；
- *   · 缺了不许批准；源码 `str:` 不能冒充成品验收。
+ * 用户 2026-12-15 拍板：
+ *   · 推倒旧八节，交付物切片为主节；
+ *   · 风险、依赖结构化放第一版：依据 → 传导路径 → 先处理哪条；
+ *   · 每片写清用户能做什么 / 看到什么 + 机检 + 人检 + 需求编号 Q-xxx；
+ *   · 没有切片 / 带不出需求编号 / 风险依赖缺结构化字段 → 不许批准。
  *
  * 运行：node scripts/test/e2e-plan-acceptance.cjs（先 cd desktop && npm run build）
  */
@@ -35,86 +35,154 @@ function check(name, cond, detail = '') {
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-plan-accept-'))
 fs.mkdirSync(path.join(TMP, 'task-data', '规划'), { recursive: true })
+const REQ_DIR = path.join(TMP, 'task-data', '需求')
+fs.mkdirSync(REQ_DIR, { recursive: true })
+const writeReq = (id) => fs.writeFileSync(path.join(REQ_DIR, id + '.md'), [
+  '# 需求 · ' + id, '',
+  '## 成功标准', '- 用户看一眼说好', '',
+  '## 最小成品', '- 能打开', '',
+  '## 机检', '- 一条机检', '',
+  '## 人检', '- 截图', '',
+  '## 不做', '- 不做第二套', '',
+  '## 未决问题', '- Q-001 · 入口放哪 · 来源：用户原话 · 状态：待答', '',
+  '## 来源', '- 用户原话', '',
+].join('\n'), 'utf8')
+for (const id of ['demo', 'demo2', 'demo3', 'demo4', 'demo5', 'demo6', 'demo7', 'demo8', 'demo9', 'demo10']) writeReq(id)
+
+const SLICE = (opts = {}) => [
+  `### ${opts.id || 'S-01'} · ${opts.title || '启动跑通'}`,
+  `- 用户能做什么 / 看到什么：${opts.what || '打开 demo.exe 看到主菜单'}`,
+  `- 需求：${opts.req || 'Q-001 · 入口放哪'}`,
+  '- 状态：未做',
+  ...(opts.machine === false ? [] : [`- 机检：${opts.machine || '启动后 10 秒内进主菜单'}`]),
+  ...(opts.human === false ? [] : [`- 人检：${opts.human || '截图看主菜单可读'}`]),
+  '- 活动：',
+  '  - 写启动脚本',
+].join('\n')
+
+const RISK = (opts = {}) => [
+  `### ${opts.id || 'R-01'} · ${opts.title || '依赖库缺失'}`,
+  `- 依据：${opts.basis === undefined ? '现状包记录依赖未装' : opts.basis}`,
+  `- 传导路径：${opts.path === undefined ? '依赖缺失 → 启动失败 → 挡住 S-01' : opts.path}`,
+  `- 先处理：${opts.first === undefined ? '是' : opts.first}`,
+].join('\n')
+
+const BODY = (opts = {}) => [
+  '# demo',
+  '',
+  '## 目标',
+  '演示',
+  '',
+  '## 交付物切片',
+  opts.slices === null ? '' : (opts.slices || SLICE(opts.sliceOpts || {})),
+  '',
+  '## 风险与依赖',
+  opts.risks === null ? '' : (opts.risks || RISK(opts.riskOpts || {})),
+  '',
+  '## 下一步',
+  '- 写启动脚本',
+].join('\n')
 
 try {
   const data = require(path.join(DIST, 'data', 'index.js'))
   data.setDataDir(TMP)
   const planning = require(path.join(DIST, 'data', 'planning.js'))
   const file = path.join(TMP, 'task-data', '规划', 'demo.md')
-  // 2026-12-15（卡 72c9db7d）：批准闸现在要求需求文件就绪 —— 夹具补 two 份七节需求。
-  const REQ_DIR = path.join(TMP, 'task-data', '需求')
-  fs.mkdirSync(REQ_DIR, { recursive: true })
-  const writeReq = (id) => fs.writeFileSync(path.join(REQ_DIR, id + '.md'), [
-    '# 需求 · ' + id, '',
-    '## 成功标准', '- 用户看一眼说好', '',
-    '## 最小成品', '- 能打开', '',
-    '## 机检', '- 一条机检', '',
-    '## 人检', '- 截图', '',
-    '## 不做', '- 不做第二套', '',
-    '## 未决问题', '- Q-001 · 入口放哪 · 来源：用户原话 · 状态：待答', '',
-    '## 来源', '- 用户原话', '',
-  ].join('\n'), 'utf8')
-  writeReq('demo')
-  writeReq('demo2')
+  const write = (id, body) => fs.writeFileSync(path.join(TMP, 'task-data', '规划', id + '.md'), body, 'utf8')
 
-  const write = (body) => fs.writeFileSync(file, body, 'utf8')
-
-  write('# demo\n\n## 目标\n演示\n\n## 范围\n演示\n')
-  const no = planning.approvePlanningArtifact('demo')
-  check('没有“成品验收” → 拒绝批准', no.ok === false && /成品验收/.test(no.error || ''), JSON.stringify(no))
-
-  write([
-    '# demo',
-    '',
-    '## 成品验收',
-    '- 产物：可启动的 demo.exe',
-    '- 机检：启动后 10 秒内进主菜单',
-    '- 机检：固定种子跑通“修路 → 建房 → 存档读回”',
-    '- 机检：读回后建筑/道路数量一致',
-    '- 人检：截图看地图是否可读',
-    '- 人检：录屏看画面是否崩坏',
-    '',
-    '## 目标',
-    '演示',
-    '',
-    '## 工作分解',
-    '- Q-001 · 先把启动跑通',
+  // ── ① 旧八节写法（没有交付物切片）→ 拒绝 ─────────────────────────
+  write('demo', [
+    '# demo', '', '## 成品验收', '- 机检：启动', '- 机检：核心闭环', '- 机检：存档读回', '- 人检：截图', '- 人检：录屏',
+    '', '## 工作分解', '- Q-001 · 先调研，再开会评审',
   ].join('\n'))
+  const old = planning.approvePlanningArtifact('demo')
+  check('旧八节写法（没有交付物切片）→ 拒绝批准',
+    old.ok === false && /交付物切片/.test(old.error || ''), JSON.stringify(old))
+
+  // ── ② 合法切片 + 结构化风险 → 允许批准 ───────────────────────────
+  write('demo', BODY())
   const ok = planning.approvePlanningArtifact('demo')
-  check('3 条机检 + 2 条人检 → 允许批准', ok.ok === true, JSON.stringify(ok))
-
+  check('1 片（含机检 + 人检 + Q-001）+ 1 条结构化风险 → 允许批准', ok.ok === true, JSON.stringify(ok))
   const ov = planning.getPlanningOverview('demo')
-  check('批准后 productAcceptance.ok 且 approved',
-    ov.plan.approved === true && ov.plan.productAcceptance && ov.plan.productAcceptance.ok === true,
-    JSON.stringify({ approved: ov.plan.approved, pa: ov.plan.productAcceptance }))
+  check('批准后 approved 且 plan.slices / risks / validation 读得回',
+    ov.plan.approved === true && ov.plan.slices.length === 1
+      && ov.plan.slices[0].id === 'S-01' && ov.plan.risks.length === 1
+      && ov.plan.validation.ok === true,
+    JSON.stringify({ approved: ov.plan.approved, slices: ov.plan.slices.length, risks: ov.plan.risks.length, val: ov.plan.validation }))
+  check('切片活动挂在切片下（不成为独立切片）',
+    ov.plan.slices[0].activities.some((x) => /写启动脚本/.test(x)) && ov.plan.slices.length === 1,
+    JSON.stringify(ov.plan.slices[0].activities))
 
-  // 负例：机检够、人检只有 1 条 → 仍拒
-  const file2 = path.join(TMP, 'task-data', '规划', 'demo2.md')
-  fs.writeFileSync(file2, [
-    '# demo2',
-    '',
-    '## 成品验收',
-    '- 产物：demo2.exe',
-    '- 机检：启动',
-    '- 机检：核心闭环',
-    '- 机检：存档读回',
+  // ── ②b 闭环第一步：验收不好 → 偏差，重排任务书带偏差 ──────────────
+  {
+    const acc = require(path.join(DIST, 'data', 'acceptance.js'))
+    acc.setSliceVerdict('demo', 'S-01', '不好', '截图太糊')
+    const ov2 = planning.getPlanningOverview('demo')
+    check('验收不好 → 偏差里点名该切片（闭环回到规划）',
+      ov2.deviations.some((d) => d.sliceId === 'S-01' && /验收不好/.test(d.reason) && /截图太糊/.test(d.reason)),
+      JSON.stringify(ov2.deviations))
+    const pd = require(path.join(REPO, 'desktop', 'dist', 'shared', 'planDispatch.js'))
+    const book = pd.buildArtifactPlanTaskBook({
+      project: 'demo', projectName: '演示', mode: 'artifact',
+      focus: '- S-01 · 验收不好：截图太糊',
+    })
+    check('重排任务书把偏差带进规划文档要求',
+      /本次是重排任务/.test(book) && /验收不好：截图太糊/.test(book) && /仍按下面的硬闸/.test(book),
+      book.slice(0, 160))
+  }
+
+  // ── ③ 反例：切片缺人检 / 缺需求编号 / 未知编号 / 缺风险路径 ────────
+  write('demo2', BODY({ sliceOpts: { human: false } }))
+  const noHuman = planning.approvePlanningArtifact('demo2')
+  check('切片缺人检 → 拒绝', noHuman.ok === false && /人检/.test(noHuman.error || ''), JSON.stringify(noHuman))
+
+  write('demo3', BODY({ slices: [
+    '### S-01 · 启动跑通',
+    '- 用户能做什么 / 看到什么：打开看到主菜单',
+    '- 状态：未做',
+    '- 机检：启动成功',
     '- 人检：截图',
-    '',
-    '## 目标',
-    '演示',
-  ].join('\n'), 'utf8')
-  const badHuman = planning.approvePlanningArtifact('demo2')
-  check('人检少于 2 条 → 拒绝批准', badHuman.ok === false && /人检/.test(badHuman.error || ''), JSON.stringify(badHuman))
-
-  // 2026-12-15（卡 72c9db7d）：没有需求文件 → 不许批准（判据悬空时的批准是假确定性）。
-  const file3 = path.join(TMP, 'task-data', '规划', 'demo3.md')
-  fs.writeFileSync(file3, [
-    '# demo3', '',
-    '## 成品验收', '- 产物：可启动的 demo3.exe', '- 机检：启动', '- 机检：核心闭环', '- 机检：存档读回',
-    '- 人检：截图', '- 人检：录屏', '', '## 目标', '演示', '',
-  ].join('\n'), 'utf8')
+  ].join('\n') }))
   const noReq = planning.approvePlanningArtifact('demo3')
-  check('没有需求文件 → 拒绝批准（先写需求入口）', noReq.ok === false && /需求/.test(noReq.error || ''), JSON.stringify(noReq))
+  check('切片带不出需求编号 → 拒绝', noReq.ok === false && /需求/.test(noReq.error || ''), JSON.stringify(noReq))
+
+  write('demo4', BODY({ sliceOpts: { req: 'Q-999 · 不存在' } }))
+  const badReq = planning.approvePlanningArtifact('demo4')
+  check('切片引用需求文件里不存在的 Q 编号 → 拒绝',
+    badReq.ok === false && /Q-999|找不到/.test(badReq.error || ''), JSON.stringify(badReq))
+
+  write('demo5', BODY({ riskOpts: { path: '' } }))
+  const noPath = planning.approvePlanningArtifact('demo5')
+  check('风险缺传导路径 → 拒绝', noPath.ok === false && /传导路径/.test(noPath.error || ''), JSON.stringify(noPath))
+
+  write('demo6', BODY({ riskOpts: { path: '就是有风险' } }))
+  const vaguePath = planning.approvePlanningArtifact('demo6')
+  check('风险传导路径写不出链条 → 拒绝', vaguePath.ok === false && /传导路径/.test(vaguePath.error || ''), JSON.stringify(vaguePath))
+
+  write('demo7', BODY({ risks: null }))
+  const noRisk = planning.approvePlanningArtifact('demo7')
+  check('没有风险与依赖 → 拒绝', noRisk.ok === false && /风险与依赖/.test(noRisk.error || ''), JSON.stringify(noRisk))
+
+  write('demo8', BODY({ slices: '### S-01 · 调研调研\n- 用户能做什么 / 看到什么：调研开会评审\n- 需求：Q-001\n- 机检：无\n- 人检：无' }))
+  const act = planning.approvePlanningArtifact('demo8')
+  check('切片缺机检/人检 → 拒绝（活动不算交付物切片）',
+    act.ok === false && /机检/.test(act.error || '') && /人检/.test(act.error || ''), JSON.stringify(act))
+
+  // ── ④ 没有需求文件 → 仍拒绝（先写需求入口） ─────────────────────
+  write('demo9', BODY())
+  fs.rmSync(path.join(REQ_DIR, 'demo9.md'), { force: true })
+  const noReqFile = planning.approvePlanningArtifact('demo9')
+  check('没有需求文件 → 拒绝批准（先写需求入口）',
+    noReqFile.ok === false && /需求/.test(noReqFile.error || ''), JSON.stringify(noReqFile))
+
+  // ── ⑤ 多片规划：每片都逐条检查 ────────────────────────────────────
+  write('demo10', BODY({ slices: [
+    SLICE({ id: 'S-01', title: '启动跑通' }),
+    SLICE({ id: 'S-02', title: '存档读回', req: 'Q-001', human: false }),
+  ].join('\n\n') }))
+  const multi = planning.approvePlanningArtifact('demo10')
+  check('多片里第二片缺人检 → 整份拒绝并点名 S-02',
+    multi.ok === false && /S-02/.test(multi.error || '') && /人检/.test(multi.error || ''), JSON.stringify(multi))
 } catch (e) {
   fail++
   failures.push(`脚本自身异常：${e && e.stack ? e.stack : e}`)

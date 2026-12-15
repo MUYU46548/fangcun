@@ -867,6 +867,7 @@
          先选定向 / 全项目、写清范围。弹窗本身就是花钱确认，不再叠 CostConfirmModal。 -->
     <PlanDispatchDialog v-if="planDlg" :project="planDlg.project" :project-name="planDlg.name"
       :initial-mode="planDlg.mode"
+      :initial-focus="planDlg.focus || ''" :initial-decision="planDlg.decision || ''" :initial-better="planDlg.better || ''"
       :deck-state="planDlgDeckState" :approved-decks="planDlgDecks"
       :sending="!!dispatchSending[planDlg.project]" :blocked-reason="planDlgBlocked"
       @close="closePlanDialog" @send="sendPlanDispatch" />
@@ -4983,7 +4984,11 @@ async function dispatchToDsh(
 async function dispatchNewPlanning(p: any): Promise<void> {
   if (!p?.id) return
   // 规划页的“下一步”卡可以直接要“生成规划文档”；其余入口保持出题预选。
-  openPlanDialog(p, p?.mode === 'artifact' ? 'artifact' : 'asks')
+  openPlanDialog(p, p?.mode === 'artifact' ? 'artifact' : 'asks', {
+    focus: String(p?.focus || ''),
+    decision: String(p?.decision || ''),
+    better: String(p?.better || ''),
+  })
 }
 
 /** D5：绿色决定派给 DSH 执行；执行完写决定-兑现.jsonl，不改决定.md。 */
@@ -5023,12 +5028,15 @@ function openQuestionnaire(): void {
 //   ② 全项目规划没已批准澄清卷时**先出卷**（不是落任务卡等补卷）；
 //   ③ 全项目规划的阶段**一开始就逐格提成**（不是先攒整份草案）。
 // 这些规则写进任务书（shared/planDispatch），由 DSH 里的 agent 执行。
-const planDlg = ref<{ project: string; name: string; mode: PlanMode } | null>(null)
+const planDlg = ref<{
+  project: string; name: string; mode: PlanMode
+  focus?: string; decision?: string; better?: string
+} | null>(null)
 const planDlgDecks = ref<string[]>([])
 const planDlgDeckState = ref<'loading' | 'ready'>('ready')
 
 /** `mode` = 打开时预选的派单模式（规划页“让 DSH 出题”传 asks；项目页默认 targeted）。 */
-function openPlanDialog(p: any, mode: PlanMode = 'targeted'): void {
+function openPlanDialog(p: any, mode: PlanMode = 'targeted', prefill?: { focus?: string; decision?: string; better?: string }): void {
   if (!p?.id) return
   // 总闸 / 冷却 / 在途先在场外说清（不要等弹窗填完才发现发不出去）
   if (!dispatchEnabled.value) {
@@ -5041,7 +5049,10 @@ function openPlanDialog(p: any, mode: PlanMode = 'targeted'): void {
     showToast(`「${p.name || p.id}」还在冷却：${left} 秒后才能再派`, 'error')
     return
   }
-  planDlg.value = { project: String(p.id), name: String(p.name || p.id), mode }
+  planDlg.value = {
+    project: String(p.id), name: String(p.name || p.id), mode,
+    focus: String(prefill?.focus || ''), decision: String(prefill?.decision || ''), better: String(prefill?.better || ''),
+  }
   planDlgDecks.value = []
   planDlgDeckState.value = 'loading'
   void loadPlanDialogDecks(String(p.id))

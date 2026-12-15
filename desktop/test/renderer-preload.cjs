@@ -3838,6 +3838,32 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('planningApproveSoft', [pid])
     return { ok: true, reviewedAt: '2026-12-11 11:20' }
   },
+  // 2026-12-15：需求写入口 / 资源日历 / 验收页（夹具只记录调用并返回 ok）。
+  requirementsSave: (project, patch) => {
+    const pid = String(project || '')
+    rec('requirementsSave', [pid, patch])
+    return { ok: true, path: 'E:/demo/task-data/需求/' + pid + '.md', relPath: 'task-data/需求/' + pid + '.md' }
+  },
+  requirementsAddQuestion: (project, input) => {
+    const pid = String(project || '')
+    rec('requirementsAddQuestion', [pid, input])
+    return { ok: true, id: 'Q-003', relPath: 'task-data/需求/' + pid + '.md' }
+  },
+  requirementsSetQuestionStatus: (project, id, status) => {
+    const pid = String(project || '')
+    rec('requirementsSetQuestionStatus', [pid, id, status])
+    return { ok: true }
+  },
+  resourceCalendarCreate: (project) => {
+    const pid = String(project || '')
+    rec('resourceCalendarCreate', [pid])
+    return { ok: true, path: 'E:/demo/task-data/资源日历/' + pid + '.md', relPath: 'task-data/资源日历/' + pid + '.md' }
+  },
+  acceptanceSetVerdict: (project, sliceId, verdict, evidence) => {
+    const pid = String(project || '')
+    rec('acceptanceSetVerdict', [pid, sliceId, verdict, evidence])
+    return { ok: true, at: '2026-12-15 13:30' }
+  },
   // 执行链（2026-12-15 · 卡 7703adbd）：批准后从“## 下一步”建当前施工卡。
   // 夹具真身：建一次记一次，`setPlanningCurrentTask` 可以预置/清空，界面断言靠它。
   planningCurrentTaskCreate: (project) => {
@@ -3879,8 +3905,22 @@ contextBridge.exposeInMainWorld('tegula', {
         approvedAt: pid === 'demo' && store.planningPlanApproved ? '2026-12-15 09:30' : '',
         bytes: pid === 'demo' ? 1024 : 0,
         excerpt: pid === 'demo' ? '目标：演示规划；范围：演示项目' : '',
-        productAcceptance: { present: true, machine: 3, human: 2, ok: true },
+        productAcceptance: { present: true, machine: 1, human: 1, ok: true },
         nextSteps: pid === 'demo' ? ['先把规划页面板补到可读', '再把施工卡接上，让批准后立刻有活干'] : [],
+        slices: pid === 'demo' ? [
+          {
+            id: 'S-01', title: '启动跑通', what: '打开方寸规划页，看得见交付物切片',
+            requirement: 'Q-001 · 入口放哪个页签', requirementIds: ['Q-001'], status: '未做',
+            machine: ['启动后能看到规划页'], human: ['截图看规划页可读'], activities: ['写启动脚本'], problems: [],
+          },
+        ] : [],
+        risks: pid === 'demo' ? [
+          {
+            id: 'R-01', kind: 'risk', title: '依赖缺失', basis: '现状包记录依赖未装',
+            path: '依赖缺失 → 启动失败 → 挡住 S-01', first: '是', affects: ['S-01'], problems: [],
+          },
+        ] : [],
+        validation: { ok: pid === 'demo', errors: [] },
         sections: pid === 'demo' ? [
           { key: '成品验收', title: '成品验收', chars: 200, text: '- 产物：可启动的演示构建\n- 机检：启动\n- 机检：核心闭环\n- 机检：存档读回\n- 人检：截图\n- 人检：录屏' },
           { key: '目标', title: '目标', chars: 80, text: '把规划页做成项目的主视图：能看见计划、任务、问卷、决定与资料，不再像问卷换了个位置。' },
@@ -3912,7 +3952,36 @@ contextBridge.exposeInMainWorld('tegula', {
         ] : [],
         duplicates: 0,
         issues: [],
+        sectionBodies: pid === 'demo' ? {
+          成功标准: '- 用户看一眼，说“好”，不用再问',
+          最小成品: '- 一个能打开、能截图的项目页',
+          机检: '- 打开页面无报错',
+          人检: '- 截图给用户看',
+          不做: '- 不做第二套状态机',
+          未决问题: '- Q-001 · 入口放哪个页签 · 状态：待答',
+          来源: '- 用户原话',
+        } : {},
       },
+      resourceCalendar: {
+        exists: pid === 'demo',
+        path: 'E:/demo/task-data/资源日历/demo.md',
+        relPath: 'task-data/资源日历/demo.md',
+        ready: pid === 'demo',
+        members: pid === 'demo' ? [
+          { name: '暮雨', role: '产品决策', availability: '每天 20:00-23:00', note: '验收' },
+        ] : [],
+        bookings: [],
+        issues: [],
+      },
+      acceptance: {
+        exists: pid === 'demo',
+        path: 'E:/demo/task-data/验收/demo.md',
+        relPath: 'task-data/验收/demo.md',
+        entries: pid === 'demo' ? {
+          'S-01': { sliceId: 'S-01', verdict: '好', evidence: '截图 docs/a.png', at: '2026-12-15 10:00' },
+        } : {},
+      },
+      deviations: [],
       soft: {
         exists: pid === 'demo',
         path: 'E:/demo/task-data/现状包/demo.soft.json',
@@ -3965,6 +4034,13 @@ contextBridge.exposeInMainWorld('tegula', {
         }
         const byStatus = {}
         for (const r of rows) byStatus[r.status || '未标注'] = (byStatus[r.status || '未标注'] || 0) + 1
+        if (pid === 'demo' && !rows.some((r) => (r.sliceIds || []).length)) {
+          rows.push({
+            id: 'task-demo-slice-1', title: '施工：S-01 · 启动跑通', status: '进行中',
+            priority: '高', assignee: '', tags: ['施工'], updated: '2026-12-15T01:00:00.000Z',
+            sliceIds: ['S-01'],
+          })
+        }
         return { total: rows.length, byStatus, items: rows }
       })(),
       activity: pid === 'demo' ? {

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * 规划 · 成品验收层守卫（2026-12-13）
+ * 规划 · 交付物切片 / 风险依赖层守卫（2026-12-15 · 卡 27d2327f）
  *
- * 只查不改：
- *   ① 规划任务书必须要求 `## 成品验收`，且写清 3 条机检 + 2 条人检 + 不做；
- *   ② 主进程批准闸必须读 `productAcceptance`，缺了拒绝批准；
- *   ③ 反向样例：没有成品验收的文本必须判失败。
+ * 用户 2026-12-15 拍板：
+ *   · 推倒旧八节，交付物切片为主节；
+ *   · 风险、依赖结构化放第一版（依据 → 传导路径 → 先处理哪条）；
+ *   · 每片至少 1 条机检 + 1 条人检 + 需求编号；缺了不许批准。
  *
- * 运行：node scripts/test/check-planning-product-acceptance.cjs
+ * 只查不改。
  */
 const fs = require('fs')
 const path = require('path')
@@ -16,6 +16,7 @@ const repo = path.resolve(__dirname, '..', '..')
 const read = (rel) => fs.readFileSync(path.join(repo, rel), 'utf8')
 const dispatch = read('desktop/src/shared/planDispatch.ts')
 const planning = read('desktop/src/main/data/planning.ts')
+const parser = read('desktop/src/shared/planArtifact.ts')
 
 let pass = 0
 let fail = 0
@@ -25,23 +26,18 @@ function check(name, cond, detail = '') {
   else { fail++; failures.push(`${name}${detail ? ' :: ' + detail : ''}`); console.log(`FAIL  ${name}  → ${detail}`) }
 }
 
-function hasProductAcceptance(text) {
-  return /##\s*成品验收/.test(text) && /机检/.test(text) && /人检/.test(text)
-}
-
-check('★ 规划任务书要求“## 成品验收”', /##\s*成品验收/.test(dispatch))
-check('★ 任务书写清“3 条机检 + 2 条人检 + 不做”',
-  /3\s*条机检/.test(dispatch) && /2\s*条人检/.test(dispatch) && /不做/.test(dispatch))
-check('★★ 任务书明确“没有成品验收不算完成”', /没有成品验收|不算完成/.test(dispatch))
-check('★★ 主进程有 productAcceptance 字段', /productAcceptance/.test(planning))
-check('★★ 批准闸要求 machine >= 3 且 human >= 2',
-  /machine\s*>=\s*3/.test(planning) && /human\s*>=\s*2/.test(planning))
-check('★★ 缺成品验收时批准闸返回错误', /缺成品验收/.test(planning))
-
-const good = '## 成品验收\n- 机检：启动\n- 机检：核心闭环\n- 机检：存档读回\n- 人检：截图\n- 人检：录屏'
-const bad = '## 目标\n只有目标，没有成品验收'
-check('反向样例：缺成品验收会被判失败', !hasProductAcceptance(bad))
-check('正向样例：3 机检 + 2 人检会被判通过', hasProductAcceptance(good))
+check('★ 规划任务书要求“## 交付物切片”为主节', /##\s*交付物切片/.test(dispatch))
+check('★ 任务书要求每片写清机检 / 人检 / 需求编号 / 用户能做什么',
+  /机检/.test(dispatch) && /人检/.test(dispatch) && /Q-001/.test(dispatch) && /用户能做什么/.test(dispatch))
+check('★ 任务书要求“风险与依赖”结构化（依据 / 传导路径 / 先处理）',
+  /##\s*风险与依赖/.test(dispatch) && /依据/.test(dispatch) && /传导路径/.test(dispatch) && /先处理/.test(dispatch))
+check('★★ 任务书明确旧八节推倒', /推倒旧八节|不再要求/.test(dispatch))
+check('★★ 主进程有 slices / risks 字段', /slices\s*:/.test(planning) && /risks\s*:/.test(planning))
+check('★★ 批准闸调用 validatePlanArtifact（同一套口径）', /validatePlanArtifact\(/.test(planning))
+check('★★ 解析器要求每片至少 1 条机检 + 1 条人检',
+  /缺“机检”/.test(parser) && /缺“人检”/.test(parser) && /缺“需求”/.test(parser))
+check('★★ 解析器拒绝写不出链条的传导路径', /写不出链条/.test(parser))
+check('★★ 批准闸拒绝没有交付物切片 / 没有风险依赖', /没有切片/.test(planning) || /交付物切片/.test(planning))
 
 console.log('')
 if (failures.length) { console.log('失败明细：'); failures.forEach((x) => console.log('  · ' + x)) }

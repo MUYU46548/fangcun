@@ -488,6 +488,10 @@ function main() {
       ['规划', '', 'planning-assets', 'planassets'],
       // 2026-12-13（S-03）：资料页的“项目模板”五套骨架。
       ['规划', '', 'planning-templates', 'plantemplates'],
+      // 2026-12-15（用户拍板 Q-001）：需求入口在规划页“需求”页签（不是计划页）。
+      ['规划', '', 'planning-requirements', 'planreq'],
+      // 2026-12-15（卡 72c9db7d 第四刀）：验收页 = 产物 + 证据 + 好 / 不好。
+      ['规划', '', 'planning-acceptance', 'planaccept'],
       ['规划', '', 'project-search', 'projectsearch'],
       // 2026-12-15（卡 7703adbd · 执行链）：批准后没有施工卡 = 现在没有入口。
       // 这一张要看的是：下一步逐条可读 + “建当前施工卡”是页面上唯一该点的东西。
@@ -788,6 +792,12 @@ const SHOT_PRIOR = {
   if (tplTab) { tplTab.click(); await sleep(600) }
   const tplCard = document.querySelector('[data-planning-templates]')
   if (tplCard) { tplCard.scrollIntoView({ block: 'center' }); await sleep(400) }
+` : ''}
+  ${extra === 'planreq' || extra === 'planaccept' ? `
+  // 2026-12-15：需求页签 / 验收页签。
+  const wantTab2 = ${extra === 'planreq' ? "'需求'" : "'验收'"}
+  const tabBtn2 = all('[data-planning-tabs] button').find((x) => (x.textContent || '').trim().indexOf(wantTab2) >= 0)
+  if (tabBtn2) { tabBtn2.click(); await sleep(600) }
 ` : ''}
   ${extra === 'projnewclean' ? `
   // 2026-12-15（用户指正）：新建项目只登记项目本身；弹窗里不该再有五套规划模板。

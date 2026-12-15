@@ -40,7 +40,7 @@
         <label class="ps-mode" :class="{ on: mode === 'artifact' }">
           <input type="radio" value="artifact" v-model="mode" />
           <span class="ps-mode-t">生成规划文档</span>
-          <span class="ps-mode-d">读现状包 / 决定 / 已排除，写 task-data/规划/&lt;项目&gt;.md 八节；不产阶段卡，批准由你在规划页点。</span>
+          <span class="ps-mode-d">读需求 / 现状包 / 决定 / 资源日历，写 task-data/规划/&lt;项目&gt;.md（交付物切片 + 风险与依赖）；不产阶段卡，批准由你在规划页点。</span>
         </label>
       </div>
 
@@ -75,8 +75,10 @@
       </div>
 
       <div v-if="mode === 'artifact'" class="ps-focus">
-        <div class="ps-hint">生成规划文档不要求靶子两问：它只读现状包 / 决定 / 已排除，写一份带八节的计划；
+        <div class="ps-hint">生成规划文档不要求靶子两问：它读需求 / 现状包 / 决定 / 已排除 / 资源日历，写一份以“交付物切片”为主节的计划；
           写完停手，批准由你在规划页点。不产阶段卡、不建任务卡。</div>
+        <div v-if="focus.trim()" class="ps-lb" style="margin-top:8px">本次重排依据（来自验收页 / 施工卡）</div>
+        <pre v-if="focus.trim()" class="ps-hint" style="white-space:pre-wrap;margin:0">{{ focus.trim() }}</pre>
       </div>
 
       <div v-if="mode !== 'artifact'" class="ps-deck">
@@ -123,6 +125,10 @@ const props = defineProps<{
   projectName: string
   /** 打开时预选的模式（规划页的“让 DSH 出题”预选出题；项目页默认定向） */
   initialMode?: PlanMode
+  /** 从问题池“就此出卷”等入口带进来的预填（用户仍可在弹窗里改；发送仍要确认） */
+  initialFocus?: string
+  initialDecision?: string
+  initialBetter?: string
   deckState: 'loading' | 'ready'
   approvedDecks: string[]
   sending: boolean
@@ -140,10 +146,10 @@ const emit = defineEmits<{
 }>()
 
 const mode = ref<PlanMode>(props.initialMode || 'targeted')
-const focus = ref('')
+const focus = ref(String(props.initialFocus || ''))
 // 2026-12-05（抄 WorkBuddy 规划入口）：靶子两问 —— 替哪个决定 / 什么算更好
-const decision = ref('')
-const better = ref('')
+const decision = ref(String(props.initialDecision || ''))
+const better = ref(String(props.initialBetter || ''))
 const focusResult = computed(() => normalizePlanFocus(focus.value))
 const focusError = computed(() => (mode.value === 'targeted' && focusResult.value.focus && !focusResult.value.ok
   ? focusResult.value.error || '引导词不合法'

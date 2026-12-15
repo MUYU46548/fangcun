@@ -11,7 +11,7 @@
     <div class="plp-head">
       <div class="plp-title" v-if="!headless">
         <h3>规划</h3>
-        <p class="plp-sub">项目档案 → 计划 → 任务 → 问卷 → 决定 → 资料</p>
+        <p class="plp-sub">项目档案 → 需求 → 计划 → 验收 → 任务 → 问卷 → 决定 → 资料</p>
       </div>
       <div class="plp-actions">
         <Button size="tool" variant="primary" :disabled="!project || dispatching" @click="askDsh">
@@ -135,7 +135,8 @@
       </div>
 
       <!-- ── 计划 ─────────────────────────────────────────── -->
-      <div v-show="tab === 'plan'" class="plp-panel">
+      <!-- ── 需求（2026-12-15 · 用户拍板：需求入口在规划页“需求”页签）────────── -->
+      <div v-show="tab === 'requirements'" class="plp-panel" data-planning-requirements-panel>
         <!-- 需求入口（2026-12-15 · 卡 72c9db7d）：计划与问卷的根；没有它，判据是悬空的。 -->
         <Card class="plp-card" data-planning-requirements>
           <div class="plp-card-h">需求 <span class="plp-muted">{{ overview.requirements.relPath }}</span></div>
@@ -148,17 +149,69 @@
           <div v-if="overview.requirements.success" class="plp-note">成功标准：{{ overview.requirements.success.split('\n')[0] }}</div>
           <div v-for="(x, i) in overview.requirements.issues" :key="i" class="plp-note plp-err">{{ x }}</div>
           <div v-if="overview.requirements.exists && overview.requirements.missingSections.length" class="plp-note plp-err">缺节：{{ overview.requirements.missingSections.join(' / ') }}</div>
-          <!-- 问题池（2026-12-15）：未决问题逐条摆出来，不再只是“N 条” -->
-          <div v-if="overview.requirements.questionItems.length" class="plp-req-qs" data-planning-req-questions>
-            <div class="plp-req-qs-h">未决问题（问题池）</div>
+          <!-- 开工访谈（2026-12-15 · 卡 72c9db7d 第四刀）：需求不再只有只读展示。 -->
+          <div class="plp-req-form" data-planning-req-form>
+            <div class="plp-req-qs-h">开工访谈（七节 + 预算）</div>
+            <label class="plp-field">成功标准 / 要解决什么
+              <textarea v-model="reqForm['成功标准']" rows="2" class="plp-ta" data-req-field="成功标准"
+                placeholder="什么样算好？用户不用再问、再说一遍"></textarea>
+            </label>
+            <label class="plp-field">最小成品
+              <textarea v-model="reqForm['最小成品']" rows="2" class="plp-ta" data-req-field="最小成品"
+                placeholder="用户最后拿到什么（能打开 / 能做什么）"></textarea>
+            </label>
+            <label class="plp-field">机检
+              <textarea v-model="reqForm['机检']" rows="2" class="plp-ta" data-req-field="机检"
+                placeholder="命令 / 可观察结果；一行一条"></textarea>
+            </label>
+            <label class="plp-field">人检
+              <textarea v-model="reqForm['人检']" rows="2" class="plp-ta" data-req-field="人检"
+                placeholder="截图 / 录屏 / 人工勾什么"></textarea>
+            </label>
+            <label class="plp-field">不做
+              <textarea v-model="reqForm['不做']" rows="2" class="plp-ta" data-req-field="不做"
+                placeholder="明确排除项"></textarea>
+            </label>
+            <label class="plp-field">预算
+              <textarea v-model="reqForm['预算']" rows="1" class="plp-ta" data-req-field="预算"
+                placeholder="可留空；时间 / 费用 / token 上限"></textarea>
+            </label>
+            <label class="plp-field">来源
+              <textarea v-model="reqForm['来源']" rows="1" class="plp-ta" data-req-field="来源"
+                placeholder="用户原话 / 出处"></textarea>
+            </label>
+            <div class="plp-req-form-actions">
+              <Button size="tool" variant="primary" :disabled="reqBusy" @click="saveRequirements">
+                {{ reqBusy ? '保存中…' : '保存需求' }}
+              </Button>
+              <span v-if="reqMsg" class="plp-muted" data-planning-req-msg>{{ reqMsg }}</span>
+            </div>
+          </div>
+          <!-- 问题池（2026-12-15）：逐条摆出来，并驱动问卷 / 决定 / 已排除。 -->
+          <div class="plp-req-qs" data-planning-req-questions>
+            <div class="plp-req-qs-h">未决问题（问题池）<span class="plp-muted"> · {{ overview.requirements.questionItems.length }} 条</span></div>
             <div v-for="q in overview.requirements.questionItems" :key="q.id" class="plp-req-q">
               <span class="plp-req-id">{{ q.id }}</span>
               <span class="plp-req-text">{{ q.text }}</span>
               <span class="plp-muted">{{ q.status }}</span>
+              <Button size="tool" variant="ghost" :disabled="reqBusy" @click="dispatchQuestion(q)">就此出卷</Button>
+              <Button v-if="q.status === '待答'" size="tool" variant="ghost" :disabled="reqBusy"
+                @click="markQuestion(q, '已答')">标已答</Button>
+            </div>
+            <div v-if="!overview.requirements.questionItems.length" class="plp-note plp-muted">问题池是空的 —— 有问题就记下来，别留在聊天里。</div>
+            <div class="plp-req-add">
+              <input v-model="reqNewQuestion" class="plp-q-text" data-req-new-question
+                placeholder="记一个新问题（同一问题不会重复）" />
+              <input v-model="reqNewQuestionSource" class="plp-q-text" data-req-new-source
+                placeholder="来源 / 出处（可留空）" />
+              <Button size="tool" variant="outline" :disabled="reqBusy || !reqNewQuestion.trim()"
+                @click="addRequirementQuestion">加进问题池</Button>
             </div>
           </div>
         </Card>
+      </div>
 
+      <div v-show="tab === 'plan'" class="plp-panel">
         <Card class="plp-plan" data-planning-plan>
           <div class="plp-plan-head">
             <div>
@@ -167,7 +220,7 @@
                 <b>{{ overview.plan.generatedAt || '已生成' }}</b>
                 <span class="plp-muted"> · {{ Math.max(1, Math.round(overview.plan.bytes / 1024)) }} KB · {{ overview.plan.sections.length }} 节</span>
               </div>
-              <div v-else class="plp-line plp-muted">还没有规划产物 —— 点上方“让 DSH 做规划…”，在弹窗里选“生成规划文档”；它读现状包/决定/已排除后写一份计划文档。</div>
+              <div v-else class="plp-line plp-muted">还没有规划产物 —— 点上方“让 DSH 做规划…”，在弹窗里选“生成规划文档”；它读需求 / 现状包 / 决定 / 已排除后写一份规划文档。</div>
               <div class="plp-line plp-converge" title="未答 = 问卷卷数；未决 = 还没跑绿/仍是人工判定的决定">未答 {{ overview.questionnaires.pending }} 卷 · 未决 {{ undecided }} 条</div>
             </div>
             <span class="plp-plan-state" :class="overview.plan.approved ? 'is-approved' : (overview.plan.exists ? 'is-pending' : 'is-none')">
@@ -180,6 +233,48 @@
             <Button v-if="overview.plan.exists && !overview.plan.approved" size="tool" variant="primary"
               :disabled="approving" @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
             <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
+          </div>
+          <!-- 交付物切片 / 风险依赖（2026-12-15 · 卡 27d2327f）：规划产物的主节，不再是旧八节。 -->
+          <div v-if="overview.plan.exists && overview.plan.slices.length" class="plp-slices" data-planning-slices>
+            <div class="plp-run-h">交付物切片 <span class="plp-muted">{{ overview.plan.slices.length }} 片 · 机检 {{ planMachineCount }} · 人检 {{ planHumanCount }}</span></div>
+            <div v-for="s in overview.plan.slices" :key="s.id" class="plp-slice" :data-slice="s.id">
+              <div class="plp-slice-h">
+                <b>{{ s.id }} · {{ s.title }}</b>
+                <span class="plp-muted">{{ s.status }}</span>
+              </div>
+              <div class="plp-slice-what">{{ s.what || '（缺：用户能做什么 / 看到什么）' }}</div>
+              <div class="plp-slice-req">需求：{{ s.requirement || '（缺需求编号）' }}</div>
+              <div v-for="(m, i) in s.machine" :key="'m' + i" class="plp-slice-line">机检：{{ m }}</div>
+              <div v-for="(h, i) in s.human" :key="'h' + i" class="plp-slice-line">人检：{{ h }}</div>
+              <div v-if="s.activities.length" class="plp-slice-line plp-muted">活动：{{ s.activities.join('；') }}</div>
+              <div v-if="s.problems.length" class="plp-note plp-err">{{ s.problems.join('；') }}</div>
+            </div>
+          </div>
+          <div v-if="overview.plan.exists && overview.plan.risks.length" class="plp-risks" data-planning-risks>
+            <div class="plp-run-h">风险与依赖 <span class="plp-muted">依据 → 传导路径 → 先处理</span></div>
+            <div v-for="r in overview.plan.risks" :key="r.id" class="plp-risk" :data-risk="r.id">
+              <div class="plp-slice-h">
+                <b>{{ r.id }} · {{ r.title }}</b>
+                <span class="plp-muted">{{ r.kind === 'risk' ? '风险' : '依赖' }}</span>
+              </div>
+              <div class="plp-slice-line">依据：{{ r.basis || '（缺）' }}</div>
+              <div class="plp-slice-line">传导路径：{{ r.path || '（缺）' }}</div>
+              <div class="plp-slice-line">先处理：{{ r.first || '（缺）' }}</div>
+              <div v-if="r.problems.length" class="plp-note plp-err">{{ r.problems.join('；') }}</div>
+            </div>
+          </div>
+          <div v-if="overview.plan.exists && overview.plan.validation && !overview.plan.validation.ok"
+            class="plp-note plp-err" data-planning-plan-issues>
+            规划产物机检未过：{{ overview.plan.validation.errors.join('；') }}
+          </div>
+          <!-- 闭环第一步（2026-12-15 · 卡 27d2327f）：验收不好 / 施工卡驳回 → 让 DSH 提议重排。 -->
+          <div v-if="overview.deviations.length" class="plp-deviations" data-planning-deviations>
+            <div class="plp-run-h">偏差 <span class="plp-muted">{{ overview.deviations.length }} 条 · 切片状态变化后回到规划</span></div>
+            <div v-for="(d, i) in overview.deviations" :key="i" class="plp-note plp-err">
+              {{ d.sliceId }} · {{ d.reason }}
+            </div>
+            <Button size="tool" variant="primary" @click="dispatchReplan">让 DSH 提议重排</Button>
+            <span class="plp-muted">只生成新的规划产物，仍要你批准；不会直接改任务卡或依赖。</span>
           </div>
 
           <!-- 执行链（2026-12-15 · 卡 7703adbd）：批准只说明计划定了；没有施工卡 = 现在没有活干。
@@ -196,10 +291,10 @@
               <Button size="tool" variant="ghost" @click="emit('open-task', overview.current.id)">打开 →</Button>
             </div>
             <div v-else-if="overview.plan.approved" class="plp-run-actions">
-              <Button size="tool" variant="primary" :disabled="creatingCurrent || !nextSteps.length" @click="createCurrent">
+              <Button size="tool" variant="primary" :disabled="creatingCurrent || !overview.plan.slices.length" @click="createCurrent">
                 {{ creatingCurrent ? '建卡中…' : '建当前施工卡' }}
               </Button>
-              <span class="plp-muted">批准了但还没有施工卡 = 现在没有执行入口；这一下会建一张任务卡（标题取自下一步第一条）。</span>
+              <span class="plp-muted">批准了但还没有施工卡 = 现在没有执行入口；这一下会从第一片未验的交付物切片建一张任务卡。</span>
             </div>
             <div v-if="currentMsg" class="plp-run-msg" data-planning-current-msg>{{ currentMsg }}</div>
           </div>
@@ -214,7 +309,7 @@
             </details>
           </div>
           <div v-else class="plp-plan-skeleton">
-            <div class="plp-skel-h">规划产物会写成这 8 节（现在还没生成）</div>
+            <div class="plp-skel-h">规划产物以“交付物切片”为主节（现在还没生成）</div>
             <div class="plp-skel-grid">
               <div v-for="s in planSkeleton" :key="s" class="plp-skel"><b>{{ s }}</b><span>未生成</span></div>
             </div>
@@ -234,6 +329,71 @@
           </div>
           <div v-if="overview.soft.error" class="plp-soft-err">模型题读不了：{{ overview.soft.error }}</div>
           <div class="plp-note">批准后才允许执行；规划是文档，不是阶段卡，也不是任务卡。</div>
+        </Card>
+
+        <!-- 资源日历（2026-12-15 · 用户拍板新建）：规划不能假装知道谁有空。 -->
+        <Card class="plp-card plp-res" data-planning-resource-calendar>
+          <div class="plp-card-h">资源日历 <span class="plp-muted">{{ overview.resourceCalendar.relPath }}</span></div>
+          <template v-if="overview.resourceCalendar.exists">
+            <div v-if="overview.resourceCalendar.members.length" class="plp-res-list">
+              <div v-for="m in overview.resourceCalendar.members" :key="m.name" class="plp-res-row">
+                <b>{{ m.name }}</b>
+                <span class="plp-muted">{{ m.role || '角色未填' }}</span>
+                <span>{{ m.availability || '可用时间未填' }}</span>
+                <span v-if="m.note" class="plp-muted">{{ m.note }}</span>
+              </div>
+            </div>
+            <div v-else class="plp-note plp-muted">资源日历还没有成员。</div>
+            <div v-for="(x, i) in overview.resourceCalendar.bookings" :key="i" class="plp-note">
+              {{ x.when }} · {{ x.member }} · {{ x.what }}<template v-if="x.load"> · {{ x.load }}</template>
+            </div>
+            <div v-for="(x, i) in overview.resourceCalendar.issues" :key="'i' + i" class="plp-note plp-err">{{ x }}</div>
+            <Button size="tool" variant="outline" @click="openFile(overview.resourceCalendar.path)">打开资源日历</Button>
+          </template>
+          <template v-else>
+            <div class="plp-note plp-muted">方寸现在没有资源日历 —— 规划不能凭空假设谁有空；先新建一份（成员与可用时间由你填）。</div>
+            <Button size="tool" variant="primary" :disabled="resBusy" @click="createResourceCalendar">
+              {{ resBusy ? '新建中…' : '新建资源日历' }}
+            </Button>
+          </template>
+        </Card>
+      </div>
+
+      <!-- ── 验收（2026-12-15 · 卡 72c9db7d 第四刀）──────────────────── -->
+      <div v-show="tab === 'acceptance'" class="plp-panel" data-planning-acceptance>
+        <Card class="plp-card">
+          <div class="plp-card-h">验收 <span class="plp-muted">{{ overview.acceptance.relPath }} · 产物 + 证据 + 好 / 不好</span></div>
+          <div v-if="!overview.plan.exists || !overview.plan.slices.length" class="plp-note">
+            还没有交付物切片 —— 先让 DSH 生成规划文档并批准，验收页按切片逐片看。
+          </div>
+          <div v-else class="plp-acc-list">
+            <div v-for="s in overview.plan.slices" :key="s.id" class="plp-acc" :data-acceptance-slice="s.id">
+              <div class="plp-slice-h">
+                <b>{{ s.id }} · {{ s.title }}</b>
+                <span class="plp-muted">{{ verdictOf(s.id) }}</span>
+              </div>
+              <div class="plp-slice-what">{{ s.what }}</div>
+              <div class="plp-note">需求：{{ s.requirement }}</div>
+              <div v-for="(m, i) in s.machine" :key="'am' + i" class="plp-note">机检：{{ m }}</div>
+              <div v-for="(h, i) in s.human" :key="'ah' + i" class="plp-note">人检：{{ h }}</div>
+              <div class="plp-note">
+                施工卡：
+                <template v-if="cardsForSlice(s.id).length">
+                  <span v-for="c in cardsForSlice(s.id)" :key="c.id" class="plp-acc-card">
+                    <Button size="tool" variant="ghost" @click="emit('open-task', c.id)">{{ c.title }}（{{ c.status }}）</Button>
+                  </span>
+                </template>
+                <span v-else class="plp-muted">还没有施工卡</span>
+              </div>
+              <div class="plp-acc-act">
+                <input v-model="accEvidence[s.id]" class="plp-q-text" :data-acc-evidence="s.id"
+                  placeholder="证据：命令输出 / 截图路径 / 文件" />
+                <Button size="tool" variant="outline" :disabled="accBusy" @click="setVerdict(s.id, '好')">好</Button>
+                <Button size="tool" variant="outline" :disabled="accBusy" @click="setVerdict(s.id, '不好')">不好</Button>
+              </div>
+              <div v-if="accEvidenceOf(s.id)" class="plp-note plp-muted">已记：{{ accEvidenceOf(s.id) }}</div>
+            </div>
+          </div>
         </Card>
       </div>
 
@@ -592,6 +752,16 @@ interface Overview {
     excerpt: string
     sections: { key: string; title: string; chars: number; text: string }[]
     nextSteps: string[]
+    productAcceptance?: { present: boolean; machine: number; human: number; ok: boolean }
+    slices: {
+      id: string; title: string; what: string; requirement: string; requirementIds: string[]
+      status: string; machine: string[]; human: string[]; activities: string[]; problems: string[]
+    }[]
+    risks: {
+      id: string; kind: 'risk' | 'dependency'; title: string; basis: string; path: string
+      first: string; affects: string[]; problems: string[]
+    }[]
+    validation: { ok: boolean; errors: string[] }
   }
   /** 当前施工卡（批准后从“## 下一步”长出来；项目级唯一） */
   current: { exists: boolean; id: string; title: string; status: string; updated: string }
@@ -600,7 +770,22 @@ interface Overview {
     exists: boolean; path: string; relPath: string; ready: boolean; success: string
     missingSections: string[]; questions: number; duplicates: number; issues: string[]
     questionItems: { id: string; text: string; status: string }[]
+    sectionBodies: Record<string, string>
   }
+  /** 资源日历（2026-12-15 · 用户拍板新建） */
+  resourceCalendar: {
+    exists: boolean; path: string; relPath: string; ready: boolean
+    members: { name: string; role: string; availability: string; note: string }[]
+    bookings: { when: string; member: string; what: string; load: string }[]
+    issues: string[]
+  }
+  /** 验收页（2026-12-15 · 卡 72c9db7d 第四刀） */
+  acceptance: {
+    exists: boolean; path: string; relPath: string
+    entries: Record<string, { sliceId: string; verdict: string; evidence: string; at: string }>
+  }
+  /** 偏差（验收不好 / 施工卡驳回） */
+  deviations: { sliceId: string; kind: 'acceptance' | 'card'; reason: string }[]
   soft: {
     exists: boolean
     path: string
@@ -626,7 +811,7 @@ interface Overview {
   cards: {
     total: number
     byStatus: Record<string, number>
-    items: { id: string; title: string; status: string; priority: string; assignee: string; tags: string[]; updated: string }[]
+    items: { id: string; title: string; status: string; priority: string; assignee: string; tags: string[]; updated: string; sliceIds?: string[] }[]
   }
   activity: {
     total: number
@@ -651,7 +836,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   // 2026-12-13：规划只有一个派单事件；模式由 event 带过去，入口不再各开一条直发路径。
-  (e: 'dispatch-plan', p: { id: string; name?: string; mode?: 'asks' | 'targeted' | 'full' | 'artifact' }): void
+  (e: 'dispatch-plan', p: {
+    id: string; name?: string; mode?: 'asks' | 'targeted' | 'full' | 'artifact'
+    focus?: string; decision?: string; better?: string
+  }): void
   (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
   (e: 'open-questions', deck?: string): void
   (e: 'open-legacy-plan', id: string): void
@@ -714,8 +902,20 @@ const creatingCurrent = ref(false)
 const currentMsg = ref('')
 const error = ref('')
 const exclusionQuery = ref('')
+// 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 + 问题池。
+const reqForm = ref<Record<string, string>>({
+  成功标准: '', 最小成品: '', 机检: '', 人检: '', 不做: '', 预算: '', 来源: '',
+})
+const reqMsg = ref('')
+const reqBusy = ref(false)
+const reqNewQuestion = ref('')
+const reqNewQuestionSource = ref('')
+const resBusy = ref(false)
+// 验收页（2026-12-15）：每个切片的证据输入与结论。
+const accEvidence = ref<Record<string, string>>({})
+const accBusy = ref(false)
 /** 规划页签（2026-12-11 第三条反馈）：默认停在“计划”，不再让整页看起来像问卷。 */
-const tab = ref<'overview' | 'activity' | 'plan' | 'tasks' | 'questions' | 'decisions' | 'assets'>('plan')
+const tab = ref<'overview' | 'activity' | 'requirements' | 'plan' | 'acceptance' | 'tasks' | 'questions' | 'decisions' | 'assets'>('plan')
 const selectedDeck = ref('')
 const showAudit = ref(false)
 const lockExists = ref(false)
@@ -827,6 +1027,8 @@ function assetKindLabel(kind: string): string {
   if (kind === 'memory') return '记忆'
   if (kind === 'lock') return '锁书'
   if (kind === 'template') return '模板'
+  if (kind === 'resource') return '资源'
+  if (kind === 'acceptance') return '验收'
   return kind
 }
 
@@ -868,13 +1070,15 @@ function openActivity(e: any): void {
 const planTabs = computed(() => [
   { id: 'overview', label: '概览', count: 0 },
   { id: 'activity', label: '动态', count: activityTotal.value },
+  { id: 'requirements', label: '需求', count: overview.value?.requirements?.questionItems?.length || 0 },
   { id: 'plan', label: '计划', count: 0 },
+  { id: 'acceptance', label: '验收', count: overview.value?.plan?.slices?.length || 0 },
   { id: 'tasks', label: '任务', count: cardTotal.value },
   { id: 'questions', label: '问卷', count: overview.value?.questionnaires?.pending || 0 },
   { id: 'decisions', label: '决定', count: overview.value?.decisions?.total || 0 },
   { id: 'assets', label: '资料', count: assetsItems.value.length },
 ])
-const planSkeleton = ['目标', '范围', '里程碑', '工作分解', '依赖', '风险', '验收', '下一步']
+const planSkeleton = ['目标', '交付物切片', '风险与依赖', '资源与排期', '下一步']
 
 function statusClass(s: string): string {
   if (s === '完成') return 'is-done'
@@ -993,6 +1197,179 @@ const inlineReadonly = computed(() => !!(deckBrief.value?.approved || deckBrief.
 
 /** 规划产物“## 下一步”里逐行列出的动作（数据层抽好，界面只显示）。 */
 const nextSteps = computed(() => overview.value?.plan.nextSteps || [])
+const planMachineCount = computed(() => (overview.value?.plan.slices || []).reduce((n, s) => n + s.machine.length, 0))
+const planHumanCount = computed(() => (overview.value?.plan.slices || []).reduce((n, s) => n + s.human.length, 0))
+
+/** 开工访谈表单从主进程返回的七节原文回填（只在 load 成功后调用，不覆盖正在输入的内容）。 */
+function fillReqForm(): void {
+  const b = overview.value?.requirements?.sectionBodies || {}
+  reqForm.value = {
+    成功标准: String(b['成功标准'] || ''),
+    最小成品: String(b['最小成品'] || ''),
+    机检: String(b['机检'] || ''),
+    人检: String(b['人检'] || ''),
+    不做: String(b['不做'] || ''),
+    预算: String(b['预算'] || ''),
+    来源: String(b['来源'] || ''),
+  }
+}
+
+function fillAccEvidence(): void {
+  const entries = overview.value?.acceptance?.entries || {}
+  const next: Record<string, string> = {}
+  for (const s of overview.value?.plan?.slices || []) {
+    next[s.id] = String(entries[s.id]?.evidence || accEvidence.value[s.id] || '')
+  }
+  accEvidence.value = next
+}
+
+function verdictOf(sliceId: string): string {
+  return String(overview.value?.acceptance?.entries?.[sliceId]?.verdict || '未验')
+}
+
+function accEvidenceOf(sliceId: string): string {
+  const e = overview.value?.acceptance?.entries?.[sliceId]
+  return e ? `${e.verdict}${e.evidence ? ' · ' + e.evidence : ''}${e.at ? ' · ' + e.at : ''}` : ''
+}
+
+function cardsForSlice(sliceId: string): Overview['cards']['items'] {
+  return (overview.value?.cards?.items || []).filter((c) => (c.sliceIds || []).includes(sliceId))
+}
+
+async function saveRequirements(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || reqBusy.value) return
+  reqBusy.value = true
+  reqMsg.value = ''
+  try {
+    const r: any = await (window as any).tegula?.requirementsSave?.(pid, reqForm.value)
+    if (!r || r.ok === false) {
+      reqMsg.value = String(r?.error || '保存失败')
+      emit('notify', reqMsg.value, 'error')
+    } else {
+      reqMsg.value = `已保存到 ${r.relPath || 'task-data/需求/' + pid + '.md'}`
+      emit('notify', '需求已保存', 'success')
+      await load()
+    }
+  } catch (e: any) {
+    reqMsg.value = '保存失败：' + (e?.message || e)
+    emit('notify', reqMsg.value, 'error')
+  } finally {
+    reqBusy.value = false
+  }
+}
+
+async function addRequirementQuestion(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  const text = reqNewQuestion.value.trim()
+  if (!pid || !text || reqBusy.value) return
+  reqBusy.value = true
+  reqMsg.value = ''
+  try {
+    const r: any = await (window as any).tegula?.requirementsAddQuestion?.(pid, {
+      text, source: reqNewQuestionSource.value.trim(),
+    })
+    if (!r || r.ok === false) {
+      reqMsg.value = String(r?.error || '加问题失败')
+      emit('notify', reqMsg.value, 'error')
+    } else {
+      reqMsg.value = `已加进问题池：${r.id}`
+      reqNewQuestion.value = ''
+      reqNewQuestionSource.value = ''
+      emit('notify', reqMsg.value, 'success')
+      await load()
+    }
+  } catch (e: any) {
+    reqMsg.value = '加问题失败：' + (e?.message || e)
+    emit('notify', reqMsg.value, 'error')
+  } finally {
+    reqBusy.value = false
+  }
+}
+
+async function markQuestion(q: { id: string; text: string }, status: string): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || reqBusy.value) return
+  reqBusy.value = true
+  try {
+    const r: any = await (window as any).tegula?.requirementsSetQuestionStatus?.(pid, q.id, status)
+    if (!r || r.ok === false) emit('notify', String(r?.error || '改状态失败'), 'error')
+    else { emit('notify', `${q.id} 已标为“${status}”`, 'success'); await load() }
+  } catch (e: any) {
+    emit('notify', '改状态失败：' + (e?.message || e), 'error')
+  } finally {
+    reqBusy.value = false
+  }
+}
+
+/** 问题池 → 出卷：不自己编选项，只把 Q 编号与靶子带进同一派单弹窗（费用确认仍在）。 */
+function dispatchQuestion(q: { id: string; text: string }): void {
+  const pid = String(props.project || '').trim()
+  if (!pid) return
+  emit('dispatch-plan', {
+    id: pid,
+    name: props.projectName,
+    mode: 'asks',
+    focus: `${q.id} ${q.text}`,
+    decision: `把 ${q.id} 问清楚：${q.text}`,
+    better: `产出一份能答题的问卷，题面指回 ${q.id}，每题带代价与验收线`,
+  })
+}
+
+/** 闭环（2026-12-15）：把偏差交回规划 —— 让 DSH 重写规划产物，仍然由用户批准。 */
+function dispatchReplan(): void {
+  const pid = String(props.project || '').trim()
+  if (!pid) return
+  const reasons = (overview.value?.deviations || []).map((d) => `- ${d.sliceId} · ${d.reason}`).join('\n')
+  emit('dispatch-plan', {
+    id: pid,
+    name: props.projectName,
+    mode: 'artifact',
+    focus: reasons,
+    decision: '把验收偏差带回规划：重排交付物切片的顺序 / 依赖 / 资源',
+    better: '新规划产物先处理偏差，且仍过交付物切片与风险依赖硬闸',
+  })
+}
+
+async function createResourceCalendar(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || resBusy.value) return
+  resBusy.value = true
+  try {
+    const r: any = await (window as any).tegula?.resourceCalendarCreate?.(pid)
+    if (!r || r.ok === false) {
+      emit('notify', String(r?.error || '新建资源日历失败'), 'error')
+    } else {
+      emit('notify', `已新建资源日历：${r.relPath || 'task-data/资源日历/' + pid + '.md'}`, 'success')
+      await load()
+      if (r.path) void openFile(r.path)
+    }
+  } catch (e: any) {
+    emit('notify', '新建资源日历失败：' + (e?.message || e), 'error')
+  } finally {
+    resBusy.value = false
+  }
+}
+
+async function setVerdict(sliceId: string, verdict: '好' | '不好'): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || accBusy.value) return
+  accBusy.value = true
+  try {
+    const r: any = await (window as any).tegula?.acceptanceSetVerdict?.(
+      pid, sliceId, verdict, String(accEvidence.value[sliceId] || ''),
+    )
+    if (!r || r.ok === false) emit('notify', String(r?.error || '验收记录失败'), 'error')
+    else {
+      emit('notify', `${sliceId} 已记：${verdict}`, 'success')
+      await load()
+    }
+  } catch (e: any) {
+    emit('notify', '验收记录失败：' + (e?.message || e), 'error')
+  } finally {
+    accBusy.value = false
+  }
+}
 
 /**
  * 下一步只有一个。顺序按“卡在哪”算，不按卡片顺序算：
@@ -1025,10 +1402,10 @@ const nextStep = computed(() => {
   }
   // 批准 ≠ 有活干：执行链要落到一张“当前施工卡”上（卡 9325211a 的原话是“到这里已经空白了”）。
   if (!o.current.exists) {
-    if (!nextSteps.value.length) {
-      return { title: '规划已批准，但没有施工卡', why: '规划产物没写可执行的下一步，等于没有入口', action: '看规划', busy: false, run: () => { void openFile(o.plan.path) } }
+    if (!(o.plan.slices || []).length) {
+      return { title: '规划已批准，但没有交付物切片', why: '没有切片不许立卡；先让 DSH 按“## 交付物切片”补', action: '看规划', busy: false, run: () => { void openFile(o.plan.path) } }
     }
-    return { title: '规划已批准，还没有施工卡', why: '下一步已写在规划里；建一张卡才算开始', action: '建当前施工卡', busy: creatingCurrent.value, run: () => { void createCurrent() } }
+    return { title: '规划已批准，还没有施工卡', why: '交付物切片已写在规划里；从第一片未验切片建一张卡才算开始', action: '建当前施工卡', busy: creatingCurrent.value, run: () => { void createCurrent() } }
   }
   return { title: `施工中：${o.current.title}`, why: '当前施工卡就是现在该做的那一件', action: '打开施工卡', busy: false, run: () => { emit('open-task', o.current.id) } }
 })
@@ -1434,6 +1811,8 @@ async function load(): Promise<void> {
       error.value = String(r?.error || '读不到规划状态')
     } else {
       overview.value = r as Overview
+      fillReqForm()
+      fillAccEvidence()
     }
   } catch (e: any) {
     overview.value = null
@@ -1849,6 +2228,42 @@ watch(deckBrief, (b) => {
 .plp-template-main b { font-size: 13px; color: var(--ui-foreground); }
 .plp-template-main .plp-muted { font-size: 11.5px; }
 .plp-template-sections { font-size: 11px; color: var(--ui-muted-foreground); opacity: .85; }
+
+/* 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 + 问题池 */
+.plp-req-form { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ui-border); display: flex; flex-direction: column; gap: 8px; }
+.plp-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--ui-foreground); }
+.plp-ta {
+  width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--ui-border);
+  border-radius: 6px; background: var(--ui-card); color: var(--ui-foreground);
+  font: inherit; font-size: 12.5px; line-height: 1.6; resize: vertical;
+}
+.plp-ta:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -1px; }
+.plp-req-form-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plp-req-add { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.plp-req-add .plp-q-text { flex: 1 1 220px; min-width: 0; }
+
+/* 交付物切片 / 风险与依赖（2026-12-15 · 卡 27d2327f） */
+.plp-slices, .plp-risks, .plp-deviations { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ui-border); display: flex; flex-direction: column; gap: 8px; }
+.plp-slice, .plp-risk {
+  padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: 8px;
+  background: var(--ui-card); display: flex; flex-direction: column; gap: 3px;
+}
+.plp-slice-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.plp-slice-h b { font-size: 13px; color: var(--ui-foreground); }
+.plp-slice-what { font-size: 12.5px; line-height: 1.6; color: var(--ui-foreground); }
+.plp-slice-req { font-size: 12px; line-height: 1.55; color: var(--ui-primary); }
+.plp-slice-line { font-size: 12px; line-height: 1.55; color: var(--ui-muted-foreground); }
+
+/* 资源日历 / 验收页（2026-12-15） */
+.plp-res { margin: 0 0 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.plp-res-list { display: flex; flex-direction: column; gap: 4px; }
+.plp-res-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; line-height: 1.6; }
+.plp-res-row b { color: var(--ui-foreground); }
+.plp-acc-list { display: flex; flex-direction: column; gap: 10px; }
+.plp-acc { padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-card); display: flex; flex-direction: column; gap: 3px; }
+.plp-acc-act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.plp-acc-act .plp-q-text { flex: 1 1 260px; min-width: 0; }
+.plp-acc-card { display: inline-flex; }
 
 @media (max-width: 900px) {
   .plp-grid, .plp-grid-3 { grid-template-columns: 1fr; }

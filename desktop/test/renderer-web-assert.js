@@ -8026,8 +8026,10 @@
       'projects=' + $$('[data-planning-project]').length)
     check('★★ 四块都在：现状包 / 问卷 / 决定 / 已排除',
       !!$('[data-planning-pack]') && !!$('[data-planning-decks]') && !!$('[data-planning-decisions]') && !!$('[data-planning-excluded]'))
-    check('★★ 规划页有完整页签（概览/动态/计划/任务/问卷/决定/资料），默认停在计划',
-      $$('[data-planning-tabs] button').length === 7
+    check('★★ 规划页有完整页签（概览/动态/需求/计划/验收/任务/问卷/决定/资料），默认停在计划',
+      $$('[data-planning-tabs] button').length === 9
+        && $$('[data-planning-tabs] button').some((b) => (b.textContent || '').indexOf('需求') >= 0)
+        && $$('[data-planning-tabs] button').some((b) => (b.textContent || '').indexOf('验收') >= 0)
         && /计划/.test(($('[data-planning-tabs] button.on') || {}).textContent || ''),
       $$('[data-planning-tabs] button').map((b) => (b.textContent || '').trim()).join(' | '))
     // 2026-12-13（施工简报第 1 行）：规划动作按钮从 24px(sm) 对齐到老 .pri/.ghost 的 28px(tool)。
@@ -8081,21 +8083,76 @@
       $$('[data-planning-plan] .plp-sec').length >= 1
         && /把规划页做成项目的主视图/.test(String(($('[data-planning-plan]') || {}).textContent || '')),
       'sections=' + $$('[data-planning-plan] .plp-sec').length)
-    // 2026-12-15（卡 72c9db7d）：需求入口进了规划页 —— 计划与问卷的根，缺它判据悬空。
+    // 2026-12-15（用户拍板）：规划产物改成交付物切片 + 结构化风险依赖。
     {
+      check('★★ 计划页有交付物切片（S-01 + 用户能做什么 + 需求 + 机检 + 人检）',
+        $$('[data-planning-slices] .plp-slice').length === 1
+          && /S-01/.test(String(($('[data-planning-slices]') || {}).textContent || ''))
+          && /用户能做什么|打开方寸规划页/.test(String(($('[data-planning-slices]') || {}).textContent || ''))
+          && /Q-001/.test(String(($('[data-planning-slices]') || {}).textContent || ''))
+          && /机检/.test(String(($('[data-planning-slices]') || {}).textContent || ''))
+          && /人检/.test(String(($('[data-planning-slices]') || {}).textContent || '')),
+        String(($('[data-planning-slices]') || {}).textContent || '').slice(0, 140))
+      check('★★ 计划页有结构化风险与依赖（依据 + 传导路径 + 先处理）',
+        $$('[data-planning-risks] .plp-risk').length === 1
+          && /传导路径/.test(String(($('[data-planning-risks]') || {}).textContent || ''))
+          && /挡住 S-01/.test(String(($('[data-planning-risks]') || {}).textContent || ''))
+          && /先处理/.test(String(($('[data-planning-risks]') || {}).textContent || '')),
+        String(($('[data-planning-risks]') || {}).textContent || '').slice(0, 140))
+      check('★★ 计划页有资源日历（成员 + 可用时间，不是假装有）',
+        !!$('[data-planning-resource-calendar]')
+          && /暮雨/.test(String(($('[data-planning-resource-calendar]') || {}).textContent || ''))
+          && /20:00-23:00/.test(String(($('[data-planning-resource-calendar]') || {}).textContent || '')),
+        String(($('[data-planning-resource-calendar]') || {}).textContent || '').slice(0, 140))
+    }
+    // 2026-12-15（用户拍板 Q-001）：需求入口在规划页“需求”页签，不在计划页。
+    {
+      const reqTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim().indexOf('需求') >= 0)
+      if (reqTab) { reqTab.click(); await sleep(250) }
       const rq = $('[data-planning-requirements]')
       const rqt = String((rq || {}).textContent || '')
-      check('★★ 计划页签有需求入口（成功标准 + 未决问题条数）',
-        !!rq && /需求就绪/.test(rqt) && /未决问题 2 条/.test(rqt) && /成功标准/.test(rqt),
+      check('★★ 需求页签有需求入口（成功标准 + 未决问题条数）',
+        !!reqTab && !!rq && /需求就绪/.test(rqt) && /未决问题 2 条/.test(rqt) && /成功标准/.test(rqt),
         rqt.slice(0, 120))
       check('★★ 需求块给「打开需求」（不是只显示状态）',
         !!rq && Array.prototype.some.call(rq.querySelectorAll('button'), (b) => /打开需求/.test(b.textContent || '')))
-      check('★★ 未决问题逐条列在需求块里（问题池入口，不只给条数）',
+      check('★★ 未决问题逐条列在需求页的问题池里（不只给条数）',
         !!$('[data-planning-req-questions]')
           && $$('[data-planning-req-questions] .plp-req-q').length === 2
           && /Q-001/.test(String(($('[data-planning-req-questions]') || {}).textContent || ''))
           && /入口放哪个页签/.test(String(($('[data-planning-req-questions]') || {}).textContent || '')),
         String(($('[data-planning-req-questions]') || {}).textContent || '').slice(0, 80))
+      check('★★ 需求页有开工访谈表单（七节 + 保存）',
+        !!$('[data-planning-req-form]')
+          && $$('[data-planning-req-form] textarea').length >= 6
+          && Array.prototype.some.call($('[data-planning-req-form]').querySelectorAll('button'), (b) => /保存需求/.test(b.textContent || '')),
+        $$('[data-planning-req-form] textarea').length + ' fields')
+      check('★★ 问题池有“就此出卷”（驱动问卷，不自己编选项）',
+        $$('[data-planning-req-questions] .plp-req-q button').some((b) => /就此出卷/.test(b.textContent || '')))
+      check('★★ 需求页有加问题入口（问题写进池子）',
+        !!$('[data-req-new-question]') && !!$('[data-req-new-source]'))
+      // 回到计划页签，后面的断言仍按计划页看。
+      const backPlan = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '计划')
+      if (backPlan) { backPlan.click(); await sleep(200) }
+    }
+    // 2026-12-15（卡 72c9db7d 第四刀）：验收页 = 产物 + 证据 + 好 / 不好。
+    {
+      const accTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim().indexOf('验收') >= 0)
+      if (accTab) { accTab.click(); await sleep(250) }
+      const acc = $('[data-planning-acceptance]')
+      const accText = String((acc || {}).textContent || '')
+      check('★★ 验收页按切片列出产物 / 证据 / 好-不好',
+        !!accTab && !!acc && $$('[data-acceptance-slice]').length === 1
+          && /S-01/.test(accText) && /机检/.test(accText) && /人检/.test(accText)
+          && $$('[data-acceptance-slice] button').some((b) => (b.textContent || '').trim() === '好')
+          && $$('[data-acceptance-slice] button').some((b) => (b.textContent || '').trim() === '不好'),
+        accText.slice(0, 140))
+      check('★★ 验收页显示施工卡（切片挂回施工卡）',
+        /施工：S-01/.test(accText), accText.slice(0, 160))
+      check('★ 验收页有证据输入框',
+        !!$('[data-acc-evidence="S-01"]'))
+      const backPlan = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '计划')
+      if (backPlan) { backPlan.click(); await sleep(150) }
     }
     check('★★ 动态页签有跨源时间线（日志/卡/决定/问卷）',
       $$('[data-planning-activity] .plp-act').length >= 4

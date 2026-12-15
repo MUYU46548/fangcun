@@ -492,6 +492,16 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 执行链（2026-12-15）：批准后从“## 下一步”建当前施工卡；已有未结卡则返回那张。 */
   planningCurrentTaskCreate: (project: string) => ipcRenderer.invoke('planning:currentTaskCreate', project),
   planningApproveSoft: (project: string) => ipcRenderer.invoke('planning:approveSoft', project),
+  /** 资源日历（2026-12-15）：只落空骨架；成员 / 可用时间由用户填。 */
+  resourceCalendarCreate: (project: string) => ipcRenderer.invoke('planning:resourceCalendarCreate', project),
+  /** 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 / 加问题 / 改问题状态。 */
+  requirementsSave: (project: string, patch: any) => ipcRenderer.invoke('requirements:save', project, patch),
+  requirementsAddQuestion: (project: string, input: any) => ipcRenderer.invoke('requirements:addQuestion', project, input),
+  requirementsSetQuestionStatus: (project: string, id: string, status: string) =>
+    ipcRenderer.invoke('requirements:setQuestionStatus', project, id, status),
+  /** 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。 */
+  acceptanceSetVerdict: (project: string, sliceId: string, verdict: string, evidence: string) =>
+    ipcRenderer.invoke('acceptance:setVerdict', project, sliceId, verdict, evidence),
 
   // Launchpad
   policyGet: (projectId: string) => ipcRenderer.invoke('policy:get', projectId),

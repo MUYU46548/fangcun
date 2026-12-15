@@ -1,7 +1,7 @@
 <!--
   顶部页签“规划”（2026-12-11 重做，用户驳回“项目页自创子页签”后改回这里）
 
-  这一页就是用户要的“规划”页：现状包 → 出题 → 你答 → 决定 / 已排除 → 规划产物 → 批准 → 施工卡。
+  这一页就是用户要的“规划”页：需求 → 现状包 → 出题 → 你答 → 决定 / 已排除 → 规划产物 → 批准 → 施工卡。
   （2026-12-15 用户指正：旧标语“跑判据”不是这条链的一步——判据是每条决定里的字段、由兑现账落状态；
    而且它漏了 12-11 之后真正的产物：规划产物八节 / 批准 / 当前施工卡。）
   项目列表在上，选一个项目，下面就是它的规划状态；不产阶段卡、不新建任务卡。
@@ -12,7 +12,7 @@
     <div class="ph-head">
       <div>
         <h2 class="ph-title">规划</h2>
-        <p class="ph-sub">现状包 → 出题 → 你答 → 决定 / 已排除 → 规划产物 → 批准 → 施工卡</p>
+        <p class="ph-sub">需求 → 现状包 → 出题 → 你答 → 决定 / 已排除 → 规划产物（交付物切片）→ 批准 → 施工卡</p>
       </div>
       <Button size="sm" variant="ghost" :disabled="loading" @click="reload">刷新</Button>
     </div>
@@ -84,7 +84,10 @@ interface Summary {
 
 const props = defineProps<{ projects: ProjectBrief[] }>()
 const emit = defineEmits<{
-  (e: 'dispatch-plan', p: { id: string; name?: string; mode?: 'asks' | 'targeted' | 'full' | 'artifact' }): void
+  (e: 'dispatch-plan', p: {
+    id: string; name?: string; mode?: 'asks' | 'targeted' | 'full' | 'artifact'
+    focus?: string; decision?: string; better?: string
+  }): void
   (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
   (e: 'open-questions', deck?: string): void
   (e: 'open-legacy-plan', id: string): void
