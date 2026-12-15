@@ -43,6 +43,21 @@ function check(name, cond, detail = '') {
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-plan-to-build-'))
 const PLAN_DIR = path.join(TMP, 'task-data', '规划')
 fs.mkdirSync(PLAN_DIR, { recursive: true })
+// 2026-12-15（卡 72c9db7d）：批准现在要求需求文件就绪 —— 夹具补三份七节需求。
+const REQ_DIR = path.join(TMP, 'task-data', '需求')
+fs.mkdirSync(REQ_DIR, { recursive: true })
+for (const id of ['demo', 'demo2', 'demo3']) {
+  fs.writeFileSync(path.join(REQ_DIR, id + '.md'), [
+    '# 需求 · ' + id, '',
+    '## 成功标准', '- 用户看一眼说好', '',
+    '## 最小成品', '- 能打开', '',
+    '## 机检', '- 一条机检', '',
+    '## 人检', '- 截图', '',
+    '## 不做', '- 不做第二套', '',
+    '## 未决问题', '- Q-001 · 入口放哪 · 来源：用户原话 · 状态：待答', '',
+    '## 来源', '- 用户原话', '',
+  ].join('\n'), 'utf8')
+}
 
 const PLAN_BODY = (nextSection) => [
   '# demo',

@@ -136,6 +136,20 @@
 
       <!-- ── 计划 ─────────────────────────────────────────── -->
       <div v-show="tab === 'plan'" class="plp-panel">
+        <!-- 需求入口（2026-12-15 · 卡 72c9db7d）：计划与问卷的根；没有它，判据是悬空的。 -->
+        <Card class="plp-card" data-planning-requirements>
+          <div class="plp-card-h">需求 <span class="plp-muted">{{ overview.requirements.relPath }}</span></div>
+          <div v-if="overview.requirements.exists" class="plp-line">
+            <b>{{ overview.requirements.ready ? '需求就绪' : '需求待补' }}</b>
+            <span class="plp-muted"> · 未决问题 {{ overview.requirements.questions }} 条<template v-if="overview.requirements.duplicates"> · 重复 {{ overview.requirements.duplicates }} 组</template></span>
+            <Button size="tool" variant="ghost" @click="openFile(overview.requirements.path)">打开需求</Button>
+          </div>
+          <div v-else class="plp-line plp-muted">还没有需求文件：{{ overview.requirements.relPath }} —— 先写成功标准 / 最小成品；没有需求的计划不许批准。</div>
+          <div v-if="overview.requirements.success" class="plp-note">成功标准：{{ overview.requirements.success.split('\n')[0] }}</div>
+          <div v-for="(x, i) in overview.requirements.issues" :key="i" class="plp-note plp-err">{{ x }}</div>
+          <div v-if="overview.requirements.exists && overview.requirements.missingSections.length" class="plp-note plp-err">缺节：{{ overview.requirements.missingSections.join(' / ') }}</div>
+        </Card>
+
         <Card class="plp-plan" data-planning-plan>
           <div class="plp-plan-head">
             <div>
@@ -572,6 +586,11 @@ interface Overview {
   }
   /** 当前施工卡（批准后从“## 下一步”长出来；项目级唯一） */
   current: { exists: boolean; id: string; title: string; status: string; updated: string }
+  /** 需求入口（2026-12-15 · 卡 72c9db7d）：计划与问卷的根 */
+  requirements: {
+    exists: boolean; path: string; relPath: string; ready: boolean; success: string
+    missingSections: string[]; questions: number; duplicates: number; issues: string[]
+  }
   soft: {
     exists: boolean
     path: string

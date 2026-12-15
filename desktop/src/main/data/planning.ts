@@ -17,6 +17,8 @@ import * as path from 'path'
 import { getDataDir, getTaskDir, loadTasks, readProjectPaths } from './index'
 // 执行链（2026-12-15 · 卡 7703adbd）：批准后的“当前施工卡”走同一条建卡路径，不另开写口。
 import { createTask } from './tasks'
+// 需求入口（2026-12-15 · 卡 72c9db7d）：规划与问卷都要指回需求，不再悬空。
+import { readRequirements } from './requirements'
 import { listDecks, lockPathOf } from './questionnaires'
 import { listLogs } from '../services/logs'
 import { PROJECT_TEMPLATES } from '../../shared/projectTemplates'
@@ -188,6 +190,18 @@ export interface PlanningOverview {
   plan: PlanningPlan
   /** 当前施工卡（批准后从“## 下一步”长出来；项目级唯一） */
   current: PlanningCurrentTask
+  /** 需求入口（`task-data/需求/<project>.md`）：成功标准 / 最小成品 / 未决问题 —— 计划与问卷的根 */
+  requirements: {
+    exists: boolean
+    path: string
+    relPath: string
+    ready: boolean
+    success: string
+    missingSections: string[]
+    questions: number
+    duplicates: number
+    issues: string[]
+  }
   /** 模型补的软问题（`task-data/现状包/<project>.soft.json`）：未复核不许进卷（B1） */
   soft: PlanningSoft
   decisions: {
@@ -375,6 +389,14 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
       ok: false,
       error: '缺成品验收：规划文档要有“## 成品验收”一节，至少 3 条机检行为（cmd/num/可观察行为）+ 2 条人检（截图/录屏/人工勾选）；源码文本判据不能代替。',
     }
+  }
+  // 2026-12-15（卡 72c9db7d）：没有需求就不许批准 —— 判据悬空时的“批准”是虚假确定性。
+  const rq = readRequirements(project)
+  if (!rq.exists) {
+    return { ok: false, error: `还没有需求文件：task-data/需求/${project}.md —— 先写成功标准 / 最小成品（需求入口）；没有需求的计划不许批准` }
+  }
+  if (rq.issues.length || rq.missingSections.length) {
+    return { ok: false, error: '需求文件机检没过：' + (rq.issues.length ? rq.issues.join('；') : '缺节 ' + rq.missingSections.join(' / ')) }
   }
   const text = readText(file)
   const old = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
@@ -764,6 +786,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     pack: { exists: false, path: '', relPath: '', generatedAt: '', bytes: 0, excerpt: '' },
     plan: { exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '', bytes: 0, excerpt: '', sections: [], nextSteps: [], productAcceptance: emptyProductAcceptance() },
     current: { exists: false, id: '', title: '', status: '', updated: '' },
+    requirements: { exists: false, path: '', relPath: '', ready: false, success: '', missingSections: [], questions: 0, duplicates: 0, issues: [] },
     soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', count: 0, error: '' },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
@@ -791,6 +814,20 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
       pack: readPack(project),
       plan: readPlan(project),
       current: readCurrentBuild(project),
+      requirements: (() => {
+        const rq = readRequirements(project)
+        return {
+          exists: rq.exists,
+          path: rq.path,
+          relPath: rq.relPath,
+          ready: rq.exists && rq.issues.length === 0 && rq.missingSections.length === 0 && !!rq.success,
+          success: rq.success,
+          missingSections: rq.missingSections,
+          questions: rq.questions.length,
+          duplicates: rq.duplicates.length,
+          issues: rq.issues,
+        }
+      })(),
       soft: readSoft(project),
       decisions: {
         total: items.length,

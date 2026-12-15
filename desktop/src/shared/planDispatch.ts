@@ -361,6 +361,7 @@ export function buildArtifactPlanTaskBook(input: PlanDispatchInput): string {
     `1. task-data/现状包/${pid}.md（没有就先跑 python scripts/state-pack.py --project ${pid}）`,
     '2. task-data/决定.md 里属于这个项目的决定；task-data/已排除.md',
     '3. task-data/questionnaires/ 里这个项目已批准的卷与答案',
+    `4. task-data/需求/${pid}.md（需求入口：成功标准 / 最小成品 / 机检 / 人检 / 不做 / 未决问题）—— 规划从它出发；没有需求的计划不许批准`,
     '',
     `写 task-data/规划/${pid}.md，固定八节（没有证据的节写“待确认”，不要编）：`,
     '## 成品验收 / ## 目标 / ## 范围 / ## 里程碑 / ## 工作分解 / ## 依赖 / ## 风险 / ## 下一步',
@@ -368,6 +369,8 @@ export function buildArtifactPlanTaskBook(input: PlanDispatchInput): string {
     '没有成品验收，或机检行为少于 3 条、人检少于 2 条，这份规划不算完成；用户点批准会被拒。源码 `str:` 只能当回归证据，不能冒充成品验收。',
     '要求：里程碑与验收要是可判定的结果；工作分解只到“谁做什么”，不要排期到小时；',
     '把不确定项列进“待确认”；不把像素基线、具体阈值这类战术细节写成耐久承诺。',
+    '需求绑定（2026-12-15 · 卡 72c9db7d）：工作分解 / 里程碑的每一条都要能指回需求文件里的成功标准或未决问题编号（Q-xxx）；',
+    '只写“调研、开会、评审、编写”这类活动、落不到一个可验证的成品切片的，不许写；每片要写清用户能做什么 / 看到什么。',
     '',
     '写完停手，让用户在方寸顶部“规划”页看 / 批准；不要替用户批准，不要执行。',
   ].join('\n')

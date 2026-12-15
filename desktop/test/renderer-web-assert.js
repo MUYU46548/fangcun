@@ -8081,6 +8081,16 @@
       $$('[data-planning-plan] .plp-sec').length >= 1
         && /把规划页做成项目的主视图/.test(String(($('[data-planning-plan]') || {}).textContent || '')),
       'sections=' + $$('[data-planning-plan] .plp-sec').length)
+    // 2026-12-15（卡 72c9db7d）：需求入口进了规划页 —— 计划与问卷的根，缺它判据悬空。
+    {
+      const rq = $('[data-planning-requirements]')
+      const rqt = String((rq || {}).textContent || '')
+      check('★★ 计划页签有需求入口（成功标准 + 未决问题条数）',
+        !!rq && /需求就绪/.test(rqt) && /未决问题 2 条/.test(rqt) && /成功标准/.test(rqt),
+        rqt.slice(0, 120))
+      check('★★ 需求块给「打开需求」（不是只显示状态）',
+        !!rq && Array.prototype.some.call(rq.querySelectorAll('button'), (b) => /打开需求/.test(b.textContent || '')))
+    }
     check('★★ 动态页签有跨源时间线（日志/卡/决定/问卷）',
       $$('[data-planning-activity] .plp-act').length >= 4
         && /进行中的日志/.test(String(($('[data-planning-activity]') || {}).textContent || '')),

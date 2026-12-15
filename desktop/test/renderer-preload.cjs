@@ -3897,6 +3897,18 @@ contextBridge.exposeInMainWorld('tegula', {
           updated: store.planningCurrentTask.updated,
         }
         : { exists: false, id: '', title: '', status: '', updated: '' },
+      // 2026-12-15（卡 72c9db7d）：需求入口 —— demo 有一份七节需求 + 2 条未决问题。
+      requirements: {
+        exists: pid === 'demo',
+        path: 'E:/demo/task-data/需求/demo.md',
+        relPath: 'task-data/需求/demo.md',
+        ready: pid === 'demo',
+        success: pid === 'demo' ? '用户看一眼，说“好”，不用再问' : '',
+        missingSections: [],
+        questions: pid === 'demo' ? 2 : 0,
+        duplicates: 0,
+        issues: [],
+      },
       soft: {
         exists: pid === 'demo',
         path: 'E:/demo/task-data/现状包/demo.soft.json',
