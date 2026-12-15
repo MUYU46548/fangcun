@@ -8055,13 +8055,21 @@
       // S-03 项目管理模板（2026-12-13）：五套骨架 + 套用写盘。
       {
         const tcard = $('[data-planning-templates]')
+        const ttext = String((tcard || {}).textContent || '')
         check('★★ 规划页“资料”有项目模板库（五套）', !!tcard && $$('[data-template]').length === 5,
           'templates=' + $$('[data-template]').length)
+        check('★★ 模板卡展示项目级配置（工作规则 + 技能 + 连接器/专家归 DSH）',
+          /工作规则/.test(ttext) && /技能/.test(ttext) && /连接器 \/ 专家归 DSH/.test(ttext),
+          ttext.slice(0, 160))
         const applyBtn = $('[data-template="prd"] button')
-        if (applyBtn) { applyBtn.click(); await sleep(350) }
-        check('★★ 套用模板 → 写出 task-data/模板/demo/prd.md',
-          /模板\/demo\/prd\.md/.test(String(($('[data-planning-template-msg]') || {}).textContent || '')),
+        if (applyBtn) { applyBtn.click(); await sleep(500) }
+        check('★★ 套用模板 → 写出 task-data/项目配置/demo.md',
+          /项目配置\/demo\.md/.test(String(($('[data-planning-template-msg]') || {}).textContent || '')),
           String((($('[data-planning-template-msg]') || {}).textContent || '')).slice(0, 120))
+        check('★★ 套用后显示已套用模板 + 打开配置',
+          !!$('[data-planning-template-applied]')
+            && /已套用/.test(String(($('[data-planning-template-applied]') || {}).textContent || ''))
+            && Array.prototype.some.call(($('[data-planning-template-applied]') || {}).querySelectorAll?.('button') || [], (b) => /打开配置/.test(b.textContent || '')))
       }
       const planTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '计划')
       if (planTab) { planTab.click(); await sleep(250) }

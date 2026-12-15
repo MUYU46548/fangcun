@@ -3818,11 +3818,20 @@ contextBridge.exposeInMainWorld('tegula', {
     const pid = String(project || '')
     const tid = String(templateId || '')
     rec('templateApply', [pid, tid])
+    if (pid === 'demo') {
+      store.planningTemplateConfig = {
+        id: tid, name: tid === 'research' ? '市场调研与竞品分析' : '产品需求全流程',
+        summary: tid === 'research' ? '深度调研、竞品拆解、报告评审' : '从需求规划、PRD 到研发测试验收',
+        workRules: ['模板带来的工作规则'], skills: ['fangcun-bridge'],
+      }
+    }
     return {
       ok: true,
-      path: 'E:/demo/task-data/模板/' + pid + '/' + tid + '.md',
-      relPath: '模板/' + pid + '/' + tid + '.md',
+      path: 'E:/demo/task-data/项目配置/' + pid + '.md',
+      relPath: '项目配置/' + pid + '.md',
       title: tid,
+      templateId: tid,
+      ...(tid === 'research' ? { competitorTaskPath: 'E:/demo/task-data/competitors/demo/采集任务单-2026-12-15.md', competitorsPreset: true } : {}),
     }
   },
   planningApprove: (project) => {
@@ -3982,6 +3991,19 @@ contextBridge.exposeInMainWorld('tegula', {
         } : {},
       },
       deviations: [],
+      projectConfig: (() => {
+        const ap = store.planningTemplateConfig
+        if (pid === 'demo' && ap) {
+          return {
+            exists: true,
+            path: 'E:/demo/task-data/项目配置/demo.md',
+            relPath: 'task-data/项目配置/demo.md',
+            templateId: ap.id, templateName: ap.name, summary: ap.summary,
+            workRules: ap.workRules || [], skills: ap.skills || [],
+          }
+        }
+        return { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] }
+      })(),
       soft: {
         exists: pid === 'demo',
         path: 'E:/demo/task-data/现状包/demo.soft.json',

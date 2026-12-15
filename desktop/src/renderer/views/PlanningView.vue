@@ -682,7 +682,7 @@
             <div class="plp-note">issue → position → argument 三层；issue 可嵌套。只读，不做图。</div>
           </Card>
 
-          <!-- S-03 项目管理模板（2026-12-13）：五套骨架，套用只写 task-data/模板/；已存在不覆盖。 -->
+          <!-- 项目模板（2026-12-15 · 卡 299b3560）：项目级配置，不是静态文档；连接器/专家归 DSH。 -->
           <Card class="plp-card" data-planning-templates>
             <div class="plp-card-h">项目模板<span class="plp-muted">{{ PROJECT_TEMPLATES.length }} 套</span></div>
             <div class="plp-template-list">
@@ -690,16 +690,24 @@
                 <div class="plp-template-main">
                   <b>{{ t.name }}</b>
                   <span class="plp-muted">{{ t.summary }}</span>
-                  <span class="plp-template-sections">{{ t.sections.map((s) => s.title).join(' / ') }}</span>
+                  <span class="plp-template-sections">工作规则：{{ t.workRules.join('；') }}</span>
+                  <span class="plp-template-sections">技能：{{ t.skills.join(' / ') }} · 连接器 / 专家归 DSH</span>
                 </div>
-                <Button size="tool" variant="ghost" :disabled="templateBusy === t.id" @click="applyTemplate(t)">{{ templateBusy === t.id ? '写入中…' : '套用' }}</Button>
+                <Button size="tool" variant="ghost"
+                  :disabled="templateBusy === t.id || overview.projectConfig.exists"
+                  @click="applyTemplate(t)">{{ templateBusy === t.id ? '写入中…' : (overview.projectConfig.exists && overview.projectConfig.templateId === t.id ? '已套用' : '套用') }}</Button>
               </div>
+            </div>
+            <div v-if="overview.projectConfig.exists" class="plp-note" data-planning-template-applied>
+              已套用：{{ overview.projectConfig.templateName || overview.projectConfig.templateId }}
+              <span class="plp-muted"> · {{ overview.projectConfig.relPath }}</span>
+              <Button size="tool" variant="ghost" @click="openFile(overview.projectConfig.path)">打开配置</Button>
             </div>
             <div v-if="templateMsg" class="plp-note" data-planning-template-msg>
               {{ templateMsg }}
               <Button v-if="templateLast" size="tool" variant="ghost" @click="openFile(templateLast)">打开</Button>
             </div>
-            <div class="plp-note">套用只写 <code>task-data/模板/{{ project }}/&lt;模板&gt;.md</code>，不改项目仓库；已存在不覆盖。</div>
+            <div class="plp-note">套用写 <code>task-data/项目配置/{{ project }}.md</code>（工作规则 + 技能）；连接器 / 专家归 DSH；市场调研模板还会预置竞品并生成采集任务单；不改项目仓库，已套用不覆盖。</div>
           </Card>
 
           <Card class="plp-card">
@@ -786,6 +794,11 @@ interface Overview {
   }
   /** 偏差（验收不好 / 施工卡驳回） */
   deviations: { sliceId: string; kind: 'acceptance' | 'card'; reason: string }[]
+  /** 项目模板配置（工作规则 / 技能；连接器 / 专家归 DSH） */
+  projectConfig: {
+    exists: boolean; path: string; relPath: string; templateId: string; templateName: string
+    summary: string; workRules: string[]; skills: string[]
+  }
   soft: {
     exists: boolean
     path: string
@@ -879,9 +892,10 @@ async function applyTemplate(t: ProjectTemplate): Promise<void> {
   try {
     const r: any = await (window as any).tegula?.templateApply?.(pid, t.id)
     if (r?.ok) {
-      templateMsg.value = `已写到 ${r.relPath}`
+      templateMsg.value = `已写到 ${r.relPath}${r.competitorTaskPath ? '；已生成竞品采集任务单' : ''}`
       templateLast.value = String(r.path || '')
-      emit('notify', `模板已写到 ${r.relPath}`, 'success')
+      emit('notify', `项目配置已写到 ${r.relPath}`, 'success')
+      await load()
     } else {
       templateMsg.value = String(r?.error || '套用失败')
       emit('notify', templateMsg.value, 'error')
@@ -1029,6 +1043,8 @@ function assetKindLabel(kind: string): string {
   if (kind === 'template') return '模板'
   if (kind === 'resource') return '资源'
   if (kind === 'acceptance') return '验收'
+  if (kind === 'projectConfig') return '项目配置'
+  if (kind === 'competitor') return '竞品'
   return kind
 }
 

@@ -50,6 +50,7 @@ import { describeDispatchDelivery, shouldMarkLogRunning } from '../../shared/dis
 // 2026-12-06：落盘那一刻就登记 file→logId —— 主进程看门狗据此在文件消失后 1~2 秒内翻状态，
 // 不依赖某次轮询刚好看见它（插件秒级取走时，快照里可能从没出现过这份文件）。
 import { notePrunedDispatch, noteDispatchedFile } from './dispatchTakeover'
+import { renderProjectConfigForDispatch } from '../data/projectTemplates'
 // 开工前安全闸（2026-11-29 · 卡 真实项目开工前安全闸）：派工流程里自动跑，不再靠人记得
 import { preflightProject, preflightDispatchBlockText, type PreflightResult } from './preflightProject'
 // 写前快照（2026-11-29 · 同一张卡判据 #3）：非 git 项目/数据根不能被 agent 空手改
@@ -1498,7 +1499,10 @@ export function dispatchMessageToDsh(
     const p = path.join(dir, `dispatch-${String(r.projectId)}-${stamp}.md`)
     // 2026-12-05：规划派单 = 任务书 + 硬证据包 + 上下文包。证据包只在 plan 上，work 不塞。
     const evidence = kind === 'plan' ? buildPlanEvidence(String(r.projectId)) : ''
-    const head = [pre, evidence].filter(Boolean).join('\n\n')
+    // 2026-12-15（卡 299b3560）：项目模板配置（工作规则 / 技能 / DSH 归属）随任务书下发；
+    // 没有套过模板的项目返回空串，老行为逐字不变。
+    const projectConfig = renderProjectConfigForDispatch(String(r.projectId))
+    const head = [pre, projectConfig, evidence].filter(Boolean).join('\n\n')
     const baseText = head ? `${head}\n\n---\n\n${String(r.text)}` : String(r.text)
     // 2026-11-29：任务书里要改的文件，如果工作区里已有未提交改动（通常是另一个 agent 的活），
     // 在任务书开头点名，别让第二个人 `git add -A` 把别人的改动一起带走。

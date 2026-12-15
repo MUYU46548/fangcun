@@ -1162,6 +1162,127 @@ export function updateProjectFields(
   return { ok: true, before, changed }
 }
 
+// ── 项目竞品预置（2026-12-15 · 卡 299b3560）─────────────────────────────
+export interface ProjectCompetitorInput {
+  name: string
+  url?: string
+  focus?: string
+}
+
+/**
+ * 改写 registry.yaml 里一个项目的 `competitors:` 段。
+ *
+ * 只用文本块替换：顶部注释、字段顺序、其他项目逐字节保留；写前解析校验
+ * （项目数不变 + 竞品读回一致），任何一步不满足就放弃写入。
+ * 只允许项目模板预置待填槽位，不替用户编真实竞品名。
+ */
+export function updateProjectCompetitors(
+  id: string,
+  competitors: ProjectCompetitorInput[],
+): { ok: boolean; error?: string; before?: { name: string; url: string; focus: string }[]; changed?: boolean } {
+  const pid = String(id || '').trim()
+  if (!pid) return { ok: false, error: '项目 ID 不能为空' }
+  if (!/^[A-Za-z0-9._-]+$/.test(pid)) return { ok: false, error: '项目 ID 含非法字符' }
+  if (!Array.isArray(competitors)) return { ok: false, error: '竞品必须是数组' }
+  const list = competitors.map((c) => ({
+    name: String(c?.name || '').trim(),
+    url: String(c?.url || '').trim(),
+    focus: String(c?.focus || '').trim(),
+  }))
+  if (list.some((c) => !c.name)) return { ok: false, error: '每条竞品都必须有 name' }
+  if (list.length > 50) return { ok: false, error: '竞品最多 50 条' }
+
+  if (!fs.existsSync(REGISTRY_PATH)) return { ok: false, error: '找不到 registry.yaml' }
+  const content = fs.readFileSync(REGISTRY_PATH, 'utf-8')
+  let parsed: any
+  try {
+    parsed = yaml.load(content)
+  } catch (e) {
+    return { ok: false, error: `registry.yaml 解析失败：${(e as Error).message}` }
+  }
+  const beforeP = Array.isArray(parsed?.projects) ? parsed.projects : []
+  const beforeR = Array.isArray(parsed?.released) ? parsed.released : []
+  const total = beforeP.length + beforeR.length
+  const proj = [...beforeP, ...beforeR].find((p: any) => String(p?.id) === pid)
+  if (!proj) return { ok: false, error: `registry.yaml 里没有项目“${pid}”` }
+  const before = Array.isArray(proj.competitors)
+    ? proj.competitors.map((c: any) => ({
+      name: String(c?.name || '').trim(),
+      url: String(c?.url || '').trim(),
+      focus: String(c?.focus || '').trim(),
+    })).filter((c: any) => c.name)
+    : []
+
+  const lines = content.split(/\r?\n/)
+  const loc = locateProjectBlock(lines, pid)
+  if (!loc) return { ok: false, error: `定位不到项目“${pid}”的文本块（未做任何修改）` }
+  const fieldIndent = ' '.repeat(loc.indent + 2)
+  const reComp = new RegExp(`^\\s{${loc.indent + 2}}competitors\\s*:`)
+  const generated: string[] = []
+  if (list.length === 0) {
+    generated.push(`${fieldIndent}competitors: []`)
+  } else {
+    generated.push(`${fieldIndent}competitors:`)
+    for (const c of list) {
+      generated.push(`${fieldIndent}  - name: ${yamlScalar(c.name)}`)
+      generated.push(`${fieldIndent}    url: ${yamlScalar(c.url)}`)
+      generated.push(`${fieldIndent}    focus: ${yamlScalar(c.focus)}`)
+    }
+  }
+
+  const out = lines.slice()
+  let idx = -1
+  for (let i = loc.start; i < loc.end; i++) {
+    if (reComp.test(out[i])) { idx = i; break }
+  }
+  if (idx >= 0) {
+    let end = idx + 1
+    while (end < loc.end) {
+      const l = out[end]
+      if (!l.trim()) { end++; continue }
+      const li = (l.match(/^\s*/) || [''])[0].length
+      if (li <= loc.indent + 2) break
+      end++
+    }
+    out.splice(idx, end - idx, ...generated)
+  } else {
+    let at = loc.end - 1
+    while (at > loc.start && !out[at].trim()) at--
+    out.splice(at + 1, 0, ...generated)
+  }
+  const next = out.join('\n')
+
+  try {
+    const check = yaml.load(next) as any
+    const afterP = Array.isArray(check?.projects) ? check.projects : []
+    const afterR = Array.isArray(check?.released) ? check.released : []
+    if (afterP.length + afterR.length !== total) {
+      return { ok: false, error: '写入校验失败：项目数变了，已放弃写入' }
+    }
+    const p2 = [...afterP, ...afterR].find((p: any) => String(p?.id) === pid)
+    if (!p2) return { ok: false, error: '写入校验失败：项目不见了，已放弃写入' }
+    const got = Array.isArray(p2.competitors)
+      ? p2.competitors.map((c: any) => ({
+        name: String(c?.name || '').trim(),
+        url: String(c?.url || '').trim(),
+        focus: String(c?.focus || '').trim(),
+      })).filter((c: any) => c.name)
+      : []
+    if (JSON.stringify(got) !== JSON.stringify(list)) {
+      return { ok: false, error: '写入校验失败：竞品读回值对不上，已放弃写入' }
+    }
+  } catch (e) {
+    return { ok: false, error: `写入内容无法解析，已放弃：${(e as Error).message}` }
+  }
+
+  const changed = JSON.stringify(before) !== JSON.stringify(list)
+  if (changed) {
+    atomicWrite(REGISTRY_PATH, next)
+    logActivity('-', 'registry_update_competitors', `${pid}: ${list.length} 条`)
+  }
+  return { ok: true, before, changed }
+}
+
 export function parseTask(filePath: string): Task | null {
   if (!fs.existsSync(filePath)) return null
 

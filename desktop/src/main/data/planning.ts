@@ -23,7 +23,7 @@ import { readResourceCalendar } from './resourceCalendar'
 import { readAcceptance } from './acceptance'
 import { listDecks, lockPathOf, readDeckText } from './questionnaires'
 import { listLogs } from '../services/logs'
-import { PROJECT_TEMPLATES } from '../../shared/projectTemplates'
+import { readProjectConfig } from './projectTemplates'
 import {
   extractPlanNextSteps, parsePlanArtifact, validatePlanArtifact,
   type PlanRiskEntry, type PlanSlice,
@@ -183,7 +183,7 @@ export interface PlanningActivity {
 
 /** 资产（工作台第二块）：项目里真有文件可打开的东西；不存在也列出来，标“未生成”。 */
 export interface PlanningAsset {
-  kind: 'repo' | 'pack' | 'plan' | 'decisions' | 'exclusions' | 'memory' | 'lock' | 'legacy' | 'template' | 'resource' | 'acceptance'
+  kind: 'repo' | 'pack' | 'plan' | 'decisions' | 'exclusions' | 'memory' | 'lock' | 'legacy' | 'template' | 'resource' | 'acceptance' | 'projectConfig' | 'competitor'
   label: string
   path: string
   relPath: string
@@ -255,6 +255,17 @@ export interface PlanningOverview {
   }
   /** 偏差：验收不好 / 施工卡驳回；有偏差就可以让 DSH 提议重排（仍由用户批准）。 */
   deviations: PlanningDeviation[]
+  /** 项目模板配置（`task-data/项目配置/<project>.md`）：工作规则 / 技能 / 连接器与专家归 DSH。 */
+  projectConfig: {
+    exists: boolean
+    path: string
+    relPath: string
+    templateId: string
+    templateName: string
+    summary: string
+    workRules: string[]
+    skills: string[]
+  }
   /** 模型补的软问题（`task-data/现状包/<project>.soft.json`）：未复核不许进卷（B1） */
   soft: PlanningSoft
   decisions: {
@@ -820,13 +831,26 @@ function readAssets(project: string, decks: PlanningOverview['questionnaires']['
   items.push(statAsset('decisions', '决定.md', path.join(taskDir, '决定.md'), 'task-data/决定.md'))
   items.push(statAsset('exclusions', '已排除.md', path.join(taskDir, '已排除.md'), 'task-data/已排除.md'))
   items.push(statAsset('memory', '项目记忆', path.join(dataRoot, 'memory', 'projects', project + '.md'), 'memory/projects/' + project + '.md'))
-  // S-03：已套用的项目模板（`task-data/模板/<项目>/<模板>.md`）—— 只列真存在的，
-  // 不把五套全列成“未生成”，那样资料页会多五条噪音。
-  for (const t of PROJECT_TEMPLATES) {
-    const p = path.join(taskDir, '模板', project, t.id + '.md')
-    const a = statAsset('template', '模板 · ' + t.name, p, 'task-data/模板/' + project + '/' + t.id + '.md')
-    if (a.exists) items.push(a)
+  // 2026-12-15（卡 299b3560）：项目模板 = 项目级配置，只列真存在的那一份。
+  const cfg = readProjectConfig(project)
+  if (cfg.exists) {
+    items.push(statAsset('projectConfig', '项目模板配置', cfg.path, 'task-data/' + cfg.relPath))
   }
+  // 2026-12-15（卡 299b3560）：竞品采集任务单 / 结果也进项目资料，调查结果不用人手工搬。
+  try {
+    const cdir = path.join(taskDir, 'competitors', project)
+    if (fs.existsSync(cdir)) {
+      for (const f of fs.readdirSync(cdir).filter((x) => /\.md$/i.test(x)).sort()) {
+        const isTask = f.startsWith('采集任务单')
+        items.push(statAsset(
+          'competitor',
+          (isTask ? '竞品采集任务单 · ' : '竞品采集结果 · ') + f,
+          path.join(cdir, f),
+          `task-data/competitors/${project}/${f}`,
+        ))
+      }
+    }
+  } catch { /* 竞品目录读不到不影响其他资料 */ }
   for (const d of decks) {
     if (!d.approved || !d.deck) continue
     const p = lockPathOf(d.deck)
@@ -849,6 +873,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     resourceCalendar: { exists: false, path: '', relPath: '', ready: false, members: [], bookings: [], issues: [] },
     acceptance: { exists: false, path: '', relPath: '', entries: {} },
     deviations: [],
+    projectConfig: { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] },
     soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', count: 0, error: '' },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
@@ -872,6 +897,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     const questionnaires = readDecks(project)
     const plan = readPlan(project)
     const acc = readAcceptance(project)
+    const cfg = readProjectConfig(project)
     const deviations: PlanningDeviation[] = []
     for (const s of plan.slices) {
       const hit = acc.entries[s.id]
@@ -941,6 +967,11 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
       })(),
       acceptance: { exists: acc.exists, path: acc.path, relPath: acc.relPath, entries: acc.entries },
       deviations,
+      projectConfig: {
+        exists: cfg.exists, path: cfg.path, relPath: cfg.relPath,
+        templateId: cfg.templateId, templateName: cfg.templateName, summary: cfg.summary,
+        workRules: cfg.workRules, skills: cfg.skills,
+      },
       soft: readSoft(project),
       decisions: {
         total: items.length,

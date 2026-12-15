@@ -87,6 +87,11 @@ const TIMER_ALLOW = {
   'desktop/src/main/services/dispatchTakeover.ts':
     '2026-12-10：派单看门狗（1.5s）—— 不是通知；盯队列文件被取走 → 日志标「进行中」。'
     + '要秒级、与 notifier 的 60s 通知扫描不是一件事；本文件零 pushNotification',
+  // 2026-12-15 补：MCP 管道健康检查（15s）—— 不是通知；盯 named pipe 还在不在听，
+  // 没在听就重绑。本文件零 pushNotification；并进 notifier 会让 MCP 掉线要等 60s 才重绑。
+  'desktop/src/main/mcp/socket-server.ts':
+    '2026-12-15：MCP 管道健康检查（15s）—— 不是通知；探 named pipe 是否还在听，没听就重绑。'
+    + '本文件零 pushNotification；并进 notifier 的 60s 扫描会让掉线等更久',
 }
 const intervals = mainTs
   .filter((p) => /setInterval\s*\(/.test(fs.readFileSync(p, 'utf-8')))
