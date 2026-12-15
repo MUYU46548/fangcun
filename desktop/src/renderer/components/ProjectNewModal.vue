@@ -15,24 +15,8 @@
       <input v-model="ctl.projForm.repo" placeholder="E:/CODE/CangKu/xxx（项目仓库根目录：派活定位、读文档都从这儿找）" />
       <label>说明</label>
       <input v-model="ctl.projForm.description" data-proj-field="description" placeholder="一句话说明（可选）" />
-      <label>从模板创建 <span class="hint-inline">可选；选中后登记时自动写骨架</span></label>
-      <div class="proj-tpl-grid">
-        <button
-          v-for="t in PROJECT_TEMPLATES"
-          :key="t.id"
-          type="button"
-          class="proj-tpl"
-          :class="{ on: ctl.projForm.templateId === t.id }"
-          :data-proj-template="t.id"
-          @click="ctl.pickProjectTemplate(t)"
-        >
-          <b>{{ t.name }}</b>
-          <span>{{ t.summary }}</span>
-        </button>
-      </div>
-      <div v-if="selectedTemplate" class="hint" data-proj-template-preview>
-        骨架：{{ selectedTemplate.sections.map((s) => s.title).join(' / ') }}
-      </div>
+      <!-- 2026-12-15（用户）：“这玩意应该进项目规划里，怎么变成新建项目的一部分了？”
+           五套项目管理模板已搬回规划页（资料 → 项目模板）；新建项目只登记项目本身。 -->
       <div class="hint">
         项目登记进 <code>registry.yaml</code>。写入前会自校验（内容可解析 · 项目数 +1 · 新 ID 可见），
         任一不满足即放弃写入；文件原有注释与字段原样保留。
@@ -46,26 +30,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { PROJECT_TEMPLATES } from '../../shared/projectTemplates'
-
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
-const selectedTemplate = computed(() => PROJECT_TEMPLATES.find((t) => t.id === ctl.projForm?.templateId) || null)
 /** 拆分守卫反查锚点 */
 const projCtl = ctl
 </script>
-
-<style scoped>
-.hint-inline { font-size: 11px; font-weight: 400; color: var(--ui-muted-foreground); }
-.proj-tpl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0 8px; }
-.proj-tpl {
-  display: flex; flex-direction: column; gap: 2px; padding: 8px; text-align: left;
-  border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-card); cursor: pointer;
-}
-.proj-tpl:hover { background: var(--ui-accent); }
-.proj-tpl.on { border-color: var(--ui-primary); box-shadow: inset 0 0 0 1px var(--ui-primary); }
-.proj-tpl b { font-size: 12.5px; color: var(--ui-foreground); }
-.proj-tpl span { font-size: 11px; color: var(--ui-muted-foreground); }
-@media (max-width: 640px) { .proj-tpl-grid { grid-template-columns: 1fr; } }
-</style>

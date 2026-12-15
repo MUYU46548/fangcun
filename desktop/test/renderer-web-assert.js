@@ -2755,18 +2755,23 @@
         check('★ 点“新建项目”→ 弹出的是新建项目弹窗（不是新建任务）',
           !!modal && (modal.textContent || '').indexOf('项目 ID') >= 0,
           modal ? (modal.textContent || '').slice(0, 50) : '(没有弹窗)')
-        // S-03：新建项目弹窗接五套模板；选一套预填名称/说明并给骨架预览。
-        check('★★ 新建项目弹窗有“从模板创建”五套', !!modal && $$('[data-proj-template]').length === 5,
+        // 2026-12-15（用户：“这玩意应该进项目规划里，怎么变成新建项目的一部分了？”）：
+        // 新建项目弹窗**不该**再出现那五套项目管理模板（它们属于规划页 → 资料 → 项目模板）。
+        check('★★ 新建项目弹窗不再混入规划模板（五套模板属于规划页）',
+          !!modal && $$('[data-proj-template]').length === 0 && !$('[data-proj-template-preview]'),
           'templates=' + $$('[data-proj-template]').length)
-        const tpl = modal ? modal.querySelector('[data-proj-template="prd"]') : null
-        if (tpl) { tpl.click(); await sleep(250) }
         const nameInput = modal ? modal.querySelector('[data-proj-field="name"]') : null
         const descInput = modal ? modal.querySelector('[data-proj-field="description"]') : null
-        check('★★ 选模板 → 预填名称/说明，并给出骨架预览',
-          !!nameInput && nameInput.value === '产品需求全流程'
-            && !!descInput && descInput.value.indexOf('从需求规划') >= 0
-            && /目标与成功标准/.test(String(($('[data-proj-template-preview]') || {}).textContent || '')),
-          'name=' + (nameInput ? nameInput.value : '(none)') + ' preview=' + String((($('[data-proj-template-preview]') || {}).textContent || '')).slice(0, 80))
+        if (nameInput) { nameInput.value = '演示新项目'; nameInput.dispatchEvent(new Event('input', { bubbles: true })) }
+        check('★ 新建项目弹窗仍是登记表单（ID / 名称 / 仓库 / 说明 四格都在）',
+          !!$('#proj-new-modal [data-proj-field="id"]') && !!$('#proj-new-modal [data-proj-field="name"]')
+            && !!$('#proj-new-modal [data-proj-field="description"]')
+            && !!($('#proj-new-modal input[placeholder*="仓库"]')),
+          'id=' + !!$('#proj-new-modal [data-proj-field="id"]'))
+        check('★ 名称/说明输入仍可用（没被删成死表单）',
+          !!nameInput && nameInput.value === '演示新项目'
+            && !!descInput && descInput.value === '',
+          'name=' + (nameInput ? nameInput.value : '(none)'))
         const cancel = modal ? Array.prototype.slice.call(modal.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '取消') : null
         // 选过模板后表单是脏的；取消会走 confirm，测试里显式放行，避免原生对话框卡住无头页。
         const origConfirm = window.confirm

@@ -957,7 +957,6 @@ import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick, provi
 //   （`[ \t]` 不跨行），多行花括号写法它抓不到名字 → 把 parseCalDate 判成“调用了但未定义”。
 import { parseCalDate, calISO, dayStart, addDays, rangeLabel, shiftRange } from './calendar'
 import { toPlain } from '../shared/plain'
-import type { ProjectTemplate } from '../shared/projectTemplates'
 // 2026-12-05（卡 `续作单上下文再精简…703cee59`）：日志续作单的正文规则（纯函数，可机判）
 import { buildLogDispatchMessage } from '../shared/logDispatchMessage'
 // UI 基座 Button（2026-11-17 A1）：老 .ghost 的默认档 = size "tool"（28/8/12px/内距 14）
@@ -3154,7 +3153,9 @@ const migrateCtl = reactive({
 const migrateBusy = ref(false)
 
 // ── 新建规划 / 新建项目（替代 Electron 未实现的 window.prompt） ────────
-const projForm = ref<{ id: string; name: string; repo: string; description: string; templateId: string } | null>(null)
+// 2026-12-15（用户：“这玩意应该进项目规划里，怎么变成新建项目的一部分了？”）：
+// 新建项目只登记项目本身；S-03 的五套项目管理模板是**规划**侧的东西，已从弹窗与登记流程移除。
+const projForm = ref<{ id: string; name: string; repo: string; description: string } | null>(null)
 const projCreating = ref(false)
 
 /**
@@ -8230,16 +8231,8 @@ async function decideDp(dp: any, choice: string) {
  * prompt 在 Electron 里直接抛错（连提示都弹不出来），而且功能本来就没实现。
  */
 function openNewProject() {
-  projForm.value = { id: '', name: '', repo: '', description: '', templateId: '' }
+  projForm.value = { id: '', name: '', repo: '', description: '' }
   projGuard.open(projForm.value)
-}
-
-/** S-03：选模板只预填名称/说明；ID 与仓库仍由用户填，不替用户起名。 */
-function pickProjectTemplate(t: ProjectTemplate): void {
-  if (!projForm.value) return
-  projForm.value.templateId = t.id
-  projForm.value.name = t.name
-  projForm.value.description = t.summary
 }
 
 async function confirmNewProject() {
@@ -8258,15 +8251,7 @@ async function confirmNewProject() {
       description: f.description.trim(),
     })
     if (r && r.ok) {
-      // S-03：选了模板就顺手写一份骨架；写失败不撤销项目，只把原因说清楚。
-      let tplMsg = ''
-      let tplWarn = false
-      if (f.templateId) {
-        const tr: any = await window.tegula.templateApply(f.id.trim(), f.templateId)
-        if (tr && tr.ok) tplMsg = `；模板骨架已写到 ${tr.relPath}`
-        else { tplMsg = `；模板未写：${(tr && tr.error) || '未知错误'}`; tplWarn = true }
-      }
-      showToast('项目已登记' + tplMsg + '。它现在还没有任务卡、文件夹 30 天内也没有提交，所以默认不会出现在“在途一屏”—— 想在屏上看到它，去“⚙ 显示设置”放宽门槛，或改成“手动指定”勾上它', tplWarn ? 'info' : 'success')
+      showToast('项目已登记。它现在还没有任务卡、文件夹 30 天内也没有提交，所以默认不会出现在“在途一屏”—— 想在屏上看到它，去“⚙ 显示设置”放宽门槛，或改成“手动指定”勾上它', 'success')
       projForm.value = null
       await loadAll()
       // 2026-10-05 用户“添加完项目刷新几遍根本看不到”：项目列表刷新了，但这一屏的数据
@@ -9374,7 +9359,7 @@ const smapCtl = reactive({
 const projCtl = reactive({
   get projForm() { return projForm.value },
   get projCreating() { return projCreating.value },
-  closeProjForm, confirmNewProject, pickProjectTemplate,
+    closeProjForm, confirmNewProject,
 })
 
 /** 文档拆卡（2026-11-20 D-150：只写 DSH 派单，不再调模型通道） */
