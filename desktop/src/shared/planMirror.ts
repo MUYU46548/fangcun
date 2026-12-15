@@ -40,7 +40,9 @@ export interface MirrorPair {
  */
 function takeSection(body: string, names: string[]): { text: string; heading: string } {
   for (const nm of names) {
-    const re = new RegExp('^##[ \\t]*' + nm + '[ \\t]*$', 'm')
+    // 标题允许带括号注释：`## 方案（未开工，先定形态）` / `## 结果记录（2026-12-15）`
+    // 都还是同一段；`## 方案与取舍` 这种不是（没有括号）。
+    const re = new RegExp('^##[ \\t]*' + nm + '(?:[ \\t]*[（(].*[）)])?[ \\t]*$', 'm')
     const m = re.exec(body)
     if (!m) continue
     const start = m.index + m[0].length
@@ -54,10 +56,12 @@ function takeSection(body: string, names: string[]): { text: string; heading: st
 
 /**
  * 方案侧认的名字。历史上三种写法都出现过（`## 方案` 最多，另有 `## 计划` / `## 做法`）。
+ * 2026-12-15 补 `## 开工拷问`：新卡把“依据 / 最小改动 / 判据 / 反例 / 替代”写在这一节，
+ * 对规划输入比旧 `## 方案` 更有用；旧卡仍优先取 `## 方案`。
  * ⚠ 顺序有意义：先精确匹配 `方案`，再退到别名 —— 一张卡同时有 `## 方案` 和 `## 做法` 时，
  *    `方案` 才是那张卡的正式计划段。
  */
-const PLAN_NAMES = ['方案', '计划', '做法']
+const PLAN_NAMES = ['方案', '计划', '做法', '开工拷问']
 
 /**
  * 结果侧认的名字。`结果记录` 是 frontmatter 同名字段在正文里的镜像，
