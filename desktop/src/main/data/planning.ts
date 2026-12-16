@@ -702,7 +702,11 @@ export function createCurrentTask(rawProject: string): {
   const notDo = notDoSection
     ? notDoSection.text.split('\n').map((l) => l.trim().replace(/^[-*+]\s+/, '')).filter(Boolean)
     : acc.notDo
-  const slice = slices.find((s) => s.status !== '被验') || slices[0]
+  // 2026-12-16（卡 6e59cfb7）：被验 = 用户验收通过；全被验时不能回头再拿第一片建卡。
+  const slice = slices.find((s) => s.status !== '被验')
+  if (!slice) {
+    return { ok: false, error: '规划里的交付物切片都已经标为“被验”——没有可施工的切片；有新的切片再建当前施工卡' }
+  }
   const first = `${slice.id} · ${slice.title}`
   const title = `施工：${first}`.slice(0, 60)
   const lines: string[] = [

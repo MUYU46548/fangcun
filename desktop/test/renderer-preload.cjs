@@ -3927,7 +3927,21 @@ contextBridge.exposeInMainWorld('tegula', {
   acceptanceSetVerdict: (project, sliceId, verdict, evidence) => {
     const pid = String(project || '')
     rec('acceptanceSetVerdict', [pid, sliceId, verdict, evidence])
-    return { ok: true, at: '2026-12-15 13:30' }
+    // 2026-12-16（卡 6e59cfb7）：验收好 / 不好回写切片状态；夹具跟着改真身，
+    // 否则 load() 回来还是老状态，界面断言就成了“只调了一次 IPC”。
+    const sid = String(sliceId || '').toUpperCase()
+    const sliceStatus = verdict === '好' ? '被验' : verdict === '不好' ? '未做' : '可验'
+    if (pid === 'demo') {
+      if (!store.planningSliceStatus) store.planningSliceStatus = { 'S-01': '被验' }
+      store.planningSliceStatus[sid] = sliceStatus
+      if (!store.planningAcceptance) {
+        store.planningAcceptance = {
+          'S-01': { sliceId: 'S-01', verdict: '好', evidence: '截图 docs/a.png', at: '2026-12-15 10:00' },
+        }
+      }
+      store.planningAcceptance[sid] = { sliceId: sid, verdict, evidence: String(evidence || ''), at: '2026-12-16 17:30' }
+    }
+    return { ok: true, at: '2026-12-16 17:30', sliceStatus, statusSynced: pid === 'demo' }
   },
   // 执行链（2026-12-15 · 卡 7703adbd）：批准后从“## 下一步”建当前施工卡。
   // 夹具真身：建一次记一次，`setPlanningCurrentTask` 可以预置/清空，界面断言靠它。
@@ -3979,7 +3993,8 @@ contextBridge.exposeInMainWorld('tegula', {
         slices: pid === 'demo' ? [
           {
             id: 'S-01', title: '启动跑通', what: '打开方寸规划页，看得见交付物切片',
-            requirement: 'Q-001 · 入口放哪个页签', requirementIds: ['Q-001'], status: '未做',
+            requirement: 'Q-001 · 入口放哪个页签', requirementIds: ['Q-001'],
+            status: (store.planningSliceStatus && store.planningSliceStatus['S-01']) || '被验',
             machine: ['启动后能看到规划页'], human: ['截图看规划页可读'], activities: ['写启动脚本'], problems: [],
           },
         ] : [],
@@ -4046,9 +4061,9 @@ contextBridge.exposeInMainWorld('tegula', {
         exists: pid === 'demo',
         path: 'E:/demo/task-data/验收/demo.md',
         relPath: 'task-data/验收/demo.md',
-        entries: pid === 'demo' ? {
+        entries: pid === 'demo' ? JSON.parse(JSON.stringify(store.planningAcceptance || {
           'S-01': { sliceId: 'S-01', verdict: '好', evidence: '截图 docs/a.png', at: '2026-12-15 10:00' },
-        } : {},
+        })) : {},
       },
       deviations: [],
       projectConfig: (() => {

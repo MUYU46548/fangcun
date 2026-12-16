@@ -347,7 +347,7 @@
               <Button size="tool" variant="primary" :disabled="creatingCurrent || !overview.plan.slices.length" @click="createCurrent">
                 {{ creatingCurrent ? '建卡中…' : '建当前施工卡' }}
               </Button>
-              <span class="plp-muted">批准了但还没有施工卡 = 现在没有执行入口；这一下会从第一片未验的交付物切片建一张任务卡。</span>
+              <span class="plp-muted">批准了但还没有施工卡 = 现在没有执行入口；这一下会从第一片还没“被验”的交付物切片建一张任务卡。</span>
             </div>
             <div v-if="currentMsg" class="plp-run-msg" data-planning-current-msg>{{ currentMsg }}</div>
           </div>
@@ -416,14 +416,21 @@
       <div v-show="tab === 'acceptance'" class="plp-panel" data-planning-acceptance>
         <Card class="plp-card">
           <div class="plp-card-h">验收 <span class="plp-muted">{{ overview.acceptance.relPath }} · 产物 + 证据 + 好 / 不好</span></div>
+          <div class="plp-note plp-acc-rule" data-acc-rule>
+            点“好”把切片标为“被验”，点“不好”标回“未做”并进偏差；建当前施工卡会跳过“被验”的切片。
+          </div>
           <div v-if="!overview.plan.exists || !overview.plan.slices.length" class="plp-note">
             还没有交付物切片 —— 先让 DSH 生成规划文档并批准，验收页按切片逐片看。
           </div>
           <div v-else class="plp-acc-list">
-            <div v-for="s in overview.plan.slices" :key="s.id" class="plp-acc" :data-acceptance-slice="s.id">
-              <div class="plp-slice-h">
+            <div v-for="s in overview.plan.slices" :key="s.id" class="plp-acc" :data-acceptance-slice="s.id"
+              :data-slice-status="s.status">
+              <div class="plp-acc-head">
                 <b>{{ s.id }} · {{ s.title }}</b>
-                <span class="plp-muted">{{ verdictOf(s.id) }}</span>
+                <span class="plp-acc-badges">
+                  <span class="plp-state plp-acc-chip" :class="sliceStatusClass(s.status)" data-acc-plan-status>规划：{{ s.status }}</span>
+                  <span class="plp-state plp-acc-chip" :class="verdictClassOf(s.id)" data-acc-verdict>验收：{{ verdictOf(s.id) }}</span>
+                </span>
               </div>
               <div class="plp-slice-what">{{ s.what }}</div>
               <div class="plp-note">需求：{{ s.requirement }}</div>
@@ -440,6 +447,7 @@
               </div>
               <div class="plp-acc-act">
                 <input v-model="accEvidence[s.id]" class="plp-q-text" :data-acc-evidence="s.id"
+                  :aria-label="'验收证据 ' + s.id"
                   placeholder="证据：命令输出 / 截图路径 / 文件" />
                 <Button size="tool" variant="outline" :disabled="accBusy" @click="setVerdict(s.id, '好')">好</Button>
                 <Button size="tool" variant="outline" :disabled="accBusy" @click="setVerdict(s.id, '不好')">不好</Button>
@@ -1408,6 +1416,19 @@ function accEvidenceOf(sliceId: string): string {
   return e ? `${e.verdict}${e.evidence ? ' · ' + e.evidence : ''}${e.at ? ' · ' + e.at : ''}` : ''
 }
 
+function sliceStatusClass(status: string): string {
+  if (status === '被验') return 'is-done'
+  if (status === '可验') return 'is-review'
+  return 'is-todo'
+}
+
+function verdictClassOf(sliceId: string): string {
+  const v = verdictOf(sliceId)
+  if (v === '好') return 'is-done'
+  if (v === '不好') return 'is-reject'
+  return 'is-todo'
+}
+
 function cardsForSlice(sliceId: string): Overview['cards']['items'] {
   return (overview.value?.cards?.items || []).filter((c) => (c.sliceIds || []).includes(sliceId))
 }
@@ -1545,7 +1566,11 @@ async function setVerdict(sliceId: string, verdict: '好' | '不好'): Promise<v
     )
     if (!r || r.ok === false) emit('notify', String(r?.error || '验收记录失败'), 'error')
     else {
-      emit('notify', `${sliceId} 已记：${verdict}`, 'success')
+      if (r.statusSynced === false) {
+        emit('notify', `${sliceId} 验收已记：${verdict}；但${r.statusError || '切片状态没有同步'}`, 'error')
+      } else {
+        emit('notify', `${sliceId} 验收已记：${verdict}${r.sliceStatus ? ' · 切片状态：' + r.sliceStatus : ''}`, 'success')
+      }
       await load()
     }
   } catch (e: any) {
@@ -2741,9 +2766,14 @@ watch(deckBrief, (b) => {
 .plp-res-list { display: flex; flex-direction: column; gap: 4px; }
 .plp-res-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; line-height: 1.6; }
 .plp-res-row b { color: var(--ui-foreground); }
-.plp-acc-list { display: flex; flex-direction: column; gap: 10px; }
-.plp-acc { padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-card); display: flex; flex-direction: column; gap: 3px; }
-.plp-acc-act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.plp-acc-rule { margin: 0 0 12px; }
+.plp-acc-list { display: flex; flex-direction: column; gap: 12px; }
+.plp-acc { padding: 12px 16px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-card); display: flex; flex-direction: column; gap: 8px; }
+.plp-acc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.plp-acc-head b { font-size: 13px; line-height: 1.5; }
+.plp-acc-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plp-acc-chip { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 8px; border-radius: 999px; font-size: 12px; line-height: 1.4; }
+.plp-acc-act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .plp-acc-act .plp-q-text { flex: 1 1 260px; min-width: 0; }
 .plp-acc-card { display: inline-flex; }
 

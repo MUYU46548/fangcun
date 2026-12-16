@@ -8,6 +8,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { atomicWrite, getTaskDir } from './index'
+import { updatePlanSliceStatusInText, verdictToSliceStatus } from '../../shared/planArtifact'
 
 export type SliceVerdict = '好' | '不好' | '未验'
 
@@ -60,7 +61,17 @@ export function setSliceVerdict(
   sliceId: string,
   verdict: SliceVerdict,
   evidence = '',
-): { ok: boolean; path?: string; relPath?: string; error?: string; at?: string } {
+): {
+  ok: boolean
+  path?: string
+  relPath?: string
+  error?: string
+  at?: string
+  /** 回写进规划产物的切片状态（未做 / 可验 / 被验）；没有同步成功就带 statusError */
+  sliceStatus?: string
+  statusSynced?: boolean
+  statusError?: string
+} {
   const pid = String(project || '').trim()
   if (!/^[\w-]+$/.test(pid)) return { ok: false, error: '项目 ID 不合法' }
   const sid = String(sliceId || '').trim().toUpperCase()
@@ -91,8 +102,38 @@ export function setSliceVerdict(
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     atomicWrite(file, lines.join('\n'))
-    return { ok: true, path: file, relPath: `task-data/验收/${pid}.md`, at }
   } catch (e: any) {
     return { ok: false, error: '写入验收失败：' + (e?.message || e) }
+  }
+  // 2026-12-16（卡 6e59cfb7）：验收页的“好 / 不好”回写规划里的切片状态。
+  // 好 → 被验（建当前施工卡会跳过）；不好 → 未做（还要返工，别跳过）；未验 → 可验。
+  // 只改 `- 状态：` 行，不动规划正文 / 批准标记；写不进去不吞掉已经落盘的验收结论。
+  const nextStatus = verdictToSliceStatus(verdict)
+  const planFile = path.join(getTaskDir(), '规划', `${pid}.md`)
+  if (!fs.existsSync(planFile)) {
+    return {
+      ok: true, path: file, relPath: `task-data/验收/${pid}.md`, at,
+      sliceStatus: nextStatus, statusSynced: false,
+      statusError: '规划产物不存在，验收已记下，但切片状态没有同步',
+    }
+  }
+  try {
+    const before = fs.readFileSync(planFile, 'utf-8')
+    const upd = updatePlanSliceStatusInText(before, sid, nextStatus)
+    if (!upd.ok) {
+      return {
+        ok: true, path: file, relPath: `task-data/验收/${pid}.md`, at,
+        sliceStatus: nextStatus, statusSynced: false,
+        statusError: (upd.error || '切片状态没有同步'),
+      }
+    }
+    if (upd.changed) atomicWrite(planFile, upd.text)
+    return { ok: true, path: file, relPath: `task-data/验收/${pid}.md`, at, sliceStatus: nextStatus, statusSynced: true }
+  } catch (e: any) {
+    return {
+      ok: true, path: file, relPath: `task-data/验收/${pid}.md`, at,
+      sliceStatus: nextStatus, statusSynced: false,
+      statusError: '验收已记下，但切片状态写入失败：' + String(e?.message || e),
+    }
   }
 }

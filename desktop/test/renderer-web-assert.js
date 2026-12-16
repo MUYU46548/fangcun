@@ -8188,6 +8188,35 @@
         /施工：S-01/.test(accText), accText.slice(0, 160))
       check('★ 验收页有证据输入框',
         !!$('[data-acc-evidence="S-01"]'))
+      check('★★ 验收页同时摆出“规划状态”和“验收结论”（不再各说各话）',
+        /规划：被验/.test(accText) && /验收：好/.test(accText)
+          && String(($('[data-acceptance-slice="S-01"] [data-acc-plan-status]') || {}).textContent || '').trim() === '规划：被验',
+        String(($('[data-acceptance-slice="S-01"] [data-acc-plan-status]') || {}).textContent || ''))
+      const accEv = $('[data-acc-evidence="S-01"]')
+      if (accEv) {
+        accEv.value = '截图 docs/b.png'
+        accEv.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      const badBtn = $$('[data-acceptance-slice] button').find((b) => (b.textContent || '').trim() === '不好')
+      if (badBtn) badBtn.click()
+      check('★★ 点“不好” → 切片状态真的回写成“未做”（不是只改验收文件）',
+        await waitFor(() => {
+          const cell = $('[data-acceptance-slice="S-01"]')
+          return !!cell && cell.getAttribute('data-slice-status') === '未做'
+            && /规划：未做/.test(String((cell.querySelector('[data-acc-plan-status]') || {}).textContent || ''))
+        }, 4000, '验收不好回写状态')
+          && window.__fcTest.calls().some((c) => c.name === 'acceptanceSetVerdict'
+            && (c.args || [])[1] === 'S-01' && (c.args || [])[2] === '不好' && (c.args || [])[3] === '截图 docs/b.png'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'acceptanceSetVerdict').map((c) => c.args)))
+      const goodBtn = $$('[data-acceptance-slice] button').find((b) => (b.textContent || '').trim() === '好')
+      if (goodBtn) goodBtn.click()
+      check('★★ 点“好” → 切片状态回写成“被验”',
+        await waitFor(() => {
+          const cell = $('[data-acceptance-slice="S-01"]')
+          return !!cell && cell.getAttribute('data-slice-status') === '被验'
+            && /验收：好/.test(String((cell.querySelector('[data-acc-verdict]') || {}).textContent || ''))
+        }, 4000, '验收好回写状态'),
+        JSON.stringify(String(($('[data-acceptance-slice="S-01"]') || {}).getAttribute ? $('[data-acceptance-slice="S-01"]').getAttribute('data-slice-status') : '')))
       const backPlan = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '计划')
       if (backPlan) { backPlan.click(); await sleep(150) }
     }

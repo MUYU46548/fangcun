@@ -62,6 +62,82 @@ export interface PlanArtifactValidationResult {
   analysis: PlanArtifactAnalysis
 }
 
+export type PlanSliceStatus = '未做' | '可验' | '被验'
+
+export const PLAN_SLICE_STATUSES: PlanSliceStatus[] = ['未做', '可验', '被验']
+
+/** 验收结论 → 规划切片状态（2026-12-16：验收记录与切片状态同步的唯一口径）。 */
+export function verdictToSliceStatus(verdict: string): PlanSliceStatus {
+  if (verdict === '好') return '被验'
+  if (verdict === '不好') return '未做'
+  return '可验'
+}
+
+/**
+ * 只改指定切片块里的 `- 状态：…` 行（或补一行），其余内容一字不动。
+ * 不碰批准 / 否决标记：状态是执行进度，不是对规划正文的修改。
+ */
+export function updatePlanSliceStatusInText(
+  text: string,
+  sliceId: string,
+  status: PlanSliceStatus,
+): { ok: boolean; text: string; changed: boolean; error?: string } {
+  const raw = String(text ?? '')
+  const target = String(sliceId || '').trim().toUpperCase()
+  if (!/^S[-\w]*\d+$/.test(target)) return { ok: false, text: raw, changed: false, error: '切片编号不合法' }
+  if (!PLAN_SLICE_STATUSES.includes(status)) {
+    return { ok: false, text: raw, changed: false, error: '切片状态只能是 未做 / 可验 / 被验' }
+  }
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n')
+  let secStart = -1
+  let secEnd = lines.length
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^##\s+/.test(lines[i])) continue
+    if (secStart < 0) {
+      if (/^##\s+交付物切片/.test(lines[i])) secStart = i + 1
+    } else {
+      secEnd = i
+      break
+    }
+  }
+  if (secStart < 0) return { ok: false, text: raw, changed: false, error: '规划产物里没有“## 交付物切片”' }
+  let head = -1
+  let end = secEnd
+  for (let i = secStart; i < secEnd; i++) {
+    const m = /^###\s+(S[-\w]*\d+)(?:\s|$)/.exec(lines[i].trim())
+    if (!m) continue
+    if (head >= 0) {
+      end = i
+      break
+    }
+    if (m[1].toUpperCase() === target) head = i
+  }
+  if (head < 0) return { ok: false, text: raw, changed: false, error: `规划产物里找不到切片 ${target}` }
+  let statusLine = -1
+  for (let i = head + 1; i < end; i++) {
+    if (/^[-*]\s*状态\s*[：:]/.test(lines[i].trim())) {
+      statusLine = i
+      break
+    }
+  }
+  if (statusLine >= 0) {
+    const old = /^[-*]\s*状态\s*[：:]\s*(.*)$/.exec(lines[statusLine].trim())
+    if (old && old[1].trim() === status) return { ok: true, text: raw, changed: false }
+    const indent = (lines[statusLine].match(/^\s*/) || [''])[0]
+    lines[statusLine] = `${indent}- 状态：${status}`
+  } else {
+    let at = head + 1
+    for (let i = head + 1; i < end; i++) {
+      if (/^[-*]\s*需求\s*[：:]/.test(lines[i].trim())) {
+        at = i + 1
+        break
+      }
+    }
+    lines.splice(at, 0, `- 状态：${status}`)
+  }
+  return { ok: true, text: lines.join('\n'), changed: true }
+}
+
 const SLICE_HEAD_RE = /^###\s+(S[-\w]*\d+)\s*[·.、:：-]?\s*(.*)$/
 const RISK_HEAD_RE = /^###\s+([RD][-\w]*\d+)\s*[·.、:：-]?\s*(.*)$/
 const FIELD_RE = /^[-*]\s*([^：:]{1,24})[：:]\s*(.*)$/

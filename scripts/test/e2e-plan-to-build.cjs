@@ -41,7 +41,7 @@ const PLAN_DIR = path.join(TMP, 'task-data', '规划')
 fs.mkdirSync(PLAN_DIR, { recursive: true })
 const REQ_DIR = path.join(TMP, 'task-data', '需求')
 fs.mkdirSync(REQ_DIR, { recursive: true })
-for (const id of ['demo', 'demo2', 'demo3']) {
+for (const id of ['demo', 'demo2', 'demo3', 'demo4', 'demo5', 'demo6']) {
   fs.writeFileSync(path.join(REQ_DIR, id + '.md'), [
     '# 需求 · ' + id, '',
     '## 成功标准', '- 用户看一眼说好', '',
@@ -73,6 +73,15 @@ const RISK = [
   '- 依据：现状包记录依赖未装',
   '- 传导路径：依赖缺失 → 启动失败 → 挡住 S-01',
   '- 先处理：是',
+].join('\n')
+
+const SLICE_AT = (id, title, status) => [
+  `### ${id} · ${title}`,
+  '- 用户能做什么 / 看到什么：打开 demo.exe，看见结果',
+  '- 需求：Q-001 · 入口放哪',
+  `- 状态：${status}`,
+  '- 机检：启动后 10 秒内进主菜单',
+  '- 人检：截图看主菜单可读',
 ].join('\n')
 
 const PLAN_BODY = (opts = {}) => [
@@ -156,6 +165,48 @@ try {
   const one = planning.createCurrentTask('demo3')
   const two = planning.createCurrentTask('demo3')
   check('第三个项目：第一次建、第二次复用', one.ok === true && one.existed === false && two.existed === true && one.id === two.id, JSON.stringify({ one, two }))
+
+  // ── ⑥ 2026-12-16（卡 6e59cfb7）：验收好/不好回写切片状态，建卡按真验收选片 ──
+  const acc = require(path.join(DIST, 'data', 'acceptance.js'))
+  const plan4 = path.join(PLAN_DIR, 'demo4.md')
+  fs.writeFileSync(plan4, PLAN_BODY({ slices: [SLICE_AT('S-01', '第一片', '可验'), SLICE_AT('S-02', '第二片', '未做')].join('\n') }), 'utf8')
+  check('夹具：demo4 两片规划可批准', planning.approvePlanningArtifact('demo4').ok === true)
+  const good = acc.setSliceVerdict('demo4', 'S-01', '好', '截图 docs/a.png')
+  check('验收“好” → 返回切片状态被验，且真回写',
+    good.ok === true && good.statusSynced === true && good.sliceStatus === '被验', JSON.stringify(good))
+  const ov4 = planning.getPlanningOverview('demo4')
+  check('规划里的切片状态变成被验，批准章还在',
+    ov4.plan.approved === true
+      && ov4.plan.slices.find((s) => s.id === 'S-01').status === '被验'
+      && /^>\s*批准[：:]/m.test(fs.readFileSync(plan4, 'utf8')),
+    JSON.stringify(ov4.plan.slices.map((s) => [s.id, s.status])))
+  const next4 = planning.createCurrentTask('demo4')
+  check('建当前施工卡跳过已“被验”的第一片，选第二片',
+    next4.ok === true && /S-02/.test(String(next4.title || '')), JSON.stringify(next4))
+  const tasks4 = data.loadTasks('active')
+  const made4 = tasks4.find((t) => String(t.id) === String(next4.id))
+  check('选中的施工卡真带 [切片:S-02]（不是嘴上跳过）',
+    !!made4 && String(made4.body || '').indexOf('[切片:S-02]') >= 0,
+    made4 ? String(made4.body || '').slice(0, 100) : 'no card')
+
+  const plan5 = path.join(PLAN_DIR, 'demo5.md')
+  fs.writeFileSync(plan5, PLAN_BODY({ slices: [SLICE_AT('S-01', '已验片', '被验'), SLICE_AT('S-02', '待返工片', '可验')].join('\n') }), 'utf8')
+  check('夹具：demo5 两片规划可批准', planning.approvePlanningArtifact('demo5').ok === true)
+  const bad = acc.setSliceVerdict('demo5', 'S-02', '不好', '截图太糊')
+  check('验收“不好” → 切片状态回写未做',
+    bad.ok === true && bad.statusSynced === true && bad.sliceStatus === '未做'
+      && planning.getPlanningOverview('demo5').plan.slices.find((s) => s.id === 'S-02').status === '未做',
+    JSON.stringify(bad))
+  const next5 = planning.createCurrentTask('demo5')
+  check('验收不好 → 不跳过这一片，建当前施工卡仍选它',
+    next5.ok === true && /S-02/.test(String(next5.title || '')), JSON.stringify(next5))
+
+  const plan6 = path.join(PLAN_DIR, 'demo6.md')
+  fs.writeFileSync(plan6, PLAN_BODY({ slices: [SLICE_AT('S-01', '已验片A', '被验'), SLICE_AT('S-02', '已验片B', '被验')].join('\n') }), 'utf8')
+  check('夹具：demo6 两片已被验的规划可批准', planning.approvePlanningArtifact('demo6').ok === true)
+  const noneLeft = planning.createCurrentTask('demo6')
+  check('全部切片都被验 → 拒绝建卡，不回头再拿已验片',
+    noneLeft.ok === false && /被验/.test(noneLeft.error || ''), JSON.stringify(noneLeft))
 } catch (e) {
   fail++
   failures.push(`脚本自身异常：${e && e.stack ? e.stack : e}`)
