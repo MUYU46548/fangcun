@@ -282,6 +282,35 @@ try {
     const d2 = planning.approvePlanningArtifact('deckgate')
     check('问卷已提交批准 → 规划批准放行', d2.ok === true, JSON.stringify(d2))
   }
+
+  // ── ⑧ 2026-12-16：撤回批准（用户：批准后没有内容、也没有撤回按钮）────
+  {
+    writeReq('withdraw1')
+    write('withdraw1', BODY())
+    const before = planning.withdrawPlanningApproval('withdraw1')
+    check('未批准的规划没有可撤回的批准 → 拒绝', before.ok === false && /没有可撤回/.test(before.error || ''), JSON.stringify(before))
+    const ap = planning.approvePlanningArtifact('withdraw1')
+    check('夹具：待撤回的规划先批准', ap.ok === true, JSON.stringify(ap))
+    const wd = planning.withdrawPlanningApproval('withdraw1')
+    check('已批准 → 撤回成功', wd.ok === true, JSON.stringify(wd))
+    const txt = planning.readPlanningArtifact('withdraw1').text || ''
+    check('撤回只去掉批准行；正文 / 切片保留', !/^>\s*批准[：:]/m.test(txt) && /## 交付物切片/.test(txt) && /S-01/.test(txt), txt.slice(0, 120))
+    const ov = planning.getPlanningOverview('withdraw1')
+    check('撤回后规划回到待批准（磁盘状态读得回）', ov.plan.exists === true && ov.plan.approved === false, JSON.stringify({ approved: ov.plan.approved, rejected: ov.plan.rejected }))
+    const again = planning.approvePlanningArtifact('withdraw1')
+    check('撤回后可以重新批准', again.ok === true, JSON.stringify(again))
+  }
+  {
+    writeReq('withdraw2')
+    write('withdraw2', BODY())
+    const ap2 = planning.approvePlanningArtifact('withdraw2')
+    check('夹具：带施工卡的规划先批准', ap2.ok === true, JSON.stringify(ap2))
+    const cur2 = planning.createCurrentTask('withdraw2')
+    check('夹具：已批准规划可建当前施工卡', cur2.ok === true && !!cur2.id, JSON.stringify(cur2))
+    const wd2 = planning.withdrawPlanningApproval('withdraw2')
+    check('已有当前施工卡 → 不许直接撤回批准，且说明原因',
+      wd2.ok === false && /当前施工卡/.test(wd2.error || ''), JSON.stringify(wd2))
+  }
 } catch (e) {
   fail++
   failures.push(`脚本自身异常：${e && e.stack ? e.stack : e}`)

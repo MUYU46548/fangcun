@@ -5,7 +5,7 @@
 import { guardedHandle } from './guarded-ipc'
 import {
   approvePlanningArtifact, approveSoftQuestions, createCurrentTask, getPlanningOverview, getPlanningSummaries,
-  readPlanningArtifact, rejectPlanningArtifact, savePlanningArtifact,
+  readPlanningArtifact, rejectPlanningArtifact, savePlanningArtifact, withdrawPlanningApproval,
 } from './data/planning'
 import { loadIbis } from './data/ibis'
 import { applyProjectTemplate } from './data/projectTemplates'
@@ -24,6 +24,10 @@ export function registerPlanningIpcHandlers(): void {
   // 用户点“批准规划”：只写批准标记；不改规划正文
   guardedHandle('planning:approve', (_event: any, project: string) => {
     return approvePlanningArtifact(String(project || ''))
+  })
+  // 2026-12-16（用户：批准后看不到全文、也没撤回按钮）：撤回批准只去掉批准行，回到待批准。
+  guardedHandle('planning:withdraw', (_event: any, project: string) => {
+    return withdrawPlanningApproval(String(project || ''))
   })
   // 2026-12-16（用户：规划产物没有否决、不能改，只能批准）：用户对规划文档有编辑与否决权。
   guardedHandle('planning:readArtifact', (_event: any, project: string) => {

@@ -489,6 +489,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** S-03 模板（2026-12-13）：套用到 task-data/模板/<项目>/<模板>.md；已存在不覆盖。 */
   templateApply: (project: string, templateId: string) => ipcRenderer.invoke('template:apply', project, templateId),
   planningApprove: (project: string) => ipcRenderer.invoke('planning:approve', project),
+  /** 2026-12-16（用户：批准后要能撤回）：只去掉批准状态行，规划正文不动。 */
+  planningWithdraw: (project: string) => ipcRenderer.invoke('planning:withdraw', project),
   /** 规划产物编辑 / 否决（2026-12-16）：用户可以直接改规划文档或写理由否决。 */
   planningReadArtifact: (project: string) => ipcRenderer.invoke('planning:readArtifact', project),
   planningSaveArtifact: (project: string, text: string) => ipcRenderer.invoke('planning:saveArtifact', project, text),

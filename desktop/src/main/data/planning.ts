@@ -405,7 +405,7 @@ function readPlan(project: string): PlanningPlan {
     const m = /^##\s+(.+)$/m.exec(block)
     if (!m) continue
     const title = m[1].trim()
-    // 正文：去掉标题行，压掉连续空行；单节最多 1200 字（页面只看骨架，原文点“看规划”）。
+    // 正文：去掉标题行，压掉连续空行；单节最多 1200 字（页面只看骨架，原文点“阅读规划”看全文）。
     const rawBody = block.replace(/^##\s+.+\r?\n?/, '').trim()
     const body = rawBody.replace(/\n{3,}/g, '\n\n').slice(0, 1200)
     sections.push({ key: title, title, chars: rawBody.length, text: body })
@@ -511,6 +511,30 @@ export function rejectPlanningArtifact(project: string, reason: string): { ok: b
     return { ok: true, rejectedAt: stamp, reason: why }
   } catch (e: any) {
     return { ok: false, error: '否决失败：' + String(e?.message || e) }
+  }
+}
+
+/**
+ * 用户点“撤回批准”（2026-12-16 · 设计缺陷：批准后看不到全文、也没法撤回）：
+ * 只去掉 `> 批准：…` 状态行，规划正文 / 切片一字不动，回到“待批准”。
+ * 已有当前施工卡时不许撤回 —— 否则那张卡会挂在一份未批准的规划下。
+ */
+export function withdrawPlanningApproval(project: string): { ok: boolean; withdrawnAt?: string; error?: string } {
+  const file = path.join(getTaskDir(), '规划', `${project}.md`)
+  if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
+  const plan = readPlan(project)
+  if (!plan.approved) return { ok: false, error: '规划还没批准，没有可撤回的批准' }
+  const cur = readCurrentBuild(project)
+  if (cur.exists) {
+    return { ok: false, error: `已有当前施工卡（${cur.title || cur.id}），不能直接撤回批准；先处理这张卡，再撤回` }
+  }
+  try {
+    const text = readText(file).replace(/\r\n/g, '\n')
+    const lines = text.split('\n').filter((l) => !/^>\s*批准[：:]/.test(l))
+    atomicWrite(file, lines.join('\n'))
+    return { ok: true, withdrawnAt: planStamp() }
+  } catch (e: any) {
+    return { ok: false, error: '撤回批准失败：' + String(e?.message || e) }
   }
 }
 

@@ -501,6 +501,9 @@ function main() {
       // 2026-12-16（用户：规划产物没有否决按钮，也不能修改）：编辑面板与否决面板。
       ['规划', '', 'planning-plan-edit', 'planedit'],
       ['规划', '', 'planning-plan-reject', 'planreject'],
+      // 2026-12-16（用户：批准无确认、看不到全文、批准后无撤回）：全文阅读器与批准确认条。
+      ['规划', '', 'planning-plan-reader', 'planread'],
+      ['规划', '', 'planning-approve-confirm', 'planapproveconfirm'],
       // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
       ['看板', '列视图', 'global-search', 'gs'],
       ['项目', '项目墙', 'project-tiles'],
@@ -788,6 +791,22 @@ const SHOT_PRIOR = {
     rejTa.dispatchEvent(new Event('input', { bubbles: true }))
   }
   await sleep(400)` : ''}
+  ${extra === 'planread' || extra === 'planapproveconfirm' ? `
+  // 2026-12-16（用户：批准无确认、看不到全文、批准后无撤回）：
+  // 先把演示问卷答完并提交批准，免得“问卷闸”把批准按钮禁用；再打开规划全文阅读器。
+  if (window.__fcTest && window.tegula) {
+    try {
+      await window.tegula.questionnaireSaveAnswers('1211-demo', { q1: { kind: 'pick', k: 'A' }, q2: { kind: 'pick', k: 'A' } })
+      await window.tegula.questionnaireApprove('1211-demo')
+    } catch {}
+    clickText('看板'); await sleep(400); clickText('规划'); await sleep(1000)
+  }
+  const pr = all('[data-planning-plan] button').find((x) => /阅读并批准/.test(x.textContent || ''))
+  if (pr) { pr.click(); await sleep(1000) }
+  ${extra === 'planapproveconfirm' ? `
+  const pa = document.querySelector('[data-plan-reader] [data-plan-reader-approve]')
+  if (pa && !pa.disabled) { pa.click(); await sleep(500) }
+  ` : ''}` : ''}
   ${extra === 'projectsearch' ? `
   // 2026-12-11：规划页“项目内搜索”—— 同一面板，作用域限定当前项目。
   const psBtn = all('[data-planning-quick] button').find((x) => (x.textContent || '').indexOf('项目内搜索') >= 0)

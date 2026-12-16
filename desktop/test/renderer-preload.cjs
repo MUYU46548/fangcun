@@ -3854,6 +3854,18 @@ contextBridge.exposeInMainWorld('tegula', {
     }
     return { ok: true, approvedAt: '2026-12-11 10:40' }
   },
+  planningWithdraw: (project) => {
+    const pid = String(project || '')
+    rec('planningWithdraw', [pid])
+    if (pid === 'demo') {
+      if (!store.planningPlanApproved) return { ok: false, error: '规划还没批准，没有可撤回的批准' }
+      if (store.planningCurrentTask && store.planningCurrentTask.exists) {
+        return { ok: false, error: '已有当前施工卡，不能直接撤回批准；先处理这张卡，再撤回' }
+      }
+      store.planningPlanApproved = false
+    }
+    return { ok: true, withdrawnAt: '2026-12-16 16:50' }
+  },
   // 2026-12-16（用户：规划产物没有否决、不能改，只能批准）：读全文 / 保存 / 否决。
   planningReadArtifact: (project) => {
     const pid = String(project || '')

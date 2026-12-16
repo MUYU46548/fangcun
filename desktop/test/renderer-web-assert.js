@@ -8283,12 +8283,24 @@
         check('★★ 答完后下一步换成“提交这一卷”（不是还让人继续答）',
           await waitFor(() => /提交这一卷/.test(String(($('[data-planning-next]') || {}).textContent || '')), 3000, '下一步提交'),
           String((($('[data-planning-next]') || {}).textContent || '')).slice(0, 80))
-        const blockedApprove = $$('[data-planning-plan] button').find((b) => /批准规划/.test(b.textContent || ''))
-        check('★★ 问卷没提交前“批准规划”禁用（不是只靠最后被拒）',
-          !!blockedApprove && blockedApprove.disabled, blockedApprove ? 'disabled=' + blockedApprove.disabled : 'no button')
-        check('★★ 计划卡上写明为什么不能批准（不是静默禁用）',
-          /没提交批准|待答/.test(String(($('[data-plan-approve-blocked]') || {}).textContent || '')),
-          String((($('[data-plan-approve-blocked]') || {}).textContent || '')).slice(0, 90))
+        const readBefore = $$('[data-planning-plan] button').find((b) => /阅读并批准/.test(b.textContent || ''))
+        check('★★ 答完问卷后给“阅读并批准”（不是直接盖章）', !!readBefore)
+        if (readBefore) {
+          readBefore.click()
+          const docBefore = await waitFor(() => {
+            const d = $('[data-plan-reader] [data-plan-reader-doc]')
+            return !!d && /交付物切片/.test(String(d.textContent || ''))
+          }, 4000, '问卷未提交时打开规划全文')
+          check('★★ 阅读器里是完整规划正文（不是只给摘要）', docBefore)
+          const blockedInReader = $('[data-plan-reader] [data-plan-reader-approve]')
+          check('★★ 问卷没提交前，阅读器里的“批准规划”禁用', !!blockedInReader && blockedInReader.disabled,
+            blockedInReader ? 'disabled=' + blockedInReader.disabled : 'no button')
+          check('★★ 计划卡上写明为什么不能批准（不是静默禁用）',
+            /没提交批准|待答/.test(String(($('[data-plan-approve-blocked]') || {}).textContent || '')),
+            String((($('[data-plan-approve-blocked]') || {}).textContent || '')).slice(0, 90))
+          const closeR = $('[data-plan-reader-close]')
+          if (closeR) { closeR.click(); await sleep(250) }
+        }
       }
     }
     check('★★ 答完可页内提交（提交前有确认条，不直接落决策）',
@@ -8313,34 +8325,94 @@
     }
     check('★★ 第五块“规划产物”在（目标/范围/里程碑/验收/下一步）',
       !!$('[data-planning-plan]') && /规划产物/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
-    const planApproveBtn = $$('[data-planning-plan] button').find((b) => /批准规划/.test(b.textContent || ''))
-    check('★★ 规划产物有“批准规划”按钮（用户点，不是 agent 自批）', !!planApproveBtn)
-    check('★★ 问卷提交后“批准规划”才可点', !!planApproveBtn && !planApproveBtn.disabled)
-    if (planApproveBtn) {
-      planApproveBtn.click()
-      await sleep(500)
-      check('★★ 点批准真调 planningApprove（不是只改前端状态）',
-        window.__fcTest.calls().some((c) => c.name === 'planningApprove'),
-        JSON.stringify(window.__fcTest.calls().map((c) => c.name).filter((n) => /planning/i.test(n))))
-      // 2026-12-15（卡 7703adbd · 执行链）：批准只说明计划定了，还得有“现在干哪件”。
-      // 这一段验的是链子两截：① 下一步逐条读得出来；② 点一下就真建出一张当前施工卡。
-      await sleep(400)
-      check('★★ 批准后计划页出现“下一步”区块，逐条列出规划产物的下一步',
-        !!$('[data-planning-run]') && $$('[data-planning-run] .plp-run-item').length >= 2,
-        'items=' + $$('[data-planning-run] .plp-run-item').length)
-      const buildBtn = $$('[data-planning-run] button').find((b) => /建当前施工卡/.test(b.textContent || ''))
-      check('★★ 批准了但还没有施工卡 → 给“建当前施工卡”（不是只显示“已批准”）', !!buildBtn)
-      if (buildBtn) {
-        buildBtn.click()
-        await sleep(700)
-        check('★★ 点“建当前施工卡”真调 planningCurrentTaskCreate（不是只改前端）',
-          window.__fcTest.calls().some((c) => c.name === 'planningCurrentTaskCreate' && (c.args || [])[0] === 'demo'),
-          JSON.stringify(window.__fcTest.calls().filter((c) => /PlanningCurrentTask|planning/i.test(c.name)).map((c) => [c.name, c.args])))
-        const curRow = $('[data-planning-run] .plp-run-cur')
-        check('★★ 建完就显示“当前施工卡：…”（这一页终于回答“现在做哪件”）',
-          !!curRow && /当前施工卡/.test(String(curRow.textContent || '')),
-          String((curRow || {}).textContent || '').slice(0, 120))
+    const planReadBtn = $$('[data-planning-plan] button').find((b) => /阅读并批准/.test(b.textContent || ''))
+    check('★★ 规划产物给“阅读并批准”（主页面不直接盖章）', !!planReadBtn)
+    if (planReadBtn) {
+      planReadBtn.click()
+      const docAfterSubmit = await waitFor(() => {
+        const d = $('[data-plan-reader] [data-plan-reader-doc]')
+        return !!d && /交付物切片/.test(String(d.textContent || ''))
+      }, 4000, '规划全文')
+      check('★★ 点“阅读并批准”打开应用内规划全文（不是跳外部文件）', docAfterSubmit)
+      const approveInReader = $('[data-plan-reader] [data-plan-reader-approve]')
+      check('★★ 全文阅读器里有“批准规划”且此时可点', !!approveInReader && !approveInReader.disabled,
+        approveInReader ? 'disabled=' + approveInReader.disabled : 'no button')
+      if (approveInReader) {
+        const beforeApprove = window.__fcTest.callCount('planningApprove')
+        approveInReader.click()
+        await sleep(250)
+        check('★★ 点“批准规划”先出确认条（之前不调 planningApprove）',
+          !!$('[data-plan-reader] [data-plan-reader-confirm-approve]')
+            && window.__fcTest.callCount('planningApprove') === beforeApprove,
+          'confirm=' + !!$('[data-plan-reader] [data-plan-reader-confirm-approve]') + ' before=' + beforeApprove + ' now=' + window.__fcTest.callCount('planningApprove'))
+        const cancelApprove = $$('[data-plan-reader] [data-plan-reader-confirm-approve] button').find((b) => (b.textContent || '').trim() === '取消')
+        if (cancelApprove) { cancelApprove.click(); await sleep(200) }
+        const approveAgain = $('[data-plan-reader] [data-plan-reader-approve]')
+        if (approveAgain) { approveAgain.click(); await sleep(200) }
+        const confirmApprove = $('[data-plan-reader] [data-plan-approve-confirm]')
+        check('★ 确认条有“确认批准”按钮', !!confirmApprove)
+        if (confirmApprove) { confirmApprove.click(); await sleep(650) }
+        check('★★ 只有点“确认批准”才调 planningApprove',
+          window.__fcTest.calls().some((c) => c.name === 'planningApprove' && (c.args || [])[0] === 'demo'))
+        const docApproved = $('[data-plan-reader] [data-plan-reader-doc]')
+        check('★★ 批准后阅读器仍开着，全文还在（不是盖完就消失）',
+          !!$('[data-plan-reader]') && !!docApproved && /交付物切片/.test(String(docApproved.textContent || '')))
+        check('★★ 批准后阅读器里出现“撤回批准”', !!$('[data-plan-reader] [data-plan-reader-withdraw]'))
+        check('★★ 批准后阅读器头标“已批准”',
+          /已批准/.test(String(($('[data-plan-reader] .plp-plan-state') || {}).textContent || '')))
+        const closeAfterApprove = $('[data-plan-reader-close]')
+        if (closeAfterApprove) { closeAfterApprove.click(); await sleep(250) }
       }
+    }
+    check('★★ 批准后计划页保留“阅读规划”+“撤回批准”（全文和撤回都不藏）',
+      !!$$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '阅读规划')
+        && !!$('[data-planning-plan] [data-plan-withdraw]'))
+    // 2026-12-16（用户：批准后没看到内容、没撤回按钮）：撤回先确认，确认后真调数据层；再批准回去。
+    const withdrawPageBtn = $('[data-planning-plan] [data-plan-withdraw]')
+    if (withdrawPageBtn) {
+      const beforeWithdraw = window.__fcTest.callCount('planningWithdraw')
+      withdrawPageBtn.click()
+      await sleep(250)
+      check('★★ 点“撤回批准”先出确认条（不直接撤回）',
+        !!$('[data-planning-plan] [data-plan-withdraw-ask]')
+          && window.__fcTest.callCount('planningWithdraw') === beforeWithdraw)
+      const confirmWithdraw = $('[data-planning-plan] [data-plan-withdraw-confirm]')
+      if (confirmWithdraw) { confirmWithdraw.click(); await sleep(650) }
+      check('★★ 确认后才调 planningWithdraw',
+        window.__fcTest.calls().some((c) => c.name === 'planningWithdraw' && (c.args || [])[0] === 'demo'))
+      check('★★ 撤回后回到“待批准”，仍可阅读并批准',
+        !!$('[data-planning-plan] .plp-plan-state.is-pending')
+          && !!$$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '阅读并批准'))
+      const readAgain = $$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '阅读并批准')
+      if (readAgain) {
+        readAgain.click()
+        await waitFor(() => !!$('[data-plan-reader] [data-plan-reader-doc]'), 4000, '重新打开规划全文')
+        const approveAgain = $('[data-plan-reader] [data-plan-reader-approve]')
+        if (approveAgain) { approveAgain.click(); await sleep(150) }
+        const confirmAgain = $('[data-plan-reader] [data-plan-approve-confirm]')
+        if (confirmAgain) { confirmAgain.click(); await sleep(650) }
+        const closeAgain = $('[data-plan-reader-close]')
+        if (closeAgain) { closeAgain.click(); await sleep(250) }
+      }
+    }
+    // 2026-12-15（卡 7703adbd · 执行链）：批准只说明计划定了，还得有“现在干哪件”。
+    // 这一段验的是链子两截：① 下一步逐条读得出来；② 点一下就真建出一张当前施工卡。
+    await sleep(300)
+    check('★★ 批准后计划页出现“下一步”区块，逐条列出规划产物的下一步',
+      !!$('[data-planning-run]') && $$('[data-planning-run] .plp-run-item').length >= 2,
+      'items=' + $$('[data-planning-run] .plp-run-item').length)
+    const buildBtn = $$('[data-planning-run] button').find((b) => /建当前施工卡/.test(b.textContent || ''))
+    check('★★ 批准了但还没有施工卡 → 给“建当前施工卡”（不是只显示“已批准”）', !!buildBtn)
+    if (buildBtn) {
+      buildBtn.click()
+      await sleep(700)
+      check('★★ 点“建当前施工卡”真调 planningCurrentTaskCreate（不是只改前端）',
+        window.__fcTest.calls().some((c) => c.name === 'planningCurrentTaskCreate' && (c.args || [])[0] === 'demo'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => /PlanningCurrentTask|planning/i.test(c.name)).map((c) => [c.name, c.args])))
+      const curRow = $('[data-planning-run] .plp-run-cur')
+      check('★★ 建完就显示“当前施工卡：…”（这一页终于回答“现在做哪件”）',
+        !!curRow && /当前施工卡/.test(String(curRow.textContent || '')),
+        String((curRow || {}).textContent || '').slice(0, 120))
     }
     check('★★ 规划页显示“未答 + 未决”收敛数',
       /未答 \d+ 卷 · 未决 \d+ 条/.test(String(($('[data-planning-plan]') || {}).textContent || '')))

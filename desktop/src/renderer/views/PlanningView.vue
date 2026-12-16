@@ -229,19 +229,33 @@
           </div>
           <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
           <div class="plp-plan-actions">
-            <Button v-if="overview.plan.exists" size="tool" variant="outline" @click="openFile(overview.plan.path)">看规划</Button>
+            <Button v-if="overview.plan.exists" size="tool"
+              :variant="overview.plan.rejected ? 'outline' : 'primary'"
+              :disabled="planReaderLoading" @click="openPlanReader">
+              {{ overview.plan.approved || overview.plan.rejected ? '阅读规划' : '阅读并批准' }}
+            </Button>
+            <Button v-if="overview.plan.exists && overview.plan.approved" size="tool" variant="outline"
+              :disabled="withdrawing || !!planWithdrawBlocked" :title="planWithdrawBlocked || ''"
+              data-plan-withdraw @click="askPlanWithdraw">{{ withdrawing ? '撤回中…' : '撤回批准' }}</Button>
             <Button v-if="overview.plan.exists" size="tool" variant="outline" :disabled="planEditLoading"
               @click="togglePlanEdit">{{ planEditing ? '收起编辑' : '编辑规划' }}</Button>
             <Button v-if="overview.plan.exists" size="tool" variant="ghost"
               @click="togglePlanReject">{{ planRejecting ? '收起否决' : '否决规划' }}</Button>
-            <Button v-if="overview.plan.exists && !overview.plan.approved && !overview.plan.rejected" size="tool" variant="primary"
-              :disabled="approving || !!planApproveBlocked" :title="planApproveBlocked || ''"
-              @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
             <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
             <span v-else-if="overview.plan.rejected" class="plp-muted" data-planning-plan-rejected>已否决 · {{ overview.plan.rejectedAt || '已记录' }}</span>
           </div>
           <div v-if="overview.plan.exists && !overview.plan.approved && !overview.plan.rejected && planApproveBlocked"
             class="plp-note plp-err" data-plan-approve-blocked>{{ planApproveBlocked }}</div>
+          <div v-if="overview.plan.exists && overview.plan.approved && planWithdrawBlocked"
+            class="plp-note" data-plan-withdraw-blocked>{{ planWithdrawBlocked }}</div>
+          <div v-if="overview.plan.exists && overview.plan.approved && planWithdrawAsk" class="plp-plan-actions"
+            data-plan-withdraw-ask>
+            <span class="plp-note">确认撤回批准？撤回后回到“待批准”，建当前施工卡会重新被挡住。</span>
+            <Button size="tool" variant="primary" :disabled="withdrawing" data-plan-withdraw-confirm
+              @click="withdrawPlan">{{ withdrawing ? '撤回中…' : '确认撤回' }}</Button>
+            <Button size="tool" variant="ghost" :disabled="withdrawing" @click="planWithdrawAsk = false">取消</Button>
+          </div>
+          <div v-if="planApproveErr && !planReaderOpen" class="plp-note plp-err" data-plan-action-err>{{ planApproveErr }}</div>
           <!-- 2026-12-16（用户：规划产物没有否决、不能改，只能批准）：规划是用户的项目文档，不是 agent 的只读输出。 -->
           <div v-if="planRejecting" class="plp-plan-reject" data-planning-plan-reject>
             <label class="plp-field">否决理由（必填，会随重做任务书交给 DSH）
@@ -772,14 +786,71 @@
         <Button size="tool" variant="ghost" @click="emit('open-legacy-plan', String(project || ''))">旧作战计划（归档）</Button>
         <span class="plp-muted">按钮只派活给 DSH；方寸不自己调模型，也不产阶段卡。</span>
       </div>
+
+      <!-- 2026-12-16（用户：批准无确认、看不到全文、批准后无撤回）：规划是文档，先读全文再确认；批准后留在全文里并可撤回。 -->
+      <div v-if="planReaderOpen" class="overlay" data-plan-reader-mask @mousedown.self="closePlanReader">
+        <div class="plp-reader"
+          role="dialog" aria-modal="true" aria-label="规划全文" data-plan-reader tabindex="-1">
+          <div class="plp-reader-head">
+            <div class="plp-reader-titlewrap">
+              <h2 class="plp-reader-title">规划全文</h2>
+              <div class="plp-reader-meta">
+                {{ projectName || project }} · {{ Math.max(1, Math.round(Number(overview.plan.bytes || 0) / 1024)) }} KB · {{ overview.plan.sections.length }} 节
+                <span v-if="overview.plan.approved"> · 批准于 {{ overview.plan.approvedAt || '已记录' }}</span>
+              </div>
+            </div>
+            <span class="plp-plan-state" :class="'is-' + planState">{{ planStateLabel }}</span>
+            <Button variant="ghost" size="tool" title="关闭" data-plan-reader-close @click="closePlanReader">✕</Button>
+          </div>
+          <div class="plp-reader-body" data-plan-reader-body>
+            <div v-if="planReaderLoading" class="plp-reader-state">正在读规划全文…</div>
+            <div v-else-if="planReaderErr" class="plp-reader-banner plp-reader-banner-bad" data-plan-reader-load-err>{{ planReaderErr }}</div>
+            <div v-else class="plp-reader-doc markdown" data-plan-reader-doc v-html="planReaderHtml"></div>
+          </div>
+          <div class="plp-reader-foot">
+            <div v-if="planApproveErr" class="plp-reader-banner plp-reader-banner-bad" data-plan-reader-action-err>{{ planApproveErr }}</div>
+            <div v-if="planReaderNotice" class="plp-reader-banner" data-plan-reader-notice>{{ planReaderNotice }}</div>
+            <div v-if="planReaderConfirm === 'approve'" class="plp-reader-confirm" data-plan-reader-confirm-approve>
+              <div class="plp-reader-confirm-h">确认批准这份规划？</div>
+              <div class="plp-reader-confirm-d">批准后它就是当前施工依据；之后可随时点“撤回批准”。</div>
+              <div class="plp-reader-actions">
+                <Button size="tool" variant="primary" :disabled="approving" data-plan-approve-confirm @click="approvePlan">{{ approving ? '批准中…' : '确认批准' }}</Button>
+                <Button size="tool" variant="ghost" :disabled="approving" @click="planReaderConfirm = ''">取消</Button>
+              </div>
+            </div>
+            <div v-if="planReaderConfirm === 'withdraw'" class="plp-reader-confirm" data-plan-reader-confirm-withdraw>
+              <div class="plp-reader-confirm-h">确认撤回批准？</div>
+              <div class="plp-reader-confirm-d">撤回后这份规划回到“待批准”，建当前施工卡会重新被挡住。</div>
+              <div class="plp-reader-actions">
+                <Button size="tool" variant="primary" :disabled="withdrawing" data-plan-withdraw-confirm-modal @click="withdrawPlan">{{ withdrawing ? '撤回中…' : '确认撤回' }}</Button>
+                <Button size="tool" variant="ghost" :disabled="withdrawing" @click="planReaderConfirm = ''">取消</Button>
+              </div>
+            </div>
+            <div v-if="planWithdrawBlocked && overview.plan.approved" class="plp-reader-note">{{ planWithdrawBlocked }}</div>
+            <div class="plp-reader-actions">
+              <span class="plp-reader-tip">规划是文档；批准 / 撤回都需要你确认。</span>
+              <span class="plp-reader-spacer"></span>
+              <Button variant="ghost" size="tool" @click="openFile(overview.plan.path)">打开原文件</Button>
+              <Button v-if="overview.plan.exists && !overview.plan.approved && !overview.plan.rejected" variant="primary" size="tool"
+                data-plan-reader-approve :disabled="approving || !!planApproveBlocked || planReaderLoading || !planReaderText || planReaderConfirm === 'approve'"
+                :title="planApproveBlocked || ''" @click="askReaderApprove">{{ approving ? '批准中…' : '批准规划' }}</Button>
+              <Button v-if="overview.plan.approved" variant="outline" size="tool" data-plan-reader-withdraw
+                :disabled="withdrawing || !!planWithdrawBlocked || planReaderConfirm === 'withdraw'" :title="planWithdrawBlocked || ''"
+                @click="askReaderWithdraw">{{ withdrawing ? '撤回中…' : '撤回批准' }}</Button>
+              <Button variant="ghost" size="tool" @click="closePlanReader">关闭</Button>
+            </div>
+          </div>
+        </div>
+      </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import Card from '../components/ui/Card.vue'
+import { renderBody } from '../markdown'
 import { flattenIbis, type IbisDoc } from '../../shared/ibis'
 import { PROJECT_TEMPLATES, type ProjectTemplate } from '../../shared/projectTemplates'
 
@@ -964,6 +1035,17 @@ const planRejecting = ref(false)
 const planRejectReason = ref('')
 const planRejectBusy = ref(false)
 const planRejectErr = ref('')
+// 2026-12-16（用户：批准无确认、看不到全文、批准后无撤回）：
+// 规划先阅读全文再确认批准；批准后保留全文并可撤回。
+const planReaderOpen = ref(false)
+const planReaderLoading = ref(false)
+const planReaderErr = ref('')
+const planReaderText = ref('')
+const planReaderConfirm = ref<'' | 'approve' | 'withdraw'>('')
+const planReaderNotice = ref('')
+const planApproveErr = ref('')
+const planWithdrawAsk = ref(false)
+const withdrawing = ref(false)
 // 执行链（2026-12-15 · 卡 7703adbd）：批准后建“当前施工卡”；失败原因照实显示，不静默。
 const creatingCurrent = ref(false)
 const currentMsg = ref('')
@@ -1046,6 +1128,16 @@ const planApproveBlocked = computed(() => {
   }
   return ''
 })
+
+/** 2026-12-16：有当前施工卡时不许从规划页直接撤回批准（否则卡会挂在未批准的规划下）。 */
+const planWithdrawBlocked = computed(() => {
+  const o = overview.value
+  if (!o?.plan?.approved) return ''
+  if (o.current?.exists) return '已有当前施工卡，不能直接撤回批准；先处理这张卡，再撤回'
+  return ''
+})
+
+const planReaderHtml = computed(() => (planReaderText.value ? renderBody(planReaderText.value) : ''))
 
 /** 用户点选过的卷优先；否则优先“没答完、没作废”的卷，再退回已批准卷。 */
 const deckBrief = computed(() => {
@@ -1520,7 +1612,13 @@ const nextStep = computed(() => {
     return { title: '规划被否决', why: '改好重新批准，或让 DSH 按否决理由重做', action: '编辑规划', busy: false, run: () => { void openPlanEdit() } }
   }
   if (!o.plan.approved) {
-    return { title: '规划待批准', why: '批准后才允许执行', action: '批准规划', busy: approving.value, run: () => { void approvePlan() } }
+    return {
+      title: '规划待批准',
+      why: '先读规划全文，确认没问题再批准；批准后仍可撤回',
+      action: '阅读并批准',
+      busy: planReaderLoading.value,
+      run: () => { void openPlanReader() },
+    }
   }
   // 批准 ≠ 有活干：执行链要落到一张“当前施工卡”上（卡 9325211a 的原话是“到这里已经空白了”）。
   if (!o.current.exists) {
@@ -2037,22 +2135,145 @@ async function createCurrent(): Promise<void> {
   }
 }
 
+/** 2026-12-16（用户：批准无确认、看不到全文、批准后无撤回）：
+ *  规划是文档。先打开应用内全文阅读器，批准 / 撤回都在全文里二次确认。 */
+async function openPlanReader(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || planReaderLoading.value) return
+  if (!overview.value?.plan?.exists) {
+    emit('notify', '还没有规划产物可读', 'error')
+    return
+  }
+  planReaderOpen.value = true
+  planReaderLoading.value = true
+  planReaderErr.value = ''
+  planReaderText.value = ''
+  planApproveErr.value = ''
+  planReaderNotice.value = ''
+  planReaderConfirm.value = ''
+  planWithdrawAsk.value = false
+  void nextTick(() => {
+    const el = document.querySelector('[data-plan-reader]') as HTMLElement | null
+    if (el) { try { el.focus() } catch { /* 聚焦失败不挡阅读 */ } }
+  })
+  try {
+    const r: any = await (window as any).tegula?.planningReadArtifact?.(pid)
+    if (!r || r.ok === false) {
+      planReaderErr.value = String(r?.error || '读不到规划全文')
+      return
+    }
+    planReaderText.value = String(r.text || '')
+  } catch (e: any) {
+    planReaderErr.value = '读不到规划全文：' + (e?.message || e)
+  } finally {
+    planReaderLoading.value = false
+  }
+}
+
+function closePlanReader(): void {
+  planReaderOpen.value = false
+  planReaderLoading.value = false
+  planReaderErr.value = ''
+  planReaderConfirm.value = ''
+  planReaderNotice.value = ''
+  planApproveErr.value = ''
+}
+
+function askReaderApprove(): void {
+  const p = overview.value?.plan
+  if (!p?.exists || p.approved || p.rejected || planApproveBlocked.value) return
+  planApproveErr.value = ''
+  planReaderNotice.value = ''
+  planReaderConfirm.value = 'approve'
+}
+
+function askReaderWithdraw(): void {
+  const p = overview.value?.plan
+  if (!p?.approved || planWithdrawBlocked.value) return
+  planApproveErr.value = ''
+  planReaderNotice.value = ''
+  planReaderConfirm.value = 'withdraw'
+}
+
+function askPlanWithdraw(): void {
+  const p = overview.value?.plan
+  if (!p?.exists || !p.approved) return
+  planApproveErr.value = ''
+  planReaderNotice.value = ''
+  planReaderConfirm.value = ''
+  if (planWithdrawBlocked.value) {
+    planApproveErr.value = planWithdrawBlocked.value
+    emit('notify', planWithdrawBlocked.value, 'error')
+    return
+  }
+  planWithdrawAsk.value = true
+}
+
+function onPlanReaderKey(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && planReaderOpen.value) {
+    e.preventDefault()
+    closePlanReader()
+  }
+}
+onMounted(() => { window.addEventListener('keydown', onPlanReaderKey) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', onPlanReaderKey) })
+
 async function approvePlan(): Promise<void> {
   const pid = String(props.project || '').trim()
   if (!pid || approving.value) return
   approving.value = true
+  planApproveErr.value = ''
   try {
     const r: any = await (window as any).tegula?.planningApprove?.(pid)
     if (!r || r.ok === false) {
-      emit('notify', String(r?.error || '批准失败'), 'error')
+      const msg = String(r?.error || '批准失败')
+      planApproveErr.value = msg
+      emit('notify', msg, 'error')
     } else {
+      planReaderConfirm.value = ''
+      planWithdrawAsk.value = false
       emit('notify', '规划已批准', 'success')
       await load()
+      if (planReaderOpen.value) planReaderNotice.value = '已批准。全文还在眼前；可随时点“撤回批准”。'
     }
   } catch (e: any) {
-    emit('notify', '批准失败：' + (e?.message || e), 'error')
+    const msg = '批准失败：' + (e?.message || e)
+    planApproveErr.value = msg
+    emit('notify', msg, 'error')
   } finally {
     approving.value = false
+  }
+}
+
+async function withdrawPlan(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || withdrawing.value) return
+  if (planWithdrawBlocked.value) {
+    planApproveErr.value = planWithdrawBlocked.value
+    emit('notify', planWithdrawBlocked.value, 'error')
+    return
+  }
+  withdrawing.value = true
+  planApproveErr.value = ''
+  try {
+    const r: any = await (window as any).tegula?.planningWithdraw?.(pid)
+    if (!r || r.ok === false) {
+      const msg = String(r?.error || '撤回批准失败')
+      planApproveErr.value = msg
+      emit('notify', msg, 'error')
+    } else {
+      planWithdrawAsk.value = false
+      planReaderConfirm.value = ''
+      emit('notify', '已撤回批准；规划回到待批准', 'success')
+      await load()
+      if (planReaderOpen.value) planReaderNotice.value = '已撤回批准；规划回到“待批准”。'
+    }
+  } catch (e: any) {
+    const msg = '撤回批准失败：' + (e?.message || e)
+    planApproveErr.value = msg
+    emit('notify', msg, 'error')
+  } finally {
+    withdrawing.value = false
   }
 }
 
@@ -2194,6 +2415,8 @@ async function openFile(p: string): Promise<void> {
 onMounted(load)
 watch(() => props.project, () => {
   selectedDeck.value = ''
+  planWithdrawAsk.value = false
+  closePlanReader()
   void load()
 })
 // 卷换了就重读问答；读不到时只影响问答块，不拖垮整页。
@@ -2523,6 +2746,62 @@ watch(deckBrief, (b) => {
 .plp-acc-act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .plp-acc-act .plp-q-text { flex: 1 1 260px; min-width: 0; }
 .plp-acc-card { display: inline-flex; }
+
+/* 规划全文阅读器 / 批准与撤回确认（2026-12-16） */
+.plp-reader {
+  width: min(920px, calc(100vw - 48px));
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--ui-foreground);
+  background: var(--ui-card);
+  border: 1px solid var(--ui-border);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+.plp-reader-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.plp-reader-titlewrap { flex: 1; min-width: 0; }
+.plp-reader-title { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.4; }
+.plp-reader-meta { margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-reader-body { flex: 1; min-height: 280px; overflow: auto; padding: 20px 24px; }
+.plp-reader-state { padding: 48px 0; text-align: center; font-size: 13px; color: var(--ui-muted-foreground); }
+.plp-reader-doc { font-size: 14px; line-height: 1.75; }
+.plp-reader-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--ui-border);
+}
+.plp-reader-banner {
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-accent);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.plp-reader-banner-bad { color: var(--badge-revoked-fg); background: var(--badge-revoked-bg); }
+.plp-reader-confirm {
+  padding: 12px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-accent);
+}
+.plp-reader-confirm-h { font-size: 13px; font-weight: 600; }
+.plp-reader-confirm-d { margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-reader-confirm .plp-reader-actions { margin-top: 8px; }
+.plp-reader-note { font-size: 12.5px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-reader-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plp-reader-tip { font-size: 12px; color: var(--ui-muted-foreground); }
+.plp-reader-spacer { flex: 1; }
 
 @media (max-width: 900px) {
   .plp-grid, .plp-grid-3 { grid-template-columns: 1fr; }
