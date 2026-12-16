@@ -37,6 +37,13 @@ export interface ExternalUsageRecord {
   reported_by: string
   note?: string
   /**
+   * 用量语义（2026-12-16 · 卡 0b63f9b5）：
+   *   delta      = 本次调用 / 本轮的新增量（DSH 插件的口径）
+   *   cumulative = 本会话到本轮为止的累计值
+   * 没写 = 老上报方，方寸按 turn 序列猜，非单调时只能标 ambiguous、总量只能当上限看。
+   */
+  mode?: 'delta' | 'cumulative'
+  /**
    * 归因到哪张卡/哪个需求（2026-11-07）。缺省一律 `(未归因)` ——
    * 不是空串：空串在报表里会被当成"没有这个字段"而静默消失，`(未归因)` 才能被统计到。
    */
@@ -114,6 +121,14 @@ export function buildExternalUsageRecord(input: unknown, nowIso: string): UsageR
   const client = cleanText(o.client, 32).replace(/[^\w\u4e00-\u9fa5.-]/g, '') || 'external'
   const note = cleanText(o.note, 120)
 
+  // 2026-12-16（卡 0b63f9b5）：语义必须显式声明，不接受“猜”。
+  // 与 usageDedup.modeOf 同一套别名；非法值拒绝，别把坏语义写进账本。
+  const rawMode = cleanText(o.mode, 20).toLowerCase()
+  let mode: 'delta' | 'cumulative' | undefined
+  if (rawMode === 'delta' || rawMode === 'increment') mode = 'delta'
+  else if (rawMode === 'cumulative' || rawMode === 'total') mode = 'cumulative'
+  else if (rawMode) return { ok: false, error: `mode 只认 delta / cumulative；收到“${cleanText(o.mode, 40)}”` }
+
   /**
    * 归因闸（2026-11-07）。
    *
@@ -146,6 +161,7 @@ export function buildExternalUsageRecord(input: unknown, nowIso: string): UsageR
     reported_by: client,
     card,
     ...(note ? { note } : {}),
+    ...(mode ? { mode } : {}),
   }
   return { ok: true, record: rec }
 }

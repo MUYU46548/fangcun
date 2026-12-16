@@ -122,6 +122,17 @@ async function main() {
     const r1 = U.buildExternalUsageRecord({ client: 'dsh', total_tokens: 10 }, today)
     check('★★ 没归因的上报**照常入账**（丢账比丢归因更糟），card 标 (未归因)',
       r1.ok === true && r1.record.card === '(未归因)', JSON.stringify(r1.ok && r1.record.card))
+
+    // 2026-12-16（卡 0b63f9b5）：用量语义必须能进记录（否则 dedup 只能猜）。
+    const rDelta = U.buildExternalUsageRecord({ client: 'dsh', total_tokens: 10, mode: 'delta' }, today)
+    check('★★ usage_report 的 mode=delta 会落到记录里（方寸不再猜）',
+      rDelta.ok === true && rDelta.record.mode === 'delta', JSON.stringify(rDelta.ok && rDelta.record.mode))
+    const rCum = U.buildExternalUsageRecord({ client: 'dsh', total_tokens: 10, mode: 'cumulative' }, today)
+    check('★★ mode=cumulative 也保留（两种语义都认）',
+      rCum.ok === true && rCum.record.mode === 'cumulative', JSON.stringify(rCum.ok && rCum.record.mode))
+    const rBad = U.buildExternalUsageRecord({ client: 'dsh', total_tokens: 10, mode: 'session' }, today)
+    check('★★ 非法 mode 明确拒绝（不把坏语义写进账本）',
+      rBad.ok === false && /mode/.test(rBad.error || ''), JSON.stringify(rBad))
   }
 
   // ── ④ 显式 card 优先于 note ──────────────────────────────────────
