@@ -4306,6 +4306,10 @@
       check('★★ 重复确认说清派过几次 + 最近一次时间', !!facts && /派出过/.test(facts.textContent || '') &&
         /2/.test(facts.textContent || '') && /\d{4}-\d{2}-\d{2}|\d{2}:\d{2}/.test(facts.textContent || ''),
         (facts && facts.textContent || '').replace(/\s+/g, ' ').slice(0, 160))
+      const dupLog = modal && modal.querySelector('[data-dup-log]')
+      check('★★ 重复确认先说清“本次要派的日志”是哪条（日志标题 + id，防跨日志误报）',
+        !!dupLog && /重复派单的日志/.test(dupLog.textContent || '') && /log-dup-1/.test(dupLog.textContent || ''),
+        dupLog ? (dupLog.textContent || '').replace(/\s+/g, ' ').slice(0, 160) : '没有 data-dup-log')
       check('★★ 确认之前一单都没发（第二次钱不是点一下就花出去的）',
         window.__fcTest.callCount('dispatchMessageDsh') === n1,
         `before=${n1} after=${window.__fcTest.callCount('dispatchMessageDsh')}`)
@@ -4347,6 +4351,31 @@
       check('★★ 反例：没派过的日志不弹重复确认，照常发（闸只拦重复）',
         plainSent && !$('#cost-confirm-modal [data-dup-facts]'),
         `sent=${plainSent} dup=${!!$('#cost-confirm-modal [data-dup-facts]')}`)
+
+      // 反例 2（2026-12-16 用户：我派出去的是司天日志，方寸日志误报）：
+      // 回执行上写的是**另一条日志**的 logId → 不许拿它当“这条日志派过了”的证据；照常发。
+      window.__fcTest.setDispatchPrior({
+        ok: true,
+        count: 1,
+        last: {
+          at: '2026-12-16T01:22:45.000Z', file: 'dispatch-demo-20261216012245.md', project: 'demo',
+          kind: 'work', logId: 'log-someone-else', sessionId: 'fangcun-dispatch-mxpg4jdy-sj0nu3m1', status: '跑完',
+          reason: '', conclusion: '', turns: 1, sessionFile: '',
+        },
+        lastAccepted: null,
+      })
+      window.__fcTest.setLogs([
+        { id: 'log-other-1', title: '司天日志', content: '正文', nextSteps: '继续做', status: 'active',
+          project: 'disp-other', created: '2026-12-16T03:00:00.000Z' },
+      ])
+      clickText('看板'); await sleep(250); clickText('日志'); await sleep(900)
+      const n4 = window.__fcTest.callCount('dispatchMessageDsh')
+      const otherBtn = $('.log-card[data-log-id="log-other-1"] .log-dsh-btn')
+      if (otherBtn) otherBtn.click()
+      const otherSent = await waitFor(() => window.__fcTest.callCount('dispatchMessageDsh') === n4 + 1, 4000, '别的日志的回执不该拦这条')
+      check('★★ 反例：上次记录属于另一条日志 → 不算重复，照常发（不许误报）',
+        otherSent && !$('#cost-confirm-modal [data-dup-facts]'),
+        `sent=${otherSent} dup=${!!$('#cost-confirm-modal [data-dup-facts]')}`)
       window.__fcTest.setDispatchPrior(null)
     }
     // 2026-12-03（暮雨：「不开 DSH 派单…日志本身也没有任何标记，鬼知道到底派出去没有？

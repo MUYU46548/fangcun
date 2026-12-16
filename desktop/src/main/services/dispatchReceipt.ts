@@ -746,7 +746,9 @@ export function priorOfLog(logId: string, opts: ReceiptOptions = {}): PriorDispa
         file: String(e.file || ''),
         project: String(e.project || (a && a.project) || ''),
         kind: String(e.kind || (a && a.kind) || ''),
-        logId: id,
+        // 记回执行**自己的** logId（不是调用方传进来的 id）：即便上游过滤写坏，
+        // 界面也能靠这一格认出“这条记录属于另一条日志”，不当成本条日志的重复证据。
+        logId: String(e.logId || '').trim(),
         sessionId: String((a && a.sessionId) || ''),
         status: '读不到' as ReceiptStatus,
         reason: '',

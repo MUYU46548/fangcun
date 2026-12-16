@@ -5270,10 +5270,23 @@ async function buildDupFacts(log: any): Promise<DupDispatchFacts | null> {
   const accepted = prior && prior.lastAccepted && prior.lastAccepted.sessionId ? prior.lastAccepted : null
   const last = prior && prior.last ? prior.last : null
   const count = Number(prior && prior.count) || 0
-  if (!accepted && !last && !queued && !readError) return null
-  const row: any = accepted || last || {}
+  // 2026-12-16（用户：我派出去的是司天日志，方寸日志误报）：
+  // 回执必须属于**这条**日志才拿来当“派过”的证据。主进程已经按 logId 过滤；
+  // 这里再验一次行上的 logId（老回执没写 logId 时不猜），任何串到别的日志的记录都忽略 ——
+  // 宁可走原来的费用确认，也不许把别的日志的派单记录说成这条“派过了”。
+  const belongs = (row: any): boolean => {
+    if (!row || typeof row !== 'object') return false
+    const rid = String(row.logId || '').trim()
+    return !rid || rid === id
+  }
+  const acceptedOwn = belongs(accepted) ? accepted : null
+  const lastOwn = belongs(last) ? last : null
+  if (!acceptedOwn && !lastOwn && !queued && !readError) return null
+  const row: any = acceptedOwn || lastOwn || {}
   return {
-    count: count || (queued ? 1 : 0),
+    // 回执行全部对不上这条日志时，count 也不能信（它本来也来自同一批坏数据）；
+    // 只剩“队列里有一份这条日志的派单”时才报 1。
+    count: (acceptedOwn || lastOwn) ? (count || (queued ? 1 : 0)) : (queued ? 1 : 0),
     lastAtText: row.at ? formatDateTime(row.at) : '',
     status: row.sessionId
       ? String(row.status || '')
@@ -5283,6 +5296,9 @@ async function buildDupFacts(log: any): Promise<DupDispatchFacts | null> {
     queued,
     readError: !!readError,
     error: readError,
+    logId: id,
+    logTitle: String(log?.title || ''),
+    project: String(log?.project || ''),
   }
 }
 
@@ -8613,6 +8629,10 @@ interface DupDispatchFacts {
   queued: boolean
   readError: boolean
   error: string
+  /** 这次点的是哪条日志（2026-12-16：用户报“派的是司天日志，弹的是方寸日志”——把“这条”说清楚） */
+  logId: string
+  logTitle: string
+  project: string
 }
 /** null = 没有待确认的花钱动作；非 null 时弹窗显示（Promise 挂起等用户点） */
 const costAskForm = ref<{
