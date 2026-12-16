@@ -161,6 +161,10 @@ with open(os.path.join(TASK, "plans", "demo.md"), "w", encoding="utf-8") as f:
 core.DATA_DIR = DATA
 core.TASK_DIR = TASK
 core.DECISIONS_PATH = os.path.join(TASK, "decisions.md")
+# 2026-12-16：load_decisions() 现在合并 legacy decisions.md + 新 决定.md；
+# NEW_DECISIONS_PATH 是 import 时算好的模块级路径，测试换了 TASK_DIR 后必须一起改，
+# 否则会读到真实数据根里的决定（实测 17 条，把 4 条夹具断言打红）。
+core.NEW_DECISIONS_PATH = os.path.join(TASK, "决定.md")
 
 CONTRACT = json.load(open(os.path.join(REPO, "scripts", "test", "fixtures", "mcp-context-contract.json"),
                           encoding="utf-8"))
