@@ -24,6 +24,8 @@ task-data/
 backups/
 # 派单队列 / 审计（2026-11-21）：方寸写、插件消费的本机使用数据，与 task-data/ 同类，不入库
 .dispatch-dsh/
+# DSH 内项目会话映射（2026-12-16 · D-549）：插件写、本机使用数据，不入库
+.dsh-chat/
 # 改前快照目录（registry 滚动备份 + 单卡快照）：与 backups/ 同类，属本机数据不入库。
 # 2026-10-06 补：此前没写，`git status` 里一直挂着 `?? .backup/`。
 .backup/
