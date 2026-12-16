@@ -178,7 +178,48 @@ check('★★ 模型题复核后“下一步”能指第二轮出卷（不再直
     && /action: '让 DSH 出卷'/.test(planViewSrc))
 check('★★ ask.py 出卷成功后才把 soft.json 标 merged（不靠模型口头说已完成）',
   /def mark_soft_merged\(/.test(read('scripts/ask.py'))
-    && /mark_soft_merged\(args\.soft\)/.test(read('scripts/ask.py')))
+    && /mark_soft_merged\(args\.soft, stem\)/.test(read('scripts/ask.py')))
+// 2026-12-16（卡 1c244cc2）：旧 soft 缺 merged 不再当已并入；artifact 派单要有本轮问答门槛。
+const planDataSrc = read('desktop/src/main/data/planning.ts')
+check('★★ 旧 soft.json 缺 merged 不再兼容成已并入（mergedMissing / 需补出卷）',
+  /mergedMissing/.test(planDataSrc)
+    && /merged: hasMerged \? obj\.merged === true : false/.test(planDataSrc)
+    && !/旧 soft\.json 没有 merged 字段：按“已并入”兼容/.test(planDataSrc))
+check('★★ 数据层给出本轮问答门槛 roundQa（模型题复核 / 第二轮出卷 / 问卷提交批准）',
+  /export interface PlanningRoundQa/.test(planDataSrc)
+    && /function evaluateRoundQa/.test(planDataSrc)
+    && /roundQa/.test(planDataSrc))
+const generatePlanBody = (planViewSrc.match(/function generatePlan\(\): void \{[\s\S]*?\n\}/) || [''])[0]
+check('★★ 规划页 generatePlan 在派单前挡本轮问答没走完',
+  /roundQaBlocked/.test(planViewSrc)
+    && /const qaBlock = roundQaBlocked\.value/.test(generatePlanBody)
+    && /if \(qaBlock\)/.test(generatePlanBody))
+const nextStepBody = (planViewSrc.match(/const nextStep = computed\(\(\) => \{[\s\S]*?\n\}\)/) || [''])[0]
+const idxApprovedNext = nextStepBody.indexOf('if (o.plan.exists && o.plan.approved)')
+const idxReqNext = nextStepBody.indexOf('if (!o.requirements.exists || !o.requirements.ready)')
+check('★★ nextStep 已批准 / 施工态排在需求与问卷链之前（旧问卷态不卡已批准项目）',
+  idxApprovedNext >= 0 && idxReqNext > idxApprovedNext,
+  'approved=' + idxApprovedNext + ' req=' + idxReqNext)
+const appSrcForPlan = read('desktop/src/renderer/App.vue')
+const sendPlanBody = (appSrcForPlan.match(/async function sendPlanDispatch\([\s\S]*?\n\}/) || [''])[0]
+check('★★ App.sendPlanDispatch 对 artifact 模式复核本轮问答门槛',
+  /payload\.mode === 'artifact'/.test(sendPlanBody)
+    && /planningOverview/.test(sendPlanBody)
+    && /roundQa/.test(sendPlanBody))
+check('★★ 规划弹窗打开时把 roundQa.reason 传给 artifact 专用阻断',
+  /planDlgArtifactPreflight/.test(appSrcForPlan)
+    && /artifact-blocked-reason/.test(appSrcForPlan)
+    && /roundQa/.test(appSrcForPlan))
+const dialogGateSrc = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
+check('★★ 规划弹窗 artifact 模式显示阻断原因并禁用发送',
+  /artifactBlockedReason/.test(dialogGateSrc)
+    && /effectiveBlocked/.test(dialogGateSrc)
+    && /mode\.value === 'artifact'/.test(dialogGateSrc))
+const askPySrc = read('scripts/ask.py')
+check('★★ ask.py 记下本轮卷名 mergedDeck（方寸据此认本轮已批问卷）',
+  /def mark_soft_merged\(path, deck=''\)/.test(askPySrc)
+    && /data\['mergedDeck'\] = str\(deck\)/.test(askPySrc)
+    && /mark_soft_merged\(args\.soft, stem\)/.test(askPySrc))
 // 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：生成规划文档
 // 原来自己直发一单；现在必须与另外三个模式同住 shared/planDispatch + 同一张弹窗。
 check('★★ 生成规划文档任务书与另外三个模式同住 shared/planDispatch',

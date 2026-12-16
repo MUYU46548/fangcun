@@ -3917,6 +3917,11 @@ contextBridge.exposeInMainWorld('tegula', {
   planningApproveSoft: (project) => {
     const pid = String(project || '')
     rec('planningApproveSoft', [pid])
+    if (pid === 'demo') {
+      store.planningSoft = Object.assign({}, store.planningSoft || {}, {
+        reviewed: true, reviewedAt: '2026-12-11 11:20', merged: false,
+      })
+    }
     return { ok: true, reviewedAt: '2026-12-11 11:20' }
   },
   // 2026-12-15：需求写入口 / 资源日历 / 验收页（夹具只记录调用并返回 ok）。
@@ -3981,6 +3986,51 @@ contextBridge.exposeInMainWorld('tegula', {
     const demoAnswered = Object.keys(demoAnswers).length
     const demoDone = demoAnswered >= 2
     const demoApprovedAt = String((store.qnApproved && store.qnApproved['1211-demo']) || '')
+    // 2026-12-16（卡 1c244cc2）：soft 状态与 roundQa 门槛跟真实数据层同口径；默认未复核、未并入。
+    const softStore = store.planningSoft || {}
+    const softReviewed = softStore.reviewed !== undefined ? !!softStore.reviewed : false
+    const softMerged = softStore.merged !== undefined ? !!softStore.merged : false
+    const softMergedMissing = softStore.mergedMissing !== undefined ? !!softStore.mergedMissing : false
+    const softMergedDeck = String(softStore.mergedDeck || '')
+    const demo2Req = pid === 'demo2' && !!store.planningDemo2Req
+    const decks = pid === 'demo'
+      ? [{ deck: '1211-demo', title: '演示卷', total: 2, answered: demoAnswered, approved: !!demoApprovedAt, voided: false, approvedAt: demoApprovedAt }]
+      : []
+    const roundQa = (() => {
+      const packExists = pid === 'demo'
+      const softExists = pid === 'demo'
+      const open = decks.filter((d) => !d.approved && !d.voided && Number(d.total || 0) > 0)
+      const base = {
+        ready: false, step: 'pack', reason: '', mergedDeck: softExists ? softMergedDeck : '',
+        approvedDeck: '', openDecks: open.map((d) => d.deck),
+      }
+      if (!packExists) {
+        return { ...base, step: 'pack', reason: '还没有现状包：先让 DSH 出题（刷新现状包并写模型题），复核后再出卷、答完问卷并提交批准，才能生成规划文档' }
+      }
+      if (!softExists) {
+        return { ...base, step: 'soft', reason: '还没有模型题：先让 DSH 出题并写模型题，复核后再出卷、答完问卷并提交批准，才能生成规划文档' }
+      }
+      if (!softReviewed) {
+        return { ...base, step: 'review', reason: '模型题还没复核：先到规划页点“标记模型题已复核”，再让 DSH 出卷、答完问卷并提交批准，才能生成规划文档' }
+      }
+      if (!softMerged) {
+        const lead = softMergedMissing ? '旧 soft.json 缺少 merged 标记，按未并入算：' : '模型题已复核但还没出卷：'
+        return { ...base, step: 'issue', reason: lead + '先点“让 DSH 出卷”，答完问卷并提交批准后再生成规划文档' }
+      }
+      if (open.length) {
+        const allAnswered = open.every((d) => Number(d.answered || 0) >= Number(d.total || 0))
+        const list = open.map((d) => `${d.deck}（${d.answered}/${d.total}${allAnswered ? '，已答完但还没点提交' : ''}）`).join('、')
+        return { ...base, step: allAnswered ? 'submit' : 'answer', reason: `还有 ${open.length} 卷问卷没提交批准：${list} —— 先答完并在问卷页点“提交并批准”，再生成规划文档` }
+      }
+      const approved = decks.filter((d) => d.approved && !d.voided && Number(d.total || 0) > 0)
+      let hit = ''
+      if (softMergedDeck) hit = approved.find((d) => d.deck === softMergedDeck)?.deck || ''
+      else hit = approved[0]?.deck || ''
+      if (!hit) {
+        return { ...base, step: 'reissue', reason: '本轮还没有已提交批准的问卷：先让 DSH 出卷，在问卷页答完并点“提交并批准”，再生成规划文档' }
+      }
+      return { ...base, ready: true, step: 'ready', reason: '', approvedDeck: hit }
+    })()
     return {
       ok: true,
       project: pid,
@@ -4039,11 +4089,11 @@ contextBridge.exposeInMainWorld('tegula', {
         : { exists: false, id: '', title: '', status: '', updated: '' },
       // 2026-12-15（卡 72c9db7d）：需求入口 —— demo 有一份七节需求 + 2 条未决问题。
       requirements: {
-        exists: pid === 'demo',
-        path: 'E:/demo/task-data/需求/demo.md',
-        relPath: 'task-data/需求/demo.md',
-        ready: pid === 'demo',
-        success: pid === 'demo' ? '用户看一眼，说“好”，不用再问' : '',
+        exists: pid === 'demo' || demo2Req,
+        path: demo2Req ? 'E:/demo/task-data/需求/demo2.md' : 'E:/demo/task-data/需求/demo.md',
+        relPath: demo2Req ? 'task-data/需求/demo2.md' : 'task-data/需求/demo.md',
+        ready: pid === 'demo' || demo2Req,
+        success: pid === 'demo' || demo2Req ? '用户看一眼，说“好”，不用再问' : '',
         missingSections: [],
         questions: pid === 'demo' ? 2 : 0,
         questionItems: pid === 'demo' ? [
@@ -4099,12 +4149,16 @@ contextBridge.exposeInMainWorld('tegula', {
         exists: pid === 'demo',
         path: 'E:/demo/task-data/现状包/demo.soft.json',
         relPath: 'task-data/现状包/demo.soft.json',
-        reviewed: false,
-        reviewedAt: '',
-        merged: true,
+        reviewed: pid === 'demo' ? softReviewed : false,
+        reviewedAt: pid === 'demo' && softReviewed ? String(softStore.reviewedAt || '') : '',
+        merged: pid === 'demo' ? softMerged : false,
+        mergedMissing: pid === 'demo' ? softMergedMissing : false,
+        mergedDeck: pid === 'demo' ? softMergedDeck : '',
+        mergedAt: pid === 'demo' ? String(softStore.mergedAt || '') : '',
         count: pid === 'demo' ? 2 : 0,
         error: '',
       },
+      roundQa,
       decisions: {
         total: pid === 'demo' ? 2 : 0,
         machine: pid === 'demo' ? 1 : 0,
@@ -4180,9 +4234,7 @@ contextBridge.exposeInMainWorld('tegula', {
         total: pid === 'demo' ? 1 : 0,
         pending: pid === 'demo' ? (demoDone ? 0 : 1) : 0,
         answered: pid === 'demo' ? (demoDone ? 1 : 0) : 0,
-        decks: pid === 'demo' ? [
-          { deck: '1211-demo', title: '演示卷', total: 2, answered: demoAnswered, approved: !!demoApprovedAt, voided: false, approvedAt: demoApprovedAt },
-        ] : [],
+        decks,
       },
     }
   },
@@ -4306,6 +4358,13 @@ contextBridge.exposeInMainWorld('__fcTest', {
   setDecPending: (n) => { store.decPending = Math.max(0, Math.floor(Number(n) || 0)); return store.decPending },
   /** 执行链（2026-12-15 · 卡 7703adbd）：把规划产物改成已批准 / 预置或清空当前施工卡 */
   setPlanningPlanApproved: (v) => { store.planningPlanApproved = v !== false; return store.planningPlanApproved },
+  /** 2026-12-16（卡 1c244cc2）：改 demo 的 soft 状态（reviewed/merged/mergedDeck）验本轮问答门槛 */
+  setPlanningSoft: (patch) => {
+    store.planningSoft = Object.assign({}, store.planningSoft || {}, patch || {})
+    return JSON.parse(JSON.stringify(store.planningSoft))
+  },
+  /** 需求就绪但没有现状包/模型题的新项目夹具（demo2），验“下一步先让 DSH 出题” */
+  setPlanningDemo2Requirements: (v) => { store.planningDemo2Req = v !== false; return store.planningDemo2Req },
   setPlanningPlanRejected: (v, reason) => {
     store.planningPlanRejected = v !== false
     store.planningPlanRejectReason = store.planningPlanRejected ? String(reason || '') : ''

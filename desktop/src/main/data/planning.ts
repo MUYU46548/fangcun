@@ -82,10 +82,25 @@ export interface PlanningSoft {
   relPath: string
   reviewed: boolean
   reviewedAt: string
-  /** 模型题是否已经被第二轮 asks 并进问卷（2026-12-16 流程接顺；旧数据缺省视为已并入） */
+  /** 模型题是否已经被第二轮 asks 并进问卷（2026-12-16 流程接顺；旧数据缺 merged 按未并入算） */
   merged: boolean
+  /** 旧文件缺 merged 字段（2026-12-16：不再兼容成已并入，必须补出卷） */
+  mergedMissing: boolean
+  /** 第二轮 ask.py 写出的本轮问卷卷名（2026-12-16） */
+  mergedDeck: string
+  mergedAt: string
   count: number
   error: string
+}
+
+/** 本轮问答是否走完：模型题复核 → 第二轮出卷 → 问卷提交批准。 */
+export interface PlanningRoundQa {
+  ready: boolean
+  step: 'pack' | 'soft' | 'review' | 'issue' | 'answer' | 'submit' | 'reissue' | 'ready'
+  reason: string
+  mergedDeck: string
+  approvedDeck: string
+  openDecks: string[]
 }
 
 export interface PlanningPlan {
@@ -275,6 +290,8 @@ export interface PlanningOverview {
   }
   /** 模型补的软问题（`task-data/现状包/<project>.soft.json`）：未复核不许进卷（B1） */
   soft: PlanningSoft
+  /** 本轮问答门槛：未齐不许派 artifact（生成规划文档） */
+  roundQa: PlanningRoundQa
   decisions: {
     total: number
     machine: number
@@ -578,7 +595,9 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
   if (sf.exists && sf.reviewed && !sf.merged) {
     return {
       ok: false,
-      error: '模型题已复核但还没并进问卷：先点“让 DSH 出卷”，把问卷答完并提交批准，再批准规划',
+      error: (sf.mergedMissing
+        ? '模型题是旧格式（soft.json 缺少 merged 标记），按还没并进问卷算：先点“让 DSH 出卷”，把问卷答完并提交批准，再批准规划'
+        : '模型题已复核但还没并进问卷：先点“让 DSH 出卷”，把问卷答完并提交批准，再批准规划'),
     }
   }
   // 2026-12-16（用户：流程断点）：先问后决 —— 还有没提交批准的问卷，不许先把计划盖章。
@@ -590,6 +609,17 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
       error: '还有 ' + openDecks.length + ' 卷问卷没提交批准：'
         + openDecks.map((d) => `${d.deck}（${d.answered}/${d.total}${d.total > 0 && d.answered >= d.total ? '，已答完但还没点提交' : ''}）`).join('、')
         + ' —— 先答完并在问卷页点“提交并批准”，再批准规划',
+    }
+  }
+  // 2026-12-16（卡 1c244cc2）：本轮出卷记录对不上/被作废，不许拿旧卷冒充本轮已答完。
+  if (sf.exists && sf.merged && sf.mergedDeck) {
+    const round = readDecks(project).decks.find((d) => d.deck === sf.mergedDeck)
+    if (!round || !round.approved || round.voided) {
+      const why = !round ? '读不到' : (round.voided ? '已作废' : '还没提交批准')
+      return {
+        ok: false,
+        error: `本轮问卷（${sf.mergedDeck}）${why} —— 先答完并提交批准本轮问卷，再批准规划`,
+      }
     }
   }
   const old = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
@@ -759,25 +789,82 @@ export function createCurrentTask(rawProject: string): {
 function readSoft(project: string): PlanningSoft {
   const file = path.join(getTaskDir(), '现状包', `${project}.soft.json`)
   const relPath = `task-data/现状包/${project}.soft.json`
-  const empty: PlanningSoft = { exists: false, path: file, relPath, reviewed: false, reviewedAt: '', merged: false, count: 0, error: '' }
+  const empty: PlanningSoft = {
+    exists: false, path: file, relPath, reviewed: false, reviewedAt: '',
+    merged: false, mergedMissing: false, mergedDeck: '', mergedAt: '', count: 0, error: '',
+  }
   if (!fs.existsSync(file)) return empty
   try {
     const data = JSON.parse(readText(file))
     const isArr = Array.isArray(data)
     const rows = isArr ? data : (data?.questions || data?.items || [])
-    const hasMerged = !isArr && data && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'merged')
+    const obj = !isArr && data && typeof data === 'object' ? data : null
+    const hasMerged = !!obj && Object.prototype.hasOwnProperty.call(obj, 'merged')
     return {
       exists: true, path: file, relPath,
-      reviewed: !isArr && data?.reviewed === true,
-      reviewedAt: !isArr ? String(data?.reviewedAt || '') : '',
-      // 旧 soft.json 没有 merged 字段：按“已并入”兼容，避免历史项目被莫名要求再出一轮。
-      merged: isArr ? true : (hasMerged ? data.merged === true : true),
+      reviewed: !!obj && obj.reviewed === true,
+      reviewedAt: obj ? String(obj.reviewedAt || '') : '',
+      // 2026-12-16（卡 1c244cc2）：旧 soft.json 缺 merged 字段不再兼容成“已并入”，
+      // 必须显示为“需补出卷”，否则历史项目会跳过“AI 问用户”这一步。
+      merged: hasMerged ? obj.merged === true : false,
+      mergedMissing: !hasMerged,
+      mergedDeck: obj ? String(obj.mergedDeck || '') : '',
+      mergedAt: obj ? String(obj.mergedAt || '') : '',
       count: Array.isArray(rows) ? rows.length : 0,
       error: '',
     }
   } catch (e: any) {
     return { ...empty, exists: true, error: e?.message || String(e) }
   }
+}
+
+/**
+ * 本轮问答门槛（2026-12-16 · 卡 1c244cc2）。
+ * 口径固定为：现状包 + 模型题复核 + 第二轮出卷（merged）+ 本轮问卷提交批准（无未提交卷）。
+ * 任一环没走完都不许派 artifact；已批准规划的主下一步由界面优先显示施工态，不受旧问卷态影响。
+ */
+function evaluateRoundQa(packExists: boolean, soft: PlanningSoft, questionnaires: PlanningOverview['questionnaires']): PlanningRoundQa {
+  const decks = questionnaires.decks || []
+  const open = decks.filter((d) => !d.approved && !d.voided && Number(d.total || 0) > 0)
+  const base: PlanningRoundQa = {
+    ready: false, step: 'pack', reason: '', mergedDeck: soft.mergedDeck || '',
+    approvedDeck: '', openDecks: open.map((d) => d.deck),
+  }
+  if (!packExists) {
+    return { ...base, step: 'pack', reason: '还没有现状包：先让 DSH 出题（刷新现状包并写模型题），复核后再出卷、答完问卷并提交批准，才能生成规划文档' }
+  }
+  if (!soft.exists) {
+    return { ...base, step: 'soft', reason: '还没有模型题：先让 DSH 出题并写模型题，复核后再出卷、答完问卷并提交批准，才能生成规划文档' }
+  }
+  if (!soft.reviewed) {
+    return { ...base, step: 'review', reason: '模型题还没复核：先到规划页点“标记模型题已复核”，再让 DSH 出卷、答完问卷并提交批准，才能生成规划文档' }
+  }
+  if (!soft.merged) {
+    const lead = soft.mergedMissing
+      ? '旧 soft.json 缺少 merged 标记，按未并入算：'
+      : '模型题已复核但还没出卷：'
+    return { ...base, step: 'issue', reason: lead + '先点“让 DSH 出卷”，答完问卷并提交批准后再生成规划文档' }
+  }
+  if (open.length) {
+    const allAnswered = open.every((d) => Number(d.answered || 0) >= Number(d.total || 0))
+    const list = open.map((d) => `${d.deck}（${d.answered}/${d.total}${Number(d.total || 0) > 0 && Number(d.answered || 0) >= Number(d.total || 0) ? '，已答完但还没点提交' : ''}）`).join('、')
+    return {
+      ...base,
+      step: allAnswered ? 'submit' : 'answer',
+      reason: `还有 ${open.length} 卷问卷没提交批准：${list} —— 先答完并在问卷页点“提交并批准”，再生成规划文档`,
+    }
+  }
+  const approved = decks.filter((d) => d.approved && !d.voided && Number(d.total || 0) > 0)
+  let hit = ''
+  if (soft.mergedDeck) {
+    hit = approved.find((d) => d.deck === soft.mergedDeck)?.deck || ''
+  } else {
+    hit = approved[0]?.deck || ''
+  }
+  if (!hit) {
+    return { ...base, step: 'reissue', reason: '本轮还没有已提交批准的问卷：先让 DSH 出卷，在问卷页答完并点“提交并批准”，再生成规划文档' }
+  }
+  return { ...base, ready: true, step: 'ready', reason: '', approvedDeck: hit }
 }
 
 /** 用户点“标记模型题已复核”：只改 soft.json 的 reviewed，不改题目内容 */
@@ -1019,7 +1106,8 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     acceptance: { exists: false, path: '', relPath: '', entries: {} },
     deviations: [],
     projectConfig: { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] },
-    soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', merged: false, count: 0, error: '' },
+    soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', merged: false, mergedMissing: false, mergedDeck: '', mergedAt: '', count: 0, error: '' },
+    roundQa: { ready: false, step: 'pack', reason: '', mergedDeck: '', approvedDeck: '', openDecks: [] },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
     cards: { total: 0, byStatus: {}, items: [] },
@@ -1040,6 +1128,9 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     const exclusions = readExclusions()
     const cards = readCards(project)
     const questionnaires = readDecks(project)
+    const pack = readPack(project)
+    const soft = readSoft(project)
+    const roundQa = evaluateRoundQa(pack.exists, soft, questionnaires)
     const plan = readPlan(project)
     const acc = readAcceptance(project)
     const cfg = readProjectConfig(project)
@@ -1064,7 +1155,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     return {
       ok: true,
       project,
-      pack: readPack(project),
+      pack,
       plan,
       current: readCurrentBuild(project),
       requirements: (() => {
@@ -1117,7 +1208,8 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
         templateId: cfg.templateId, templateName: cfg.templateName, summary: cfg.summary,
         workRules: cfg.workRules, skills: cfg.skills,
       },
-      soft: readSoft(project),
+      soft,
+      roundQa,
       decisions: {
         total: items.length,
         machine,

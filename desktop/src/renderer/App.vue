@@ -870,6 +870,7 @@
       :initial-focus="planDlg.focus || ''" :initial-decision="planDlg.decision || ''" :initial-better="planDlg.better || ''"
       :deck-state="planDlgDeckState" :approved-decks="planDlgDecks"
       :sending="!!dispatchSending[planDlg.project]" :blocked-reason="planDlgBlocked"
+      :artifact-blocked-reason="planDlgArtifactPreflight"
       @close="closePlanDialog" @send="sendPlanDispatch" />
 
     <AppEditModal v-if="editApp_" :ctl="appEditCtl" />
@@ -5070,6 +5071,8 @@ const planDlg = ref<{
 const planDlgDecks = ref<string[]>([])
 const planDlgDeckState = ref<'loading' | 'ready'>('ready')
 const planDlgPreflight = ref('')
+/** 2026-12-16（卡 1c244cc2）：artifact 专用闸 —— 本轮问答没走完就不许发“生成规划文档”。 */
+const planDlgArtifactPreflight = ref('')
 
 /** `mode` = 打开时预选的派单模式（主线默认 asks；生成规划文档由规划页或弹窗里选）。 */
 function openPlanDialog(p: any, mode: PlanMode = 'asks', prefill?: { focus?: string; decision?: string; better?: string }): void {
@@ -5093,6 +5096,7 @@ function openPlanDialog(p: any, mode: PlanMode = 'asks', prefill?: { focus?: str
   planDlgDeckState.value = 'loading'
   // 2026-12-16（用户：流程断点）：需求是规划与问卷的根；派单弹窗打开时先核对需求，别等填完才报错。
   planDlgPreflight.value = ''
+  planDlgArtifactPreflight.value = ''
   void loadPlanDialogDecks(String(p.id))
   void loadPlanDialogPreflight(String(p.id))
 }
@@ -5102,11 +5106,13 @@ function closePlanDialog(): void {
   planDlgDecks.value = []
   planDlgDeckState.value = 'ready'
   planDlgPreflight.value = ''
+  planDlgArtifactPreflight.value = ''
 }
 
-/** 弹窗打开前先核对需求：未建 / 未就绪时把发送按钮挡住并说清去哪补。 */
+/** 弹窗打开前先核对需求与 artifact 的本轮问答门槛：未过时把发送按钮挡住并说清下一步。 */
 async function loadPlanDialogPreflight(pid: string): Promise<void> {
   let reason = ''
+  let artifactReason = ''
   try {
     const r: any = await (window as any).tegula?.planningOverview?.(pid)
     if (!r || r.ok === false) {
@@ -5115,11 +5121,16 @@ async function loadPlanDialogPreflight(pid: string): Promise<void> {
       reason = '还没有需求文件：先到规划页“需求”页签写成功标准 / 最小成品 / 机检 / 人检，再来派单'
     } else if (!r.requirements?.ready) {
       reason = '需求还没就绪：先到规划页“需求”页签补完缺的节，再来派单'
+    } else if (!r.roundQa || !r.roundQa.ready) {
+      artifactReason = String(r.roundQa?.reason || '本轮问答还没完成：先让 DSH 出题并答完问卷、提交批准，再生成规划文档')
     }
   } catch {
     reason = '读不到这个项目的规划状态（需求 / 问卷），先别派单'
   }
-  if (planDlg.value?.project === pid) planDlgPreflight.value = reason
+  if (planDlg.value?.project === pid) {
+    planDlgPreflight.value = reason
+    planDlgArtifactPreflight.value = artifactReason
+  }
 }
 
 /** 只查「这个项目、已批准、未作废、未被取代」的卷 —— 与 qnGate 的口径一致 */
@@ -5142,6 +5153,27 @@ async function loadPlanDialogDecks(pid: string): Promise<void> {
 async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decision: string; better: string; attachments?: any[] }): Promise<void> {
   const d = planDlg.value
   if (!d) return
+  // 2026-12-16（卡 1c244cc2）：artifact 派单前复核本轮问答门槛（不靠弹窗状态，直接问数据层）。
+  if (payload.mode === 'artifact') {
+    try {
+      const r: any = await (window as any).tegula?.planningOverview?.(d.project)
+      if (!r || r.ok === false) {
+        showToast('读不到这个项目的规划状态（需求 / 本轮问答），先别生成规划文档', 'error')
+        return
+      }
+      if (!r.requirements?.exists || !r.requirements?.ready) {
+        showToast('需求还没就绪：先到规划页“需求”页签补完，再生成规划文档', 'error')
+        return
+      }
+      if (!r.roundQa || !r.roundQa.ready) {
+        showToast(String(r.roundQa?.reason || '本轮问答还没完成：先让 DSH 出题并答完问卷、提交批准，再生成规划文档'), 'error')
+        return
+      }
+    } catch (e: any) {
+      showToast('读不到这个项目的规划状态（需求 / 本轮问答），先别生成规划文档：' + (e?.message || e), 'error')
+      return
+    }
+  }
   let taskBook = ''
   // 2026-12-16（卡 ds-ed489b94）：任务书带应用自报的安装版与环境，不让 agent 猜“还没装”。
   let appVersion = ''

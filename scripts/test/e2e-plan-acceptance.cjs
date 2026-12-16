@@ -48,6 +48,14 @@ const writeReq = (id) => fs.writeFileSync(path.join(REQ_DIR, id + '.md'), [
   '## 来源', '- 用户原话', '',
 ].join('\n'), 'utf8')
 for (const id of ['demo', 'demo2', 'demo3', 'demo4', 'demo5', 'demo6', 'demo7', 'demo8', 'demo9', 'demo10']) writeReq(id)
+const PACK_DIR = path.join(TMP, 'task-data', '现状包')
+fs.mkdirSync(PACK_DIR, { recursive: true })
+const writePack = (id) => fs.writeFileSync(path.join(PACK_DIR, id + '.md'), [
+  '# 现状包 · ' + id, '',
+  '> 生成于 2026-12-16 20:00', '',
+  '- 现状：演示', '',
+].join('\n'), 'utf8')
+const writeSoftFile = (id, data) => fs.writeFileSync(path.join(PACK_DIR, id + '.soft.json'), JSON.stringify(data, null, 2), 'utf8')
 
 const SLICE = (opts = {}) => [
   `### ${opts.id || 'S-01'} · ${opts.title || '启动跑通'}`,
@@ -310,6 +318,105 @@ try {
     const wd2 = planning.withdrawPlanningApproval('withdraw2')
     check('已有当前施工卡 → 不许直接撤回批准，且说明原因',
       wd2.ok === false && /当前施工卡/.test(wd2.error || ''), JSON.stringify(wd2))
+  }
+
+  // ── ⑨ 2026-12-16（卡 1c244cc2）：本轮问答门槛 / 旧 soft 缺 merged / 已批准不被卡 ──
+  {
+    writeReq('round1')
+    // 需求 ready 但没现状包 → 先让 DSH 出题
+    let ov = planning.getPlanningOverview('round1')
+    check('缺本轮问答：没有现状包 → roundQa 不通过且指向“先让 DSH 出题”',
+      ov.roundQa.ready === false && ov.roundQa.step === 'pack' && /先让 DSH 出题/.test(ov.roundQa.reason),
+      JSON.stringify(ov.roundQa))
+    writePack('round1')
+    ov = planning.getPlanningOverview('round1')
+    check('有现状包但没有模型题 → roundQa 不通过且要 DSH 出题写模型题',
+      ov.roundQa.ready === false && ov.roundQa.step === 'soft' && /模型题/.test(ov.roundQa.reason) && /出题/.test(ov.roundQa.reason),
+      JSON.stringify(ov.roundQa))
+    writeSoftFile('round1', { reviewed: false, merged: false, questions: [{ nav: '方向', ask: '入口放哪个页签？', opts: [['A', '项目页', '代价'], ['B', '规划页', '代价']] }] })
+    ov = planning.getPlanningOverview('round1')
+    check('模型题未复核 → roundQa 停在复核',
+      ov.roundQa.ready === false && ov.roundQa.step === 'review' && /复核/.test(ov.roundQa.reason), JSON.stringify(ov.roundQa))
+    // 旧 soft.json：reviewed=true 但缺 merged 字段 → 按未并入算，需要补出卷
+    writeSoftFile('round1', { reviewed: true, reviewedAt: '2026-12-15 17:29', questions: [{ nav: '方向', ask: '入口放哪个页签？' }] })
+    ov = planning.getPlanningOverview('round1')
+    check('旧 soft.json 缺 merged → merged=false / mergedMissing=true（不再默认已并入）',
+      ov.soft.merged === false && ov.soft.mergedMissing === true, JSON.stringify(ov.soft))
+    check('旧 soft.json 缺 merged → roundQa 停在“需要补出卷”',
+      ov.roundQa.ready === false && ov.roundQa.step === 'issue' && /未并入|缺少 merged/.test(ov.roundQa.reason) && /出卷/.test(ov.roundQa.reason),
+      JSON.stringify(ov.roundQa))
+    write('round1', BODY())
+    const oldSoftApprove = planning.approvePlanningArtifact('round1')
+    check('旧 soft.json 缺 merged → 批准规划也被挡（还没并进问卷）',
+      oldSoftApprove.ok === false && /还没并进问卷/.test(oldSoftApprove.error || '') && /旧格式|merged/.test(oldSoftApprove.error || ''),
+      JSON.stringify(oldSoftApprove))
+
+    // 真正的问卷链：第二轮出卷写 mergedDeck → 答完 → 提交批准
+    const qn = require(path.join(DIST, 'data', 'questionnaires.js'))
+    const made = qn.createDeck({
+      spec: {
+        title: '本轮问答门槛卷',
+        project: 'round1',
+        glossary: [{ term: '闸', plain: '拦住不让做的事的检查' }],
+        questions: [{
+          id: 'S1', nav: '入口', ask: '入口放哪？',
+          options: [
+            { k: 'A', t: '项目页', d: '从项目页进；代价是规划页少一个入口', daily: '打开项目页就能进', rollback: '删入口即可，无数据迁移' },
+            { k: 'B', t: '规划页', d: '从规划页进；代价是项目页要再点一次', daily: '打开规划页就能进', rollback: '删入口即可，无数据迁移' },
+          ],
+          now: '现在两个入口都能看到',
+          notAnswer: '不答就维持两个入口',
+          opinion: 'A：项目页更常用（需求 Q-001）',
+          src: '需求 Q-001', line: '选 A 后规划页仍出现入口 = 违规',
+        }],
+      },
+    })
+    check('夹具：本轮问卷建好', made.ok === true && !!made.deck, JSON.stringify(made))
+    writeSoftFile('round1', {
+      reviewed: true, reviewedAt: '2026-12-16 20:00', merged: true, mergedAt: '2026-12-16 20:01',
+      mergedDeck: made.deck, questions: [{ nav: '方向', ask: '入口放哪个页签？' }],
+    })
+    ov = planning.getPlanningOverview('round1')
+    check('已出卷但卷未答 → roundQa 不通过（answer）',
+      ov.roundQa.ready === false && ov.roundQa.step === 'answer' && ov.roundQa.openDecks.includes(made.deck),
+      JSON.stringify(ov.roundQa))
+    const ans = qn.writeAnswers(made.deck, { answers: { S1: { kind: 'pick', k: 'A' } } })
+    check('夹具：本轮问卷答完', ans.ok !== false, JSON.stringify(ans))
+    ov = planning.getPlanningOverview('round1')
+    check('已答完但还没提交批准 → roundQa 不通过（submit）且写明已答完没提交',
+      ov.roundQa.ready === false && ov.roundQa.step === 'submit' && /已答完但还没点提交/.test(ov.roundQa.reason),
+      JSON.stringify(ov.roundQa))
+    const apDeck = qn.approveDeck(made.deck)
+    check('夹具：本轮问卷提交批准', apDeck.ok !== false, JSON.stringify(apDeck))
+    ov = planning.getPlanningOverview('round1')
+    check('问卷链走通 → roundQa.ready 且指向本轮已批卷',
+      ov.roundQa.ready === true && ov.roundQa.step === 'ready' && ov.roundQa.approvedDeck === made.deck && ov.roundQa.reason === '',
+      JSON.stringify(ov.roundQa))
+    const okPlan = planning.approvePlanningArtifact('round1')
+    check('本轮问答已完备 → 规划可以批准', okPlan.ok === true, JSON.stringify(okPlan))
+
+    // mergedDeck 指向不存在/未批准的卷 → 不放行
+    writeReq('round2'); writePack('round2')
+    writeSoftFile('round2', { reviewed: true, merged: true, mergedDeck: 'no-such-deck', questions: [] })
+    const ov2 = planning.getPlanningOverview('round2')
+    check('mergedDeck 对不上本轮已批卷 → roundQa 不放行（reissue）',
+      ov2.roundQa.ready === false && ov2.roundQa.step === 'reissue' && /还没.*批准|出卷/.test(ov2.roundQa.reason),
+      JSON.stringify(ov2.roundQa))
+
+    // 已批准项目 + 旧 soft 缺 merged：不被兼容态卡住（批准幂等，仍可建施工卡）
+    writeReq('legacyok'); write('legacyok', BODY())
+    const legacyAp = planning.approvePlanningArtifact('legacyok')
+    check('夹具：旧项目先批准规划', legacyAp.ok === true, JSON.stringify(legacyAp))
+    writePack('legacyok')
+    writeSoftFile('legacyok', { reviewed: true, reviewedAt: '2026-12-15 17:29', questions: [{ nav: '方向', ask: '旧模型题' }] })
+    const legacyOv = planning.getPlanningOverview('legacyok')
+    check('已批准项目遇到旧 soft 缺 merged：规划仍是 approved（数据层不被卡）',
+      legacyOv.plan.approved === true && legacyOv.soft.merged === false && legacyOv.roundQa.ready === false,
+      JSON.stringify({ approved: legacyOv.plan.approved, merged: legacyOv.soft.merged, qa: legacyOv.roundQa }))
+    const legacyAgain = planning.approvePlanningArtifact('legacyok')
+    check('已批准项目不因旧 soft 缺 merged 回头被拒（批准保持幂等）', legacyAgain.ok === true, JSON.stringify(legacyAgain))
+    const legacyCur = planning.createCurrentTask('legacyok')
+    check('已批准项目仍可建当前施工卡（主路径不被旧问卷态卡死）', legacyCur.ok === true && !!legacyCur.id, JSON.stringify(legacyCur))
   }
 } catch (e) {
   fail++

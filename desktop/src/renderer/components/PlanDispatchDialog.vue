@@ -106,7 +106,7 @@
         </div>
       </div>
 
-      <div v-if="blockedReason" class="ps-bad">{{ blockedReason }}</div>
+      <div v-if="effectiveBlocked" class="ps-bad">{{ effectiveBlocked }}</div>
 
       <div class="ps-ft">
         <Button variant="ghost" size="tool" @click="emit('close')">取消</Button>
@@ -136,6 +136,8 @@ const props = defineProps<{
   approvedDecks: string[]
   sending: boolean
   blockedReason: string
+  /** 2026-12-16（卡 1c244cc2）：只拦“生成规划文档”——本轮问答没走完时给出下一步 */
+  artifactBlockedReason?: string
 }>()
 const emit = defineEmits<{
   (e: 'close'): void
@@ -157,8 +159,13 @@ const focusResult = computed(() => normalizePlanFocus(focus.value))
 const focusError = computed(() => (mode.value === 'targeted' && focusResult.value.focus && !focusResult.value.ok
   ? focusResult.value.error || '引导词不合法'
   : ''))
+const effectiveBlocked = computed(() => {
+  if (props.blockedReason) return props.blockedReason
+  if (mode.value === 'artifact' && props.artifactBlockedReason) return props.artifactBlockedReason
+  return ''
+})
 const canSend = computed(() => {
-  if (props.sending || props.blockedReason) return false
+  if (props.sending || effectiveBlocked.value) return false
   // 新主线两步（只出题 / 生成规划文档）都不靠靶子两问驱动，不拿空必填卡住用户。
   if (mode.value === 'artifact' || mode.value === 'asks') return true
   if (!decision.value.trim() || !better.value.trim()) return false

@@ -8450,6 +8450,11 @@
         if (closeAgain) { closeAgain.click(); await sleep(250) }
       }
     }
+    // 2026-12-16（卡 1c244cc2）：已批准项目不被旧问卷/模型题兼容态卡住 —— 下一步先给施工入口。
+    const nextAfterApprove = String(($('[data-planning-next]') || {}).textContent || '')
+    check('★★ 规划批准后下一步优先施工（不被旧模型题/问卷兼容态卡住）',
+      /建当前施工卡|施工中/.test(nextAfterApprove) && !/模型题还没复核|待答/.test(nextAfterApprove),
+      nextAfterApprove.slice(0, 140))
     // 2026-12-15（卡 7703adbd · 执行链）：批准只说明计划定了，还得有“现在干哪件”。
     // 这一段验的是链子两截：① 下一步逐条读得出来；② 点一下就真建出一张当前施工卡。
     await sleep(300)
@@ -8480,6 +8485,9 @@
       await sleep(500)
       check('★★ 点模型题复核真调 planningApproveSoft',
         window.__fcTest.calls().some((c) => c.name === 'planningApproveSoft'))
+      check('★★ 模型题复核后标出“待出卷”（不再假装已并入）',
+        await waitFor(() => !!$('[data-soft-pending-merge]') && /待出卷/.test(String(($('[data-planning-plan]') || {}).textContent || '')), 3000, '模型题待出卷'),
+        String((($('[data-planning-plan]') || {}).textContent || '')).slice(-120))
     }
     // 2026-12-16（用户：规划产物居然没有否决按钮，也不能修改，只能批准）：
     // 用户对规划文档有编辑权与否决权；保存/否决后都要回到数据层的状态，不是只改前端。
@@ -8600,6 +8608,34 @@
           !!$('[data-req-field="成功标准"]'),
           'reqForm=' + !!$('[data-req-field="成功标准"]'))
       }
+      // 2026-12-16（卡 1c244cc2）：需求就绪但缺本轮问答 → 下一步先让 DSH 出题；artifact 弹窗要挡住。
+      window.__fcTest.setPlanningDemo2Requirements(true)
+      const chipDemoBack = $$('[data-planning-project]').find((c) => c.getAttribute('data-planning-project') === 'demo')
+      if (chipDemoBack) { chipDemoBack.click(); await sleep(500) }
+      const chipDemo2Again = $$('[data-planning-project]').find((c) => c.getAttribute('data-planning-project') === 'demo2')
+      if (chipDemo2Again) { chipDemo2Again.click(); await sleep(800) }
+      const nextGate = String(($('[data-planning-next]') || {}).textContent || '')
+      check('★★ 需求就绪但缺本轮问答 → 下一步先让 DSH 出题（不是直接生成规划文档）',
+        /还没有现状包/.test(nextGate) && /让 DSH 出题/.test(nextGate) && !/生成规划文档/.test(nextGate),
+        nextGate.slice(0, 140))
+      const planDshBtn = $$('button').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0)
+      if (planDshBtn) planDshBtn.click()
+      await waitFor(() => !!$('[data-plan-send]'), 3000, 'demo2 规划弹窗')
+      await sleep(350)
+      const dlgGate = $('[data-plan-send]')
+      const artRadioGate = dlgGate ? Array.from(dlgGate.querySelectorAll('.ps-modes input[type=radio]')).find((r) => r.value === 'artifact') : null
+      if (artRadioGate) {
+        artRadioGate.checked = true
+        artRadioGate.dispatchEvent(new Event('change', { bubbles: true }))
+        await sleep(300)
+      }
+      const gateBad = $('[data-plan-send] .ps-bad')
+      const gateSend = dlgGate ? Array.from(dlgGate.querySelectorAll('button')).find((b) => /发送/.test(b.textContent || '')) : null
+      check('★★ 缺本轮问答时“生成规划文档”被弹窗挡住（原因可见 + 发送禁用）',
+        !!gateBad && /现状包|出题|问卷|规划文档/.test(String(gateBad.textContent || '')) && !!gateSend && gateSend.disabled,
+        'bad=' + String((gateBad || {}).textContent || '').slice(0, 100) + ' disabled=' + (gateSend ? gateSend.disabled : 'no btn'))
+      const dlgCancel = dlgGate ? Array.from(dlgGate.querySelectorAll('button')).find((b) => /取消/.test(b.textContent || '')) : null
+      if (dlgCancel) { dlgCancel.click(); await sleep(300) }
     }
     // 用户 2026-12-11 驳回的那次：项目页自创同名“◫ 规划”子页签。这里钉死它不能再出现。
     clickText('项目')
@@ -8614,6 +8650,9 @@
       if (masterTab) { masterTab.click(); await sleep(700) }
       const firstRow = $('.ms-li')
       if (firstRow) { firstRow.click(); await sleep(500) }
+      // 2026-12-16（卡 1c244cc2）：模拟第二轮出卷完成（merged+mergedDeck），本轮卷 1211-demo 已批准；
+      // 这样项目页“生成规划文档”才允许走通（前面的问卷链已在页内答完并提交）。
+      window.__fcTest.setPlanningSoft({ reviewed: true, merged: true, mergedDeck: '1211-demo', mergedMissing: false })
       const entry = $$('button').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0)
       check('★★ 项目页有“让 DSH 做规划”入口', !!entry)
       if (entry) {

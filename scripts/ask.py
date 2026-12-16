@@ -281,12 +281,13 @@ def load_soft(path):
     return out
 
 
-def mark_soft_merged(path):
+def mark_soft_merged(path, deck=''):
     """第二轮带 --soft 出完卷后，把 soft.json 标为 merged=true。
 
     2026-12-16：第一轮只写模型题、不建规则题卷；用户复核后再跑 ask.py --soft 一次
     出完整卷。方寸靠这个字段判断“还需要再让 DSH 出卷”，所以必须由脚本在看到卷写成功后
     才落，不能靠模型自己口头报。
+    2026-12-16（卡 1c244cc2）：同时记下本轮卷名 mergedDeck，方寸据此认“本轮问卷已提交批准”。
     """
     if not path or not os.path.isfile(path):
         return False
@@ -300,6 +301,8 @@ def mark_soft_merged(path):
         return False
     data['merged'] = True
     data['mergedAt'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M')
+    if deck:
+        data['mergedDeck'] = str(deck)
     tmp = path + '.tmp'
     try:
         with io.open(tmp, 'w', encoding='utf-8', newline='\n') as f:
@@ -359,7 +362,7 @@ def main():
     with io.open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
     if args.soft:
-        mark_soft_merged(args.soft)
+        mark_soft_merged(args.soft, stem)
     print('已写 %s（%d 题 · %d 字）' % (path, len(qs), len(text)))
     return 0
 

@@ -367,14 +367,18 @@
               <div v-for="s in planSkeleton" :key="s" class="plp-skel"><b>{{ s }}</b><span>未生成</span></div>
             </div>
             <p class="plp-note">生成入口在“下一步”或页头“让 DSH 做规划…”里选“生成规划文档”。它读需求 / 现状包 / 决定 / 已排除后写 <code>task-data/规划/{{ project }}.md</code>；批准后才允许执行。</p>
+            <p v-if="roundQaBlocked" class="plp-note plp-err" data-planning-round-gate>{{ roundQaBlocked }}</p>
           </div>
 
           <div v-if="overview.soft.exists" class="plp-soft">
-            <span class="plp-soft-badge" :class="overview.soft.reviewed ? 'is-ok' : 'is-wait'">
-              {{ overview.soft.reviewed ? '模型题已复核' : '模型题待复核' }}
+            <span class="plp-soft-badge" :class="overview.soft.reviewed && overview.soft.merged ? 'is-ok' : 'is-wait'">
+              {{ !overview.soft.reviewed ? '模型题待复核' : (overview.soft.merged ? '模型题已并入问卷' : '模型题已复核 · 待出卷') }}
             </span>
             <span class="plp-muted">{{ overview.soft.count }} 道</span>
             <span v-if="overview.soft.reviewed && overview.soft.reviewedAt" class="plp-muted">· {{ overview.soft.reviewedAt }}</span>
+            <span v-if="overview.soft.reviewed && !overview.soft.merged" class="plp-muted" data-soft-pending-merge>
+              · 还没并进问卷{{ overview.soft.mergedMissing ? '（旧文件缺 merged 标记，按未并入算）' : '' }}
+            </span>
             <Button v-if="!overview.soft.reviewed" size="tool" variant="outline" @click="openFile(overview.soft.path)">看模型题</Button>
             <Button v-if="!overview.soft.reviewed" size="tool" variant="primary" :disabled="approvingSoft" @click="approveSoft">
               {{ approvingSoft ? '复核中…' : '标记模型题已复核' }}
@@ -927,8 +931,20 @@ interface Overview {
     reviewed: boolean
     reviewedAt: string
     merged: boolean
+    mergedMissing: boolean
+    mergedDeck: string
+    mergedAt: string
     count: number
     error: string
+  }
+  /** 本轮问答门槛（模型题复核 → 第二轮出卷 → 问卷提交批准）：未齐不许派 artifact */
+  roundQa: {
+    ready: boolean
+    step: string
+    reason: string
+    mergedDeck: string
+    approvedDeck: string
+    openDecks: string[]
   }
   decisions: {
     total: number
@@ -1135,6 +1151,14 @@ const planApproveBlocked = computed(() => {
     return `还有 ${open.length} 卷问卷没提交批准：${open.map((d) => d.deck).join('、')} —— 先点“提交并批准”`
   }
   return ''
+})
+
+/** 2026-12-16（卡 1c244cc2）：本轮问答没走完 → 不许生成规划文档（对话框 / App 层共用同一口径）。 */
+const roundQaBlocked = computed(() => {
+  const qa = overview.value?.roundQa
+  if (!qa) return '读不到本轮问答状态：先别生成规划文档'
+  if (qa.ready) return ''
+  return qa.reason || '本轮问答还没完成：先让 DSH 出题并答完问卷、提交批准，再生成规划文档'
 })
 
 /** 2026-12-16：有当前施工卡时不许从规划页直接撤回批准（否则卡会挂在未批准的规划下）。 */
@@ -1599,6 +1623,20 @@ const planStateLabel = computed(() => ({
 const nextStep = computed(() => {
   const o = overview.value
   if (!o) return { title: '', why: '', action: '', busy: false, run: () => {} }
+  // 2026-12-16（卡 1c244cc2）：已完成 / 施工态优先 —— 已批准、已有施工卡的项目
+  // 主下一步不能被旧问卷 / 旧 soft.json 兼容态卡住；新一轮提问单独处理。
+  if (o.plan.exists && o.plan.approved) {
+    if (o.current?.exists) {
+      return { title: `施工中：${o.current.title}`, why: '当前施工卡就是现在该做的那一件', action: '打开施工卡', busy: false, run: () => { emit('open-task', o.current.id) } }
+    }
+    if (!(o.plan.slices || []).length) {
+      return { title: '规划已批准，但没有交付物切片', why: '没有切片不许立卡；先让 DSH 按“## 交付物切片”补', action: '看规划', busy: false, run: () => { void openFile(o.plan.path) } }
+    }
+    return { title: '规划已批准，还没有施工卡', why: '交付物切片已写在规划里；从第一片未验切片建一张卡才算开始', action: '建当前施工卡', busy: creatingCurrent.value, run: () => { void createCurrent() } }
+  }
+  if (o.plan.exists && o.plan.rejected) {
+    return { title: '规划被否决', why: '改好重新批准，或让 DSH 按否决理由重做', action: '编辑规划', busy: false, run: () => { void openPlanEdit() } }
+  }
   // 2026-12-16（用户：流程断点）：需求是规划与问卷的根；先补需求，别让人点了一圈最后在批准时被拒。
   if (!o.requirements.exists || !o.requirements.ready) {
     return {
@@ -1618,41 +1656,52 @@ const nextStep = computed(() => {
   if (Number(o.questionnaires.pending || 0) > 0) {
     return { title: `有 ${o.questionnaires.pending} 卷待答`, why: '答完才会落成决定或已排除', action: '在页内作答', busy: false, run: focusInlineQuestions }
   }
-  if (!o.pack.exists) {
-    if (o.soft.exists && !o.soft.reviewed) {
+  // 2026-12-16（卡 1c244cc2）：本轮问答门槛（模型题复核 → 第二轮出卷 → 本轮问卷提交批准）。
+  const qa = o.roundQa
+  if (!qa || !qa.ready) {
+    if (!o.pack.exists) {
+      return { title: '还没有现状包', why: '先让 DSH 读项目、生成现状包并出题', action: '让 DSH 出题', busy: dispatching.value, run: askDsh }
+    }
+    if (!o.soft.exists) {
+      return { title: '还没有模型题', why: '让 DSH 出题时写出模型题，你复核后再出正式问卷', action: '让 DSH 出题', busy: dispatching.value, run: askDsh }
+    }
+    if (qa?.step === 'review' || !o.soft.reviewed) {
       return { title: '模型题还没复核', why: '没复核的题不会进卷', action: '标记已复核', busy: approvingSoft.value, run: () => { void approveSoft() } }
     }
-    return { title: '还没有现状包', why: '先让 DSH 读项目、生成现状包并出题', action: '让 DSH 出题', busy: dispatching.value, run: askDsh }
-  }
-  if (o.soft.exists && !o.soft.reviewed) {
-    return { title: '模型题还没复核', why: '没复核的题不会进卷', action: '标记已复核', busy: approvingSoft.value, run: () => { void approveSoft() } }
-  }
-  if (o.soft.exists && o.soft.reviewed && !o.soft.merged) {
-    return { title: '模型题已复核', why: '让 DSH 把规则题和模型题一起出成问卷', action: '让 DSH 出卷', busy: dispatching.value, run: askDsh }
+    if (o.soft.exists && o.soft.reviewed && !o.soft.merged) {
+      return {
+        title: '模型题已复核',
+        why: o.soft.mergedMissing
+          ? '旧 soft.json 缺少 merged 标记，按未并入算：让 DSH 补出卷'
+          : '让 DSH 把规则题和模型题一起出成问卷',
+        action: '让 DSH 出卷',
+        busy: dispatching.value,
+        run: askDsh,
+      }
+    }
+    if (qa?.step === 'submit') {
+      return { title: '这一轮问卷已答完', why: '还差在问卷页点“提交并批准”', action: '提交这一卷', busy: inlineBusy.value, run: askApproveInline }
+    }
+    if (qa?.step === 'answer') {
+      return { title: '这一轮问卷还没答完', why: '答完并提交批准后，才允许生成规划文档', action: '在页内作答', busy: false, run: focusInlineQuestions }
+    }
+    if (qa?.step === 'reissue') {
+      return { title: '本轮问卷还没通过', why: qa.reason || '让 DSH 重新出卷，答完并提交批准', action: '让 DSH 出卷', busy: dispatching.value, run: askDsh }
+    }
+    if (!qa) {
+      return { title: '读不到本轮问答门槛', why: '先别生成规划文档；刷新或重启方寸后再看', action: '刷新', busy: false, run: () => { void load() } }
+    }
   }
   if (!o.plan.exists) {
     return { title: '还没有规划产物', why: '让 DSH 读现状包与决定，写一份规划文档', action: '生成规划文档', busy: generatingPlan.value, run: generatePlan }
   }
-  if (o.plan.rejected) {
-    return { title: '规划被否决', why: '改好重新批准，或让 DSH 按否决理由重做', action: '编辑规划', busy: false, run: () => { void openPlanEdit() } }
+  return {
+    title: '规划待批准',
+    why: '先读规划全文，确认没问题再批准；批准后仍可撤回',
+    action: '阅读并批准',
+    busy: planReaderLoading.value,
+    run: () => { void openPlanReader() },
   }
-  if (!o.plan.approved) {
-    return {
-      title: '规划待批准',
-      why: '先读规划全文，确认没问题再批准；批准后仍可撤回',
-      action: '阅读并批准',
-      busy: planReaderLoading.value,
-      run: () => { void openPlanReader() },
-    }
-  }
-  // 批准 ≠ 有活干：执行链要落到一张“当前施工卡”上（卡 9325211a 的原话是“到这里已经空白了”）。
-  if (!o.current.exists) {
-    if (!(o.plan.slices || []).length) {
-      return { title: '规划已批准，但没有交付物切片', why: '没有切片不许立卡；先让 DSH 按“## 交付物切片”补', action: '看规划', busy: false, run: () => { void openFile(o.plan.path) } }
-    }
-    return { title: '规划已批准，还没有施工卡', why: '交付物切片已写在规划里；从第一片未验切片建一张卡才算开始', action: '建当前施工卡', busy: creatingCurrent.value, run: () => { void createCurrent() } }
-  }
-  return { title: `施工中：${o.current.title}`, why: '当前施工卡就是现在该做的那一件', action: '打开施工卡', busy: false, run: () => { emit('open-task', o.current.id) } }
 })
 
 const filteredExclusions = computed(() => {
@@ -2123,6 +2172,12 @@ function generatePlan(): void {
   if (reqBlock) {
     emit('notify', reqBlock, 'error')
     focusRequirements()
+    return
+  }
+  // 2026-12-16（卡 1c244cc2）：本轮问答没走完，artifact 派单入口先挡住（不只等批准闸）。
+  const qaBlock = roundQaBlocked.value
+  if (qaBlock) {
+    emit('notify', qaBlock, 'error')
     return
   }
   generatingPlan.value = true
