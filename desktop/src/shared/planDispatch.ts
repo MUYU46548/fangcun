@@ -67,6 +67,27 @@ export interface PlanDispatchInput {
   today?: string
   /** 2026-12-06（卡 51fab4c5）：规划附件（原始路径由主进程复制进数据目录后得到） */
   attachments?: PlanAttachmentRef[]
+  /** 2026-12-16（卡 ds-ed489b94）：任务书生成时应用自报的安装版信息；不要让 agent 猜 */
+  appVersion?: string
+  appExe?: string
+}
+
+/** 现状包刷新命令：安装版信息从应用带进 state-pack，不再让 agent 猜已装 / 未装。 */
+function statePackRefreshCommand(pid: string, input: PlanDispatchInput): string {
+  const parts = [`python scripts/state-pack.py --project ${pid}`]
+  const ver = String(input.appVersion || '').trim().replace(/"/g, '')
+  const exe = String(input.appExe || '').trim().replace(/"/g, '')
+  if (ver) parts.push(`--app-version "${ver}"`)
+  if (exe) parts.push(`--app-exe "${exe}"`)
+  return parts.join(' ')
+}
+
+function appEnvLine(input: PlanDispatchInput): string {
+  const ver = String(input.appVersion || '').trim()
+  const exe = String(input.appExe || '').trim()
+  const bits = [ver ? `方寸安装版 ${ver}` : '方寸安装版未自报']
+  if (exe) bits.push(`可执行文件 \`${exe}\``)
+  return `当前运行环境（应用自报，不要猜）：${bits.join('；')}。`
 }
 
 export interface PlanFocusResult {
@@ -314,8 +335,11 @@ export function buildAsksPlanTaskBook(input: PlanDispatchInput): string {
     '这次只做“出题”这一件事：**不要出计划、不要产阶段卡、不要改项目代码**。',
     '按下面的链走，做完停手，等用户在方寸里答题：',
     '',
-    '1. 读现状包 `task-data/现状包/' + pid + '.md`；没有就先跑',
-    '   `python scripts/state-pack.py --project ' + pid + '`。',
+    `0. ${appEnvLine(input)}`,
+    '1. **先无条件刷新现状包**：在仓库根跑',
+    `   \`${statePackRefreshCommand(pid, input)}\`；`,
+    `   刷新后用刚写出的 \`task-data/现状包/${pid}.md\` 当唯一现状输入（以它的 \`生成于\` 为准）。`,
+    '   脚本失败就停手回报；**不许拿旧包继续，也不要自己翻仓库补证据**。',
     '   1b. 读 `task-data/需求/' + pid + '.md`：出题只能围绕需求文件里的成功标准与未决问题（编号 Q-xxx）；没有需求文件就先补，不许出卷。',
     '2. 看 `task-data/现状包/' + pid + '.soft.json`（模型题文件）：',
     '   - 不存在：把模型补的题写成 `{"reviewed": false, "merged": false, "questions": [...]}`，写完**停手**，',
@@ -328,7 +352,7 @@ export function buildAsksPlanTaskBook(input: PlanDispatchInput): string {
     '   - `reviewed` 和 `merged` 都是 true：这一轮已经出过卷，停手回报，不要重复出卷。',
     '3. 不要替用户点复核 / 答题 / 落决定；题目必须带代价与验收线、且每题要指回需求编号（Q-xxx）；出题前先查 `task-data/已排除.md`。',
     '',
-    '边界：不改项目仓库；阶段卡不再产出；题目必须带代价与验收线、且每题要指回需求编号（Q-xxx）；出题前先查 `task-data/已排除.md`。',
+    '边界：不改项目仓库；只读刚刷新的现状包 / 需求 / 已排除表 / soft.json；不要跑仓库测试、不要全仓搜索；阶段卡不再产出；题目必须带代价与验收线、且每题要指回需求编号（Q-xxx）；出题前先查 `task-data/已排除.md`。',
     '',
     planTargetSection(input),
     ...(planAttachmentsSection(input.attachments) ? [planAttachmentsSection(input.attachments)] : []),
@@ -361,11 +385,14 @@ export function buildArtifactPlanTaskBook(input: PlanDispatchInput): string {
     '这次只做一件事：写一份规划文档。不要产阶段卡、不要新建任务卡、不要改项目仓库。',
     '',
     '先读，再写：',
-    `1. task-data/现状包/${pid}.md（没有就先跑 python scripts/state-pack.py --project ${pid}）`,
+    `0. ${appEnvLine(input)}`,
+    `1. **先无条件刷新现状包**：在仓库根跑 \`${statePackRefreshCommand(pid, input)}\`；刷新后用刚写出的 \`task-data/现状包/${pid}.md\` 当唯一现状输入（以它的 \`生成于\` 为准）。脚本失败就停手回报；**不许拿旧包继续，也不要自己翻仓库补证据**。`,
     '2. task-data/决定.md 里属于这个项目的决定；task-data/已排除.md',
     '3. task-data/questionnaires/ 里这个项目已批准的卷与答案',
     `4. task-data/需求/${pid}.md（需求入口：成功标准 / 最小成品 / 机检 / 人检 / 不做 / 未决问题）—— 规划从它出发；没有需求的计划不许批准`,
     `5. task-data/资源日历/${pid}.md（成员 + 可用时间；没有这份文件就在“资源与排期”写“资源日历未建”，不许编成员和排期）`,
+    '',
+    '只读边界：**只读上面 5 份材料 + 刚刷新出的现状包**；不要跑仓库测试、不要全仓搜索源码 / 提交 / 卡片。材料里没有的就写“待确认”并停手回报缺哪份，不许自己翻仓库补证据。',
     ...(String(input.focus || '').trim()
       ? [
         '',
@@ -409,6 +436,7 @@ export function buildArtifactPlanTaskBook(input: PlanDispatchInput): string {
     '硬闸（不是建议）：交付物切片 ≥1 个；每片必须有“用户能做什么 / 看到什么”、需求编号、至少 1 条机检、至少 1 条人检；',
     '风险与依赖至少 1 条结构化条目，每条必须有依据 / 传导路径 / 先处理。缺任何一项，用户点批准会被拒。',
     '只写“调研、开会、评审、编写”这类活动、落不到一个可验证的成品切片的，不许写。',
+    '验收写用户能打开 / 看到 / 操作的结果；机检优先写这个行为的检查，不要把仓库回归测试数（如 e2e-xxx N/0）当切片的主验收线，整套测试只能算支撑证据。',
     '',
     '写完停手，让用户在方寸顶部“规划”页看 / 批准；不要替用户批准，不要执行。',
   ].join('\n')

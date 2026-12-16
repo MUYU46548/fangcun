@@ -138,6 +138,32 @@ check('★★ 出题任务书不再先跑 ask.py（复核后第二轮带 --soft 
     && /"reviewed": false, "merged": false/.test(asksBook)
     && /--soft task-data\/现状包\//.test(asksBook)
     && /merged` 置 true/.test(asksBook))
+// 2026-12-16（卡 ds-ed489b94）：现状包过期不刷新 → DSH 跑 11 分钟补查、引用旧状态。
+// 任务书改成先无条件重跑 state-pack，并带上应用自报的安装版；不是“没有才跑”。
+const asksBookFresh = D.buildPlanTaskBook({
+  project: 'fangcun-base', projectName: '方寸', mode: 'asks', today: TODAY,
+  appVersion: '0.10.1', appExe: 'E:\\Software\\fangcun-desktop\\方寸.exe',
+})
+check('★★ 出题任务书先无条件刷新现状包（不再“没有才跑”）',
+  /先无条件刷新现状包/.test(asksBookFresh)
+    && !/没有就先跑/.test(asksBookFresh)
+    && /state-pack\.py --project fangcun-base --app-version "0\.10\.1"/.test(asksBookFresh)
+    && /--app-exe/.test(asksBookFresh),
+  asksBookFresh.slice(0, 500))
+check('★★ 任务书带应用自报的安装版 / 可执行文件，不让 agent 猜“还没装”',
+  /方寸安装版 0\.10\.1/.test(asksBookFresh) && /方寸\.exe/.test(asksBookFresh)
+    && /应用自报，不要猜/.test(asksBookFresh))
+const artifactBookFresh = D.buildPlanTaskBook({
+  project: 'fangcun-base', projectName: '方寸', mode: 'artifact', today: TODAY, appVersion: '0.10.1',
+})
+check('★★ 生成规划任务书也先刷新现状包，并写明只读边界 / 停手',
+  /先无条件刷新现状包/.test(artifactBookFresh)
+    && /只读上面 5 份材料 \+ 刚刷新出的现状包/.test(artifactBookFresh)
+    && /不要跑仓库测试/.test(artifactBookFresh)
+    && /不许自己翻仓库补证据/.test(artifactBookFresh),
+  artifactBookFresh.slice(0, 500))
+check('★★ 生成规划任务书不把仓库回归测试数当切片主验收线',
+  /不要把仓库回归测试数/.test(artifactBookFresh) && /整套测试只能算支撑证据/.test(artifactBookFresh))
 // 2026-12-16（用户：流程不顺）：需求先挡在出题/生成文档之前，别等到批准才拒。
 const planViewSrc = read('desktop/src/renderer/views/PlanningView.vue')
 check('★★ 需求未就绪时先挡出题/生成规划（不是最后批准才拒）',
@@ -168,6 +194,9 @@ check('★★ 规划页不再有 dispatch-artifact 第二跳',
 // 把 costAsk 整个短路时，它照样是绿的（用户已经为这一绿点真花过钱）。
 // 现在改成：全仓只许**一处**，且必须落在真正的确认界面（规划弹窗的 sendPlanDispatch）里。
 const appSrc = read('desktop/src/renderer/App.vue')
+check('★★ 派单任务书构建前读取应用自报的安装版 / 可执行文件（不让 agent 猜）',
+  /getAppVersion/.test(appSrc) && /\.appMode\?\.\(\)/.test(appSrc)
+    && /appVersion,/.test(appSrc) && /appExe,/.test(appSrc))
 const confirmSites = [...appSrc.matchAll(/confirmed:\s*true/g)].map((m) => m.index)
 const fnAt = (src, idx) => {
   const m = [...src.slice(0, idx).matchAll(/(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(/g)].pop()

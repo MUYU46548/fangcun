@@ -251,6 +251,8 @@ def main():
     ap.add_argument('--out', default='', help='默认 <数据根>/task-data/现状包/<项目>.md')
     ap.add_argument('--days', type=int, default=21)
     ap.add_argument('--guards', action='store_true', help='跑守卫（慢，10 分钟+）')
+    ap.add_argument('--app-version', default='', help='当前运行中的方寸安装版版本（应用自报；不传就写“未提供”，不猜）')
+    ap.add_argument('--app-exe', default='', help='当前运行中的方寸可执行文件路径（应用自报；用来记录安装位置与修改时间）')
     args = ap.parse_args()
     data = os.path.abspath(args.data)
     repo = os.path.abspath(args.repo) if args.repo else (registry_repo(data, args.project) or (ROOT if args.project == 'fangcun-base' else ''))
@@ -264,6 +266,23 @@ def main():
     L.append('')
     L.append('> 生成于 %s · 项目仓库 `%s` · 数据根 `%s`' % (dt.datetime.now().strftime('%Y-%m-%d %H:%M'), repo, data))
     L.append('> **这份包里没有一张卡。** 卡的定位是 AI 自己的记事本（2026-12-10 决定 H1），不是规划的输入。')
+    L.append('')
+    L.append('## 0. 运行环境（应用自报，不要猜）')
+    app_version = str(args.app_version or '').strip()
+    app_exe = str(args.app_exe or '').strip()
+    L.append('  - 方寸安装版：%s' % (app_version or '未提供（应用没自报版本；不要写“已装 / 还没装”）'))
+    if app_exe:
+        if os.path.isfile(app_exe):
+            try:
+                mt = dt.datetime.fromtimestamp(os.path.getmtime(app_exe)).strftime('%Y-%m-%d %H:%M')
+            except Exception:
+                mt = '读不到'
+            L.append('  - 安装位置：`%s`（文件修改时间 %s）' % (app_exe, mt))
+        else:
+            L.append('  - 安装位置：`%s`（文件不存在——不要写“已安装”）' % app_exe)
+    else:
+        L.append('  - 安装位置：未提供（不要猜）')
+    L.append('  - 现状包生成于 %s（这份包每次派单前应重跑；过期包不许当证据）' % dt.datetime.now().strftime('%Y-%m-%d %H:%M'))
     L.append('')
     L.append('## 1. 代码事实（`git`）')
     L.extend(git_facts(repo))

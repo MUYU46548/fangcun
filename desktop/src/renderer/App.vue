@@ -5108,6 +5108,14 @@ async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decisi
   const d = planDlg.value
   if (!d) return
   let taskBook = ''
+  // 2026-12-16（卡 ds-ed489b94）：任务书带应用自报的安装版与环境，不让 agent 猜“还没装”。
+  let appVersion = ''
+  let appExe = ''
+  try { appVersion = String(await (window as any).tegula?.getAppVersion?.() || '') } catch { appVersion = '' }
+  try {
+    const mode: any = await (window as any).tegula?.appMode?.()
+    appExe = String(mode?.exePath || '')
+  } catch { appExe = '' }
   try {
     taskBook = buildPlanTaskBook({
       project: d.project, projectName: d.name, mode: payload.mode, focus: payload.focus,
@@ -5115,6 +5123,8 @@ async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decisi
       decision: payload.decision, better: payload.better,
       // 2026-12-06（卡 51fab4c5）：附件绝对路径进任务书；缺失的也必须写出来
       attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
+      appVersion,
+      appExe,
     })
   } catch (e: any) {
     showToast('没生成任务书：' + (e?.message || e), 'error')
