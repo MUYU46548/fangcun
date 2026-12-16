@@ -4724,6 +4724,41 @@ async function refreshPendingDispatches(): Promise<void> {
     pendingDispatches.value = r && r.ok !== false && Array.isArray(r.items) ? r.items : []
   } catch { /* 读不到就保留上一次的（宁可不更新，也不要假装队列空了） */ }
 }
+
+/**
+ * 撤回队列里一份还没被 DSH 取走的派单（2026-12-16 · 用户：“在队列里不能撤回，
+ * 属于设计失误”）。
+ *
+ * 队列本身是状态源：主进程删掉文件后立即重读，不靠 8 秒轮询自己发现。
+ * 已经被取走/已经开成会话的派单不在这个动作里 —— 主进程读不到文件会如实报
+ * “已经不在队列里”，不冒充撤回成功。
+ */
+async function cancelPendingDispatch(item: any): Promise<boolean> {
+  const file = String(item?.file || '').trim()
+  if (!file) return false
+  const tegula = (window as any).tegula
+  if (typeof tegula?.dispatchCancel !== 'function') {
+    showToast('这个版本还没有撤回队列的通道；先别手动删队列文件', 'error')
+    return false
+  }
+  try {
+    const r: any = await tegula.dispatchCancel(file)
+    if (!r || r.ok === false) {
+      showToast(String(r?.error || '撤回失败'), 'error')
+      await refreshPendingDispatches()
+      return false
+    }
+    pendingDispatches.value = (pendingDispatches.value || [])
+      .filter((x: any) => String(x?.file || '') !== file)
+    showToast('已从队列撤回这份派单', 'success')
+    await refreshPendingDispatches()
+    return true
+  } catch (e: any) {
+    showToast('撤回失败：' + (e?.message || e), 'error')
+    await refreshPendingDispatches()
+    return false
+  }
+}
 /** 这条日志有没有一份还在排队的派单（按 logId 对；旧文件没 logId → 挂不上，不猜） */
 function pendingByLog(log: any): any {
   const id = String(log?.id || '')
@@ -9315,7 +9350,7 @@ const logsViewCtl = reactive({
   // 总闸默认关 + 日志页冷却（2026-11-21 · b71e7c6b）：与项目页共用同一套显示
   dispatchEnabled, dispatchDisabledHint, logDispatchButtonText, dispatchCoolLeft,
   // 派单排队（2026-12-03）：队列里没人取的派单要在卡面与页顶都看得见
-  pendingDispatches, pendingByLog, pendingAgeText, refreshPendingDispatches,
+  pendingDispatches, pendingByLog, pendingAgeText, refreshPendingDispatches, cancelPendingDispatch,
   toggleLogRunning, completeLogItem, reopenLogItem, archiveLogItem, destroyLogItem,
   executeLogCleanup, importLogFile,
   // 主日志 + 附属日志（2026-10-30 第 4 条）

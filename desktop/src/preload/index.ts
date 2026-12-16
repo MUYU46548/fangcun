@@ -172,6 +172,11 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
    */
   dispatchPending: () => ipcRenderer.invoke('dispatch:pending'),
   /**
+   * 撤回队列里一份还没被取走的派单（2026-12-16 · 用户：“在队列里不能撤回”）。
+   * 只删 `.dispatch-dsh` 里那份文件；已被 DSH 取走的会话不在范围。
+   */
+  dispatchCancel: (file: string) => ipcRenderer.invoke('dispatch:cancel', file),
+  /**
    * 派单回执（2026-12-08 · 卡 1207-1）：派完能查到结论。
    *
    * 返回 `{ ok, rows[] }`；每行带 `status`（跑完 / 在跑 / 失败 / 读不到）、

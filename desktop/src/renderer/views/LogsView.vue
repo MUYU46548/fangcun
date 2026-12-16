@@ -122,14 +122,36 @@
          DSH 里的插件取走文件后它自己消失，所以**它不会撒谎，也不会永久挂着**。 -->
     <div v-if="pendingList.length" class="dispatch-pending-strip" role="status" data-dispatch-pending
       :title="'这些派单只是写进了 .dispatch-dsh 队列，消费方（DSH 里的插件）没取 —— 打开 DSH 后 8 秒内会被取走并开工'">
-      <span class="dps-ic" aria-hidden="true">⏳</span>
-      <span class="dps-txt">
-        有 <b>{{ pendingList.length }}</b> 份派单还躺在队列里，<b>没人去取</b>（DSH 没开 / 插件没装）
-        <template v-if="pendingOldestText"> · 最早已等 {{ pendingOldestText }}</template>
-      </span>
-      <span class="dps-hint">打开 DSH 后会自动开工；在那之前它不会自己跑（也不会自己消失）</span>
-      <Button variant="ghost" size="tool" title="重新读一次队列（自己也会每 20 秒刷一次）"
-        @click="ctl.refreshPendingDispatches()">⟳ 重读</Button>
+      <div class="dps-line">
+        <span class="dps-ic" aria-hidden="true">⏳</span>
+        <span class="dps-txt">
+          有 <b>{{ pendingList.length }}</b> 份派单还躺在队列里，<b>没人去取</b>（DSH 没开 / 插件没装）
+          <template v-if="pendingOldestText"> · 最早已等 {{ pendingOldestText }}</template>
+        </span>
+        <span class="dps-hint">打开 DSH 后会自动开工；还没被取走的可以逐条撤回</span>
+        <Button variant="ghost" size="tool" title="重新读一次队列（自己也会每 20 秒刷一次）"
+          @click="ctl.refreshPendingDispatches()">⟳ 重读</Button>
+      </div>
+      <div class="dps-items">
+        <div v-for="p in pendingList" :key="p.file" class="dps-item" :data-dispatch-pending-item="p.file">
+          <span class="dps-item-main" :title="p.file">
+            <b>{{ p.project || '未归属项目' }}</b>
+            <span class="dps-item-meta"> · {{ pendingKindLabel(p.kind) }} · {{ pendingRowWait(p) }}</span>
+          </span>
+          <template v-if="pendingCancelAsk === p.file">
+            <span class="dps-confirm-note">撤回后 DSH 就取不到了</span>
+            <Button variant="primary" size="tool" :disabled="pendingBusy === p.file"
+              :data-dispatch-cancel-confirm="p.file" @click="confirmCancelPending(p)">
+              {{ pendingBusy === p.file ? '撤回中…' : '确认撤回' }}
+            </Button>
+            <Button variant="ghost" size="tool" :disabled="pendingBusy === p.file"
+              @click="pendingCancelAsk = ''">取消</Button>
+          </template>
+          <Button v-else variant="ghost" size="tool" :data-dispatch-cancel="p.file"
+            :title="'把这份还没被取走的派单从队列撤回；不会停已在 DSH 跑的会话'"
+            @click="pendingCancelAsk = p.file">撤回</Button>
+        </div>
+      </div>
     </div>
     <div v-if="logBatchMode" class="batch-bar">
       <span class="batch-count">已选 {{ selectedLogBatch.length }}</span>
@@ -380,7 +402,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, toRef } from 'vue'
+import { computed, onMounted, ref, toRef } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { formatDate, formatDateTime } from '../../shared/time'
 import { localPriority } from '../../shared/priority'
@@ -444,6 +466,9 @@ const logGroupParent = toRef(ctl, 'logGroupParent')
 // ── 派单排队（2026-12-03）：状态源是 `.dispatch-dsh/` 里的文件本身 ────────────
 /** 队列里还没被取走的派单（父组件按 20 秒轮询 + 每次进本页刷新一次） */
 const pendingList = toRef(ctl, 'pendingDispatches')
+/** 正在二次确认 / 正在撤回的队列文件；空串 = 没有 */
+const pendingCancelAsk = ref('')
+const pendingBusy = ref('')
 /** 最久等了多久（人话）；队列空 → 空串，不编 "0 秒" */
 const pendingOldestText = computed(() => {
   const list = pendingList.value || []
@@ -455,6 +480,30 @@ const pendingOldestText = computed(() => {
   }
   return max < 0 ? '' : ctl.pendingAgeText({ ageMs: max })
 })
+
+function pendingKindLabel(kind: string): string {
+  const k = String(kind || '').trim()
+  if (k === 'work') return '开工'
+  if (k === 'plan') return '规划'
+  return k || '用途未标注'
+}
+
+function pendingRowWait(item: any): string {
+  const t = ctl.pendingAgeText(item)
+  return t ? '已等 ' + t : '时间不明'
+}
+
+async function confirmCancelPending(item: any): Promise<void> {
+  const file = String(item?.file || '').trim()
+  if (!file || pendingBusy.value) return
+  pendingBusy.value = file
+  try {
+    const ok = await ctl.cancelPendingDispatch(item)
+    if (ok) pendingCancelAsk.value = ''
+  } finally {
+    pendingBusy.value = ''
+  }
+}
 
 /**
  * 卡面摘要：日志正文是 Markdown，卡面却是纯文本 —— 直接把 `##` / `**` 印出来

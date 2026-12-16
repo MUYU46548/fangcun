@@ -4401,6 +4401,32 @@
         card ? (card.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : 'no card')
       check('★ 角标写了已等多久（25 分钟——时间对不上就是编的）',
         !!badge && /25 分钟/.test(badge.textContent || ''), badge ? (badge.textContent || '').trim() : '')
+      // 2026-12-16（用户：“在队列里不能撤回，属于设计失误”）：
+      // 每条排队派单必须能逐条撤回，而且先问一句再删 —— 撤回不是“被取走”。
+      const row = strip ? strip.querySelector('[data-dispatch-pending-item]') : null
+      check('★★ 队列里的每条派单有逐条撤回入口（不是只能整队列清掉）',
+        !!row && !!row.querySelector('[data-dispatch-cancel]'),
+        row ? (row.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '没有排队条目')
+      check('★ 行里写清项目 / 用途 / 已等多久',
+        !!row && /demo/.test(row.textContent || '') && /开工/.test(row.textContent || '')
+          && /25 分钟/.test(row.textContent || ''),
+        row ? (row.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '')
+      const cancelBtn = row ? row.querySelector('[data-dispatch-cancel]') : null
+      const cancelCalls0 = window.__fcTest.callCount('dispatchCancel')
+      if (cancelBtn) cancelBtn.click()
+      await sleep(200)
+      const confirmBtn = $('[data-dispatch-cancel-confirm]')
+      check('★ 点“撤回”先问一句：还没确认就不发撤回 IPC',
+        !!confirmBtn && window.__fcTest.callCount('dispatchCancel') === cancelCalls0,
+        'confirm=' + !!confirmBtn + ' calls=' + (window.__fcTest.callCount('dispatchCancel') - cancelCalls0))
+      if (confirmBtn) confirmBtn.click()
+      const cancelled = await waitFor(() => window.__fcTest.callCount('dispatchCancel') === cancelCalls0 + 1
+        && !$('[data-dispatch-pending-item]'), 4000, '撤回队列里的派单')
+      check('★★ 确认撤回后真调了 IPC，且这条从队列里消失',
+        cancelled, 'calls=' + (window.__fcTest.callCount('dispatchCancel') - cancelCalls0) + ' row=' + !!$('[data-dispatch-pending-item]'))
+      check('★★ 撤回后常驻条与日志卡角标都消失（撤回不算被取走）',
+        !$('[data-dispatch-pending]') && !$('[data-log-dispatch-pending]'),
+        'strip=' + !!$('[data-dispatch-pending]') + ' badge=' + !!$('[data-log-dispatch-pending]'))
       // 清空队列（= 消费方把文件取走了）→ 两处都必须消失
       window.__fcTest.setPendingDispatches([])
       clickText('看板'); await sleep(200); clickText('日志'); await sleep(900)

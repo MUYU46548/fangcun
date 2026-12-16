@@ -41,9 +41,11 @@ import * as tripBoard from './services/tripBoard'
 import * as ask from './services/ask'
 import * as correct from './services/correct'
 import * as contextPack from './services/contextPack'
-import { listPendingDispatches } from './services/dispatchPending'
+import { cancelPendingDispatch, listPendingDispatches } from './services/dispatchPending'
 // 2026-12-05（卡 `派单反馈两处收口…9193a800`）：队列文件消失 = 被取走 → 把那条日志标「进行中」。
-import { observePendingTakeover, rejectedNames, startTakeoverWatch } from './services/dispatchTakeover'
+import {
+  notePrunedDispatch, observePendingTakeover, rejectedNames, startTakeoverWatch,
+} from './services/dispatchTakeover'
 import { configureDispatchSecretDir, ensureDispatchSecret, resolveDispatchSecretPath } from './services/dispatchSign'
 import { buildDispatchHealth, writeDispatchSettings } from './services/dispatchConfig'
 // 2026-12-08（卡 1207-1）：派单回执 —— 派完能查到结论（逐帧解 zstd 会话存档）
@@ -1110,6 +1112,24 @@ export function registerIpcHandlers(): void {
       return { ok: true, items }
     } catch (e: any) {
       return { ok: false, error: String(e?.message || e), items: [] }
+    }
+  })
+
+  /**
+   * 撤回队列里一份还没被 DSH 取走的派单（2026-12-16 · 用户：“在队列里不能撤回，
+   * 属于设计失误”）。
+   *
+   * 只删文件，不碰已在跑的 DSH 会话；成功时登记 `notePrunedDispatch`，否则
+   * dispatch:pending 的观察器 / 主进程看门狗会把这次“方寸自己撤回”当成被取走，
+   * 把对应日志误标“进行中”。
+   */
+  guardedHandle('dispatch:cancel', (_event, file?: string) => {
+    try {
+      const r = cancelPendingDispatch(String(file || ''))
+      if (r.ok && r.file) notePrunedDispatch(r.file)
+      return r
+    } catch (e: any) {
+      return { ok: false, error: String(e?.message || e) }
     }
   })
 

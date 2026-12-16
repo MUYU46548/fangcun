@@ -101,3 +101,57 @@ export function listPendingDispatches(now: number = Date.now(), dir?: string): P
   })
   return out
 }
+
+export interface CancelPendingResult {
+  ok: boolean
+  file?: string
+  error?: string
+  /** 文件已经不在队列里（可能已被 DSH 取走）—— 不冒充撤回成功。 */
+  gone?: boolean
+}
+
+/**
+ * 撤回队列里一份**还没被取走**的派单（2026-12-16 · 用户：“在队列里不能撤回，
+ * 属于设计失误”）。
+ *
+ * 只删 `.dispatch-dsh/dispatch-*.md` 这一种文件：文件名必须是纯 basename、
+ * 匹配派单前缀，且正文有方寸派单头（与 listPendingDispatches 同一个“这是不是派单”
+ * 判据）。不碰别的项目文件、不碰 rejected/、不停止已被取走正在跑的会话。
+ *
+ * 调用方（ipc.ts）在该文件删除成功后要登记 `notePrunedDispatch(file)` —— 否则
+ * 队列观察器会把“方寸自己撤回”误当成“被 DSH 取走”，把对应日志错标成进行中。
+ */
+export function cancelPendingDispatch(file: string, dir?: string): CancelPendingResult {
+  const name = String(file || '').trim()
+  // 只认队列文件名本体：拒绝路径分隔符、..、绝对路径、以及任何非 dispatch-*.md。
+  if (!name || path.basename(name) !== name || !/^dispatch-.*\.md$/.test(name)) {
+    return { ok: false, error: '只能撤回队列里的方寸派单文件' }
+  }
+  let base = ''
+  try { base = path.resolve(dir || dispatchDir()) } catch { return { ok: false, error: '读不到派单队列目录' } }
+  const full = path.resolve(base, name)
+  if (path.dirname(full) !== base) return { ok: false, error: '只能撤回队列里的方寸派单文件' }
+  let text = ''
+  try {
+    text = fs.readFileSync(full, 'utf-8')
+  } catch (e: any) {
+    // 不存在（已被 DSH 插件取走 / 已被别的入口撤回）与读失败分开；都不冒充成功。
+    if (e && e.code === 'ENOENT') {
+      return { ok: false, gone: true, error: '这份派单已经不在队列里了（可能已被 DSH 取走）' }
+    }
+    return { ok: false, error: '读不到队列里的这份派单，没有撤回：' + String((e && e.message) || e) }
+  }
+  const h = parseDispatchHeader(text)
+  if (!h.project && !h.at && !h.kind) {
+    return { ok: false, error: '这个名字不是方寸派单，没有撤回' }
+  }
+  try {
+    fs.unlinkSync(full)
+  } catch (e: any) {
+    if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) {
+      return { ok: false, gone: true, error: '这份派单已经不在队列里了（可能已被 DSH 取走）' }
+    }
+    return { ok: false, error: '撤回失败：' + String((e && e.message) || e) }
+  }
+  return { ok: true, file: name }
+}

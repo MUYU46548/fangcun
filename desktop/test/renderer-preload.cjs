@@ -1128,6 +1128,22 @@ contextBridge.exposeInMainWorld('tegula', {
     return { ok: true, items: Array.isArray(store.pendingDispatches) ? store.pendingDispatches.slice() : [] }
   },
   /**
+   * 撤回队列里一份还没被取走的派单（2026-12-16 · 用户：“在队列里不能撤回”）。
+   * 真身删 `.dispatch-dsh/dispatch-*.md`；这里从 store 里摘掉同名项，断言用。
+   */
+  dispatchCancel: (file) => {
+    rec('dispatchCancel', [String(file || '')])
+    const f = String(file || '').trim()
+    const before = Array.isArray(store.pendingDispatches) ? store.pendingDispatches.length : 0
+    if (Array.isArray(store.pendingDispatches)) {
+      store.pendingDispatches = store.pendingDispatches.filter((p) => String(p && p.file || '') !== f)
+    }
+    if (!f || before === store.pendingDispatches.length) {
+      return { ok: false, gone: true, error: '这份派单已经不在队列里了（可能已被 DSH 取走）' }
+    }
+    return { ok: true, file: f }
+  },
+  /**
    * 派单回执（2026-12-08 · 卡 1207-1）：与真 preload 同名同形状。
    *
    * 夹具里放**四种状态各一条**（跑完 / 在跑 / 失败 / 读不到）——
