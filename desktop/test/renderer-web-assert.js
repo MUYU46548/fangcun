@@ -8283,6 +8283,12 @@
         check('★★ 答完后下一步换成“提交这一卷”（不是还让人继续答）',
           await waitFor(() => /提交这一卷/.test(String(($('[data-planning-next]') || {}).textContent || '')), 3000, '下一步提交'),
           String((($('[data-planning-next]') || {}).textContent || '')).slice(0, 80))
+        const blockedApprove = $$('[data-planning-plan] button').find((b) => /批准规划/.test(b.textContent || ''))
+        check('★★ 问卷没提交前“批准规划”禁用（不是只靠最后被拒）',
+          !!blockedApprove && blockedApprove.disabled, blockedApprove ? 'disabled=' + blockedApprove.disabled : 'no button')
+        check('★★ 计划卡上写明为什么不能批准（不是静默禁用）',
+          /没提交批准|待答/.test(String(($('[data-plan-approve-blocked]') || {}).textContent || '')),
+          String((($('[data-plan-approve-blocked]') || {}).textContent || '')).slice(0, 90))
       }
     }
     check('★★ 答完可页内提交（提交前有确认条，不直接落决策）',
@@ -8309,6 +8315,7 @@
       !!$('[data-planning-plan]') && /规划产物/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
     const planApproveBtn = $$('[data-planning-plan] button').find((b) => /批准规划/.test(b.textContent || ''))
     check('★★ 规划产物有“批准规划”按钮（用户点，不是 agent 自批）', !!planApproveBtn)
+    check('★★ 问卷提交后“批准规划”才可点', !!planApproveBtn && !planApproveBtn.disabled)
     if (planApproveBtn) {
       planApproveBtn.click()
       await sleep(500)
@@ -8451,6 +8458,21 @@
       check('★ 切项目后详情跟着换（planningOverview 收到的是新项目 id）',
         window.__fcTest.calls().some((c) => c.name === 'planningOverview' && c.args && c.args[0] === otherId),
         'want=' + otherId)
+      // 2026-12-16（用户：流程不顺）：没有需求就没资格让人去出题/生成规划；
+      // “下一步”必须先指去补需求，点了真的切到需求页签。
+      const needNext = $('[data-planning-next]')
+      check('★★ 需求缺失时下一步先指“去补需求”（不是先去出题/生成）',
+        !!needNext && /还没有需求/.test(String(needNext.textContent || ''))
+          && !!$$('[data-planning-next] button').find((b) => /去补需求/.test(b.textContent || '')),
+        String((needNext || {}).textContent || '').slice(0, 120))
+      const needBtn = $$('[data-planning-next] button').find((b) => /去补需求/.test(b.textContent || ''))
+      if (needBtn) {
+        needBtn.click()
+        await sleep(450)
+        check('★★ 点“去补需求”真切到需求页签（不是只弹提示）',
+          !!$('[data-req-field="成功标准"]'),
+          'reqForm=' + !!$('[data-req-field="成功标准"]'))
+      }
     }
     // 用户 2026-12-11 驳回的那次：项目页自创同名“◫ 规划”子页签。这里钉死它不能再出现。
     clickText('项目')
@@ -8475,6 +8497,11 @@
         const radios = dlg ? Array.from(dlg.querySelectorAll('.ps-modes input[type=radio]')) : []
         check('★★ 同一个弹窗里有四个模式（含“生成规划文档”）', radios.length === 4,
           radios.map((r) => r.value).join(','))
+        const asksRadio = radios.find((r) => r.value === 'asks')
+        check('★★ 项目页默认预选新主线“只出题”（不再默认定向）', !!asksRadio && asksRadio.checked)
+        check('★★ 只出题不逼填靶子两问（填不填都让发）',
+          !$('#ps-decision') && !$('#ps-better') && !$('#ps-focus-input'),
+          'decision=' + !!$('#ps-decision') + ' better=' + !!$('#ps-better') + ' focus=' + !!$('#ps-focus-input'))
         const art = radios.find((r) => r.value === 'artifact')
         if (art) {
           art.checked = true

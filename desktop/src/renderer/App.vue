@@ -5034,9 +5034,10 @@ const planDlg = ref<{
 } | null>(null)
 const planDlgDecks = ref<string[]>([])
 const planDlgDeckState = ref<'loading' | 'ready'>('ready')
+const planDlgPreflight = ref('')
 
-/** `mode` = 打开时预选的派单模式（规划页“让 DSH 出题”传 asks；项目页默认 targeted）。 */
-function openPlanDialog(p: any, mode: PlanMode = 'targeted', prefill?: { focus?: string; decision?: string; better?: string }): void {
+/** `mode` = 打开时预选的派单模式（主线默认 asks；生成规划文档由规划页或弹窗里选）。 */
+function openPlanDialog(p: any, mode: PlanMode = 'asks', prefill?: { focus?: string; decision?: string; better?: string }): void {
   if (!p?.id) return
   // 总闸 / 冷却 / 在途先在场外说清（不要等弹窗填完才发现发不出去）
   if (!dispatchEnabled.value) {
@@ -5055,13 +5056,35 @@ function openPlanDialog(p: any, mode: PlanMode = 'targeted', prefill?: { focus?:
   }
   planDlgDecks.value = []
   planDlgDeckState.value = 'loading'
+  // 2026-12-16（用户：流程断点）：需求是规划与问卷的根；派单弹窗打开时先核对需求，别等填完才报错。
+  planDlgPreflight.value = ''
   void loadPlanDialogDecks(String(p.id))
+  void loadPlanDialogPreflight(String(p.id))
 }
 
 function closePlanDialog(): void {
   planDlg.value = null
   planDlgDecks.value = []
   planDlgDeckState.value = 'ready'
+  planDlgPreflight.value = ''
+}
+
+/** 弹窗打开前先核对需求：未建 / 未就绪时把发送按钮挡住并说清去哪补。 */
+async function loadPlanDialogPreflight(pid: string): Promise<void> {
+  let reason = ''
+  try {
+    const r: any = await (window as any).tegula?.planningOverview?.(pid)
+    if (!r || r.ok === false) {
+      reason = '读不到这个项目的规划状态（需求 / 问卷），先别派单'
+    } else if (!r.requirements?.exists) {
+      reason = '还没有需求文件：先到规划页“需求”页签写成功标准 / 最小成品 / 机检 / 人检，再来派单'
+    } else if (!r.requirements?.ready) {
+      reason = '需求还没就绪：先到规划页“需求”页签补完缺的节，再来派单'
+    }
+  } catch {
+    reason = '读不到这个项目的规划状态（需求 / 问卷），先别派单'
+  }
+  if (planDlg.value?.project === pid) planDlgPreflight.value = reason
 }
 
 /** 只查「这个项目、已批准、未作废、未被取代」的卷 —— 与 qnGate 的口径一致 */
@@ -5212,6 +5235,7 @@ const planDlgBlocked = computed(() => {
   if (!dispatchEnabled.value) return dispatchDisabledHint()
   const d = planDlg.value
   if (!d) return ''
+  if (planDlgPreflight.value) return planDlgPreflight.value
   if (dispatchSending[d.project]) return '上一单还在发送，别连点 —— 一次只开一个会话'
   const left = dispatchCoolLeft({ id: d.project })
   return left > 0 ? `还在冷却：${left} 秒后才能再派` : ''

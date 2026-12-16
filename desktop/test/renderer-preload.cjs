@@ -3938,6 +3938,7 @@ contextBridge.exposeInMainWorld('tegula', {
     const demoAnswers = store.planningDemoAnswers || { q1: { kind: 'pick', k: 'A' } }
     const demoAnswered = Object.keys(demoAnswers).length
     const demoDone = demoAnswered >= 2
+    const demoApprovedAt = String((store.qnApproved && store.qnApproved['1211-demo']) || '')
     return {
       ok: true,
       project: pid,
@@ -4057,6 +4058,7 @@ contextBridge.exposeInMainWorld('tegula', {
         relPath: 'task-data/现状包/demo.soft.json',
         reviewed: false,
         reviewedAt: '',
+        merged: true,
         count: pid === 'demo' ? 2 : 0,
         error: '',
       },
@@ -4136,7 +4138,7 @@ contextBridge.exposeInMainWorld('tegula', {
         pending: pid === 'demo' ? (demoDone ? 0 : 1) : 0,
         answered: pid === 'demo' ? (demoDone ? 1 : 0) : 0,
         decks: pid === 'demo' ? [
-          { deck: '1211-demo', title: '演示卷', total: 2, answered: demoAnswered, approved: false, voided: false, approvedAt: '' },
+          { deck: '1211-demo', title: '演示卷', total: 2, answered: demoAnswered, approved: !!demoApprovedAt, voided: false, approvedAt: demoApprovedAt },
         ] : [],
       },
     }

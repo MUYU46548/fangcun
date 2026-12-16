@@ -119,10 +119,10 @@ const planView = read('desktop/src/renderer/views/PlanView.vue')
 check('作战计划页真渲染「规划备忘」段', /data-plan-memos/.test(planView) && /plansMemos/.test(planView))
 check('备忘行有采纳/过期/标回待读', /setMemoStatus\(m\.id, '已采纳'\)/.test(planView) && /setMemoStatus\(m\.id, '已过期'\)/.test(planView))
 const dialog = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
-// 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：出题并入同一个弹窗，
-// 模式由打开方预选（规划页 = asks，项目页 = targeted）；没预选时仍是定向，全项目仍要手点。
-check('规划弹窗无预选时默认定向、全项目要手点',
-  /const mode = ref<PlanMode>\(props\.initialMode \|\| 'targeted'\)/.test(dialog))
+// 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：出题并入同一个弹窗。
+// 2026-12-16（用户：流程不顺）：项目页与规划页都默认新主线的 asks，不再默认定向。
+check('规划弹窗无预选时默认只出题（新主线），全项目/定向仍可手选',
+  /const mode = ref<PlanMode>\(props\.initialMode \|\| 'asks'\)/.test(dialog))
 check('★★ 规划页“让 DSH 出题”走同一个弹窗（预选 asks，不再自己直发）',
   /openPlanDialog\(p, p\?\.mode === 'artifact' \? 'artifact' : 'asks'[,)]/.test(read('desktop/src/renderer/App.vue'))
     && /mode: 'asks'/.test(read('desktop/src/renderer/views/PlanningView.vue')))
@@ -131,6 +131,28 @@ check('★★ 四个模式共用一条任务书构建（asks / targeted / full /
 check('★★ 出题任务书只出题：不产阶段卡',
   /buildAsksPlanTaskBook\(/.test(read('desktop/src/shared/planDispatch.ts'))
     && /不要出计划、不要产阶段卡、不要改项目代码/.test(read('desktop/src/shared/planDispatch.ts')))
+// 2026-12-16（用户：流程不顺）：第一轮只写模型题，复核后再带 soft 一次出完整卷，不再先落纯规则卷。
+const asksBook = read('desktop/src/shared/planDispatch.ts')
+check('★★ 出题任务书不再先跑 ask.py（复核后第二轮带 --soft 一次出卷）',
+  /这一轮不要先跑 `ask\.py`/.test(asksBook)
+    && /"reviewed": false, "merged": false/.test(asksBook)
+    && /--soft task-data\/现状包\//.test(asksBook)
+    && /merged` 置 true/.test(asksBook))
+// 2026-12-16（用户：流程不顺）：需求先挡在出题/生成文档之前，别等到批准才拒。
+const planViewSrc = read('desktop/src/renderer/views/PlanningView.vue')
+check('★★ 需求未就绪时先挡出题/生成规划（不是最后批准才拒）',
+  /function requirementBlock/.test(planViewSrc)
+    && /if \(!o\.requirements\.exists \|\| !o\.requirements\.ready\)/.test(planViewSrc)
+    && /if \(reqBlock\)/.test(planViewSrc))
+check('★★ 项目页规划入口默认新主线（不预选旧定向）',
+  /function openPlanDialog\(p: any, mode: PlanMode = 'asks'/.test(read('desktop/src/renderer/App.vue'))
+    && /ctl\.openPlanDialog\(ctl\.pvCurrent\)/.test(read('desktop/src/renderer/views/ProjectsView.vue')))
+check('★★ 模型题复核后“下一步”能指第二轮出卷（不再直接跳到生成规划文档）',
+  /o\.soft\.exists && o\.soft\.reviewed && !o\.soft\.merged/.test(planViewSrc)
+    && /action: '让 DSH 出卷'/.test(planViewSrc))
+check('★★ ask.py 出卷成功后才把 soft.json 标 merged（不靠模型口头说已完成）',
+  /def mark_soft_merged\(/.test(read('scripts/ask.py'))
+    && /mark_soft_merged\(args\.soft\)/.test(read('scripts/ask.py')))
 // 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：生成规划文档
 // 原来自己直发一单；现在必须与另外三个模式同住 shared/planDispatch + 同一张弹窗。
 check('★★ 生成规划文档任务书与另外三个模式同住 shared/planDispatch',

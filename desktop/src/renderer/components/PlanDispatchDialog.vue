@@ -19,33 +19,36 @@
         <span class="ps-sub">会写一份规划派单，并在 DSH 里开一个新会话；DSH 会用你配置的模型读仓库，可能产生真实费用。</span>
       </div>
 
+      <div class="ps-guide">
+        新主线：只出题 → 你复核模型题 → 再出题 → 在“问卷”页答 → 生成规划文档 → 回规划页批准。定向 / 全项目是旧的阶段卡流程。
+      </div>
       <div class="ps-modes">
         <label class="ps-mode" :class="{ on: mode === 'asks' }">
           <input type="radio" value="asks" v-model="mode" />
-          <span class="ps-mode-t">只出题 <em>新流程</em></span>
-          <span class="ps-mode-d">读现状包 → 规则题 → 模型题 → 停手等你答；不产计划、不产阶段卡。</span>
-        </label>
-        <label class="ps-mode" :class="{ on: mode === 'targeted' }">
-          <input type="radio" value="targeted" v-model="mode" />
-          <span class="ps-mode-t">定向规划 <em>推荐</em></span>
-          <span class="ps-mode-d">只规划你写的那一块；产物是一张「规划备忘」，不建阶段卡，更省。</span>
-        </label>
-        <label class="ps-mode" :class="{ on: mode === 'full' }">
-          <input type="radio" value="full" v-model="mode" />
-          <span class="ps-mode-t">全项目规划 <em>最贵</em></span>
-          <span class="ps-mode-d">读全量、出全量阶段。没有已批准的澄清卷时会先出卷，不会直接出阶段；有卷则逐格提成阶段卡。</span>
+          <span class="ps-mode-t">只出题 <em>主线第一步</em></span>
+          <span class="ps-mode-d">读现状包 → 模型补题 → 等你复核 → 再出完整问卷；不产计划、不产阶段卡。</span>
         </label>
         <!-- 2026-12-13：原来这是规划页第二个按钮（另一条直发路径）。
              并到这里之后，全仓只有这一张弹窗、一条 sendPlanDispatch、一套确认。 -->
         <label class="ps-mode" :class="{ on: mode === 'artifact' }">
           <input type="radio" value="artifact" v-model="mode" />
-          <span class="ps-mode-t">生成规划文档</span>
+          <span class="ps-mode-t">生成规划文档 <em>主线第二步</em></span>
           <span class="ps-mode-d">读需求 / 现状包 / 决定 / 资源日历，写 task-data/规划/&lt;项目&gt;.md（交付物切片 + 风险与依赖）；不产阶段卡，批准由你在规划页点。</span>
+        </label>
+        <label class="ps-mode" :class="{ on: mode === 'targeted' }">
+          <input type="radio" value="targeted" v-model="mode" />
+          <span class="ps-mode-t">定向规划 <em>旧·规划备忘</em></span>
+          <span class="ps-mode-d">只规划你写的那一块；产物是一张「规划备忘」，不建阶段卡，更省。</span>
+        </label>
+        <label class="ps-mode" :class="{ on: mode === 'full' }">
+          <input type="radio" value="full" v-model="mode" />
+          <span class="ps-mode-t">全项目规划 <em>旧·阶段卡</em></span>
+          <span class="ps-mode-d">读全量、出全量阶段。没有已批准的澄清卷时会先出卷，不会直接出阶段；有卷则逐格提成阶段卡。</span>
         </label>
       </div>
 
       <!-- 2026-12-05（抄 WorkBuddy 规划入口）：没有靶子的规划只会泛泛而谈。两问必填。 -->
-      <div v-if="mode !== 'artifact'" class="ps-focus">
+      <div v-if="mode === 'targeted' || mode === 'full'" class="ps-focus">
         <label class="ps-lb" for="ps-decision">这次规划替哪个决定服务？</label>
         <textarea id="ps-decision" v-model="decision" rows="2" class="ps-ta font-[inherit]"
           placeholder="例：阻塞功能是重做还是先补输入；这版地图要不要保留老项目兼容"></textarea>
@@ -66,7 +69,7 @@
       </div>
 
       <div v-if="mode === 'asks'" class="ps-focus">
-        <div class="ps-hint">只出题：不写计划、不建阶段卡。出完卷会停手，你在“问卷”页答；模型题要先在规划页点“标记模型题已复核”。</div>
+        <div class="ps-hint">只出题：不写计划、不建阶段卡。第一轮只写现状包与模型题，你在规划页点“标记模型题已复核”后，再点一次“让 DSH 出卷”把规则题与模型题一起出成问卷。</div>
       </div>
 
       <div v-if="mode === 'full'" class="ps-focus">
@@ -81,7 +84,7 @@
         <pre v-if="focus.trim()" class="ps-hint" style="white-space:pre-wrap;margin:0">{{ focus.trim() }}</pre>
       </div>
 
-      <div v-if="mode !== 'artifact'" class="ps-deck">
+      <div v-if="mode === 'targeted' || mode === 'full'" class="ps-deck">
         <span v-if="deckState === 'loading'" class="ps-hint">正在查这个项目的澄清卷…</span>
         <span v-else-if="approvedDecks.length" class="ps-ok">已批准的澄清卷：{{ approvedDecks.join(' / ') }}</span>
         <span v-else class="ps-warn">这个项目还没有已批准的澄清卷{{ mode === 'full' ? ' —— 全项目规划会先出卷，不会直接出阶段' : '（定向规划不要求先有卷）' }}</span>
@@ -145,7 +148,7 @@ const emit = defineEmits<{
   }): void
 }>()
 
-const mode = ref<PlanMode>(props.initialMode || 'targeted')
+const mode = ref<PlanMode>(props.initialMode || 'asks')
 const focus = ref(String(props.initialFocus || ''))
 // 2026-12-05（抄 WorkBuddy 规划入口）：靶子两问 —— 替哪个决定 / 什么算更好
 const decision = ref(String(props.initialDecision || ''))
@@ -156,8 +159,8 @@ const focusError = computed(() => (mode.value === 'targeted' && focusResult.valu
   : ''))
 const canSend = computed(() => {
   if (props.sending || props.blockedReason) return false
-  // 生成规划文档不靠靶子两问驱动（它只读书、写文档），不拿空必填卡住用户。
-  if (mode.value === 'artifact') return true
+  // 新主线两步（只出题 / 生成规划文档）都不靠靶子两问驱动，不拿空必填卡住用户。
+  if (mode.value === 'artifact' || mode.value === 'asks') return true
   if (!decision.value.trim() || !better.value.trim()) return false
   // 出题 / 全项目都不需要引导词；只有定向要写清“只规划哪一块”
   if (mode.value !== 'targeted') return true
@@ -296,6 +299,7 @@ function send(): void {
 .ps-hd { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
 .ps-hd b { font-size: 14px; }
 .ps-sub { font-size: 12px; color: var(--muted); line-height: 1.65; }
+.ps-guide { margin-bottom: 8px; padding: 8px; border-radius: 6px; background: var(--tint-2); color: var(--muted); font-size: 12.5px; line-height: 1.65; }
 .ps-modes { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
 .ps-mode {
   display: grid;

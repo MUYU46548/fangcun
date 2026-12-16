@@ -217,6 +217,71 @@ try {
     const empty = planning.savePlanningArtifact('demo', '   ')
     check('空内容保存被拒（不许清空事故）', empty.ok === false, JSON.stringify(empty))
   }
+
+  // ── ⑦ 2026-12-16：模型题复核链与问卷批准闸（用户：流程断点）────
+  {
+    writeReq('softgate')
+    write('softgate', BODY())
+    const SOFT_DIR = path.join(TMP, 'task-data', '现状包')
+    fs.mkdirSync(SOFT_DIR, { recursive: true })
+    const softFile = path.join(SOFT_DIR, 'softgate.soft.json')
+    const soft = (reviewed, merged) => {
+      fs.writeFileSync(softFile, JSON.stringify({
+        reviewed, merged,
+        questions: [{ nav: '入口', ask: '入口放哪个页签？' }],
+      }), 'utf8')
+    }
+    soft(false, false)
+    const s0 = planning.approvePlanningArtifact('softgate')
+    check('模型题还没复核 → 不许批准规划',
+      s0.ok === false && /模型题/.test(s0.error || '') && /复核/.test(s0.error || ''), JSON.stringify(s0))
+    const rev = planning.approveSoftQuestions('softgate')
+    const revFile = JSON.parse(fs.readFileSync(softFile, 'utf8'))
+    check('用户点复核 → reviewed=true 且 merged=false（等第二轮出卷）',
+      rev.ok === true && revFile.reviewed === true && revFile.merged === false, JSON.stringify({ rev, revFile }))
+    const s1 = planning.approvePlanningArtifact('softgate')
+    check('模型题已复核但还没并进问卷 → 仍不许批准规划',
+      s1.ok === false && /还没并进问卷/.test(s1.error || ''), JSON.stringify(s1))
+    soft(true, true)
+    const s2 = planning.approvePlanningArtifact('softgate')
+    check('模型题已并进问卷 → 批准放行', s2.ok === true, JSON.stringify(s2))
+  }
+  {
+    writeReq('deckgate')
+    write('deckgate', BODY())
+    const qn = require(path.join(DIST, 'data', 'questionnaires.js'))
+    const made = qn.createDeck({
+      spec: {
+        title: '批准闸·未提交问卷',
+        project: 'deckgate',
+        glossary: [{ term: '联调', plain: '两块代码接起来一起跑一遍' }],
+        questions: [{
+          id: 'S1', nav: '入口', ask: '先做哪一块？',
+          options: [
+            { k: 'A', t: '先做甲', d: '先拿到结果；代价是乙继续等', daily: '明天打开项目，甲能看', rollback: '退回上一版即可；甲的改动重做' },
+            { k: 'B', t: '先做乙', d: '乙先通；代价是甲继续等', daily: '明天打开项目，还是乙', rollback: '切回上一分支；乙的改动重做' },
+          ],
+          now: '现在是两块都等（2026-12-16 实测）',
+          notAnswer: '不答就按现状拖着：两块都不推进',
+          opinion: 'A：甲是乙的前置，先做甲能少返工 1 轮（需求 Q-001）',
+          src: '需求 Q-001', line: '选了 A 不做甲 = 违规',
+        }],
+      },
+    })
+    check('夹具：未提交问卷卷建好', made.ok === true && !!made.deck, JSON.stringify(made))
+    const d0 = planning.approvePlanningArtifact('deckgate')
+    check('还有问卷没提交批准 → 不许批准规划，且点名卷名',
+      d0.ok === false && /问卷/.test(d0.error || '') && String(d0.error || '').includes(made.deck), JSON.stringify(d0))
+    const answer = qn.writeAnswers(made.deck, { answers: { S1: { kind: 'pick', k: 'A' } } })
+    check('夹具：问卷已答但还没提交', answer.ok !== false, JSON.stringify(answer))
+    const d1 = planning.approvePlanningArtifact('deckgate')
+    check('问卷已答完但没点提交 → 仍不许批准规划',
+      d1.ok === false && /已答完但还没点提交/.test(d1.error || ''), JSON.stringify(d1))
+    const apDeck = qn.approveDeck(made.deck)
+    check('夹具：问卷提交批准', apDeck.ok !== false, JSON.stringify(apDeck))
+    const d2 = planning.approvePlanningArtifact('deckgate')
+    check('问卷已提交批准 → 规划批准放行', d2.ok === true, JSON.stringify(d2))
+  }
 } catch (e) {
   fail++
   failures.push(`脚本自身异常：${e && e.stack ? e.stack : e}`)

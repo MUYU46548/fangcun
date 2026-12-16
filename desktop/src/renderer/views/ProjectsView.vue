@@ -401,7 +401,7 @@
                    全项目没澄清卷时先出卷、有卷则逐格提成阶段卡。不再一点就发全量。 -->
               <Button class="oact" variant="ghost" size="tool" data-cost @click.stop="ctl.openPlanDialog(ctl.pvCurrent)"
                       :disabled="!ctl.dispatchEnabled || ctl.dispatchCoolLeft(ctl.pvCurrent) > 0 || ctl.dispatchSendingNow(ctl.pvCurrent)"
-                      :title="ctl.dispatchEnabled ? '让 DSH 里的 agent 给这个项目做规划：先选定向（只规划一块，产物落「规划备忘」）或全项目（没澄清卷会先出卷；有卷逐格提成阶段卡）；会开 DSH 会话，可能产生真实费用' : ctl.dispatchDisabledHint()">{{ ctl.dispatchButtonText(ctl.pvCurrent, '让 DSH 做规划…') }}</Button>
+          :title="ctl.dispatchEnabled ? '与规划页同一个弹窗，默认只出题：先让模型补题、你复核后再出问卷；生成规划文档在弹窗里选。会开 DSH 会话，可能产生真实费用' : ctl.dispatchDisabledHint()">{{ ctl.dispatchButtonText(ctl.pvCurrent, '让 DSH 做规划…') }}</Button>
               <!-- 不做“打开工作目录”——主进程没有"打开任意路径"的通道，也刻意不暴露。
                    能做的只是把路径复制走，那就只给这个，不摆一个点了没反应的按钮。 -->
               <Button v-if="ctl.pvCurrent.repo" class="oact" variant="ghost" size="tool"

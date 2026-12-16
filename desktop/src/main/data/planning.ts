@@ -82,6 +82,8 @@ export interface PlanningSoft {
   relPath: string
   reviewed: boolean
   reviewedAt: string
+  /** 模型题是否已经被第二轮 asks 并进问卷（2026-12-16 流程接顺；旧数据缺省视为已并入） */
+  merged: boolean
   count: number
   error: string
 }
@@ -541,6 +543,31 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
       error: '规划产物机检没过：' + check.errors.slice(0, 6).join('；') + (check.errors.length > 6 ? `；…共 ${check.errors.length} 条` : ''),
     }
   }
+  // 2026-12-16（用户：流程断点）：模型题复核后的第二轮出卷没走完，不许先把计划盖章。
+  const sf = readSoft(project)
+  if (sf.exists && !sf.reviewed) {
+    return {
+      ok: false,
+      error: '模型题还没复核：先到规划页点“标记模型题已复核”，再让 DSH 出卷、答完并提交问卷，最后批准规划',
+    }
+  }
+  if (sf.exists && sf.reviewed && !sf.merged) {
+    return {
+      ok: false,
+      error: '模型题已复核但还没并进问卷：先点“让 DSH 出卷”，把问卷答完并提交批准，再批准规划',
+    }
+  }
+  // 2026-12-16（用户：流程断点）：先问后决 —— 还有没提交批准的问卷，不许先把计划盖章。
+  const openDecks = readDecks(project).decks
+    .filter((d) => !d.approved && !d.voided && d.total > 0)
+  if (openDecks.length) {
+    return {
+      ok: false,
+      error: '还有 ' + openDecks.length + ' 卷问卷没提交批准：'
+        + openDecks.map((d) => `${d.deck}（${d.answered}/${d.total}${d.total > 0 && d.answered >= d.total ? '，已答完但还没点提交' : ''}）`).join('、')
+        + ' —— 先答完并在问卷页点“提交并批准”，再批准规划',
+    }
+  }
   const old = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
   if (old) return { ok: true, approvedAt: old[1].trim() }
   const stamp = planStamp()
@@ -704,16 +731,19 @@ export function createCurrentTask(rawProject: string): {
 function readSoft(project: string): PlanningSoft {
   const file = path.join(getTaskDir(), '现状包', `${project}.soft.json`)
   const relPath = `task-data/现状包/${project}.soft.json`
-  const empty: PlanningSoft = { exists: false, path: file, relPath, reviewed: false, reviewedAt: '', count: 0, error: '' }
+  const empty: PlanningSoft = { exists: false, path: file, relPath, reviewed: false, reviewedAt: '', merged: false, count: 0, error: '' }
   if (!fs.existsSync(file)) return empty
   try {
     const data = JSON.parse(readText(file))
     const isArr = Array.isArray(data)
     const rows = isArr ? data : (data?.questions || data?.items || [])
+    const hasMerged = !isArr && data && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'merged')
     return {
       exists: true, path: file, relPath,
       reviewed: !isArr && data?.reviewed === true,
       reviewedAt: !isArr ? String(data?.reviewedAt || '') : '',
+      // 旧 soft.json 没有 merged 字段：按“已并入”兼容，避免历史项目被莫名要求再出一轮。
+      merged: isArr ? true : (hasMerged ? data.merged === true : true),
       count: Array.isArray(rows) ? rows.length : 0,
       error: '',
     }
@@ -732,8 +762,8 @@ export function approveSoftQuestions(project: string): { ok: boolean; reviewedAt
   const pad = (n: number) => String(n).padStart(2, '0')
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
   const out = Array.isArray(data)
-    ? { reviewed: true, reviewedAt: stamp, questions: data }
-    : { ...data, reviewed: true, reviewedAt: stamp }
+    ? { reviewed: true, reviewedAt: stamp, merged: false, questions: data }
+    : { ...data, reviewed: true, reviewedAt: stamp, merged: false }
   fs.writeFileSync(file, JSON.stringify(out, null, 2) + '\n', 'utf8')
   return { ok: true, reviewedAt: stamp }
 }
@@ -961,7 +991,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     acceptance: { exists: false, path: '', relPath: '', entries: {} },
     deviations: [],
     projectConfig: { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] },
-    soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', count: 0, error: '' },
+    soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', merged: false, count: 0, error: '' },
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
     cards: { total: 0, byStatus: {}, items: [] },

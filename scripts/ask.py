@@ -281,6 +281,42 @@ def load_soft(path):
     return out
 
 
+def mark_soft_merged(path):
+    """第二轮带 --soft 出完卷后，把 soft.json 标为 merged=true。
+
+    2026-12-16：第一轮只写模型题、不建规则题卷；用户复核后再跑 ask.py --soft 一次
+    出完整卷。方寸靠这个字段判断“还需要再让 DSH 出卷”，所以必须由脚本在看到卷写成功后
+    才落，不能靠模型自己口头报。
+    """
+    if not path or not os.path.isfile(path):
+        return False
+    try:
+        data = json.load(io.open(path, encoding='utf-8'))
+    except Exception as e:
+        print('警告：soft.json 读不了，没能标 merged：%s' % e)
+        return False
+    if not isinstance(data, dict):
+        print('警告：soft.json 不是对象，没能标 merged：%s' % path)
+        return False
+    data['merged'] = True
+    data['mergedAt'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M')
+    tmp = path + '.tmp'
+    try:
+        with io.open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(json.dumps(data, ensure_ascii=False, indent=2))
+            f.write('\n')
+        os.replace(tmp, path)
+        return True
+    except Exception as e:
+        try:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        print('警告：soft.json 标 merged 失败：%s' % e)
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--project', required=True)
@@ -322,6 +358,8 @@ def main():
     path = os.path.join(ROOT, DECK_DIR, '%s.md' % stem)
     with io.open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
+    if args.soft:
+        mark_soft_merged(args.soft)
     print('已写 %s（%d 题 · %d 字）' % (path, len(qs), len(text)))
     return 0
 

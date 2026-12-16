@@ -11,7 +11,7 @@
     <div class="plp-head">
       <div class="plp-title" v-if="!headless">
         <h3>规划</h3>
-        <p class="plp-sub">项目档案 → 需求 → 计划 → 验收 → 任务 → 问卷 → 决定 → 资料</p>
+        <p class="plp-sub">需求 → 出题 → 复核模型题 → 问卷 → 决定 → 规划产物 → 验收 → 施工卡</p>
       </div>
       <div class="plp-actions">
         <Button size="tool" variant="primary" :disabled="!project || dispatching" @click="askDsh">
@@ -220,7 +220,7 @@
                 <b>{{ overview.plan.generatedAt || '已生成' }}</b>
                 <span class="plp-muted"> · {{ Math.max(1, Math.round(overview.plan.bytes / 1024)) }} KB · {{ overview.plan.sections.length }} 节</span>
               </div>
-              <div v-else class="plp-line plp-muted">还没有规划产物 —— 点上方“让 DSH 做规划…”，在弹窗里选“生成规划文档”；它读需求 / 现状包 / 决定 / 已排除后写一份规划文档。</div>
+              <div v-else class="plp-line plp-muted">还没有规划产物 —— 点上方“下一步”的“生成规划文档”（或页头“让 DSH 做规划…”里选它）；它读需求 / 现状包 / 决定 / 已排除后写一份规划文档。</div>
               <div class="plp-line plp-converge" title="未答 = 问卷卷数；未决 = 还没跑绿/仍是人工判定的决定">未答 {{ overview.questionnaires.pending }} 卷 · 未决 {{ undecided }} 条</div>
             </div>
             <span class="plp-plan-state" :class="'is-' + planState">
@@ -235,10 +235,13 @@
             <Button v-if="overview.plan.exists" size="tool" variant="ghost"
               @click="togglePlanReject">{{ planRejecting ? '收起否决' : '否决规划' }}</Button>
             <Button v-if="overview.plan.exists && !overview.plan.approved && !overview.plan.rejected" size="tool" variant="primary"
-              :disabled="approving" @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
+              :disabled="approving || !!planApproveBlocked" :title="planApproveBlocked || ''"
+              @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
             <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
             <span v-else-if="overview.plan.rejected" class="plp-muted" data-planning-plan-rejected>已否决 · {{ overview.plan.rejectedAt || '已记录' }}</span>
           </div>
+          <div v-if="overview.plan.exists && !overview.plan.approved && !overview.plan.rejected && planApproveBlocked"
+            class="plp-note plp-err" data-plan-approve-blocked>{{ planApproveBlocked }}</div>
           <!-- 2026-12-16（用户：规划产物没有否决、不能改，只能批准）：规划是用户的项目文档，不是 agent 的只读输出。 -->
           <div v-if="planRejecting" class="plp-plan-reject" data-planning-plan-reject>
             <label class="plp-field">否决理由（必填，会随重做任务书交给 DSH）
@@ -349,7 +352,7 @@
             <div class="plp-skel-grid">
               <div v-for="s in planSkeleton" :key="s" class="plp-skel"><b>{{ s }}</b><span>未生成</span></div>
             </div>
-            <p class="plp-note">生成入口只有一个：上方“让 DSH 做规划…”→ 选“生成规划文档”。它读现状包 / 决定 / 已排除后写 <code>task-data/规划/{{ project }}.md</code>；批准后才允许执行。</p>
+            <p class="plp-note">生成入口在“下一步”或页头“让 DSH 做规划…”里选“生成规划文档”。它读需求 / 现状包 / 决定 / 已排除后写 <code>task-data/规划/{{ project }}.md</code>；批准后才允许执行。</p>
           </div>
 
           <div v-if="overview.soft.exists" class="plp-soft">
@@ -844,6 +847,7 @@ interface Overview {
     relPath: string
     reviewed: boolean
     reviewedAt: string
+    merged: boolean
     count: number
     error: string
   }
@@ -1028,6 +1032,21 @@ const undecided = computed(() => {
   return items.filter((d) => d.state !== 'green').length
 })
 
+/** 2026-12-16（用户：流程断点）：先问后决 —— 问卷没提交完，批准按钮就别能点。 */
+const planApproveBlocked = computed(() => {
+  const o = overview.value
+  if (!o) return ''
+  if (Number(o.questionnaires.pending || 0) > 0) {
+    return `还有 ${o.questionnaires.pending} 卷问卷待答：先答完并点“提交并批准”，再来批准规划`
+  }
+  const open = (o.questionnaires.decks || [])
+    .filter((d) => !d.approved && !d.voided && Number(d.total || 0) > 0)
+  if (open.length) {
+    return `还有 ${open.length} 卷问卷没提交批准：${open.map((d) => d.deck).join('、')} —— 先点“提交并批准”`
+  }
+  return ''
+})
+
 /** 用户点选过的卷优先；否则优先“没答完、没作废”的卷，再退回已批准卷。 */
 const deckBrief = computed(() => {
   const ds = overview.value?.questionnaires?.decks || []
@@ -1035,7 +1054,7 @@ const deckBrief = computed(() => {
     const hit = ds.find((d) => d.deck === selectedDeck.value)
     if (hit) return hit
   }
-  return ds.find((d) => !d.voided && !d.approved && Number(d.total || 0) > Number(d.answered || 0))
+  return ds.find((d) => !d.voided && !d.approved && Number(d.total || 0) > 0)
     || ds.find((d) => !d.voided && d.approved)
     || ds.find((d) => !d.voided)
     || ds[0]
@@ -1371,6 +1390,12 @@ async function markQuestion(q: { id: string; text: string }, status: string): Pr
 function dispatchQuestion(q: { id: string; text: string }): void {
   const pid = String(props.project || '').trim()
   if (!pid) return
+  const reqBlock = requirementBlock()
+  if (reqBlock) {
+    emit('notify', reqBlock, 'error')
+    focusRequirements()
+    return
+  }
   emit('dispatch-plan', {
     id: pid,
     name: props.projectName,
@@ -1457,6 +1482,18 @@ const planStateLabel = computed(() => ({
 const nextStep = computed(() => {
   const o = overview.value
   if (!o) return { title: '', why: '', action: '', busy: false, run: () => {} }
+  // 2026-12-16（用户：流程断点）：需求是规划与问卷的根；先补需求，别让人点了一圈最后在批准时被拒。
+  if (!o.requirements.exists || !o.requirements.ready) {
+    return {
+      title: o.requirements.exists ? '需求还没就绪' : '还没有需求',
+      why: o.requirements.exists
+        ? '先把缺的节补完；需求不备，规划不能被批准'
+        : '先写成功标准 / 最小成品 / 机检 / 人检；需求是规划与问卷的根',
+      action: '去补需求',
+      busy: false,
+      run: focusRequirements,
+    }
+  }
   if (deckBrief.value && !deckBrief.value.approved && !deckBrief.value.voided &&
     questionList.value.length > 0 && unansweredCount.value === 0) {
     return { title: '这一卷已答完', why: '提交后会按答案生成决策卡', action: '提交这一卷', busy: inlineBusy.value, run: askApproveInline }
@@ -1472,6 +1509,9 @@ const nextStep = computed(() => {
   }
   if (o.soft.exists && !o.soft.reviewed) {
     return { title: '模型题还没复核', why: '没复核的题不会进卷', action: '标记已复核', busy: approvingSoft.value, run: () => { void approveSoft() } }
+  }
+  if (o.soft.exists && o.soft.reviewed && !o.soft.merged) {
+    return { title: '模型题已复核', why: '让 DSH 把规则题和模型题一起出成问卷', action: '让 DSH 出卷', busy: dispatching.value, run: askDsh }
   }
   if (!o.plan.exists) {
     return { title: '还没有规划产物', why: '让 DSH 读现状包与决定，写一份规划文档', action: '生成规划文档', busy: generatingPlan.value, run: generatePlan }
@@ -1904,9 +1944,35 @@ async function load(): Promise<void> {
   }
 }
 
+/** 需求的前置闸：没有需求 / 需求未就绪时，出题和生成规划都不许开始。 */
+function requirementBlock(): string {
+  const r = overview.value?.requirements
+  if (!r || !r.exists) return '还没有需求文件：先到“需求”页签写成功标准 / 最小成品，再让 DSH 出题或生成规划'
+  if (!r.ready) {
+    const missing = (r.missingSections || []).join(' / ')
+    const issue = (r.issues || [])[0] || ''
+    return '需求还没就绪：先补完需求' + (missing ? '（缺节：' + missing + '）' : (issue ? '（' + issue + '）' : '')) + '，再让 DSH 出题或生成规划'
+  }
+  return ''
+}
+
+function focusRequirements(): void {
+  tab.value = 'requirements'
+  void nextTick(() => {
+    const el = document.querySelector('[data-planning-req-form]') as HTMLElement | null
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
+  })
+}
+
 function askDsh(): void {
   const pid = String(props.project || '').trim()
   if (!pid || dispatching.value) return
+  const reqBlock = requirementBlock()
+  if (reqBlock) {
+    emit('notify', reqBlock, 'error')
+    focusRequirements()
+    return
+  }
   if (overview.value?.soft?.exists && !overview.value.soft.reviewed) {
     emit('notify', '模型题还没复核：先在下面点“标记模型题已复核”', 'error')
     return
@@ -1930,6 +1996,12 @@ function projectSearch(): void {
 function generatePlan(): void {
   const pid = String(props.project || '').trim()
   if (!pid || generatingPlan.value) return
+  const reqBlock = requirementBlock()
+  if (reqBlock) {
+    emit('notify', reqBlock, 'error')
+    focusRequirements()
+    return
+  }
   generatingPlan.value = true
   // 2026-12-13：同一个派单事件 + 同一个弹窗（artifact 模式），不再另开一条直发。
   emit('dispatch-plan', { id: pid, name: props.projectName, mode: 'artifact' })
