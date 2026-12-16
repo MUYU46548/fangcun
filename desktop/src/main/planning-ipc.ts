@@ -3,7 +3,10 @@
  * 数据解析在 `data/planning.ts`（纯文件读，可被 Node 直接测）。
  */
 import { guardedHandle } from './guarded-ipc'
-import { approvePlanningArtifact, approveSoftQuestions, createCurrentTask, getPlanningOverview, getPlanningSummaries } from './data/planning'
+import {
+  approvePlanningArtifact, approveSoftQuestions, createCurrentTask, getPlanningOverview, getPlanningSummaries,
+  readPlanningArtifact, rejectPlanningArtifact, savePlanningArtifact,
+} from './data/planning'
 import { loadIbis } from './data/ibis'
 import { applyProjectTemplate } from './data/projectTemplates'
 import { createResourceCalendarSkeleton } from './data/resourceCalendar'
@@ -21,6 +24,16 @@ export function registerPlanningIpcHandlers(): void {
   // 用户点“批准规划”：只写批准标记；不改规划正文
   guardedHandle('planning:approve', (_event: any, project: string) => {
     return approvePlanningArtifact(String(project || ''))
+  })
+  // 2026-12-16（用户：规划产物没有否决、不能改，只能批准）：用户对规划文档有编辑与否决权。
+  guardedHandle('planning:readArtifact', (_event: any, project: string) => {
+    return readPlanningArtifact(String(project || ''))
+  })
+  guardedHandle('planning:saveArtifact', (_event: any, project: string, text: string) => {
+    return savePlanningArtifact(String(project || ''), String(text ?? ''))
+  })
+  guardedHandle('planning:reject', (_event: any, project: string, reason: string) => {
+    return rejectPlanningArtifact(String(project || ''), String(reason || ''))
   })
   // 执行链（2026-12-15 · 卡 7703adbd）：批准后从规划产物“## 下一步”长出一张当前施工卡。
   // 只在数据层判定（未批准 / 没有下一步 / 已有未结卡 → 明确拒绝或原样返回），界面不自己判。

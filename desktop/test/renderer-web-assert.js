@@ -8347,6 +8347,66 @@
       check('★★ 点模型题复核真调 planningApproveSoft',
         window.__fcTest.calls().some((c) => c.name === 'planningApproveSoft'))
     }
+    // 2026-12-16（用户：规划产物居然没有否决按钮，也不能修改，只能批准）：
+    // 用户对规划文档有编辑权与否决权；保存/否决后都要回到数据层的状态，不是只改前端。
+    {
+      const editBtn = $$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '编辑规划')
+      const rejectBtn = $$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '否决规划')
+      check('★★ 规划产物有“编辑规划”和“否决规划”按钮（不是只能批准）', !!editBtn && !!rejectBtn,
+        'edit=' + !!editBtn + ' reject=' + !!rejectBtn)
+      if (editBtn) {
+        editBtn.click()
+        await sleep(450)
+        const ta = $('[data-planning-plan] [data-plan-edit-text]')
+        check('★★ 点编辑 → 从主进程读到规划全文（不是拿截断的 sections 充数）',
+          !!ta && window.__fcTest.calls().some((c) => c.name === 'planningReadArtifact' && (c.args || [])[0] === 'demo')
+            && /把规划页做成项目的主视图/.test(String((ta || {}).value || '')),
+          ta ? String(ta.value || '').slice(0, 100) : '没有 textarea')
+        if (ta) {
+          ta.value = String(ta.value || '') + '\n## 用户补充\n- 直接在方寸里改\n'
+          ta.dispatchEvent(new Event('input', { bubbles: true }))
+          const saveBtn = $$('[data-planning-plan] [data-planning-plan-edit] button').find((b) => /保存规划/.test(b.textContent || ''))
+          check('★ 编辑面板有“保存规划”按钮', !!saveBtn)
+          if (saveBtn) { saveBtn.click(); await sleep(550) }
+          check('★★ 点保存真调 planningSaveArtifact（带改后的全文）',
+            window.__fcTest.calls().some((c) => c.name === 'planningSaveArtifact' && (c.args || [])[0] === 'demo'
+              && /直接在方寸里改/.test(String((c.args || [])[1] || ''))),
+            JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planningSaveArtifact').map((c) => (c.args || [])[0])))
+          check('★★ 保存后改过的文档不再是“已批准”（必须重新批准）',
+            !!$('[data-planning-plan] .plp-plan-state.is-pending'),
+            String(($('[data-planning-plan] .plp-plan-state') || {}).textContent || ''))
+        }
+      }
+      const rejectNow = $$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '否决规划')
+      if (rejectNow) {
+        rejectNow.click()
+        await sleep(250)
+        const why = $('[data-planning-plan] [data-plan-reject-reason]')
+        check('★★ 点否决 → 出现必填理由输入框（否决不能空口）', !!why)
+        if (why) {
+          const confirm = $$('[data-planning-plan] [data-planning-plan-reject] button').find((b) => /确认否决/.test(b.textContent || ''))
+          if (confirm) { confirm.click(); await sleep(250) }
+          check('★★ 空理由点确认 → 不调 planningReject，并提示理由必填',
+            window.__fcTest.callCount('planningReject') === 0
+              && !!$('[data-planning-plan] [data-plan-reject-err]'),
+            'rejectCalls=' + window.__fcTest.callCount('planningReject'))
+          why.value = '这不是我要的规划，切片不对'
+          why.dispatchEvent(new Event('input', { bubbles: true }))
+          const confirm2 = $$('[data-planning-plan] [data-planning-plan-reject] button').find((b) => /确认否决/.test(b.textContent || ''))
+          if (confirm2) { confirm2.click(); await sleep(550) }
+          check('★★ 写理由点确认 → 真调 planningReject（带理由）',
+            window.__fcTest.calls().some((c) => c.name === 'planningReject' && (c.args || [])[0] === 'demo'
+              && /切片不对/.test(String((c.args || [])[1] || ''))),
+            JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planningReject').map((c) => c.args)))
+          check('★★ 否决后显示“已否决”+ 理由，且“批准规划”不再是可点按钮',
+            !!$('[data-planning-plan] .plp-plan-state.is-rejected')
+              && /已否决/.test(String(($('[data-planning-plan]') || {}).textContent || ''))
+              && /切片不对/.test(String(($('[data-planning-plan]') || {}).textContent || ''))
+              && !$$('[data-planning-plan] button').some((b) => /批准规划/.test(b.textContent || '')),
+            String(($('[data-planning-plan] .plp-plan-state') || {}).textContent || ''))
+        }
+      }
+    }
     const greenRow = $$('[data-planning-decisions] .plp-dec').find((r) => /D-20261211-01/.test(r.textContent || ''))
     const manualRow = $$('[data-planning-decisions] .plp-dec').find((r) => /D-20261211-02/.test(r.textContent || ''))
     check('★★ 绿色决定有“执行”按钮（D5：决定有人接）',

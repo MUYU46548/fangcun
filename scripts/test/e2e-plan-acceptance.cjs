@@ -183,6 +183,40 @@ try {
   const multi = planning.approvePlanningArtifact('demo10')
   check('多片里第二片缺人检 → 整份拒绝并点名 S-02',
     multi.ok === false && /S-02/.test(multi.error || '') && /人检/.test(multi.error || ''), JSON.stringify(multi))
+
+  // ── ⑥ 用户对规划文档有编辑与否决权（2026-12-16）───────────────
+  {
+    const rd0 = planning.readPlanningArtifact('demo')
+    check('编辑前能读到规划全文（不是页面里截断的 sections）',
+      rd0.ok === true && /## 交付物切片/.test(rd0.text || ''), JSON.stringify({ ok: rd0.ok, bytes: (rd0.text || '').length }))
+    const noWhy = planning.rejectPlanningArtifact('demo', '   ')
+    check('否决必须写理由', noWhy.ok === false && /理由/.test(noWhy.error || ''), JSON.stringify(noWhy))
+    const rej = planning.rejectPlanningArtifact('demo', '这不是我要的产物，重写')
+    check('否决成功', rej.ok === true, JSON.stringify(rej))
+    const ov3 = planning.getPlanningOverview('demo')
+    check('否决后 rejected=true 且 approved 撤下，理由读得回',
+      ov3.plan.rejected === true && ov3.plan.approved === false && /不是我要的产物/.test(ov3.plan.rejectReason || ''),
+      JSON.stringify({ rejected: ov3.plan.rejected, approved: ov3.plan.approved, reason: ov3.plan.rejectReason }))
+    const blocked = planning.approvePlanningArtifact('demo')
+    check('已否决的规划不许直接批准（先改或重做）',
+      blocked.ok === false && /否决/.test(blocked.error || ''), JSON.stringify(blocked))
+    const textNow = planning.readPlanningArtifact('demo').text || ''
+    const edited = textNow.replace('# demo', '# demo（用户改过）') + '\n\n## 用户补充\n- 用户直接加的备注\n'
+    const saved = planning.savePlanningArtifact('demo', edited)
+    check('保存编辑成功', saved.ok === true, JSON.stringify(saved))
+    const ov4 = planning.getPlanningOverview('demo')
+    check('保存后回到待批准（批准 / 否决标记都被去掉）',
+      ov4.plan.rejected === false && ov4.plan.approved === false,
+      JSON.stringify({ rejected: ov4.plan.rejected, approved: ov4.plan.approved }))
+    const savedText = planning.readPlanningArtifact('demo').text || ''
+    check('编辑内容落盘，且状态行已清理',
+      /用户改过/.test(savedText) && /用户直接加的备注/.test(savedText) && !/^>\s*(批准|否决)[：:]/m.test(savedText),
+      savedText.slice(0, 120))
+    const okAgain = planning.approvePlanningArtifact('demo')
+    check('改完可以重新批准', okAgain.ok === true, JSON.stringify(okAgain))
+    const empty = planning.savePlanningArtifact('demo', '   ')
+    check('空内容保存被拒（不许清空事故）', empty.ok === false, JSON.stringify(empty))
+  }
 } catch (e) {
   fail++
   failures.push(`脚本自身异常：${e && e.stack ? e.stack : e}`)

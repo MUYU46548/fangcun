@@ -498,6 +498,9 @@ function main() {
       ['规划', '', 'planning-next', 'plannext'],
       // 同一状态点过之后：施工卡接住“现在做哪件”。
       ['规划', '', 'planning-next-card', 'plannextcard'],
+      // 2026-12-16（用户：规划产物没有否决按钮，也不能修改）：编辑面板与否决面板。
+      ['规划', '', 'planning-plan-edit', 'planedit'],
+      ['规划', '', 'planning-plan-reject', 'planreject'],
       // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
       ['看板', '列视图', 'global-search', 'gs'],
       ['项目', '项目墙', 'project-tiles'],
@@ -771,6 +774,20 @@ const SHOT_PRIOR = {
   clickText('规划'); await sleep(1000)
   // 不额外滚动：改前/改后是同视口同滚动位置，比较才成立。
   ` : ''}
+  ${extra === 'planedit' ? `
+  // 2026-12-16：规划产物“编辑规划”面板 —— 真读全文后出现可改的 Markdown。
+  const editBtn = all('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '编辑规划')
+  if (editBtn) { editBtn.click(); await sleep(800) }` : ''}
+  ${extra === 'planreject' ? `
+  // 2026-12-16：规划产物“否决规划”面板 —— 必填理由（否决不是一键删除）。
+  const rejBtn = all('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '否决规划')
+  if (rejBtn) { rejBtn.click(); await sleep(500) }
+  const rejTa = document.querySelector('[data-plan-reject-reason]')
+  if (rejTa) {
+    rejTa.value = '这不是我要的规划，切片不对'
+    rejTa.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  await sleep(400)` : ''}
   ${extra === 'projectsearch' ? `
   // 2026-12-11：规划页“项目内搜索”—— 同一面板，作用域限定当前项目。
   const psBtn = all('[data-planning-quick] button').find((x) => (x.textContent || '').indexOf('项目内搜索') >= 0)

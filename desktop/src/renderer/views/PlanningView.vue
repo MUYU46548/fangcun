@@ -97,7 +97,7 @@
           <div class="plp-card-h">规划产物</div>
           <div v-if="overview.plan.exists" class="plp-line">
             <b>{{ overview.plan.generatedAt || '已生成' }}</b>
-            <span class="plp-muted"> · {{ overview.plan.sections.length }} 节 · {{ overview.plan.approved ? '已批准' : '待批准' }}</span>
+            <span class="plp-muted"> · {{ overview.plan.sections.length }} 节 · {{ planStateLabel }}</span>
           </div>
           <div v-else class="plp-line plp-muted">还没有规划产物；去“计划”页签生成。</div>
           <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
@@ -223,16 +223,52 @@
               <div v-else class="plp-line plp-muted">还没有规划产物 —— 点上方“让 DSH 做规划…”，在弹窗里选“生成规划文档”；它读需求 / 现状包 / 决定 / 已排除后写一份规划文档。</div>
               <div class="plp-line plp-converge" title="未答 = 问卷卷数；未决 = 还没跑绿/仍是人工判定的决定">未答 {{ overview.questionnaires.pending }} 卷 · 未决 {{ undecided }} 条</div>
             </div>
-            <span class="plp-plan-state" :class="overview.plan.approved ? 'is-approved' : (overview.plan.exists ? 'is-pending' : 'is-none')">
-              {{ overview.plan.approved ? '已批准' : (overview.plan.exists ? '待批准' : '未生成') }}
+            <span class="plp-plan-state" :class="'is-' + planState">
+              {{ planStateLabel }}
             </span>
           </div>
           <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
           <div class="plp-plan-actions">
             <Button v-if="overview.plan.exists" size="tool" variant="outline" @click="openFile(overview.plan.path)">看规划</Button>
-            <Button v-if="overview.plan.exists && !overview.plan.approved" size="tool" variant="primary"
+            <Button v-if="overview.plan.exists" size="tool" variant="outline" :disabled="planEditLoading"
+              @click="togglePlanEdit">{{ planEditing ? '收起编辑' : '编辑规划' }}</Button>
+            <Button v-if="overview.plan.exists" size="tool" variant="ghost"
+              @click="togglePlanReject">{{ planRejecting ? '收起否决' : '否决规划' }}</Button>
+            <Button v-if="overview.plan.exists && !overview.plan.approved && !overview.plan.rejected" size="tool" variant="primary"
               :disabled="approving" @click="approvePlan">{{ approving ? '批准中…' : '批准规划' }}</Button>
             <span v-if="overview.plan.approved" class="plp-muted">已批准 · {{ overview.plan.approvedAt || '已记录' }}</span>
+            <span v-else-if="overview.plan.rejected" class="plp-muted" data-planning-plan-rejected>已否决 · {{ overview.plan.rejectedAt || '已记录' }}</span>
+          </div>
+          <!-- 2026-12-16（用户：规划产物没有否决、不能改，只能批准）：规划是用户的项目文档，不是 agent 的只读输出。 -->
+          <div v-if="planRejecting" class="plp-plan-reject" data-planning-plan-reject>
+            <label class="plp-field">否决理由（必填，会随重做任务书交给 DSH）
+              <textarea v-model="planRejectReason" rows="2" class="plp-ta" data-plan-reject-reason
+                placeholder="哪里不行：不是我要的东西 / 切片不对 / 风险没讲清…"></textarea>
+            </label>
+            <div class="plp-plan-actions">
+              <Button size="tool" variant="primary" :disabled="planRejectBusy" @click="submitPlanReject">
+                {{ planRejectBusy ? '否决中…' : '确认否决' }}
+              </Button>
+              <Button size="tool" variant="ghost" :disabled="planRejectBusy" @click="cancelPlanReject">取消</Button>
+              <span v-if="planRejectErr" class="plp-note plp-err" data-plan-reject-err>{{ planRejectErr }}</span>
+            </div>
+            <div class="plp-note">否决会撤下已批准状态；改好或让 DSH 重做后再批准。</div>
+          </div>
+          <div v-if="overview.plan.rejected && !planRejecting" class="plp-plan-rejected" data-planning-plan-reject-note>
+            <div class="plp-note plp-err">已被否决：{{ overview.plan.rejectReason || '（没写理由）' }}</div>
+            <Button size="tool" variant="primary" @click="dispatchReplan">让 DSH 按否决理由重做</Button>
+          </div>
+          <div v-if="planEditing" class="plp-plan-edit" data-planning-plan-edit>
+            <div class="plp-note">直接改 Markdown。保存会去掉批准 / 否决标记，回到“待批准”，需要重新批准。</div>
+            <textarea v-model="planEditText" rows="18" class="plp-ta plp-plan-edit-ta" data-plan-edit-text
+              :disabled="planSaving"></textarea>
+            <div class="plp-plan-actions">
+              <Button size="tool" variant="primary" :disabled="planSaving" @click="savePlanEdit">
+                {{ planSaving ? '保存中…' : '保存规划' }}
+              </Button>
+              <Button size="tool" variant="ghost" :disabled="planSaving" @click="closePlanEdit">取消</Button>
+              <span v-if="planEditMsg" class="plp-muted" data-plan-edit-msg>{{ planEditMsg }}</span>
+            </div>
           </div>
           <!-- 交付物切片 / 风险依赖（2026-12-15 · 卡 27d2327f）：规划产物的主节，不再是旧八节。 -->
           <div v-if="overview.plan.exists && overview.plan.slices.length" class="plp-slices" data-planning-slices>
@@ -756,6 +792,9 @@ interface Overview {
     generatedAt: string
     approved: boolean
     approvedAt: string
+    rejected: boolean
+    rejectedAt: string
+    rejectReason: string
     bytes: number
     excerpt: string
     sections: { key: string; title: string; chars: number; text: string }[]
@@ -911,6 +950,16 @@ const dispatching = ref(false)
 const generatingPlan = ref(false)
 const approving = ref(false)
 const approvingSoft = ref(false)
+// 规划产物的编辑 / 否决（2026-12-16 · 用户：只能批准？）：规划是用户的项目文档。
+const planEditing = ref(false)
+const planEditText = ref('')
+const planEditLoading = ref(false)
+const planSaving = ref(false)
+const planEditMsg = ref('')
+const planRejecting = ref(false)
+const planRejectReason = ref('')
+const planRejectBusy = ref(false)
+const planRejectErr = ref('')
 // 执行链（2026-12-15 · 卡 7703adbd）：批准后建“当前施工卡”；失败原因照实显示，不静默。
 const creatingCurrent = ref(false)
 const currentMsg = ref('')
@@ -1336,14 +1385,16 @@ function dispatchQuestion(q: { id: string; text: string }): void {
 function dispatchReplan(): void {
   const pid = String(props.project || '').trim()
   if (!pid) return
-  const reasons = (overview.value?.deviations || []).map((d) => `- ${d.sliceId} · ${d.reason}`).join('\n')
+  const o = overview.value
+  const reasons = (o?.deviations || []).map((d) => `- ${d.sliceId} · ${d.reason}`).join('\n')
+  const rejected = o?.plan?.rejected ? o.plan.rejectReason : ''
   emit('dispatch-plan', {
     id: pid,
     name: props.projectName,
     mode: 'artifact',
-    focus: reasons,
-    decision: '把验收偏差带回规划：重排交付物切片的顺序 / 依赖 / 资源',
-    better: '新规划产物先处理偏差，且仍过交付物切片与风险依赖硬闸',
+    focus: [reasons, rejected ? `- 用户否决理由：${rejected}` : ''].filter(Boolean).join('\n'),
+    decision: rejected ? '按用户否决理由重写规划产物' : '把验收偏差带回规划：重排交付物切片的顺序 / 依赖 / 资源',
+    better: '新规划产物先处理否决理由 / 偏差，且仍过交付物切片与风险依赖硬闸',
   })
 }
 
@@ -1387,9 +1438,21 @@ async function setVerdict(sliceId: string, verdict: '好' | '不好'): Promise<v
   }
 }
 
+/** 规划产物状态（界面只显示数据层给的三个布尔/字段，不自己猜）。 */
+const planState = computed(() => {
+  const p = overview.value?.plan
+  if (!p || !p.exists) return 'none'
+  if (p.approved) return 'approved'
+  if (p.rejected) return 'rejected'
+  return 'pending'
+})
+const planStateLabel = computed(() => ({
+  none: '未生成', approved: '已批准', rejected: '已否决', pending: '待批准',
+} as Record<string, string>)[planState.value] || '未生成')
+
 /**
  * 下一步只有一个。顺序按“卡在哪”算，不按卡片顺序算：
- * 待答 → 缺现状包 / 模型题未复核 → 缺规划 → 待批准 → 已批准没有施工卡 → 施工卡。
+ * 待答 → 缺现状包 / 模型题未复核 → 缺规划 → 被否决 / 待批准 → 已批准没有施工卡 → 施工卡。
  */
 const nextStep = computed(() => {
   const o = overview.value
@@ -1412,6 +1475,9 @@ const nextStep = computed(() => {
   }
   if (!o.plan.exists) {
     return { title: '还没有规划产物', why: '让 DSH 读现状包与决定，写一份规划文档', action: '生成规划文档', busy: generatingPlan.value, run: generatePlan }
+  }
+  if (o.plan.rejected) {
+    return { title: '规划被否决', why: '改好重新批准，或让 DSH 按否决理由重做', action: '编辑规划', busy: false, run: () => { void openPlanEdit() } }
   }
   if (!o.plan.approved) {
     return { title: '规划待批准', why: '批准后才允许执行', action: '批准规划', busy: approving.value, run: () => { void approvePlan() } }
@@ -1464,7 +1530,7 @@ function agentBrief(): string {
     ...o.exclusions.items.map((x) => `- ${x.date} · [${x.category}] ${x.what}${x.why ? ' —— ' + x.why : ''}`),
     '',
     '## 规划产物',
-    o.plan.exists ? `${o.plan.relPath} · ${o.plan.approved ? '已批准' : '待批准'}` : '未生成',
+    o.plan.exists ? `${o.plan.relPath} · ${o.plan.approved ? '已批准' : (o.plan.rejected ? '已否决' : '待批准')}` : '未生成',
   ]
   return lines.join('\n')
 }
@@ -1918,6 +1984,106 @@ async function approvePlan(): Promise<void> {
   }
 }
 
+/** 打开规划编辑：先在主进程读全文，不拿页面里被截断的 sections 冒充原文。 */
+async function openPlanEdit(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || planEditLoading.value) return
+  planRejecting.value = false
+  planEditMsg.value = ''
+  planEditLoading.value = true
+  try {
+    const r: any = await (window as any).tegula?.planningReadArtifact?.(pid)
+    if (!r || r.ok === false) {
+      emit('notify', String(r?.error || '读不到规划全文'), 'error')
+      return
+    }
+    planEditText.value = String(r.text || '')
+    planEditing.value = true
+  } catch (e: any) {
+    emit('notify', '读规划失败：' + (e?.message || e), 'error')
+  } finally {
+    planEditLoading.value = false
+  }
+}
+
+function togglePlanEdit(): void {
+  if (planEditing.value) { planEditing.value = false; return }
+  void openPlanEdit()
+}
+
+function closePlanEdit(): void {
+  planEditing.value = false
+  planEditMsg.value = ''
+}
+
+async function savePlanEdit(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || planSaving.value) return
+  if (!planEditText.value.trim()) {
+    planEditMsg.value = '规划内容为空，没保存'
+    return
+  }
+  planSaving.value = true
+  planEditMsg.value = ''
+  try {
+    const r: any = await (window as any).tegula?.planningSaveArtifact?.(pid, planEditText.value)
+    if (!r || r.ok === false) {
+      planEditMsg.value = String(r?.error || '保存失败')
+      emit('notify', planEditMsg.value, 'error')
+    } else {
+      planEditing.value = false
+      emit('notify', '规划已保存；改过之后需要重新批准', 'success')
+      await load()
+    }
+  } catch (e: any) {
+    planEditMsg.value = '保存失败：' + (e?.message || e)
+    emit('notify', planEditMsg.value, 'error')
+  } finally {
+    planSaving.value = false
+  }
+}
+
+function togglePlanReject(): void {
+  if (planRejecting.value) { planRejecting.value = false; return }
+  planEditing.value = false
+  planRejectReason.value = ''
+  planRejectErr.value = ''
+  planRejecting.value = true
+}
+
+function cancelPlanReject(): void {
+  planRejecting.value = false
+  planRejectErr.value = ''
+}
+
+async function submitPlanReject(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || planRejectBusy.value) return
+  const why = planRejectReason.value.trim()
+  if (!why) {
+    planRejectErr.value = '否决理由必填 — 下一份规划要知道哪里不行'
+    return
+  }
+  planRejectBusy.value = true
+  planRejectErr.value = ''
+  try {
+    const r: any = await (window as any).tegula?.planningReject?.(pid, why)
+    if (!r || r.ok === false) {
+      planRejectErr.value = String(r?.error || '否决失败')
+      emit('notify', planRejectErr.value, 'error')
+    } else {
+      planRejecting.value = false
+      emit('notify', '已否决规划', 'success')
+      await load()
+    }
+  } catch (e: any) {
+    planRejectErr.value = '否决失败：' + (e?.message || e)
+    emit('notify', planRejectErr.value, 'error')
+  } finally {
+    planRejectBusy.value = false
+  }
+}
+
 async function approveSoft(): Promise<void> {
   const pid = String(props.project || '').trim()
   if (!pid || approvingSoft.value) return
@@ -1978,9 +2144,14 @@ watch(deckBrief, (b) => {
 .plp-plan-state { flex: none; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
 .plp-plan-state.is-approved { background: var(--ui-success); color: var(--ui-success-foreground); }
 .plp-plan-state.is-pending { background: var(--ui-warning); color: var(--ui-warning-foreground); }
+.plp-plan-state.is-rejected { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
 .plp-plan-state.is-none { background: var(--ui-accent); color: var(--ui-muted-foreground); }
 .plp-plan-excerpt { margin-top: 8px; font-size: 12.5px; line-height: 1.65; color: var(--ui-muted-foreground); }
 .plp-plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+/* 2026-12-16：规划产物可编辑 / 可否决（用户不是只能批准） */
+.plp-plan-edit, .plp-plan-reject { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ui-border); display: flex; flex-direction: column; gap: 8px; }
+.plp-plan-edit-ta { min-height: 320px; font-family: ui-monospace, Consolas, "Courier New", monospace; }
+.plp-plan-rejected { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--ui-destructive); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 /* 执行链（2026-12-15）：下一步 + 当前施工卡。批准后没有卡时这块就是页面上唯一该点的东西。
    ⚠ 前缀是 plp-run，不是 plp-next —— 页头“下一步”卡已经占了后者（新块不许复用旧 class）。 */
 .plp-run { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-accent); }

@@ -14,7 +14,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { getDataDir, getTaskDir, loadTasks, readProjectPaths } from './index'
+import { atomicWrite, getDataDir, getTaskDir, loadTasks, readProjectPaths } from './index'
 // 执行链（2026-12-15 · 卡 7703adbd）：批准后的“当前施工卡”走同一条建卡路径，不另开写口。
 import { createTask } from './tasks'
 // 需求入口（2026-12-15 · 卡 72c9db7d）：规划与问卷都要指回需求，不再悬空。
@@ -93,6 +93,10 @@ export interface PlanningPlan {
   generatedAt: string
   approved: boolean
   approvedAt: string
+  /** 用户否决（2026-12-16）：否决后不能直接批准；编辑保存或让 DSH 重做后回到待批准。 */
+  rejected: boolean
+  rejectedAt: string
+  rejectReason: string
   bytes: number
   excerpt: string
   sections: { key: string; title: string; chars: number; text: string }[]
@@ -142,6 +146,7 @@ function emptyProductAcceptance(): PlanningPlan['productAcceptance'] {
 function emptyPlan(): PlanningPlan {
   return {
     exists: false, path: '', relPath: '', generatedAt: '', approved: false, approvedAt: '',
+    rejected: false, rejectedAt: '', rejectReason: '',
     bytes: 0, excerpt: '', sections: [], nextSteps: [],
     productAcceptance: emptyProductAcceptance(),
     slices: [], risks: [], validation: { ok: false, errors: [] },
@@ -379,6 +384,20 @@ function readPlan(project: string): PlanningPlan {
   const text = readText(file)
   const gm = />\s*生成于\s*([0-9-]{10}\s+[0-9:]+)/.exec(text)
   const am = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
+  const rm = /^>\s*否决[：:]\s*(.*)$/m.exec(text)
+  const rejected = !!rm
+  let rejectedAt = ''
+  let rejectReason = ''
+  if (rm) {
+    const raw = String(rm[1] || '').trim()
+    const sep = raw.indexOf(' · ')
+    if (sep >= 0) {
+      rejectedAt = raw.slice(0, sep).trim()
+      rejectReason = raw.slice(sep + 3).trim()
+    } else {
+      rejectedAt = raw
+    }
+  }
   const sections: { key: string; title: string; chars: number; text: string }[] = []
   for (const block of text.split(/\n(?=## )/)) {
     const m = /^##\s+(.+)$/m.exec(block)
@@ -407,8 +426,11 @@ function readPlan(project: string): PlanningPlan {
   return {
     exists: true, path: file, relPath,
     generatedAt: gm ? gm[1].trim() : '',
-    approved: !!am,
-    approvedAt: am ? am[1].trim() : '',
+    approved: !!am && !rejected,
+    approvedAt: am && !rejected ? am[1].trim() : '',
+    rejected,
+    rejectedAt,
+    rejectReason,
     bytes: Buffer.byteLength(text, 'utf8'),
     excerpt,
     sections,
@@ -427,6 +449,69 @@ function readPlan(project: string): PlanningPlan {
  * 返回 1–5 条、每条 ≤120 字；抽不出来就空数组 —— 空数组会让“造施工卡”这条路明确拒绝，
  * 不会拿一份没有下一步的规划假装能开工。
  */
+/** 规划产物的状态行（批准 / 否决）统一在这里剥掉：保存后回到“待批准”。 */
+function stripPlanStatusLines(lines: string[]): string[] {
+  return lines.filter((l) => !/^>\s*(批准|否决)[：:]/.test(l))
+}
+
+function planStamp(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** 编辑页打开时读全文：只读，给 textarea 用，不改状态。 */
+export function readPlanningArtifact(project: string): { ok: boolean; text?: string; error?: string } {
+  const file = path.join(getTaskDir(), '规划', `${project}.md`)
+  if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
+  try {
+    return { ok: true, text: readText(file) }
+  } catch (e: any) {
+    return { ok: false, error: '读不到规划文件：' + String(e?.message || e) }
+  }
+}
+
+/**
+ * 用户点“编辑规划并保存”（2026-12-16）：
+ * 规划是用户的项目文档，不是 agent 的只读输出 —— 允许直接改 Markdown。
+ * 保存会把批准 / 否决状态行一起剥掉：改过的文档必须重新批准（或重新否决），
+ * 绝不让旧的批准章继续给新内容背书。
+ */
+export function savePlanningArtifact(project: string, text: string): { ok: boolean; error?: string } {
+  const file = path.join(getTaskDir(), '规划', `${project}.md`)
+  if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
+  const raw = String(text ?? '').replace(/\r\n/g, '\n')
+  if (!raw.trim()) return { ok: false, error: '规划内容为空，没保存' }
+  const lines = stripPlanStatusLines(raw.split('\n'))
+  try {
+    atomicWrite(file, lines.join('\n'))
+    return { ok: true }
+  } catch (e: any) {
+    return { ok: false, error: '保存失败：' + String(e?.message || e) }
+  }
+}
+
+/** 用户点“否决规划”（2026-12-16）：必须写理由；已批准的也可否决（会撤下批准）。 */
+export function rejectPlanningArtifact(project: string, reason: string): { ok: boolean; rejectedAt?: string; reason?: string; error?: string } {
+  const file = path.join(getTaskDir(), '规划', `${project}.md`)
+  if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
+  const why = String(reason || '').replace(/\s+/g, ' ').trim()
+  if (!why) return { ok: false, error: '否决理由必填 — 下一份规划要知道哪里不行' }
+  if (why.length > 400) return { ok: false, error: '否决理由太长（最多 400 字）' }
+  const text = readText(file)
+  const lines = stripPlanStatusLines(text.replace(/\r\n/g, '\n').split('\n'))
+  let idx = lines.findIndex((l) => l.startsWith('# '))
+  if (idx < 0) idx = 0
+  const stamp = planStamp()
+  lines.splice(idx + 1, 0, '', `> 否决：${stamp} · ${why}`)
+  try {
+    atomicWrite(file, lines.join('\n'))
+    return { ok: true, rejectedAt: stamp, reason: why }
+  } catch (e: any) {
+    return { ok: false, error: '否决失败：' + String(e?.message || e) }
+  }
+}
+
 /** 用户点“批准规划”：只写一行批准标记，不改规划正文 */
 export function approvePlanningArtifact(project: string): { ok: boolean; approvedAt?: string; error?: string } {
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
@@ -434,6 +519,10 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
   const plan = readPlan(project)
   // 已批准的旧文档不回头追认；新批准必须先过交付物切片 / 风险依赖闸。
   if (plan.approved) return { ok: true, approvedAt: plan.approvedAt }
+  // 否决是用户的明确“不行”：先编辑保存（去掉否决行）或让 DSH 重做，再谈批准。
+  if (plan.rejected) {
+    return { ok: false, error: '规划已被否决：先修改保存或让 DSH 重做，再批准' }
+  }
   // 2026-12-15（卡 72c9db7d）：没有需求就不许批准 —— 判据悬空时的“批准”是虚假确定性。
   const rq = readRequirements(project)
   if (!rq.exists) {
@@ -454,14 +543,12 @@ export function approvePlanningArtifact(project: string): { ok: boolean; approve
   }
   const old = /^>\s*批准[：:]\s*(.+)$/m.exec(text)
   if (old) return { ok: true, approvedAt: old[1].trim() }
-  const d = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-  const lines = text.split('\n')
+  const stamp = planStamp()
+  const lines = stripPlanStatusLines(text.replace(/\r\n/g, '\n').split('\n'))
   let idx = lines.findIndex((l) => l.startsWith('# '))
   if (idx < 0) idx = 0
   lines.splice(idx + 1, 0, '', `> 批准：${stamp}`)
-  fs.writeFileSync(file, lines.join('\n'), 'utf8')
+  atomicWrite(file, lines.join('\n'))
   return { ok: true, approvedAt: stamp }
 }
 

@@ -29,6 +29,14 @@ const FIX_MMDD = FIX_DEADLINE.slice(5)
 const E2E_DISPATCH_OFF = (typeof process !== 'undefined' && !!process.env
   && process.env.FC_E2E_DISPATCH_OFF === '1')
 
+/** 规划产物编辑/否决夹具（2026-12-16）用的原文 —— 与 overview 的 sections 对得上。 */
+const DEMO_PLAN_TEXT = [
+  '# demo 规划', '',
+  '## 目标', '把规划页做成项目的主视图', '',
+  '## 交付物切片', '### S-01 · 启动跑通', '- 用户能做什么 / 看到什么：打开规划页', '',
+  '## 下一步', '- 先把规划页面板补到可读', '',
+].join('\n')
+
 const store = {
   todos: [],
   /**
@@ -3839,8 +3847,44 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('planningApprove', [pid])
     // 真 IPC 会往规划产物里写一行 `> 批准：…`，再读就是已批准 —— 夹具跟着翻状态，
     // 否则“批准后建施工卡”这条路在断言里永远是“批准了但页面没变”（假象）。
-    if (pid === 'demo') store.planningPlanApproved = true
+    if (pid === 'demo') {
+      store.planningPlanApproved = true
+      store.planningPlanRejected = false
+      store.planningPlanRejectReason = ''
+    }
     return { ok: true, approvedAt: '2026-12-11 10:40' }
+  },
+  // 2026-12-16（用户：规划产物没有否决、不能改，只能批准）：读全文 / 保存 / 否决。
+  planningReadArtifact: (project) => {
+    const pid = String(project || '')
+    rec('planningReadArtifact', [pid])
+    return { ok: true, text: String(store.planningPlanText || DEMO_PLAN_TEXT) }
+  },
+  planningSaveArtifact: (project, text) => {
+    const pid = String(project || '')
+    const next = String(text || '')
+    rec('planningSaveArtifact', [pid, next])
+    if (!next.trim()) return { ok: false, error: '规划内容为空，没保存' }
+    if (pid === 'demo') {
+      store.planningPlanText = next
+      store.planningPlanApproved = false
+      store.planningPlanRejected = false
+      store.planningPlanRejectReason = ''
+    }
+    return { ok: true }
+  },
+  planningReject: (project, reason) => {
+    const pid = String(project || '')
+    const why = String(reason || '').trim()
+    rec('planningReject', [pid, why])
+    if (!why) return { ok: false, error: '否决理由必填' }
+    if (pid === 'demo') {
+      store.planningPlanApproved = false
+      store.planningPlanRejected = true
+      store.planningPlanRejectReason = why
+      store.planningPlanRejectedAt = '2026-12-16 11:45'
+    }
+    return { ok: true, rejectedAt: '2026-12-16 11:45', reason: why }
   },
   planningApproveSoft: (project) => {
     const pid = String(project || '')
@@ -3912,6 +3956,9 @@ contextBridge.exposeInMainWorld('tegula', {
         generatedAt: pid === 'demo' ? '2026-12-11 09:00' : '',
         approved: pid === 'demo' ? !!store.planningPlanApproved : false,
         approvedAt: pid === 'demo' && store.planningPlanApproved ? '2026-12-15 09:30' : '',
+        rejected: pid === 'demo' ? !!store.planningPlanRejected : false,
+        rejectedAt: pid === 'demo' && store.planningPlanRejected ? String(store.planningPlanRejectedAt || '2026-12-16 11:45') : '',
+        rejectReason: pid === 'demo' && store.planningPlanRejected ? String(store.planningPlanRejectReason || '') : '',
         bytes: pid === 'demo' ? 1024 : 0,
         excerpt: pid === 'demo' ? '目标：演示规划；范围：演示项目' : '',
         productAcceptance: { present: true, machine: 1, human: 1, ok: true },
@@ -4214,6 +4261,12 @@ contextBridge.exposeInMainWorld('__fcTest', {
   setDecPending: (n) => { store.decPending = Math.max(0, Math.floor(Number(n) || 0)); return store.decPending },
   /** 执行链（2026-12-15 · 卡 7703adbd）：把规划产物改成已批准 / 预置或清空当前施工卡 */
   setPlanningPlanApproved: (v) => { store.planningPlanApproved = v !== false; return store.planningPlanApproved },
+  setPlanningPlanRejected: (v, reason) => {
+    store.planningPlanRejected = v !== false
+    store.planningPlanRejectReason = store.planningPlanRejected ? String(reason || '') : ''
+    if (store.planningPlanRejected) store.planningPlanApproved = false
+    return store.planningPlanRejected
+  },
   setPlanningCurrentTask: (v) => {
     store.planningCurrentTask = v && v.exists
       ? {
