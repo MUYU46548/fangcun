@@ -159,7 +159,9 @@ const T = require(ART)
   check('★★ 看门狗用的就是同一个 active 守卫（不是另写一套）',
     /startTakeoverWatch\(\{[\s\S]{0,300}markRunning: markTakenLogRunning/.test(ipc))
   check('★★ 派单落盘那一刻就登记 file→logId（不等轮询刚好看见）',
-    /fs\.writeFileSync\(p, body, 'utf-8'\)[\s\S]{0,300}noteDispatchedFile\(path\.basename\(p\)/.test(cp))
+    // 2026-12-17：落盘与登记之间 12-08 加了 appendReceiptIndex 回执索引（约 544 字），
+    // 旧窗口 300 字随功能增长而失效；仍要求写盘后同一段内真调用 noteDispatchedFile。
+    /fs\.writeFileSync\(p, body, 'utf-8'\)[\s\S]{0,800}noteDispatchedFile\(path\.basename\(p\)/.test(cp))
   check('★★ 切回窗口立刻重读日志/队列（后台节流时用户切回来就看见真状态）',
     /function onWindowFocusLogs[\s\S]{0,400}refreshPendingDispatches\(\)/.test(app) &&
     /addEventListener\('focus', onWindowFocusLogs\)/.test(app))

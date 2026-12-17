@@ -119,7 +119,9 @@ check('★★ 安装器不再把技能 id 写死成唯一源（改走 shared/ski
 check('★★ 安装器里已经没有 `SKILL_DIRS = [` 这种硬编码赋值（只剩兜底常量且不在安装循环里用）',
   !/const\s+SKILL_DIRS\s*=/.test(installer))
 check('★★ second-instance 里补跑同步（升级后再点一次图标 → 旧进程收到事件 → 同步到位）',
-  /second-instance[\s\S]{0,400}syncSkillsSoon\('second-instance'\)/.test(idx))
+  // 2026-12-17：event 回调里先加了 planSecondInstance / show / restore，注释也变长——
+  // 从 `app.on('second-instance'` 到调用现在约 885 字；仍要求同一回调里（1200 内）真有调用。
+  /app\.on\('second-instance'[\s\S]{0,1200}syncSkillsSoon\('second-instance'\)/.test(idx))
 check('★★ 窗口重新显示时补跑（从托盘点开就是"我现在要用它了"的时刻）',
   /mainWindow\.on\('show',[\s\S]{0,120}syncSkillsSoon\('show'\)/.test(idx))
 check('★ 补跑有节流（不许每次切窗口都写一遍状态文件）',
