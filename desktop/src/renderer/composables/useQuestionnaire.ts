@@ -142,7 +142,7 @@ export function useQuestionnaire(opts: QnHostOptions) {
       out.push({
         key: 'done',
         label: `已答 · ${filteredDone.value.length} 卷`,
-        hint: '已批准 / 已作废 / 已被取代 —— 答过的卷不会消失',
+        hint: '最近处理的在前（已批准 / 已作废 / 已被取代）—— 答过的卷不会消失',
         rows: filteredDone.value,
       })
     }

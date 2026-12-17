@@ -78,6 +78,15 @@ console.log('== ① 40 卷时首屏只有待答卷（口径在纯函数里）=='
   check('★ 被取代的卷在“已处理”里也不丢（要能追溯）', g.done.some((d) => d.deck === 'replaced-旧'))
   check('★★ 历史卷单列，不混进待答也不混进已处理', g.archived.length === 1 && !g.done.some((d) => d.deck === 'archived-1'))
   check('★ 空输入不炸', groupDecks(null).pending.length === 0)
+  // 2026-12-17：已答卷按最近处理倒序（95 卷时新答的 1217 卷排在第 80 位 → 用户“没看见问卷”）
+  const rec = groupDecks([
+    { deck: '旧答卷', approved: true, approvedAt: '2026-12-10T00:00:00.000Z' },
+    { deck: '新答卷', approved: true, approvedAt: '2026-12-17T07:09:34.883Z' },
+    { deck: '没日期卷', approved: true },
+  ])
+  check('★★ 已答卷按最近处理倒序（新答的在首屏）',
+    rec.done[0].deck === '新答卷' && rec.done[1].deck === '旧答卷' && rec.done[2].deck === '没日期卷',
+    JSON.stringify(rec.done.map((d) => d.deck)))
 }
 
 console.log('== ② 取代关系：卷面 `**取代**：旧卷` → 旧卷折叠 ==')
@@ -202,10 +211,13 @@ console.log('== ⑤b 已落档验收线：作废卷的线不再出现（三构�
 console.log('== ⑥ 接线守卫（界面真的用这些口径，不是只写在数据层）==')
 {
   const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/\/\/.*$/gm, '')
-  const ui = strip(fs.readFileSync(path.join(REPO, 'desktop/src/renderer/components/QuestionnaireModal.vue'), 'utf-8'))
-  check('★★ 列表分组走 shared/deckGroups（不在模板里重写过滤）', /groupDecks\(/.test(ui))
-  check('★★ 搜索真走 IPC（questionnaireSearch）', /questionnaireSearch\(/.test(ui))
-  check('★★ 归档/取消归档真走通道', /questionnaireArchive\(/.test(ui) && /questionnaireUnarchive\(/.test(ui))
+  // 2026-12-14 拆组件后：状态/分组/搜索/归档在 composables/useQuestionnaire.ts，
+  // 列表渲染在 components/QnDeckList.vue；旧断言只扫 QuestionnaireModal.vue 四条目会全红。
+  const ui = strip(fs.readFileSync(path.join(REPO, 'desktop/src/renderer/components/QnDeckList.vue'), 'utf-8'))
+  const uq = strip(fs.readFileSync(path.join(REPO, 'desktop/src/renderer/composables/useQuestionnaire.ts'), 'utf-8'))
+  check('★★ 列表分组走 shared/deckGroups（不在模板里重写过滤）', /groupDecks\(/.test(uq))
+  check('★★ 搜索真走 IPC（questionnaireSearch）', /questionnaireSearch\(/.test(uq))
+  check('★★ 归档/取消归档真走通道', /questionnaireArchive\(/.test(uq) && /questionnaireUnarchive\(/.test(uq))
   check('★★ 界面标「已被取代」/「历史卷」', /已被取代/.test(ui) && /历史卷/.test(ui))
   const pre = strip(fs.readFileSync(path.join(REPO, 'desktop/src/preload/index.ts'), 'utf-8'))
   check('★★ preload 四条管理通道齐全',

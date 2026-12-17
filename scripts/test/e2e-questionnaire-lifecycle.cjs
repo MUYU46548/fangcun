@@ -288,20 +288,31 @@ console.log('\n== ④ 输入保护（2026-11-10 用户报障：“我打的字�
 {
   // 这条只能扫源码：真按钮要桌面会话才点得到。但判据是硬的 ——
   // 长文本（自述/作废原因）必须在**输入时**就落盘，不能只活在内存里等「确定」。
-  const src = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'components', 'QuestionnaireModal.vue'), 'utf-8')
-  check('★★ 文本框接了 @input（输入即触发落盘路径）', /<textarea[^>]*@input="onEditInput"/.test(src))
-  check('★★ 输入是防抖落盘，不是每个字符一次 IPC', /function onEditInput/.test(src) && /setTimeout\(/.test(src) && /350/.test(src))
+  // 2026-12-14 拆组件后：输入框在 QnEditBox / QnQuestion，状态与落盘在 useQuestionnaire；
+  // 列表在 QnDeckList。旧断言只扫 QuestionnaireModal.vue，8 条会全红（不是行为回归）。
+  const read = (rel) => fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', ...rel), 'utf-8')
+  const modal = read(['components', 'QuestionnaireModal.vue'])
+  const editBox = read(['components', 'QnEditBox.vue'])
+  const question = read(['components', 'QnQuestion.vue'])
+  const uq = read(['composables', 'useQuestionnaire.ts'])
+  const list = read(['components', 'QnDeckList.vue'])
+  check('★★ 文本框接了 @input（输入即触发落盘路径）',
+    /<textarea[^>]*@input="onInput"/.test(editBox) && /@input="[^"]*emit\('edit-input'/.test(question) && /@edit-input="onEditInput"/.test(modal))
+  check('★★ 输入是防抖落盘，不是每个字符一次 IPC', /function onEditInput/.test(uq) && /setTimeout\(/.test(uq) && /350/.test(uq))
   check('★★ 落盘走 answers + save（草稿进磁盘，关窗不丢）',
-    /function flushEditDraft/.test(src) && /answers\.value\[e\.id\]\s*=\s*\{\s*kind/.test(src) && /void save\(\)/.test(src))
+    /function flushEditDraft/.test(uq) && /answers\.value\[e\.id\]\s*=\s*\{\s*kind/.test(uq) && /void save\(\)/.test(uq))
   check('★★ 取消要回滚到打开前那一格（不能把临时草稿留下）',
-    /function cancelEdit/.test(src) && /editBefore\.value/.test(src) && /@click="cancelEdit"/.test(src))
+    /function cancelEdit/.test(uq) && /editBefore\.value/.test(uq) && /@edit-cancel="cancelEdit"/.test(modal) && /emit\('cancel'\)/.test(editBox))
   check('★★ 关窗/切题前补一次 flush（防抖计时器还没到就关了）',
-    /onBeforeUnmount/.test(src) && /flushEditDraft/.test(src))
+    /onBeforeUnmount/.test(uq) && /flushEditDraft/.test(uq))
   check('★ 重新打开编辑框会接上上次写的内容（不用重打）',
-    /editText\.value = cur && cur\.kind === kind/.test(src))
+    /editText\.value = cur && cur\.kind === kind/.test(uq))
   // 2026-11-10 用户第二条：“问卷越堆越多，后续管理问卷本身将成为一大难题”
-  check('★★ 卷列表按「待答 / 已处理」分组，已批准默认收起', /pendingDecks/.test(src) && /doneDecks/.test(src) && /showDone/.test(src))
-  check('★★ 卷列表带项目标记（否则几十卷分不清是哪条线的）', /d\.project/.test(src) && /project: projectForDeck/.test(fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'data', 'questionnaires.ts'), 'utf-8')))
+  // 2026-12-03 第三刀改口径：答过的卷不许消失，待答 / 已答两段同屏（showDone 退休）
+  check('★★ 卷列表按“待答 / 已答”两段同屏（答过的卷不隐藏）',
+    /pendingDecks/.test(uq) && /doneDecks/.test(uq) && /deckSections/.test(uq) && /data-qn-section="sec\.key"/.test(list))
+  check('★★ 卷列表带项目标记（否则几十卷分不清是哪条线的）',
+    /d\.project/.test(list) && /project: projectForDeck/.test(fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'data', 'questionnaires.ts'), 'utf-8')))
 }
 
 console.log('')

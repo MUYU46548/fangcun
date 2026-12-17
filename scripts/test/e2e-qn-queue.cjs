@@ -184,7 +184,9 @@ console.log('== ⑥ 阶段卡：提案写澄清卷，通过时再查 ==')
     file: planFile, stageId: 'P2', title: '新阶段',
     approach: ['做一件事'],
     copyRows: [['项', '来源', '原文'], ['a', 'b', 'c']],
-    criteria: ['str: 有结果'],
+    // 2026-12-17：`str: 有结果` 不是合法判据（str 要“相对路径 含 '原文'”）——
+    // 本测试补的是澄清卷闸，不该拿一个会被判据校验先拒掉的占位当夹具。
+    criteria: ['cmd: echo ok'],
     deck: '阶段卷', agent: 'test',
   })
   check('★ 带卷提案 → 落盘', r.ok === true, r.error)
@@ -200,7 +202,7 @@ console.log('== ⑥ 阶段卡：提案写澄清卷，通过时再查 ==')
   const r2 = plans.proposeStage({
     file: planFile, stageId: 'P3', title: '第三阶段',
     approach: ['再做一件事'], copyRows: [['项', '来源', '原文'], ['a', 'b', 'c']],
-    criteria: ['str: 有结果'], deck: '阶段卷',
+    criteria: ['cmd: echo ok'], deck: '阶段卷',
   })
   check('★ 卷作废后出厂闸就拒（提案零写入）', r2.ok === false && /没定|全|作废|等于没问/.test(r2.error || ''), r2.error)
 
@@ -220,7 +222,8 @@ console.log('== ⑦ 写路径汇合点（源码守卫）==')
   check('★★ 阶段通过时查闸', /action === 'pass'[\s\S]{0,400}queueGateForStage\(/.test(p))
   check('★★ 提案把卷名写进块里', /- 澄清: \$\{/.test(p))
   const tools = strip(fs.readFileSync(path.join(REPO, 'desktop/src/main/mcp/tools.ts'), 'utf-8'))
-  check('★★ MCP move_status 把闸的错原样回给 agent', /case 'move_status'[\s\S]{0,900}catch \(e/.test(tools))
+  // 2026-12-17：开工拷问 / 收工闸 / 问询 / 结论卡等五个闸都插进了 move_status，到 catch 约 3400 字（旧窗口 900 太短）
+  check('★★ MCP move_status 把闸的错原样回给 agent', /case 'move_status'[\s\S]{0,4500}catch \(e/.test(tools))
   const app = strip(fs.readFileSync(path.join(REPO, 'desktop/src/renderer/App.vue'), 'utf-8'))
   check('★★ 界面认卷走 shared/clarify（不再自己写正则）', /clarifyOf\(\{/.test(app))
   const idx = strip(fs.readFileSync(path.join(REPO, 'desktop/src/main/data/index.ts'), 'utf-8'))

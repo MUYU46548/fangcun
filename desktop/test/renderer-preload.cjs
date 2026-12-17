@@ -2315,7 +2315,17 @@ contextBridge.exposeInMainWorld('tegula', {
       dir: 'C:/mock/task-data/questionnaires',
       decks: [
         { deck: '司天-宪法层', title: '司天问卷·宪法层（2026-11-04）', layer: '宪法层', total: 3, answered: 0, approved: false, project: 'sitian', ageDays: 2, refCount: 0 },
-        { deck: '墨坊-宪法层', title: '墨坊问卷·宪法层（2026-11-04）', layer: '宪法层', total: 2, answered: 2, approved: true, project: 'ronghua', ageDays: 40, refCount: 0 },
+        // 2026-12-17：夹具补“历史已答卷 + 今天刚答的 1217 卷”——真数据 95 卷已答时，
+        // 按卷名倒序会把新答的埋在 80 位（用户“没看见问卷”）；按最近处理倒序后它应在首屏第一行。
+        ...Array.from({ length: 12 }, (_, i) => ({
+          deck: `旧答-${String(i + 1).padStart(2, '0')}-20261210`,
+          title: `旧已答卷 ${i + 1}`,
+          total: 2, answered: 2, approved: true, project: 'sitian',
+          approvedAt: `2026-12-${String(10 - Math.floor(i / 3)).padStart(2, '0')}T00:00:00.000Z`,
+          ageDays: 10, refCount: 0,
+        })),
+        { deck: '1217-规划收尾-砍做选择', title: '规划收尾：该砍哪批旧卡 / 下一件先做哪个（2026-12-17）', total: 2, answered: 2, approved: true, project: 'fangcun-base', approvedAt: '2026-12-17T07:09:34.883Z', ageDays: 0, refCount: 0 },
+        { deck: '墨坊-宪法层', title: '墨坊问卷·宪法层（2026-11-04）', layer: '宪法层', total: 2, answered: 2, approved: true, project: 'ronghua', approvedAt: '2026-11-04T00:00:00.000Z', ageDays: 40, refCount: 0 },
       ],
     }
   },

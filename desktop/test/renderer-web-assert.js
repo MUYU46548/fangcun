@@ -6930,8 +6930,9 @@
       const deckRows = $$('#qn-modal .qn-deck')
       // 2026-12-03（第三刀）：「已处理」不再收进一行小字 —— 答完的卷**不许消失**（用户「找不到」）。
       // 判据从"只出现待答"改成"两段同屏、待答在前、已答在后，各自有段头"。
+      // 2026-12-17：夹具扩成 12 卷旧已答 + 今天答的 1217 卷（真数据 95 卷已答时新卷埋在第 80 位）。
       check('★★ 待答 / 已答两段同屏（答过的卷不再消失）',
-        deckRows.length === 2
+        deckRows.length === 15
           && !!$('#qn-modal [data-qn-section="pending"]') && !!$('#qn-modal [data-qn-section="done"]'),
         'rows=' + deckRows.length + ' sections=' + $$('#qn-modal [data-qn-section]').map((s) => s.getAttribute('data-qn-section')).join(','))
       {
@@ -6940,10 +6941,14 @@
         check('★★ 待答段排在已答段前面（先看要动手的）', first === 'pending', String(first))
         const doneSec = $('#qn-modal [data-qn-section="done"]')
         check('★ 已答段写清几卷 + 一句"答过的卷不会消失"',
-          !!doneSec && /已答 · 1 卷/.test(doneSec.textContent || '') && /不会消失/.test(doneSec.textContent || ''),
+          !!doneSec && /已答 · 14 卷/.test(doneSec.textContent || '') && /不会消失/.test(doneSec.textContent || ''),
           doneSec ? (doneSec.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90) : 'no done section')
         check('★ 已答的那卷带「已批准」徽章（不是无声无息塞回来）',
           !!doneSec && /已批准/.test(doneSec.textContent || ''))
+        const doneRow0 = doneSec ? doneSec.querySelector('.qn-deck') : null
+        check('★★ 已答按最近处理倒序：今天刚答的 1217 卷排在第一行（不再埋在几十卷里）',
+          !!doneRow0 && /规划收尾：该砍哪批旧卡/.test(doneRow0.textContent || ''),
+          doneRow0 ? (doneRow0.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80) : 'no done row')
       }
 
       // ── P11（2026-11-11）：题库 ↔ 卷 关系视图 + 多卷批量 ──────────────────
@@ -6998,7 +7003,7 @@
 
       check('★★ 已批准的卷没有凭空消失：已答段里就在首屏（不再藏在一行小字后面）',
         !!$('#qn-modal [data-qn-section="done"]')
-          && /1 卷/.test(($('#qn-modal [data-qn-section="done"]') || {}).textContent || ''),
+          && /14 卷/.test(($('#qn-modal [data-qn-section="done"]') || {}).textContent || ''),
         $$('#qn-modal [data-qn-section]').map((s) => s.getAttribute('data-qn-section')).join(' | '))
 
       // 2026-12-03（第三刀）：筛选（看哪段 + 哪个项目）—— 判据是**真的收窄**，不是按钮长得像
@@ -7025,10 +7030,10 @@
         }
         const allBtn = seg.find((b) => (b.textContent || '').indexOf('全部') >= 0)
         if (allBtn) { allBtn.click(); await sleep(250) }
-        // 项目筛：只列真出现过的项目（夹具两卷：sitian / ronghua）
+        // 项目筛：只列真出现过的项目（夹具：sitian / ronghua / fangcun-base）
         const projSel = $('#qn-modal .qn-proj-sel')
         check('★ 有项目筛选，且只列真的出现过的项目（不铺一排空项目）',
-          !!projSel && projSel.options.length === 3,
+          !!projSel && projSel.options.length === 4,
           projSel ? Array.from(projSel.options).map((o) => o.textContent.trim()).join(' | ') : 'no select')
       }
 
@@ -7067,7 +7072,7 @@
       if (doneHint) { doneHint.click(); await sleep(350) }
       const deckRows2 = $$('#qn-modal .qn-deck')
       check('★ 展开后两卷都在，且已批准那卷标着「已批准」',
-        deckRows2.length === 2 && $$('#qn-modal .qd-badge').some((b) => (b.textContent || '').indexOf('已批准') >= 0),
+        deckRows2.length === 15 && $$('#qn-modal .qd-badge').some((b) => (b.textContent || '').indexOf('已批准') >= 0),
         deckRows2.length + ' | ' + $$('#qn-modal .qd-badge').map((b) => (b.textContent || '').trim()).join('|'))
 
       ;(deckRows2[0] || deckRows[0]).click()
