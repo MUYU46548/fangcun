@@ -28,6 +28,10 @@ import {
   extractPlanNextSteps, parsePlanArtifact, validatePlanArtifact,
   type PlanRiskEntry, type PlanSlice,
 } from '../../shared/planArtifact'
+import {
+  computePlanJudge, computeConvergence, extractPlanCriteria,
+  type PlanJudgeCard, type PlanJudgeResult, type ConvergenceResult,
+} from '../../shared/planJudge'
 
 export interface PlanningJudge {
   kind: string
@@ -292,6 +296,10 @@ export interface PlanningOverview {
   soft: PlanningSoft
   /** 本轮问答门槛：未齐不许派 artifact（生成规划文档） */
   roundQa: PlanningRoundQa
+  /** 判定器（2026-12-17）：该砍 / 候选 / 怎么验 —— 确定性，不调模型、不问用户 */
+  judge: PlanJudgeResult
+  /** 收敛账（7 天窗口）：未结 / 新增 / 关闭 / 净减 / 回潮 / 拖最久 */
+  convergence: ConvergenceResult
   decisions: {
     total: number
     machine: number
@@ -997,6 +1005,33 @@ function readCards(project: string): PlanningCards {
   return { total: out.length, byStatus, items: out.slice(0, 300) }
 }
 
+/**
+ * 判定器 / 收敛账的输入（2026-12-17）：与任务页签同一份 `loadTasks('active')`（含已完成/已取消，
+ * 只是排除 archive），所以“未结”“净减”的数与看板同源。只取算判定要的列。
+ */
+function readJudgeCards(project: string): PlanJudgeCard[] {
+  const out: PlanJudgeCard[] = []
+  try {
+    for (const t of loadTasks('active')) {
+      const raw = (t.fm as any).project
+      const projects = Array.isArray(raw) ? raw : [raw]
+      if (!projects.some((x) => String(x || '').trim() === project)) continue
+      const fm = t.fm as any
+      out.push({
+        id: String(t.id || ''),
+        title: String(fm.title || t.id || ''),
+        status: String(fm.status || ''),
+        priority: String(fm.priority || ''),
+        updated: String(fm.updated ?? ''),
+        created: String(fm.created ?? ''),
+        criteria: extractPlanCriteria(t.body),
+        rejected: Boolean(String(fm.reject_reason || '').trim()),
+      })
+    }
+  } catch { /* 读不到卡就交空数组：判定器不拖垮总览 */ }
+  return out
+}
+
 /** 动态：把项目卡 / 日志 / 决定 / 问卷的日期合成一条时间线；只取有日期的。 */
 function readActivity(
   project: string,
@@ -1108,6 +1143,8 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     projectConfig: { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] },
     soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', merged: false, mergedMissing: false, mergedDeck: '', mergedAt: '', count: 0, error: '' },
     roundQa: { ready: false, step: 'pack', reason: '', mergedDeck: '', approvedDeck: '', openDecks: [] },
+    judge: computePlanJudge([]),
+    convergence: computeConvergence([]),
     decisions: { total: 0, machine: 0, green: 0, red: 0, manual: 0, latestAt: '', items: [] },
     exclusions: { total: 0, items: [] },
     cards: { total: 0, byStatus: {}, items: [] },
@@ -1132,6 +1169,9 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     const soft = readSoft(project)
     const roundQa = evaluateRoundQa(pack.exists, soft, questionnaires)
     const plan = readPlan(project)
+    const judgeCards = readJudgeCards(project)
+    const judge = computePlanJudge(judgeCards)
+    const convergence = computeConvergence(judgeCards)
     const acc = readAcceptance(project)
     const cfg = readProjectConfig(project)
     const deviations: PlanningDeviation[] = []
@@ -1210,6 +1250,8 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
       },
       soft,
       roundQa,
+      judge,
+      convergence,
       decisions: {
         total: items.length,
         machine,
