@@ -8085,8 +8085,29 @@
       $$('[data-planning-tabs] button').length === 9
         && $$('[data-planning-tabs] button').some((b) => (b.textContent || '').indexOf('需求') >= 0)
         && $$('[data-planning-tabs] button').some((b) => (b.textContent || '').indexOf('验收') >= 0)
-        && /计划/.test(($('[data-planning-tabs] button.on') || {}).textContent || ''),
+      && /计划/.test(($('[data-planning-tabs] button.on') || {}).textContent || ''),
       $$('[data-planning-tabs] button').map((b) => (b.textContent || '').trim()).join(' | '))
+    // 2026-12-17（卡 25c2efd4 / 5657e326 第一刀）：概览里有判定器 + 7 天收敛账（确定性，不调模型）
+    {
+      const ovTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '概览')
+      if (ovTab) { ovTab.click(); await sleep(250) }
+      const jcard = $('[data-planning-judge]')
+      const jtxt = String((jcard || {}).textContent || '')
+      check('★★ 概览有判定器卡（未结 / 该砍 / 候选 / 净减 / 回潮）',
+        !!jcard && /判定器/.test(jtxt) && /未结/.test(jtxt) && /该砍/.test(jtxt) && /候选/.test(jtxt)
+          && /净减/.test(jtxt) && /回潮/.test(jtxt) && /不调模型/.test(jtxt), jtxt.slice(0, 140))
+      const net = $('[data-planning-judge-net]')
+      check('★ 判定器净减显示夹具的 -3 且挂 is-bad',
+        !!net && String(net.textContent || '').trim() === '-3' && net.classList.contains('is-bad'),
+        String((net || {}).textContent || ''))
+      const cands = $$('[data-planning-judge-candidates] .plp-judge-cand')
+      check('★ 判定器列出候选并带判据原文',
+        cands.length >= 1 && /cmd:/.test(String(cands[0].textContent || '')),
+        'n=' + cands.length + ' ' + String((cands[0] || {}).textContent || '').slice(0, 90))
+      const reasons = String((($('[data-planning-judge-reasons]') || {}).textContent || ''))
+      check('★ 判定器写明该砍理由（没判据 / 30 天没人碰）',
+        /该砍理由/.test(reasons) && /没判据/.test(reasons) && /30 天没人碰/.test(reasons), reasons.slice(0, 110))
+    }
     // 2026-12-13（施工简报第 1 行）：规划动作按钮从 24px(sm) 对齐到老 .pri/.ghost 的 28px(tool)。
     {
       const planMainBtn = $$('button[data-variant]').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0)

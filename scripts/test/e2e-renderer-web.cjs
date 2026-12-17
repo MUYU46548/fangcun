@@ -501,6 +501,8 @@ function main() {
       // 2026-12-16（用户：规划产物没有否决按钮，也不能修改）：编辑面板与否决面板。
       ['规划', '', 'planning-plan-edit', 'planedit'],
       ['规划', '', 'planning-plan-reject', 'planreject'],
+      // 2026-12-17（卡 25c2efd4 / 5657e326 第一刀）：概览页的判定器（不调模型）+ 7 天收敛账。
+      ['规划', '', 'planning-judge', 'planjudge'],
       // 2026-12-16（用户：批准无确认、看不到全文、批准后无撤回）：全文阅读器与批准确认条。
       ['规划', '', 'planning-plan-reader', 'planread'],
       ['规划', '', 'planning-approve-confirm', 'planapproveconfirm'],
@@ -834,6 +836,11 @@ const SHOT_PRIOR = {
   const wantTab2 = ${extra === 'planreq' ? "'需求'" : "'验收'"}
   const tabBtn2 = all('[data-planning-tabs] button').find((x) => (x.textContent || '').trim().indexOf(wantTab2) >= 0)
   if (tabBtn2) { tabBtn2.click(); await sleep(600) }
+` : ''}
+  ${extra === 'planjudge' ? `
+  // 2026-12-17：判定器在概览页签（默认停在计划）。
+  const pjTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').trim() === '概览')
+  if (pjTab) { pjTab.click(); await sleep(500) }
 ` : ''}
   ${extra === 'projnewclean' ? `
   // 2026-12-15（用户指正）：新建项目只登记项目本身；弹窗里不该再有五套规划模板。

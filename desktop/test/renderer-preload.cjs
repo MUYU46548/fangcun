@@ -4159,6 +4159,43 @@ contextBridge.exposeInMainWorld('tegula', {
         error: '',
       },
       roundQa,
+      // 2026-12-17（卡 25c2efd4 / 5657e326）：判定器 + 7 天收敛账的夹具；demo 项目给一份有内容的
+      judge: pid === 'demo' ? {
+        generatedAt: '2026-12-17T04:00:00.000Z',
+        total: 6,
+        staleDays: 30,
+        cutCount: 2,
+        cut: [
+          { id: 'task-demo-old', title: '没人碰的旧卡', priority: '中', reasons: ['40 天没人碰', '没有判据（cmd/num/str/file 一条都没有）'], ageDays: 40, criteriaCount: 0 },
+          { id: 'task-demo-nocrit', title: '只在描述里的卡', priority: '低', reasons: ['没有判据（cmd/num/str/file 一条都没有）'], ageDays: 3, criteriaCount: 0 },
+        ],
+        cutByReason: { noTime: 0, stale: 1, noCriteria: 2, duplicate: 0 },
+        candidateTotal: 3,
+        candidates: [
+          { id: 'task-demo-001', title: '演示任务', priority: '高', criteria: ['cmd: node scripts/test/e2e-demo.cjs → 0 失败', 'str: 卡片正文有 [切片:S-01]'], updated: '2026-11-15T00:00:00.000Z', ageDays: 32 },
+          { id: 'task-demo-002', title: '补判据的卡', priority: '中', criteria: ['num: 同项目未结卡 ≤ 3'], updated: '2026-12-10T00:00:00.000Z', ageDays: 7 },
+          { id: 'task-demo-003', title: '待验收的卡', priority: '中', criteria: ['file: docs/验收.md 存在'], updated: '2026-12-12T00:00:00.000Z', ageDays: 5 },
+        ],
+        oldest: [
+          { id: 'task-demo-001', title: '演示任务', ageDays: 32 },
+          { id: 'task-demo-002', title: '补判据的卡', ageDays: 7 },
+        ],
+      } : {
+        generatedAt: '', total: 0, staleDays: 30, cutCount: 0, cut: [],
+        cutByReason: { noTime: 0, stale: 0, noCriteria: 0, duplicate: 0 },
+        candidateTotal: 0, candidates: [], oldest: [],
+      },
+      convergence: pid === 'demo' ? {
+        windowDays: 7, since: '2026-12-10T04:00:00.000Z', open: 6, added: 4, closed: 1, net: -3,
+        recurrence: 0, recurrenceIds: [],
+        oldest: [
+          { id: 'task-demo-001', title: '演示任务', ageDays: 32 },
+          { id: 'task-demo-002', title: '补判据的卡', ageDays: 7 },
+        ],
+      } : {
+        windowDays: 7, since: '', open: 0, added: 0, closed: 0, net: 0,
+        recurrence: 0, recurrenceIds: [], oldest: [],
+      },
       decisions: {
         total: pid === 'demo' ? 2 : 0,
         machine: pid === 'demo' ? 1 : 0,

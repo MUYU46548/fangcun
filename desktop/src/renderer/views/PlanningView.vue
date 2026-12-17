@@ -93,6 +93,35 @@
           </Card>
         </div>
 
+        <!-- 判定器（2026-12-17 · 卡 25c2efd4 / 5657e326）：确定性、不调模型；该砍 / 候选 / 怎么验 + 7 天收敛账 -->
+        <Card class="plp-card plp-judge" data-planning-judge>
+          <div class="plp-card-h">判定器 <span class="plp-muted">不调模型 · 该砍 / 候选 / 怎么验 + {{ overview.convergence?.windowDays || 7 }} 天收敛账</span></div>
+          <template v-if="overview.judge && overview.convergence">
+            <div class="plp-judge-row">
+              <div><div class="plp-judge-n">{{ overview.judge.total }}</div><div class="plp-judge-l">未结</div></div>
+              <div><div class="plp-judge-n">{{ overview.judge.cutCount }}</div><div class="plp-judge-l">该砍</div></div>
+              <div><div class="plp-judge-n">{{ overview.judge.candidateTotal }}</div><div class="plp-judge-l">候选</div></div>
+              <div><div class="plp-judge-n">{{ overview.convergence.added }}</div><div class="plp-judge-l">{{ overview.convergence.windowDays }} 天新增</div></div>
+              <div><div class="plp-judge-n">{{ overview.convergence.closed }}</div><div class="plp-judge-l">{{ overview.convergence.windowDays }} 天关闭</div></div>
+              <div><div class="plp-judge-n" :class="overview.convergence.net < 0 ? 'is-bad' : 'is-good'" data-planning-judge-net>{{ overview.convergence.net > 0 ? '+' : '' }}{{ overview.convergence.net }}</div><div class="plp-judge-l">净减</div></div>
+              <div><div class="plp-judge-n">{{ overview.convergence.recurrence }}</div><div class="plp-judge-l">回潮</div></div>
+            </div>
+            <div class="plp-note" data-planning-judge-reasons>
+              该砍理由：没判据 {{ overview.judge.cutByReason.noCriteria }} · {{ overview.judge.staleDays }} 天没人碰 {{ overview.judge.cutByReason.stale }} · 标题重复 {{ overview.judge.cutByReason.duplicate }} · 没更新时间 {{ overview.judge.cutByReason.noTime }}
+            </div>
+            <div v-if="overview.judge.candidates.length" class="plp-list plp-judge-cands" data-planning-judge-candidates>
+              <div v-for="c in overview.judge.candidates.slice(0, 3)" :key="c.id" class="plp-judge-cand">
+                <span class="plp-chip">{{ c.priority || '—' }}</span>
+                <span class="plp-dec-title" :title="c.title">{{ c.title }}</span>
+                <span class="plp-muted">{{ c.ageDays === null ? '—' : c.ageDays + ' 天' }}</span>
+                <span v-if="c.criteria.length" class="plp-judge-crit" :title="c.criteria[0]">{{ c.criteria[0] }}</span>
+              </div>
+            </div>
+            <div v-else class="plp-note">没有带判据的候选卡 —— 先给卡补 cmd/num/str/file 判据。</div>
+          </template>
+          <div v-else class="plp-note">主进程没带判定器数据（宿主版本旧）—— 看不到该砍与候选。</div>
+        </Card>
+
         <Card class="plp-card plp-overview-plan">
           <div class="plp-card-h">规划产物</div>
           <div v-if="overview.plan.exists" class="plp-line">
@@ -945,6 +974,30 @@ interface Overview {
     mergedDeck: string
     approvedDeck: string
     openDecks: string[]
+  }
+  /** 判定器（2026-12-17 · 卡 25c2efd4）：确定性，不调模型、不问用户 —— 该砍 / 候选 / 怎么验 */
+  judge?: {
+    generatedAt: string
+    total: number
+    staleDays: number
+    cutCount: number
+    cut: { id: string; title: string; priority: string; reasons: string[]; ageDays: number | null; criteriaCount: number }[]
+    cutByReason: { noTime: number; stale: number; noCriteria: number; duplicate: number }
+    candidateTotal: number
+    candidates: { id: string; title: string; priority: string; criteria: string[]; updated: string; ageDays: number | null }[]
+    oldest: { id: string; title: string; ageDays: number | null }[]
+  }
+  /** 收敛账（7 天窗口 · 卡 5657e326）：未结 / 新增 / 关闭 / 净减 / 回潮 / 拖最久 */
+  convergence?: {
+    windowDays: number
+    since: string
+    open: number
+    added: number
+    closed: number
+    net: number
+    recurrence: number
+    recurrenceIds: string[]
+    oldest: { id: string; title: string; ageDays: number | null }[]
   }
   decisions: {
     total: number
@@ -2678,6 +2731,18 @@ watch(deckBrief, (b) => {
 .plp-stat span { font-size: 12px; color: var(--ui-muted-foreground); }
 .plp-card-go { margin-top: 8px; }
 .plp-overview-plan { margin-top: 12px; }
+.plp-judge { margin-top: 12px; }
+.plp-judge-row { display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap; }
+.plp-judge-n { font-size: 22px; line-height: 1.2; font-weight: 700; color: var(--ui-foreground); }
+.plp-judge-n.is-good { color: var(--ui-success); }
+.plp-judge-n.is-bad { color: var(--ui-destructive); }
+.plp-judge-l { font-size: 12px; color: var(--ui-muted-foreground); }
+.plp-judge-cands { margin-top: 8px; gap: 4px; }
+.plp-judge-cand { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--ui-foreground); }
+.plp-judge-crit {
+  flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--ui-font-mono, monospace); font-size: 12px; color: var(--ui-muted-foreground);
+}
 .plp-task-row { cursor: pointer; padding: 5px 6px; border-radius: 6px; }
 .plp-task-row:hover { background: var(--ui-accent); }
 .plp-tasks-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
