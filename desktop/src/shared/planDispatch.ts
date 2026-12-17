@@ -22,6 +22,7 @@
 import { PLAN_INTERROGATION_BRIEF } from './interrogation'
 // 2026-12-05（暮雨：「先抄别人的作业」）：规划团队照 WorkBuddy 专家团（角色分开 + SOP 分 Phase）
 import { buildPlanTeamBrief } from './planTeam'
+import type { PlanJudgeResult, ConvergenceResult } from './planJudge'
 
 // 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：把规划页那套“出题”也并进
 // 同一个派单入口 —— 三个模式共用一张对话框、一条 sendPlanDispatch、一套确认。
@@ -70,6 +71,9 @@ export interface PlanDispatchInput {
   /** 2026-12-16（卡 ds-ed489b94）：任务书生成时应用自报的安装版信息；不要让 agent 猜 */
   appVersion?: string
   appExe?: string
+  /** 2026-12-17（卡 25c2efd4 / 5657e326）：方寸确定性判定（该砍 / 候选 / 7 天收敛账）随任务书进 DSH */
+  judge?: PlanJudgeResult
+  convergence?: ConvergenceResult
 }
 
 /** 现状包刷新命令：安装版信息从应用带进 state-pack，不再让 agent 猜已装 / 未装。 */
@@ -373,6 +377,35 @@ export function buildAsksPlanTaskBook(input: PlanDispatchInput): string {
  * 边界：只写 `task-data/规划/<项目>.md`（交付物切片为主节）；不产阶段卡、不新建任务卡、不改项目仓库；
  * 批准仍由用户在规划页点。
  */
+/**
+ * 判定器摘要（2026-12-17）：把方寸确定性算出的 该砍 / 候选 / 7 天收敛账 写进规划任务书。
+ * 不调模型、不替用户做决定：只把现有卡的事实摆给 DSH，写切片不许绕开它。
+ */
+export function planJudgeDigestLines(judge: PlanJudgeResult, convergence?: ConvergenceResult): string[] {
+  const out: string[] = []
+  const nb = judge.cutByReason
+  out.push(`- 未结 ${judge.total} 张 · 该砍 ${judge.cutCount} 张 · 候选 ${judge.candidateTotal} 张；该砍理由：没判据 ${nb.noCriteria} · ${judge.staleDays} 天没人碰 ${nb.stale} · 标题重复 ${nb.duplicate} · 没更新时间 ${nb.noTime}`)
+  if (convergence) {
+    out.push(`- 收敛账（${convergence.windowDays} 天）：未结 ${convergence.open} · 新增 ${convergence.added} · 关闭 ${convergence.closed} · 净减 ${convergence.net}${convergence.net < 0 ? '（在后退）' : ''} · 回潮 ${convergence.recurrence}`)
+  }
+  if (judge.candidates.length) {
+    out.push('- 候选（高优先在前；做哪件由用户定，不许替用户选）：')
+    for (const c of judge.candidates.slice(0, 5)) {
+      out.push(`  - [${c.priority || '—'}] ${c.title}（${c.id}）${c.ageDays === null ? '' : ' · 卡了 ' + c.ageDays + ' 天'} · 判据：${c.criteria[0] || '（无）'}`)
+    }
+  } else {
+    out.push('- 候选：无（先给卡补判据才进候选）')
+  }
+  if (judge.cut.length) {
+    out.push('- 该砍样例（这些不得当施工对象）：')
+    for (const x of judge.cut.slice(0, 3)) out.push(`  - ${x.title}（${x.id}）：${x.reasons.join('；')}`)
+  }
+  if (judge.oldest.length) {
+    out.push('- 拖最久（没人碰，先看）：' + judge.oldest.slice(0, 3).map((o) => `${o.title}${o.ageDays === null ? '' : '（' + o.ageDays + ' 天）'}`).join('、'))
+  }
+  return out
+}
+
 export function buildArtifactPlanTaskBook(input: PlanDispatchInput): string {
   const pid = String(input.project || '').trim()
   const label = projectLabel(pid, input.projectName)
@@ -393,6 +426,14 @@ export function buildArtifactPlanTaskBook(input: PlanDispatchInput): string {
     `5. task-data/资源日历/${pid}.md（成员 + 可用时间；没有这份文件就在“资源与排期”写“资源日历未建”，不许编成员和排期）`,
     '',
     '只读边界：**只读上面 5 份材料 + 刚刷新出的现状包**；不要跑仓库测试、不要全仓搜索源码 / 提交 / 卡片。材料里没有的就写“待确认”并停手回报缺哪份，不许自己翻仓库补证据。',
+    ...(input.judge
+      ? [
+        '',
+        '## 判定器摘要（方寸从当前卡确定性算出；不调模型，不是命令）',
+        ...planJudgeDigestLines(input.judge, input.convergence),
+        '写切片 / 下一步时的边界：该砍的卡不得当施工对象；候选卡可作切片下的活动来源（带判据的优先进切片活动）；候选之外的新活先写“待确认”，不许自己另起一摊。',
+      ]
+      : []),
     ...(String(input.focus || '').trim()
       ? [
         '',

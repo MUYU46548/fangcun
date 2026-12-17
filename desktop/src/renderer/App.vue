@@ -5153,6 +5153,8 @@ async function loadPlanDialogDecks(pid: string): Promise<void> {
 async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decision: string; better: string; attachments?: any[] }): Promise<void> {
   const d = planDlg.value
   if (!d) return
+  // 2026-12-17（卡 25c2efd4 / 5657e326）：artifact 任务书带上方寸判定器 + 收敛账（确定性，不调模型）
+  let planOverview: any = null
   // 2026-12-16（卡 1c244cc2）：artifact 派单前复核本轮问答门槛（不靠弹窗状态，直接问数据层）。
   if (payload.mode === 'artifact') {
     try {
@@ -5161,6 +5163,7 @@ async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decisi
         showToast('读不到这个项目的规划状态（需求 / 本轮问答），先别生成规划文档', 'error')
         return
       }
+      planOverview = r
       if (!r.requirements?.exists || !r.requirements?.ready) {
         showToast('需求还没就绪：先到规划页“需求”页签补完，再生成规划文档', 'error')
         return
@@ -5192,6 +5195,8 @@ async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decisi
       attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
       appVersion,
       appExe,
+      judge: planOverview?.judge,
+      convergence: planOverview?.convergence,
     })
   } catch (e: any) {
     showToast('没生成任务书：' + (e?.message || e), 'error')

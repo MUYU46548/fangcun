@@ -2174,6 +2174,9 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           mode: 'artifact',
           appVersion,
           appExe,
+          // 2026-12-17（卡 25c2efd4 / 5657e326）：判定器 + 收敛账随任务书进 DSH，模型不许绕开
+          judge: ov.judge,
+          convergence: ov.convergence,
         })
       } catch (e: any) {
         return fail('没生成规划任务书：' + String((e && e.message) || e))
@@ -2187,6 +2190,15 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             taskBook,
             approvedDeck: String((ov.roundQa && ov.roundQa.approvedDeck) || ''),
             mergedDeck: String((ov.soft && ov.soft.mergedDeck) || ''),
+            judge: ov.judge ? {
+              total: ov.judge.total, cutCount: ov.judge.cutCount,
+              candidateTotal: ov.judge.candidateTotal, cutByReason: ov.judge.cutByReason,
+            } : null,
+            convergence: ov.convergence ? {
+              windowDays: ov.convergence.windowDays, open: ov.convergence.open,
+              added: ov.convergence.added, closed: ov.convergence.closed,
+              net: ov.convergence.net, recurrence: ov.convergence.recurrence,
+            } : null,
           }, null, 2),
         }],
       }

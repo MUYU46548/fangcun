@@ -115,6 +115,23 @@ try {
     cv.open === 9 && cv.added === 8 && cv.closed === 2 && cv.net === -6,
     JSON.stringify({ open: cv.open, added: cv.added, closed: cv.closed, net: cv.net }))
   check('回潮 1（被驳回且窗口内更新）', cv.recurrence === 1 && cv.recurrenceIds.includes('c-rejected'), JSON.stringify(cv.recurrenceIds))
+
+  // ── 判定器进规划任务书（2026-12-17 第三刀：任务书 / MCP 带同一份判定） ──────────
+  const pd = require(path.join(REPO, 'desktop', 'dist', 'shared', 'planDispatch.js'))
+  const digest = pd.planJudgeDigestLines(j, cv).join('\n')
+  check('任务书摘要：未结 / 该砍 / 候选 / 候选判据原文',
+    /未结 9 张 · 该砍 6 张 · 候选 3 张/.test(digest)
+      && /高优先候选（c-cand-high）/.test(digest)
+      && /判据：- cmd: node scripts\/test\/a\.cjs/.test(digest),
+    digest.slice(0, 220))
+  check('任务书摘要：7 天收敛账含 净减 -6（在后退）与回潮 1',
+    /收敛账（7 天）/.test(digest) && /净减 -6（在后退）/.test(digest) && /回潮 1/.test(digest),
+    (digest.split('\n').find((x) => /收敛账/.test(x)) || '').slice(0, 120))
+  const bookWith = pd.buildArtifactPlanTaskBook({ project: 'demo', mode: 'artifact', today: '2026-12-17', judge: j, convergence: cv })
+  const bookWithout = pd.buildArtifactPlanTaskBook({ project: 'demo', mode: 'artifact', today: '2026-12-17' })
+  check('规划任务书：带判定器摘要与边界句；不带 judge 时没有这一段',
+    /## 判定器摘要/.test(bookWith) && /该砍的卡不得当施工对象/.test(bookWith) && !/## 判定器摘要/.test(bookWithout),
+    'with=' + /## 判定器摘要/.test(bookWith) + ' without=' + /## 判定器摘要/.test(bookWithout))
 } catch (e) {
   fail++
   failures.push('exception: ' + (e && e.stack || e))

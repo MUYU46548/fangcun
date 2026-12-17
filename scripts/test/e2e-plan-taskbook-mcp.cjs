@@ -91,6 +91,12 @@ try {
   check('④ 有需求但没现状包 → 挡住（pack）', r.json && r.json.ok === false && r.json.stage === 'pack' && /现状包/.test(r.json.error || ''), r.raw.slice(0, 260))
 
   fs.writeFileSync(path.join(PACK_DIR, 'demo.md'), PACK, 'utf8')
+  // 2026-12-17（卡 25c2efd4 / 5657e326）：判定器夹具卡（带判据）—— 任务书要带出 未结 / 候选 / 判据 / 收敛账
+  fs.writeFileSync(path.join(TASK, 'demo-card-1.md'), [
+    '---', 'id: demo-card-1', '标题: 判定器夹具卡', '项目: demo', '状态: 待办', '优先级: 高',
+    "创建: '2026-12-14T00:00:00.000Z'", "更新: '2026-12-15T00:00:00.000Z'", '---', '',
+    '正文', '- cmd: node scripts/test/x.cjs → 0 失败', '',
+  ].join('\n'), 'utf8')
   r = call('demo')
   check('⑤ 有现状包但没模型题 → 挡住（soft）', r.json && r.json.ok === false && r.json.stage === 'soft' && /模型题/.test(r.json.error || ''), r.raw.slice(0, 260))
 
@@ -147,6 +153,14 @@ try {
   check('⑭b 任务书带 fc-plan v1 / artifact marker', /<!--\s*fc-plan\s+v1/.test(book) && /mode:\s*artifact/.test(book))
   check('⑭c 任务书含当前真源路径与现有硬闸', /task-data\/规划\/demo\.md/.test(book) && /先无条件刷新现状包/.test(book) && /## 交付物切片/.test(book) && /风险与依赖/.test(book))
   check('⑭d 任务书带应用自报版本（不让 agent 猜）', /方寸安装版/.test(book) && !/方寸安装版未自报/.test(book), book.split('\n').slice(0, 18).join(' | '))
+  check('⑭e 任务书带判定器摘要（未结 1 / 候选 1 / 判据原文 / 收敛账）',
+    /## 判定器摘要/.test(book) && /未结 1 张 · 该砍 0 张 · 候选 1 张/.test(book)
+      && /判定器夹具卡（demo-card-1）/.test(book) && /cmd: node scripts\/test\/x\.cjs/.test(book)
+      && /收敛账（7 天）/.test(book),
+    book.split('\n').filter((x) => /判定器|未结|候选|收敛账/.test(x)).slice(0, 4).join(' | ').slice(0, 200))
+  check('⑭f 工具返回判定器摘要字段',
+    !!r.json.judge && r.json.judge.total === 1 && r.json.judge.cutCount === 0 && r.json.judge.candidateTotal === 1,
+    JSON.stringify(r.json.judge))
   check('⑮ 只读：没有写出规划文件，也没有派单文件', !fs.existsSync(path.join(TASK, '规划', 'demo.md')) && !fs.existsSync(path.join(TMP, '.dispatch-dsh')), fs.readdirSync(TMP).join(','))
 } catch (e) {
   fail++
