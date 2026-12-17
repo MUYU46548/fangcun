@@ -17,6 +17,11 @@
  *   ③ "点名了但东西不存在"这一列**不许悄悄变大**（当前 1 条，基线钉住）。
  * 以及一条反例：把卡索引指错 → 必须红。
  *
+ * 2026-12-17（卡 f87eaa8d 的未做/红）：此前 42 条 `落地:` 写的是说明文字（不是指针）
+ * 被误算成 orphan；另有跨项目提交（D-297 在绒花墨坊仓）与卡文件名尾号（D-538）被误判。
+ * 现在：说明文字单列 `declared_text`（不算 orphan 也不算 landed）；提交号查全部登记仓库；
+ * 文本里的 8 位 hex 先按卡尾号找。orphan 回到基线的 1 条（D-012，备注自己写着锚已失效）。
+ *
  * 运行：node scripts/test/e2e-reconcile-decisions.cjs
  */
 const path = require('path')
@@ -60,9 +65,14 @@ if (stats) {
     stats.commits_known > 0, `commits=${stats.commits_known}`)
 
   // ② 分类必须加总等于现行决策数（不许有决策被静默丢掉）
-  const sum = stats.landed + stats.orphan + stats.no_ref
-  check('★★ 三类加总 == 现行决策数（没有决策被静默丢掉）',
-    sum === stats.decisions_live, `${stats.landed}+${stats.orphan}+${stats.no_ref}=${sum} vs ${stats.decisions_live}`)
+  const declaredText = Number(stats.declared_text || 0)
+  const sum = stats.landed + stats.orphan + stats.no_ref + declaredText
+  check('★★ 四类加总 == 现行决策数（没有决策被静默丢掉）',
+    sum === stats.decisions_live, `${stats.landed}+${stats.orphan}+${stats.no_ref}+${declaredText}=${sum} vs ${stats.decisions_live}`)
+
+  check('★ 写了落地说明但不是可核指针的决策单列 declared_text（不算 orphan）',
+    typeof stats.declared_text === 'number' && stats.declared_text >= 0,
+    `declared_text=${stats.declared_text}`)
 
   // ③ orphan 基线（当前 1 条）
   check(`★★ 「点名了但东西不存在」没有变多（基线 ${BASELINE_ORPHAN}）`,

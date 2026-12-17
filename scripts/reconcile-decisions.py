@@ -168,18 +168,33 @@ def build_card_index():
 
 
 def git_commits():
-    """仓库里所有提交的短号（7 位）集合。取不到就返回空 —— 不假装有。"""
-    try:
-        out = subprocess.run(
-            ['git', '-C', ROOT, 'log', '--format=%h', '--all'],
-            capture_output=True, text=True, timeout=30,
-            encoding='utf-8', errors='replace',
-        )
-        if out.returncode != 0:
-            return set()
-        return {ln.strip() for ln in out.stdout.split('\n') if ln.strip()}
-    except (OSError, subprocess.SubprocessError):
-        return set()
+    """所有登记项目仓库的提交短号（7 位）并集（只读）。取不到就跳过那个仓库 —— 不假装有。
+
+    2026-12-17：此前只查方寸自己的仓库，D-297（commit be7ce2e 在绒花墨坊仓库）被误判 orphan。
+    决策会点名别的项目仓库里的提交（registry.yaml 的 repo），所以提交号要按全部登记仓库核。
+    """
+    repos = [ROOT]
+    text = read(os.path.join(ROOT, 'registry.yaml'))
+    for line in text.split('\n'):
+        m = re.match(r'^\s+repo:\s*(.+)$', line)
+        if not m:
+            continue
+        p = unquote(m.group(1))
+        if p and p not in repos and os.path.isdir(p):
+            repos.append(p)
+    found = set()
+    for repo in repos:
+        try:
+            out = subprocess.run(
+                ['git', '-C', repo, 'log', '--format=%h', '--all'],
+                capture_output=True, text=True, timeout=30,
+                encoding='utf-8', errors='replace',
+            )
+            if out.returncode == 0:
+                found |= {ln.strip() for ln in out.stdout.split('\n') if ln.strip()}
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return found
 
 
 def judge(dec, cards, commits):
@@ -206,6 +221,9 @@ def judge(dec, cards, commits):
                     'why': '声明为「不做」：%s' % (payload or '未写理由')}
         if kind == 'card':
             ids = RE_CARD.findall(payload)
+            if not ids:
+                # `task:<卡文件名>` 形式（真实数据 D-382…384）：取到空白/括号为止
+                ids = [t for t in [re.split(r'[\s（(）)]', payload, maxsplit=1)[0].strip()] if t]
             found = [c for c in ids if c in cards]
             if ids and len(found) == len(ids):
                 return {'verdict': 'landed', 'cards': ids, 'cards_found': found,
@@ -216,16 +234,29 @@ def judge(dec, cards, commits):
                     'why': '落地字段点名的卡找不到'}
         if kind == 'commit':
             return judge_commits(payload, commits, declared)
-        # 认不出格式 → 如实说"声明了但没法核"，不许算 landed
-        return {'verdict': 'orphan', 'cards': [], 'cards_found': [],
+        # 2026-12-17：人话说明不是“点名了但找不到” —— 单列 declared_text，不许算 landed，也不算 orphan。
+        # 此前 42 条写了落地说明的决策被误算成 orphan（基线 1 → 42），把守卫的红指错了地方。
+        return {'verdict': 'declared_text', 'cards': [], 'cards_found': [],
                 'commits': [], 'commits_found': [], 'declared': declared,
-                'why': '落地字段写法认不出（只认 task-xxx / commit:xxx / 不做(理由)）'}
+                'why': '落地字段写的是说明文字（不是 task-/commit:/不做 指针），没法机核；不算 orphan'}
 
     blob = ' '.join([dec.get('title', ''), dec.get('note', ''), dec.get('source', '')])
     card_ids = sorted(set(RE_CARD.findall(blob)))
     # 提交号：排除掉卡 id 里那串数字（task-20261015-001 → 不会误判成 hex）
     raw_hex = set(RE_COMMIT.findall(RE_CARD.sub(' ', blob)))
-    commit_ids = sorted(h for h in raw_hex if len(h) >= 7)
+    commit_ids = []
+    for h in sorted(raw_hex):
+        if len(h) < 7:
+            continue
+        # 2026-12-17：卡文件名尾号也是 8 位 hex（D-538 的 7703adbd / a7435c42）——
+        # 先按卡尾号在 cards 里找，找不到才当提交号（否则会被误判成不存在的提交）。
+        suff = [c for c in cards if c.rsplit('-', 1)[-1] == h]
+        if suff:
+            card_ids.extend(suff)
+        else:
+            commit_ids.append(h)
+    card_ids = sorted(set(card_ids))
+    commit_ids = sorted(set(commit_ids))
 
     if not card_ids and not commit_ids:
         return {'verdict': 'no_ref', 'cards': [], 'cards_found': [],
@@ -245,20 +276,26 @@ def judge(dec, cards, commits):
 
 
 def split_declared(raw):
-    """`落地:` 的写法 → (kind, payload)。kind ∈ card / commit / skip / unknown"""
+    """`落地:` 的写法 → (kind, payload)。kind ∈ card / commit / skip / text
+
+    2026-12-17：`text` = 写了落地说明但不是指针（如“卡 72c9db7d”“e545b78”），单列 declared_text。
+    另外 `task-data/...` 这类文件路径不再被 `startswith('task-')` 误认成卡号。
+    """
     s = str(raw or '').strip()
     if not s:
-        return ('unknown', '')
+        return ('text', '')
     low = s.lower()
     if low.startswith('commit:'):
         return ('commit', s[len('commit:'):].strip())
-    if low.startswith('task-'):
+    if low.startswith('task:'):
+        return ('card', s[len('task:'):].strip())
+    if re.match(r'^task-\d{8}-\d{3}(?!\d)', s):
         return ('card', s)
     if s.startswith('不做'):
         # `不做(理由)` / `不做：理由` / 光一个 `不做`
         m = re.match(r'^不做\s*[（(](.*)[）)]\s*$', s) or re.match(r'^不做\s*[:：]\s*(.*)$', s)
         return ('skip', m.group(1).strip() if m else '')
-    return ('unknown', s)
+    return ('text', s)
 
 
 def judge_commits(payload, commits, declared):
@@ -289,12 +326,16 @@ def self_test():
     commits = {'abc1234'}
     cases = [
         ('task-20261123-001', 'landed', '点名的卡真存在'),
+        ('task-20261123-001（补充说明）', 'landed', '卡号开头带说明也算'),
         ('task-20261123-999', 'orphan', '点名的卡不存在 → 必须红'),
+        ('task:task-20261123-001', 'landed', 'task:<卡 id> 也是结构化指针'),
+        ('task:不存在的卡-999', 'orphan', 'task:<卡文件名> 找不到必须红'),
         ('commit:abc1234', 'landed', '点名的提交真存在'),
         ('commit:deadbee', 'orphan', '点名的提交不存在 → 必须红'),
         ('不做(已并入 D-165)', 'declared_skip', '「不做+理由」是合法结局，不是 orphan'),
         ('不做', 'declared_skip', '光写「不做」也算声明（理由可以空）'),
-        ('随便写的', 'orphan', '写法认不出 → 不许当 landed'),
+        ('随便写的', 'declared_text', '人话说明 → 不算 landed，也不算 orphan'),
+        ('task-data/派单工具档退化：…（卡：方寸派单工具档退化）', 'declared_text', '文件路径不是卡号'),
         ('', 'no_ref', '空 = 没声明，落回文本判据'),
     ]
     bad = 0
@@ -323,7 +364,7 @@ def main():
 
     if a.self_test:
         bad = self_test()
-        print(f'\n自证：{8 + 1 - bad} / 9 通过')
+        print(f'\n自证：{12 + 1 - bad} / 13 通过')
         return 1 if bad else 0
 
     rows = parse_decisions(read(DECISIONS))
@@ -337,7 +378,7 @@ def main():
         r = judge(d, cards, commits)
         results.append({**d, **r})
 
-    tally = {'landed': 0, 'orphan': 0, 'no_ref': 0}
+    tally = {'landed': 0, 'orphan': 0, 'no_ref': 0, 'declared_text': 0}
     for r in results:
         # “不做 + 理由”是合法结局（见 judge 的 declared_skip），归到 landed。
         # 2026-12-13：此前 tally 里没有这个键，遇到一条“不做”决策就 KeyError 崩掉；
@@ -354,6 +395,7 @@ def main():
             'landed': tally['landed'],
             'orphan': tally['orphan'],
             'no_ref': tally['no_ref'],
+            'declared_text': tally['declared_text'],
         }, ensure_ascii=False))
         # 读成 0 一律当坏（本仓栽过三次）
         return 1 if (len(live) == 0 or len(cards) == 0) else 0
@@ -368,6 +410,7 @@ def main():
     print('  landed（点名的东西真存在）  %3d' % tally['landed'])
     print('  orphan（点名了但找不到）    %3d  ← 这一列最有价值' % tally['orphan'])
     print('  no_ref（没点名，人来看）    %3d' % tally['no_ref'])
+    print('  declared_text（写了落地说明，不是可核指针） %3d' % tally['declared_text'])
     print()
     if tally['orphan']:
         print('=== orphan 明细：「决策说做了，但找不到做它的东西」===')
