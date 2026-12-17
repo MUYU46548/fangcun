@@ -1129,6 +1129,29 @@ function readAssets(project: string, decks: PlanningOverview['questionnaires']['
   return { total: items.length, items }
 }
 
+/**
+ * 判定器 / 收敛账的单一入口（2026-12-17）：桌面总览与只读 CLI（`scripts/plan.py` / `converge.py`）
+ * 都走这里，口径只有一份实现（`shared/planJudge.ts`），不再各算各的。
+ */
+export interface PlanningDigestOptions {
+  /** 收敛账窗口（默认 7 天） */
+  windowDays?: number
+  /** 注入时间（测试用），默认现在 */
+  now?: Date
+}
+
+export function getPlanningDigest(rawProject: string, opts: PlanningDigestOptions = {}): {
+  judge: PlanJudgeResult
+  convergence: ConvergenceResult
+} {
+  const project = String(rawProject || '').trim()
+  const judgeCards = readJudgeCards(project)
+  return {
+    judge: computePlanJudge(judgeCards, { now: opts.now }),
+    convergence: computeConvergence(judgeCards, { windowDays: opts.windowDays, now: opts.now }),
+  }
+}
+
 export function getPlanningOverview(rawProject: string): PlanningOverview {
   const project = String(rawProject || '').trim()
   const empty: PlanningOverview = {
@@ -1169,9 +1192,9 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     const soft = readSoft(project)
     const roundQa = evaluateRoundQa(pack.exists, soft, questionnaires)
     const plan = readPlan(project)
-    const judgeCards = readJudgeCards(project)
-    const judge = computePlanJudge(judgeCards)
-    const convergence = computeConvergence(judgeCards)
+    const digest = getPlanningDigest(project)
+    const judge = digest.judge
+    const convergence = digest.convergence
     const acc = readAcceptance(project)
     const cfg = readProjectConfig(project)
     const deviations: PlanningDeviation[] = []

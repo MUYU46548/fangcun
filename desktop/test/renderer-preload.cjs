@@ -4162,7 +4162,7 @@ contextBridge.exposeInMainWorld('tegula', {
       // 2026-12-17（卡 25c2efd4 / 5657e326）：判定器 + 7 天收敛账的夹具；demo 项目给一份有内容的
       judge: pid === 'demo' ? {
         generatedAt: '2026-12-17T04:00:00.000Z',
-        total: 6,
+        total: 5,
         staleDays: 30,
         cutCount: 2,
         cut: [
@@ -4186,7 +4186,7 @@ contextBridge.exposeInMainWorld('tegula', {
         candidateTotal: 0, candidates: [], oldest: [],
       },
       convergence: pid === 'demo' ? {
-        windowDays: 7, since: '2026-12-10T04:00:00.000Z', open: 6, added: 4, closed: 1, net: -3,
+        windowDays: 7, since: '2026-12-10T04:00:00.000Z', open: 5, added: 4, closed: 1, net: -3,
         recurrence: 0, recurrenceIds: [],
         oldest: [
           { id: 'task-demo-001', title: '演示任务', ageDays: 32 },

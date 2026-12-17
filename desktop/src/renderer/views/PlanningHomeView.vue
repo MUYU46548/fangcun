@@ -1,26 +1,24 @@
 <!--
-  顶部页签“规划”（2026-12-11 重做，用户驳回“项目页自创子页签”后改回这里）
+  顶部页签“规划”（2026-12-11 重做；2026-12-17 用共享 UI 基座重排）
 
-  这一页就是用户要的“规划”页：需求 → 出题写模型题 → 你复核 → 再出题 → 你答 → 决定 / 已排除 → 规划产物 → 批准 → 施工卡。
-  （2026-12-15 用户指正：旧标语“跑判据”不是这条链的一步——判据是每条决定里的字段、由兑现账落状态；
-   而且它漏了 12-11 之后真正的产物：规划产物八节 / 批准 / 当前施工卡。）
-  项目列表在上，选一个项目，下面就是它的规划状态；不产阶段卡、不新建任务卡。
-  数据只读；出题/落决定由 DSH 里的 agent 执行。
+  这一页就是“规划”页：选一个项目，看它走到哪一步、下一步点哪。
+  需求 → 出题写模型题 → 你复核 → 再出题 → 你答 → 决定 / 已排除 → 规划产物（交付物切片）→ 批准 → 施工卡。
+  数据只读；出题 / 落决定由 DSH 里的 agent 执行。
 -->
 <template>
   <main id="board" class="ph-view" data-planning-home>
-    <div class="ph-head">
-      <div>
-        <h2 class="ph-title">规划</h2>
-        <p class="ph-sub">需求 → 出题写模型题 → 你复核 → 再出题 → 你答 → 决定 / 已排除 → 规划产物（交付物切片）→ 批准 → 施工卡</p>
-      </div>
-      <Button size="sm" variant="ghost" :disabled="loading" @click="reload">刷新</Button>
-    </div>
+    <PageHeader
+      title="规划"
+      description="选一个项目，看它走到哪一步、下一步点哪。出题、写作与落决定由 DSH 里的 agent 做；这里只发派单、看结果。"
+    >
+      <Button size="tool" variant="ghost" :disabled="loading" @click="reload">刷新</Button>
+    </PageHeader>
 
     <div v-if="projects.length" class="ph-projects" data-planning-projects>
-      <button
+      <Button
         v-for="p in projects"
         :key="p.id"
+        variant="outline"
         class="ph-proj"
         :class="{ on: p.id === selectedId }"
         :data-planning-project="p.id"
@@ -29,7 +27,7 @@
       >
         <span class="ph-proj-name">{{ p.name }}</span>
         <span class="ph-proj-stat" :class="statClass(summaryOf(p.id))">{{ statText(summaryOf(p.id)) }}</span>
-      </button>
+      </Button>
     </div>
 
     <div v-if="loading" class="ph-empty">正在读各项目的规划状态…</div>
@@ -58,6 +56,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
 import PlanningView from './PlanningView.vue'
 
 interface ProjectBrief {
@@ -183,21 +182,12 @@ onMounted(loadSummaries)
 </script>
 
 <style scoped>
-.ph-view { padding: 18px 22px 30px; overflow: auto; }
-.ph-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.ph-title { margin: 0; font-size: 17px; color: var(--ui-foreground); }
-.ph-sub { margin: 4px 0 0; font-size: 13px; color: var(--ui-muted-foreground); }
-.ph-projects { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
-.ph-proj {
-  display: inline-flex; align-items: center; gap: 7px; min-height: 32px;
-  padding: 4px 10px; border: 1px solid var(--ui-border); border-radius: 8px;
-  background: var(--ui-card); color: var(--ui-foreground); font: inherit; font-size: 12.5px;
-  cursor: pointer;
-}
-.ph-proj:hover { background: var(--ui-accent); }
-.ph-proj.on { border-color: var(--ui-primary); box-shadow: 0 0 0 1px var(--ui-primary) inset; }
-.ph-proj-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph-proj-stat { padding: 1px 6px; border-radius: 6px; font-size: 11.5px; }
+.ph-view { padding: 20px 24px 32px; overflow: auto; }
+.ph-projects { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.ph-proj { min-height: 32px; padding: 4px 10px; gap: 8px; border-radius: 8px; font-size: 13px; font-weight: 500; }
+.ph-proj.on { border-color: var(--ui-primary); box-shadow: inset 0 -2px 0 var(--ui-primary); font-weight: 600; }
+.ph-proj-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-proj-stat { flex: none; padding: 2px 6px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.3; }
 .ph-proj-stat.is-pending { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
 .ph-proj-stat.is-decided { background: var(--ui-success); color: var(--ui-success-foreground); }
 .ph-proj-stat.is-pack, .ph-proj-stat.is-none, .ph-proj-stat.is-loading { background: var(--ui-accent); color: var(--ui-muted-foreground); }

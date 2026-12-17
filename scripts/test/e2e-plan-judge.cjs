@@ -132,6 +132,57 @@ try {
   check('规划任务书：带判定器摘要与边界句；不带 judge 时没有这一段',
     /## 判定器摘要/.test(bookWith) && /该砍的卡不得当施工对象/.test(bookWith) && !/## 判定器摘要/.test(bookWithout),
     'with=' + /## 判定器摘要/.test(bookWith) + ' without=' + /## 判定器摘要/.test(bookWithout))
+
+  // ── 单一实现（2026-12-17 · 卡 1217 收尾）：CLI 与主进程同数；Python 只是委托 ──
+  const { execFileSync } = require('child_process')
+  const cli = path.join(DIST, 'checks', 'plan-judge-cli.js')
+  const runCli = (args) => JSON.parse(execFileSync(process.execPath, [cli, ...args], { encoding: 'utf-8' }))
+  const runPy = (script, args) => JSON.parse(execFileSync('python', [script, ...args], {
+    cwd: REPO, encoding: 'utf-8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+  }))
+  const cj = runCli(['judge', '--project', 'demo', '--data-dir', TMP, '--json'])
+  check('★ CLI judge 与主进程判定器同数同口径',
+    cj.judge.total === j.total && cj.judge.cutCount === j.cutCount && cj.judge.candidateTotal === j.candidateTotal
+      && cj.convergence.open === cv.open && cj.convergence.added === cv.added
+      && cj.convergence.closed === cv.closed && cj.convergence.net === cv.net,
+    JSON.stringify({ cli: [cj.judge.total, cj.judge.cutCount, cj.judge.candidateTotal, cj.convergence.added, cj.convergence.closed, cj.convergence.net], main: [j.total, j.cutCount, j.candidateTotal, cv.added, cv.closed, cv.net] }))
+  const cc = runCli(['converge', '--project', 'demo', '--days', '7', '--data-dir', TMP, '--json'])
+  const ccv = (cc.projects || [])[0] ? cc.projects[0].convergence : {}
+  check('★ CLI converge 与主进程收敛账同数',
+    ccv.open === cv.open && ccv.added === cv.added
+      && ccv.closed === cv.closed && ccv.net === cv.net,
+    JSON.stringify(ccv))
+  const pj = runPy('scripts/plan.py', ['demo', '--data-dir', TMP, '--json'])
+  check('★★ python scripts/plan.py 走同一份 TS 判定器（不是第二套实现）',
+    pj.judge.total === j.total && pj.judge.cutCount === j.cutCount && pj.convergence.closed === cv.closed,
+    JSON.stringify({ py: pj.judge.total, cut: pj.judge.cutCount, main: j.total, mainCut: j.cutCount }))
+  const pc = runPy('scripts/converge.py', ['--project', 'demo', '--days', '7', '--data-dir', TMP, '--json'])
+  check('★★ python scripts/converge.py 走同一份 TS 收敛账',
+    pc.projects.length === 1 && pc.projects[0].convergence.open === cv.open && pc.projects[0].convergence.net === cv.net,
+    JSON.stringify(pc.projects))
+
+  // 第二夹具：`项目` 的两种真身写法（`[demo]` 与多行列表）—— 旧 plan.py 只认整字段相等，漏了这两张。
+  const TMP2 = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-plan-judge-list-'))
+  const TD2 = path.join(TMP2, 'task-data')
+  fs.mkdirSync(TD2, { recursive: true })
+  fs.writeFileSync(path.join(TD2, 'p-array.md'), [
+    '---', 'id: p-array', '标题: 单行数组项目', '项目: [demo]', '状态: 待办', '优先级: 高',
+    `创建: '${agoIso(2)}'`, `更新: '${agoIso(2)}'`, '---', '', '- cmd: node a.cjs',
+  ].join('\n'), 'utf8')
+  fs.writeFileSync(path.join(TD2, 'p-list.md'), [
+    '---', 'id: p-list', '标题: 多行列表项目', '项目:', '  - demo', '状态: 待办', '优先级: 中',
+    `创建: '${agoIso(2)}'`, `更新: '${agoIso(2)}'`, '---', '', '正文',
+  ].join('\n'), 'utf8')
+  fs.writeFileSync(path.join(TD2, '_template.md'), '---\nid: tpl\n标题: 模板\n项目: demo\n状态: 待办\n---\n', 'utf8')
+  const lj = runCli(['judge', '--project', 'demo', '--data-dir', TMP2, '--json'])
+  const lp = runPy('scripts/plan.py', ['demo', '--data-dir', TMP2, '--json'])
+  check('★★ 两种“项目列表”写法都读得到（旧 108 的真因：整字段相等漏 2 张）',
+    lj.judge.total === 2 && lp.judge.total === 2,
+    JSON.stringify({ cli: lj.judge.total, py: lp.judge.total }))
+  data.setDataDir(TMP2)
+  const o2 = planning.getPlanningOverview('demo')
+  check('★ 主进程判定器在第二夹具上也同数（2 张；_template 不算）', o2.judge.total === 2, String(o2.judge.total))
+  try { fs.rmSync(TMP2, { recursive: true, force: true }) } catch {}
 } catch (e) {
   fail++
   failures.push('exception: ' + (e && e.stack || e))

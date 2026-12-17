@@ -8,20 +8,10 @@
 -->
 <template>
   <div class="pv-planning" data-planning-view>
-    <div class="plp-head">
-      <div class="plp-title" v-if="!headless">
-        <h3>规划</h3>
-        <p class="plp-sub">需求 → 出题 → 复核模型题 → 问卷 → 决定 → 规划产物 → 验收 → 施工卡</p>
-      </div>
-      <div class="plp-actions">
-        <Button size="tool" variant="primary" :disabled="!project || dispatching" @click="askDsh">
-          {{ dispatching ? '打开中…' : '让 DSH 做规划…' }}
-        </Button>
-        <Button size="tool" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
-        <Button size="tool" variant="outline" @click="openQuestions">去问卷页</Button>
-        <Button size="tool" variant="outline" @click="copyAgentBrief">复制给 agent</Button>
-        <Button v-if="!headless" size="tool" variant="ghost" :disabled="loading" @click="load">刷新</Button>
-      </div>
+    <div v-if="!headless" class="plp-head">
+      <PageHeader title="规划" description="需求 → 出题 → 复核模型题 → 问卷 → 决定 → 规划产物 → 验收 → 施工卡">
+        <Button size="tool" variant="ghost" :disabled="loading" @click="load">刷新</Button>
+      </PageHeader>
     </div>
 
     <p v-if="!project" class="plp-empty">先选一个项目。</p>
@@ -31,65 +21,68 @@
     <template v-else-if="overview">
       <!-- 2026-12-11 第三条反馈：规划页不能只是问卷换位置。
            这里照现有项目管理产品（WorkBuddy / Linear / Jira）的骨架抄：
-           项目档案 + 页签（概览/计划/任务/问卷/决定/资料）+ 表格。 -->
+           项目档案 + 页签（概览/计划/任务/问卷/决定/资料）+ 表格。
+           2026-12-17（卡 1217 收尾）：页头四排入口收进一个项目条 + 一条下一步；
+           按钮 / 页签 / 下一步 / 判定器数字都用 components/ui 基座，不再手搓一层皮。 -->
       <div class="plp-project" data-planning-project-facts>
-        <div class="plp-project-main">
-          <b class="plp-project-name">{{ projectName || overview.project }}</b>
-          <span v-if="infoNote" class="plp-project-note">{{ infoNote }}</span>
+        <div class="plp-project-top">
+          <div class="plp-project-main">
+            <b class="plp-project-name">{{ projectName || overview.project }}</b>
+            <span v-if="infoNote" class="plp-project-note">{{ infoNote }}</span>
+          </div>
+          <div class="plp-actions">
+            <Button size="tool" variant="primary" :disabled="!project || dispatching" @click="askDsh">
+              {{ dispatching ? '打开中…' : '让 DSH 做规划…' }}
+            </Button>
+            <Button size="tool" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
+            <Button size="tool" variant="outline" @click="openQuestions">去问卷页</Button>
+            <Button size="tool" variant="outline" @click="copyAgentBrief">复制给 agent</Button>
+          </div>
         </div>
         <div class="plp-project-meta">
           <span v-if="infoRepo" class="plp-chip" :title="infoRepo">仓库 {{ infoRepo }}</span>
           <span class="plp-chip">任务 {{ cardTotal }} · 进行中 {{ cardActive }}</span>
           <span v-if="infoStatus" class="plp-chip plp-chip-wide" :title="infoStatus">状态：{{ infoStatus }}</span>
           <span v-if="infoRoadmap" class="plp-chip plp-chip-wide" :title="infoRoadmap">路线图：{{ infoRoadmap }}</span>
+          <div class="plp-quick" data-planning-quick>
+            <Button size="tool" variant="ghost" :disabled="!infoRepo" @click="openRepo">打开仓库</Button>
+            <Button size="tool" variant="ghost" :disabled="!project" @click="projectSearch">项目内搜索</Button>
+          </div>
         </div>
       </div>
 
-      <div class="plp-quick" data-planning-quick>
-        <Button size="tool" variant="outline" @click="tab = 'tasks'">看任务表</Button>
-        <Button size="tool" variant="outline" :disabled="!infoRepo" @click="openRepo">打开仓库</Button>
-        <Button size="tool" variant="outline" :disabled="!project" @click="projectSearch">项目内搜索</Button>
-        <span class="plp-muted">要新建卡去项目页/看板；规划页不产卡（A1/H2/H3）。</span>
-      </div>
+      <Callout class="plp-next" tone="primary" eyebrow="下一步" data-planning-next>
+        <template #title>{{ nextStep.title }}</template>
+        {{ nextStep.why }}
+        <template #actions>
+          <Button size="tool" variant="primary" :disabled="nextStep.busy" @click="nextStep.run()">
+            {{ nextStep.action }}
+          </Button>
+        </template>
+      </Callout>
 
-      <div class="plp-tabs" data-planning-tabs role="tablist" aria-label="规划分区">
-        <button v-for="t in planTabs" :key="t.id" type="button" role="tab" class="plp-tab"
-          :class="{ on: tab === t.id }" :aria-selected="tab === t.id" @click="tab = t.id">
-          {{ t.label }}<span v-if="t.count" class="plp-tab-n">{{ t.count }}</span>
-        </button>
-      </div>
-
-      <div class="plp-next" data-planning-next>
-        <div class="plp-next-label">下一步</div>
-        <div class="plp-next-body">
-          <b>{{ nextStep.title }}</b>
-          <span>{{ nextStep.why }}</span>
-        </div>
-        <Button size="tool" variant="primary" :disabled="nextStep.busy" @click="nextStep.run()">
-          {{ nextStep.action }}
-        </Button>
-      </div>
+      <Tabs v-model="tab" :items="planTabs" data-planning-tabs />
 
       <!-- ── 概览 ─────────────────────────────────────────── -->
       <div v-show="tab === 'overview'" class="plp-panel" data-planning-overview>
         <div class="plp-grid plp-grid-3">
-          <Card class="plp-card">
+          <Card class="plp-card plp-kpi">
             <div class="plp-card-h">任务</div>
-            <div class="plp-stat"><b>{{ cardTotal }}</b><span>张</span></div>
-            <div class="plp-note">进行中 {{ cardActive }} · 待办 {{ cardTodo }} · 待验收 {{ cardReview }}</div>
-            <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'tasks'">看任务表 →</Button>
+            <Stat :value="cardTotal" label="张（未归档）"
+              :hint="'未结 ' + cardOpen + ' · 完成 ' + cardDone + ' · 已取消 ' + cardCanceled" />
+            <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'tasks'">看任务表</Button>
           </Card>
-          <Card class="plp-card">
+          <Card class="plp-card plp-kpi">
             <div class="plp-card-h">问卷</div>
-            <div class="plp-stat"><b>{{ overview.questionnaires.pending }}</b><span>卷待答</span></div>
-            <div class="plp-note">{{ overview.questionnaires.answered }} 卷已答 / 已批准</div>
-            <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'questions'">去答题 →</Button>
+            <Stat :value="overview.questionnaires.pending" label="卷待答"
+              :hint="overview.questionnaires.answered + ' 卷已答 / 已批准'" />
+            <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'questions'">去答题</Button>
           </Card>
-          <Card class="plp-card">
+          <Card class="plp-card plp-kpi">
             <div class="plp-card-h">决定</div>
-            <div class="plp-stat"><b>{{ overview.decisions.total }}</b><span>条</span></div>
-            <div class="plp-note">机检 {{ overview.decisions.machine }} · 绿 {{ overview.decisions.green }} · 未决 {{ undecided }}</div>
-            <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'decisions'">看决定 →</Button>
+            <Stat :value="overview.decisions.total" label="条"
+              :hint="'机检 ' + overview.decisions.machine + ' · 绿 ' + overview.decisions.green + ' · 未决 ' + undecided" />
+            <Button size="tool" variant="ghost" class="plp-card-go" @click="tab = 'decisions'">看决定</Button>
           </Card>
         </div>
 
@@ -98,26 +91,49 @@
           <div class="plp-card-h">判定器 <span class="plp-muted">不调模型 · 该砍 / 候选 / 怎么验 + {{ overview.convergence?.windowDays || 7 }} 天收敛账</span></div>
           <template v-if="overview.judge && overview.convergence">
             <div class="plp-judge-row">
-              <div><div class="plp-judge-n">{{ overview.judge.total }}</div><div class="plp-judge-l">未结</div></div>
-              <div><div class="plp-judge-n">{{ overview.judge.cutCount }}</div><div class="plp-judge-l">该砍</div></div>
-              <div><div class="plp-judge-n">{{ overview.judge.candidateTotal }}</div><div class="plp-judge-l">候选</div></div>
-              <div><div class="plp-judge-n">{{ overview.convergence.added }}</div><div class="plp-judge-l">{{ overview.convergence.windowDays }} 天新增</div></div>
-              <div><div class="plp-judge-n">{{ overview.convergence.closed }}</div><div class="plp-judge-l">{{ overview.convergence.windowDays }} 天关闭</div></div>
-              <div><div class="plp-judge-n" :class="overview.convergence.net < 0 ? 'is-bad' : 'is-good'" data-planning-judge-net>{{ overview.convergence.net > 0 ? '+' : '' }}{{ overview.convergence.net }}</div><div class="plp-judge-l">净减</div></div>
-              <div><div class="plp-judge-n">{{ overview.convergence.recurrence }}</div><div class="plp-judge-l">回潮</div></div>
+              <Stat size="md" :value="overview.judge.total" label="未结" />
+              <Stat size="md" :value="overview.judge.cutCount" label="该砍" />
+              <Stat size="md" :value="overview.judge.candidateTotal" label="候选" />
+              <Stat size="md" :value="overview.convergence.added" :label="overview.convergence.windowDays + ' 天新增'" />
+              <Stat size="md" :value="overview.convergence.closed" :label="overview.convergence.windowDays + ' 天关闭'" />
+              <Stat size="md" :value="(overview.convergence.net > 0 ? '+' : '') + overview.convergence.net" label="净减"
+                :tone="overview.convergence.net < 0 ? 'bad' : 'good'"
+                :value-attrs="{ 'data-planning-judge-net': '1', class: overview.convergence.net < 0 ? 'is-bad' : 'is-good' }" />
+              <Stat size="md" :value="overview.convergence.recurrence" label="回潮" />
             </div>
-            <div class="plp-note" data-planning-judge-reasons>
-              该砍理由：没判据 {{ overview.judge.cutByReason.noCriteria }} · {{ overview.judge.staleDays }} 天没人碰 {{ overview.judge.cutByReason.stale }} · 标题重复 {{ overview.judge.cutByReason.duplicate }} · 没更新时间 {{ overview.judge.cutByReason.noTime }}
-            </div>
-            <div v-if="overview.judge.candidates.length" class="plp-list plp-judge-cands" data-planning-judge-candidates>
-              <div v-for="c in overview.judge.candidates.slice(0, 3)" :key="c.id" class="plp-judge-cand">
-                <span class="plp-chip">{{ c.priority || '—' }}</span>
-                <span class="plp-dec-title" :title="c.title">{{ c.title }}</span>
-                <span class="plp-muted">{{ c.ageDays === null ? '—' : c.ageDays + ' 天' }}</span>
-                <span v-if="c.criteria.length" class="plp-judge-crit" :title="c.criteria[0]">{{ c.criteria[0] }}</span>
+            <div class="plp-judge-split">
+              <div class="plp-judge-reasons" data-planning-judge-reasons>
+                <div class="plp-run-h">该砍理由</div>
+                <div class="plp-note">
+                  没判据 {{ overview.judge.cutByReason.noCriteria }} · {{ overview.judge.staleDays }} 天没人碰 {{ overview.judge.cutByReason.stale }} · 标题重复 {{ overview.judge.cutByReason.duplicate }} · 没更新时间 {{ overview.judge.cutByReason.noTime }}
+                </div>
+                <div class="plp-note">只数不改卡：没判据先补 cmd/num/str/file，补不上再砍。</div>
+                <details v-if="overview.judge.cut.length" class="plp-judge-cutlist" data-planning-judge-cut>
+                  <summary>看该砍的 {{ overview.judge.cutCount }} 张（点一条打开原卡）</summary>
+                  <div v-for="c in overview.judge.cut.slice(0, 8)" :key="c.id" class="plp-judge-cut"
+                    role="button" tabindex="0" :title="'打开原卡：' + c.title"
+                    @click="emit('open-task', c.id)" @keydown.enter="emit('open-task', c.id)">
+                    <span class="plp-dec-title">{{ c.title }}</span>
+                    <span class="plp-muted">{{ c.reasons.join('；') }}</span>
+                  </div>
+                  <div v-if="overview.judge.cutCount > 8" class="plp-note">还有 {{ overview.judge.cutCount - 8 }} 张 —— 完整清单看 <code>python scripts/plan.py &lt;项目&gt;</code>。</div>
+                </details>
+              </div>
+              <div class="plp-judge-candbox">
+                <div class="plp-run-h">候选前 {{ Math.min(3, overview.judge.candidates.length) }} <span class="plp-muted">共 {{ overview.judge.candidateTotal }} 张 · 按高优先 &gt; 卡得久排</span></div>
+                <div v-if="overview.judge.candidates.length" class="plp-list plp-judge-cands" data-planning-judge-candidates>
+                  <div v-for="c in overview.judge.candidates.slice(0, 3)" :key="c.id" class="plp-judge-cand is-link"
+                    role="button" tabindex="0" :title="'打开原卡：' + c.title"
+                    @click="emit('open-task', c.id)" @keydown.enter="emit('open-task', c.id)">
+                    <span class="plp-chip">{{ c.priority || '—' }}</span>
+                    <span class="plp-dec-title" :title="c.title">{{ c.title }}</span>
+                    <span class="plp-muted">{{ c.ageDays === null ? '—' : c.ageDays + ' 天' }}</span>
+                    <span v-if="c.criteria.length" class="plp-judge-crit" :title="c.criteria[0]">{{ c.criteria[0] }}</span>
+                  </div>
+                </div>
+                <div v-else class="plp-note">没有带判据的候选卡 —— 先给卡补 cmd/num/str/file 判据。</div>
               </div>
             </div>
-            <div v-else class="plp-note">没有带判据的候选卡 —— 先给卡补 cmd/num/str/file 判据。</div>
           </template>
           <div v-else class="plp-note">主进程没带判定器数据（宿主版本旧）—— 看不到该砍与候选。</div>
         </Card>
@@ -496,12 +512,7 @@
         <Card class="plp-card plp-tasks-card" data-planning-tasks>
           <div class="plp-tasks-head">
             <div class="plp-card-h">项目任务 <span class="plp-muted">{{ cardTotal }} 张（未归档）</span></div>
-            <div class="plp-task-tabs">
-              <button v-for="f in cardFilters" :key="f.id" type="button" class="plp-task-tab"
-                :class="{ on: cardFilter === f.id }" @click="cardFilter = f.id">
-                {{ f.label }} {{ f.count }}
-              </button>
-            </div>
+            <Segmented v-model="cardFilter" :items="cardFilters" item-class="plp-task-tab" />
           </div>
           <div class="plp-table-wrap">
             <table class="plp-table">
@@ -541,14 +552,10 @@
 
           <div v-if="deckList.length" class="plp-deckbar" data-planning-decks>
             <span class="plp-deckbar-label">卷</span>
-            <button v-for="d in deckList" :key="d.deck" type="button" class="plp-deck"
-              :class="{ on: deckBrief && d.deck === deckBrief.deck }" :title="d.title || d.deck"
-              @click="selectDeck(d.deck)">
-              <span class="plp-deck-name">{{ d.title || d.deck }}</span>
-              <span class="plp-deck-state" :class="d.voided ? 'is-void' : d.approved ? 'is-approved' : 'is-open'">
-                {{ d.voided ? '已作废' : d.approved ? '已批准' : (d.answered + '/' + d.total) }}
-              </span>
-            </button>
+            <DeckChip v-for="d in deckList" :key="d.deck" :label="d.title || d.deck" :title="d.title || d.deck"
+              :state="d.voided ? 'void' : d.approved ? 'approved' : 'open'"
+              :state-text="d.voided ? '已作废' : d.approved ? '已批准' : (d.answered + '/' + d.total)"
+              :active="!!deckBrief && d.deck === deckBrief.deck" @pick="selectDeck(d.deck)" />
           </div>
 
           <div v-if="deckBrief && deckBrief.approved && !deckBrief.voided" class="plp-approved-bar" data-planning-approved-actions>
@@ -592,15 +599,9 @@
                 </div>
                 <div v-if="q.line" class="plp-q-meta">验收线：{{ q.line }}</div>
                 <div v-if="q.options.length" class="plp-q-options">
-                  <button v-for="o in q.options" :key="o.k" type="button" class="plp-opt"
-                    :data-q-opt="o.k" :class="{ on: o.selected }" :disabled="inlineReadonly || inlineBusy"
-                    @click="pickOption(q.id, o.k)">
-                    <span class="plp-opt-k">{{ o.k }}</span>
-                    <span class="plp-opt-body">
-                      <span class="plp-opt-t">{{ o.t }}</span>
-                      <span v-if="o.d" class="plp-opt-d">{{ o.d }}</span>
-                    </span>
-                  </button>
+                  <Choice v-for="o in q.options" :key="o.k" :k="o.k" :title="o.t" :desc="o.d"
+                    :selected="o.selected" :disabled="inlineReadonly || inlineBusy"
+                    :data-q-opt="o.k" @select="pickOption(q.id, o.k)" />
                 </div>
                 <div v-if="q.answerLabel" class="plp-q-answer">{{ q.answerLabel }}</div>
                 <div v-if="!inlineReadonly" class="plp-q-textrow">
@@ -891,6 +892,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import Card from '../components/ui/Card.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
+import Tabs from '../components/ui/Tabs.vue'
+import Segmented from '../components/ui/Segmented.vue'
+import Stat from '../components/ui/Stat.vue'
+import Callout from '../components/ui/Callout.vue'
+import Choice from '../components/ui/Choice.vue'
+import DeckChip from '../components/DeckChip.vue'
 import { renderBody } from '../markdown'
 import { flattenIbis, type IbisDoc } from '../../shared/ibis'
 import { PROJECT_TEMPLATES, type ProjectTemplate } from '../../shared/projectTemplates'
@@ -1251,6 +1259,12 @@ const cardTotal = computed(() => Number(overview.value?.cards?.total || cardItem
 const cardActive = computed(() => Number(overview.value?.cards?.byStatus?.['进行中'] || 0))
 const cardTodo = computed(() => Number(overview.value?.cards?.byStatus?.['待办'] || 0))
 const cardReview = computed(() => Number(overview.value?.cards?.byStatus?.['待验收'] || 0))
+/** 任务口径：大数字 = 未归档全部；旁边把“未结 / 完成 / 已取消”拆开，免得把 274 和未结 111 当成两个数。 */
+const cardDone = computed(() => Number(overview.value?.cards?.byStatus?.['完成'] || 0))
+const cardCanceled = computed(() => Number(overview.value?.cards?.byStatus?.['已取消'] || 0))
+const cardOpen = computed(() => {
+  return Math.max(0, cardTotal.value - cardDone.value - cardCanceled.value)
+})
 
 const cardFilters = computed(() => [
   { id: 'all', label: '全部', count: cardTotal.value },
@@ -2560,21 +2574,19 @@ watch(deckBrief, (b) => {
 </script>
 
 <style scoped>
-.pv-planning { padding: 4px 2px 26px; }
-.plp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 14px; flex-wrap: wrap; }
-.plp-title h3 { margin: 0; font-size: 16px; color: var(--ui-foreground); }
-.plp-sub { margin: 4px 0 0; font-size: 13px; color: var(--ui-muted-foreground); }
-.plp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pv-planning { padding: 0 0 24px; }
+.plp-head { margin: 0 0 16px; }
+.plp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .plp-empty { padding: 24px 4px; font-size: 13px; color: var(--ui-muted-foreground); }
 .plp-err { color: var(--ui-destructive); }
-.plp-plan { margin-bottom: 12px; padding: 14px 16px; }
+.plp-plan { margin-bottom: 12px; padding: 16px; }
 .plp-plan-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.plp-plan-state { flex: none; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+.plp-plan-state { flex: none; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
 .plp-plan-state.is-approved { background: var(--ui-success); color: var(--ui-success-foreground); }
 .plp-plan-state.is-pending { background: var(--ui-warning); color: var(--ui-warning-foreground); }
 .plp-plan-state.is-rejected { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
 .plp-plan-state.is-none { background: var(--ui-accent); color: var(--ui-muted-foreground); }
-.plp-plan-excerpt { margin-top: 8px; font-size: 12.5px; line-height: 1.65; color: var(--ui-muted-foreground); }
+.plp-plan-excerpt { margin-top: 8px; font-size: 13px; line-height: 1.65; color: var(--ui-muted-foreground); }
 .plp-plan-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 /* 2026-12-16：规划产物可编辑 / 可否决（用户不是只能批准） */
 .plp-plan-edit, .plp-plan-reject { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ui-border); display: flex; flex-direction: column; gap: 8px; }
@@ -2582,50 +2594,42 @@ watch(deckBrief, (b) => {
 .plp-plan-rejected { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--ui-destructive); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 /* 执行链（2026-12-15）：下一步 + 当前施工卡。批准后没有卡时这块就是页面上唯一该点的东西。
    ⚠ 前缀是 plp-run，不是 plp-next —— 页头“下一步”卡已经占了后者（新块不许复用旧 class）。 */
-.plp-run { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-accent); }
-.plp-run-h { font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.plp-run { margin-top: 12px; padding: 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-accent); }
+.plp-run-h { font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--ui-foreground); }
 .plp-run-list { display: flex; flex-direction: column; gap: 4px; }
 .plp-run-item { font-size: 13px; line-height: 1.6; color: var(--ui-foreground); }
-.plp-run-empty { font-size: 12.5px; line-height: 1.6; color: var(--ui-warning-foreground); }
-.plp-run-cur { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; }
+.plp-run-empty { font-size: 13px; line-height: 1.6; color: var(--ui-warning-foreground); }
+.plp-run-cur { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
 .plp-run-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .plp-run-actions .plp-muted { font-size: 12px; line-height: 1.55; max-width: 620px; }
-.plp-run-msg { margin-top: 6px; font-size: 12.5px; line-height: 1.6; color: var(--ui-foreground); }
+.plp-run-msg { margin-top: 8px; font-size: 13px; line-height: 1.6; color: var(--ui-foreground); }
 /* 需求块里的未决问题（问题池，2026-12-15） */
 .plp-req-qs { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ui-border); display: flex; flex-direction: column; gap: 4px; }
-.plp-req-qs-h { font-size: 12px; font-weight: 600; color: var(--ui-muted-foreground); }
-.plp-req-q { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; line-height: 1.6; }
-.plp-req-id { flex: none; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--ui-primary); }
+.plp-req-qs-h { font-size: 13px; font-weight: 600; color: var(--ui-muted-foreground); }
+.plp-req-q { display: flex; gap: 8px; align-items: baseline; font-size: 13px; line-height: 1.6; }
+.plp-req-id { flex: none; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--ui-primary); }
 .plp-req-text { flex: 1 1 auto; min-width: 0; color: var(--ui-foreground); }
 .plp-soft {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ui-border);
 }
-.plp-soft-badge { padding: 1px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+.plp-soft-badge { padding: 1px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; }
 .plp-soft-badge.is-ok { background: var(--ui-success); color: var(--ui-success-foreground); }
 .plp-soft-badge.is-wait { background: var(--ui-warning); color: var(--ui-warning-foreground); }
-.plp-soft-err { margin-top: 4px; font-size: 12px; color: var(--ui-destructive); }
-.plp-converge { color: var(--ui-muted-foreground); font-size: 12px !important; }
+.plp-soft-err { margin-top: 4px; font-size: 13px; color: var(--ui-destructive); }
+.plp-converge { color: var(--ui-muted-foreground); font-size: 13px !important; }
 .plp-search {
   width: 100%; margin-top: 6px; padding: 5px 8px; border: 1px solid var(--ui-border);
-  border-radius: 7px; background: var(--ui-card); color: var(--ui-foreground); font: inherit; font-size: 12.5px;
+  border-radius: 7px; background: var(--ui-card); color: var(--ui-foreground); font: inherit; font-size: 13px;
 }
 .plp-exc-list { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; max-height: 240px; overflow: auto; }
 .plp-exc { display: flex; flex-direction: column; gap: 1px; padding: 5px 7px; border-radius: 6px; background: var(--ui-accent); }
-.plp-exc-cat { font-size: 10.5px; color: var(--ui-muted-foreground); }
-.plp-exc-what { font-size: 12px; color: var(--ui-foreground); }
-.plp-exc-why { font-size: 11.5px; line-height: 1.5; color: var(--ui-muted-foreground); }
+.plp-exc-cat { font-size: 12px; color: var(--ui-muted-foreground); }
+.plp-exc-what { font-size: 13px; color: var(--ui-foreground); }
+.plp-exc-why { font-size: 12px; line-height: 1.5; color: var(--ui-muted-foreground); }
 .plp-dec-go { flex: none; margin-left: auto; }
-/* 2026-12-11：讨论化 —— 一条下一步 + 问答内联。 */
-.plp-next {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  margin: 0 0 12px; padding: 12px 16px;
-  border: 1px solid var(--ui-primary); border-radius: 10px; background: var(--ui-card);
-}
-.plp-next-label { flex: none; font-size: 12px; font-weight: 700; color: var(--ui-primary); }
-.plp-next-body { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.plp-next-body b { font-size: 14px; color: var(--ui-foreground); }
-.plp-next-body span { font-size: 12px; line-height: 1.5; color: var(--ui-muted-foreground); }
+/* 下一步由共享 Callout 画边框与底色；这里只留间距（父子选择器会盖掉组件件，所以只写 margin）。 */
+.plp-next { margin: 0 0 12px; }
 .plp-questions { margin-bottom: 12px; }
 .plp-questions-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .plp-q-list { display: flex; flex-direction: column; }
@@ -2636,62 +2640,47 @@ watch(deckBrief, (b) => {
 .plp-q-ask { flex: 1 1 300px; min-width: 0; font-size: 13px; line-height: 1.6; font-weight: 600; color: var(--ui-foreground); }
 .plp-q-state { flex: none; padding: 4px 8px; border: 1px solid var(--ui-border); border-radius: 999px; font-size: 12px; line-height: 1; color: var(--ui-muted-foreground); }
 .plp-q-state.is-open { color: var(--ui-warning); border-color: var(--ui-warning); }
-.plp-q-meta { margin: 4px 0 0 24px; font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-q-meta { margin: 4px 0 0 24px; font-size: 13px; line-height: 1.6; color: var(--ui-muted-foreground); }
 .plp-q-options { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0 24px; }
-.plp-opt {
-  display: flex; align-items: flex-start; gap: 8px; text-align: left;
-  padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: 8px;
-  background: var(--ui-card); color: var(--ui-foreground); font: inherit; cursor: pointer;
-}
-.plp-opt:hover { background: var(--ui-accent); }
-.plp-opt.on { border-color: var(--ui-primary); box-shadow: inset 3px 0 0 var(--ui-primary); }
-.plp-opt:disabled { cursor: default; opacity: .8; }
-.plp-opt-k {
-  flex: none; width: 20px; height: 20px; border-radius: 4px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--ui-accent); font-size: 12px; font-weight: 700;
-}
-.plp-opt-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.plp-opt-t { font-size: 13px; line-height: 1.5; }
-.plp-opt-d { font-size: 12px; line-height: 1.5; color: var(--ui-muted-foreground); }
-.plp-q-answer { margin: 8px 0 0 24px; padding: 6px 8px; border-radius: 6px; background: var(--ui-accent); font-size: 12px; line-height: 1.6; color: var(--ui-foreground); }
+.plp-q-answer { margin: 8px 0 0 24px; padding: 6px 8px; border-radius: 6px; background: var(--ui-accent); font-size: 13px; line-height: 1.6; color: var(--ui-foreground); }
 .plp-q-textrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0 24px; }
 .plp-q-text { flex: 1 1 260px; min-width: 0; padding: 6px 8px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-card); color: var(--ui-foreground); font: inherit; font-size: 13px; }
 .plp-q-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 4px 0 0 24px; }
-.plp-parked { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--ui-accent); font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-parked { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--ui-accent); font-size: 13px; line-height: 1.6; color: var(--ui-muted-foreground); }
 .plp-parked span { margin-right: 8px; }
-.plp-q-footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ui-border); font-size: 12px; }
+.plp-q-footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ui-border); font-size: 13px; }
 .plp-q-spacer { flex: 1 1 auto; }
-.plp-q-err { color: var(--ui-destructive); font-size: 12px; }
-.plp-q-ok { color: var(--ui-success); font-size: 12px; }
-.plp-approve-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--ui-warning); border-radius: 8px; background: var(--ui-accent); font-size: 12px; line-height: 1.6; }
-.plp-void-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0 24px; padding: 8px 12px; border: 1px solid var(--ui-warning); border-radius: 8px; background: var(--ui-accent); font-size: 12px; line-height: 1.6; }
+.plp-q-err { color: var(--ui-destructive); font-size: 13px; }
+.plp-q-ok { color: var(--ui-success); font-size: 13px; }
+.plp-approve-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--ui-warning); border-radius: 8px; background: var(--ui-accent); font-size: 13px; line-height: 1.6; }
+.plp-void-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0 24px; padding: 8px 12px; border: 1px solid var(--ui-warning); border-radius: 8px; background: var(--ui-accent); font-size: 13px; line-height: 1.6; }
 .plp-void-ask .plp-q-text { flex: 1 1 260px; }
-.plp-lock-msg { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--ui-success); }
+.plp-lock-msg { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--ui-success); }
 .plp-lock-msg.is-err { color: var(--ui-destructive); }
-.plp-lock-preview { margin-top: 8px; font-size: 12px; line-height: 1.6; }
+.plp-lock-preview { margin-top: 8px; font-size: 13px; line-height: 1.6; }
 .plp-lock-preview summary { cursor: pointer; color: var(--ui-muted-foreground); }
 .plp-lock-preview pre { margin: 8px 0 0; padding: 12px; max-height: 240px; overflow: auto; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-muted); white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.6; }
-.plp-readonly { padding: 8px 12px; border-radius: 8px; background: var(--ui-accent); color: var(--ui-muted-foreground); font-size: 12px; line-height: 1.6; }
+.plp-readonly { padding: 8px 12px; border-radius: 8px; background: var(--ui-accent); color: var(--ui-muted-foreground); font-size: 13px; line-height: 1.6; }
 .plp-pack-excerpt {
   margin-top: 8px; padding: 8px 12px; border-left: 3px solid var(--ui-border);
   background: var(--ui-accent); border-radius: 4px;
-  font-size: 12px; line-height: 1.65; color: var(--ui-muted-foreground);
+  font-size: 13px; line-height: 1.65; color: var(--ui-muted-foreground);
 }
 .plp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.plp-card { padding: 14px 16px; }
-.plp-card-h { margin-bottom: 8px; font-size: 13px; font-weight: 700; color: var(--ui-foreground); }
+.plp-card { padding: 16px; }
+.plp-card-h { margin-bottom: 8px; font-size: 14px; font-weight: 600; color: var(--ui-foreground); }
+.plp-card-h .plp-muted { font-size: 12px; font-weight: 400; }
 .plp-line { font-size: 13px; line-height: 1.7; color: var(--ui-foreground); }
-.plp-line b { font-size: 15px; }
+.plp-line b { font-size: 14px; }
 .plp-muted { color: var(--ui-muted-foreground); }
-.plp-note { margin-top: 6px; font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-note { margin-top: 8px; font-size: 13px; line-height: 1.6; color: var(--ui-muted-foreground); }
 .plp-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.plp-chip { padding: 1px 6px; border-radius: 6px; background: var(--ui-accent); color: var(--ui-muted-foreground); font-size: 11.5px; }
+.plp-chip { padding: 2px 8px; border-radius: 6px; background: var(--ui-accent); color: var(--ui-muted-foreground); font-size: 12px; line-height: 1.5; }
 .plp-list { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
-.plp-dec { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--ui-foreground); }
-.plp-dec-id { flex: none; font-family: var(--ui-font-mono, monospace); font-size: 10.5px; color: var(--ui-muted-foreground); }
+.plp-dec { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--ui-foreground); }
+.plp-dec-id { flex: none; font-family: var(--ui-font-mono, monospace); font-size: 12px; color: var(--ui-muted-foreground); }
 .plp-dec-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plp-state { flex: none; padding: 0 5px; border-radius: 5px; font-size: 10.5px; font-weight: 600; }
+.plp-state { flex: none; padding: 2px 6px; border-radius: 5px; font-size: 12px; font-weight: 600; line-height: 1.35; }
 .plp-state.is-green { background: var(--ui-success); color: var(--ui-success-foreground); }
 .plp-state.is-red { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
 .plp-state.is-manual, .plp-state.is-unknown, .plp-state.is-none { background: var(--ui-accent); color: var(--ui-muted-foreground); }
@@ -2702,60 +2691,60 @@ watch(deckBrief, (b) => {
 .plp-state.is-reject { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
 .plp-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 
-/* ── 完整规划页（2026-12-11）：项目档案 / 页签 / 任务表 / 计划正文 ── */
+/* ── 完整规划页（2026-12-11；2026-12-17 共享基座版）── */
 .plp-project {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ui-border); border-radius: 10px;
+  display: flex; flex-direction: column; gap: 8px;
+  margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--ui-border); border-radius: 12px;
   background: var(--ui-card);
 }
-.plp-project-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 420px; }
-.plp-project-name { font-size: 15px; color: var(--ui-foreground); }
-.plp-project-note { font-size: 12.5px; line-height: 1.6; color: var(--ui-muted-foreground); }
-.plp-project-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.plp-project-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.plp-project-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.plp-project-name { font-size: 16px; line-height: 1.4; color: var(--ui-foreground); }
+.plp-project-note { font-size: 13px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-project-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .plp-chip-wide { max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plp-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 0 0 12px; border-bottom: 1px solid var(--ui-border); padding-bottom: 6px; }
-.plp-tab {
-  appearance: none; border: 1px solid transparent; background: transparent; color: var(--ui-muted-foreground);
-  padding: 6px 12px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; min-height: 32px;
-  display: inline-flex; align-items: center; gap: 6px;
-}
-.plp-tab:hover { background: var(--ui-accent); color: var(--ui-foreground); }
-.plp-tab:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
-.plp-tab.on { background: var(--ui-primary); color: var(--ui-primary-foreground); font-weight: 600; }
-.plp-tab-n { font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 999px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
-.plp-tab.on .plp-tab-n { background: var(--ui-primary-foreground); color: var(--ui-primary); }
-.plp-panel { padding-top: 2px; }
+.plp-quick { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+.plp-panel { padding-top: 4px; }
 .plp-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.plp-stat { display: flex; align-items: baseline; gap: 6px; margin: 4px 0; }
-.plp-stat b { font-size: 26px; line-height: 1.1; color: var(--ui-foreground); }
-.plp-stat span { font-size: 12px; color: var(--ui-muted-foreground); }
-.plp-card-go { margin-top: 8px; }
+.plp-kpi { display: flex; flex-direction: column; gap: 8px; }
+.plp-kpi .plp-card-h { margin-bottom: 0; }
+.plp-card-go { margin-top: 12px; align-self: flex-start; }
 .plp-overview-plan { margin-top: 12px; }
 .plp-judge { margin-top: 12px; }
-.plp-judge-row { display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap; }
-.plp-judge-n { font-size: 22px; line-height: 1.2; font-weight: 700; color: var(--ui-foreground); }
-.plp-judge-n.is-good { color: var(--ui-success); }
-.plp-judge-n.is-bad { color: var(--ui-destructive); }
-.plp-judge-l { font-size: 12px; color: var(--ui-muted-foreground); }
-.plp-judge-cands { margin-top: 8px; gap: 4px; }
-.plp-judge-cand { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--ui-foreground); }
+.plp-judge-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 16px; margin: 8px 0 12px; }
+.plp-judge-split { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); gap: 16px; padding-top: 12px; border-top: 1px dashed var(--ui-border); }
+.plp-judge-reasons .plp-run-h { margin-bottom: 4px; }
+.plp-judge-reasons .plp-note { margin-top: 0; }
+.plp-judge-cutlist { margin-top: 8px; font-size: 12px; color: var(--ui-muted-foreground); }
+.plp-judge-cutlist summary { cursor: pointer; min-height: 28px; display: inline-flex; align-items: center; border-radius: 6px; }
+.plp-judge-cutlist summary:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.plp-judge-cut {
+  display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; margin-top: 4px;
+  border-radius: 6px; cursor: pointer; background: var(--ui-accent);
+}
+.plp-judge-cut:hover, .plp-judge-cut:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ui-primary); }
+.plp-judge-cut .plp-dec-title { font-size: 13px; color: var(--ui-foreground); }
+.plp-judge-cut .plp-muted { font-size: 12px; line-height: 1.5; }
+.plp-judge-cands { margin-top: 4px; gap: 0; }
+.plp-judge-cand {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline;
+  min-width: 0; padding: 8px 0; border-top: 1px dashed var(--ui-border); font-size: 13px; color: var(--ui-foreground);
+}
+.plp-judge-cand:first-child { border-top: 0; padding-top: 4px; }
+.plp-judge-cand.is-link { cursor: pointer; border-radius: 6px; }
+.plp-judge-cand.is-link:hover, .plp-judge-cand.is-link:focus-visible { outline: none; background: var(--ui-accent); box-shadow: inset 0 0 0 2px var(--ui-primary); }
+.plp-judge-cand .plp-dec-title { grid-column: 2; grid-row: 1; }
+.plp-judge-cand > .plp-muted { grid-column: 3; grid-row: 1; font-size: 12px; white-space: nowrap; }
 .plp-judge-crit {
-  flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  grid-column: 1 / -1; grid-row: 2; min-width: 0; overflow-wrap: anywhere;
   font-family: var(--ui-font-mono, monospace); font-size: 12px; color: var(--ui-muted-foreground);
 }
 .plp-task-row { cursor: pointer; padding: 5px 6px; border-radius: 6px; }
 .plp-task-row:hover { background: var(--ui-accent); }
 .plp-tasks-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-.plp-task-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
-.plp-task-tab {
-  appearance: none; border: 1px solid var(--ui-border); background: var(--ui-card); color: var(--ui-muted-foreground);
-  border-radius: 7px; padding: 4px 9px; font: inherit; font-size: 12px; cursor: pointer; min-height: 28px;
-}
-.plp-task-tab:hover { background: var(--ui-accent); }
-.plp-task-tab.on { border-color: var(--ui-primary); color: var(--ui-primary); font-weight: 600; }
 .plp-table-wrap { overflow: auto; max-height: 62vh; border: 1px solid var(--ui-border); border-radius: 8px; }
-.plp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.plp-table th, .plp-table td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--ui-border); vertical-align: top; }
+.plp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.plp-table th, .plp-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--ui-border); vertical-align: top; }
 .plp-table th { position: sticky; top: 0; background: var(--ui-card); color: var(--ui-muted-foreground); font-weight: 600; z-index: 1; }
 .plp-table tbody tr:last-child td { border-bottom: 0; }
 .plp-task-tr { cursor: pointer; }
@@ -2764,51 +2753,37 @@ watch(deckBrief, (b) => {
 .plp-t-tags { max-width: 220px; }
 .plp-tag {
   display: inline-block; margin: 1px 3px 1px 0; padding: 0 5px; border-radius: 4px;
-  background: var(--ui-accent); color: var(--ui-muted-foreground); font-size: 10.5px; line-height: 16px;
+  background: var(--ui-accent); color: var(--ui-muted-foreground); font-size: 12px; line-height: 16px;
 }
 .plp-deckbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px dashed var(--ui-border); }
-.plp-deckbar-label { font-size: 12px; color: var(--ui-muted-foreground); }
-.plp-deck {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; max-width: 320px;
-  border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-card);
-  color: var(--ui-foreground); padding: 4px 8px; font: inherit; font-size: 12px; cursor: pointer;
-}
-.plp-deck:hover { background: var(--ui-accent); }
-.plp-deck.on { border-color: var(--ui-primary); box-shadow: inset 3px 0 0 var(--ui-primary); }
-.plp-deck-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plp-deck-state { flex: none; font-size: 11px; padding: 0 5px; border-radius: 999px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
-.plp-deck-state.is-approved { background: var(--ui-success); color: var(--ui-success-foreground); }
-.plp-deck-state.is-void { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
+.plp-deckbar-label { font-size: 13px; color: var(--ui-muted-foreground); }
 .plp-approved-bar {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-success);
-  background: var(--ui-accent); border-radius: 8px; font-size: 12px;
+  background: var(--ui-accent); border-radius: 8px; font-size: 13px;
 }
 .plp-approved-tag { flex: none; font-size: 12px; font-weight: 700; color: var(--ui-success); }
-.plp-approved-stat { font-size: 12px; color: var(--ui-muted-foreground); }
+.plp-approved-stat { font-size: 13px; color: var(--ui-muted-foreground); }
 .plp-audit { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-card); }
 .plp-audit-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 5px 0; border-bottom: 1px solid var(--ui-border); }
 .plp-audit-row:last-of-type { border-bottom: 0; }
-.plp-audit-id { flex: none; font-size: 11px; color: var(--ui-muted-foreground); font-family: var(--ui-font-mono, monospace); }
-.plp-audit-ask { flex: 1 1 320px; min-width: 0; font-size: 12.5px; line-height: 1.5; color: var(--ui-foreground); }
-.plp-audit-state { flex: none; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-audit-id { flex: none; font-size: 12px; color: var(--ui-muted-foreground); font-family: var(--ui-font-mono, monospace); }
+.plp-audit-ask { flex: 1 1 320px; min-width: 0; font-size: 13px; line-height: 1.5; color: var(--ui-foreground); }
+.plp-audit-state { flex: none; font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
 .plp-audit-state.is-ok { background: var(--ui-success); color: var(--ui-success-foreground); }
 .plp-audit-state.is-bad { background: var(--ui-destructive); color: var(--ui-destructive-foreground); }
-.plp-q-auditline { color: var(--ui-muted-foreground); font-size: 12px; }
+.plp-q-auditline { color: var(--ui-muted-foreground); font-size: 13px; }
 .plp-plan-sections { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .plp-sec { border: 1px solid var(--ui-border); border-radius: 8px; padding: 8px 12px; background: var(--ui-card); }
 .plp-sec-h { display: flex; align-items: baseline; gap: 8px; cursor: pointer; font-size: 13px; }
 .plp-sec-h b { color: var(--ui-foreground); }
-.plp-sec-body { margin-top: 6px; font-size: 12.5px; line-height: 1.7; color: var(--ui-muted-foreground); white-space: pre-wrap; word-break: break-word; }
+.plp-sec-body { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--ui-muted-foreground); white-space: pre-wrap; word-break: break-word; }
 .plp-plan-skeleton { margin-top: 12px; padding: 12px; border: 1px dashed var(--ui-border); border-radius: 8px; background: var(--ui-accent); }
 .plp-skel-h { font-size: 13px; font-weight: 600; color: var(--ui-foreground); }
 .plp-skel-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .plp-skel { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border-radius: 6px; background: var(--ui-card); border: 1px solid var(--ui-border); }
-.plp-skel b { font-size: 12.5px; color: var(--ui-foreground); }
-.plp-skel span { font-size: 11px; color: var(--ui-muted-foreground); }
-
-.plp-quick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0 2px; }
-.plp-quick .plp-muted { font-size: 11.5px; margin-left: 4px; }
+.plp-skel b { font-size: 13px; color: var(--ui-foreground); }
+.plp-skel span { font-size: 12px; color: var(--ui-muted-foreground); }
 
 /* 动态 / 资产（2026-12-11 项目工作台第二刀） */
 .plp-act-list { display: flex; flex-direction: column; gap: 2px; }
@@ -2818,21 +2793,21 @@ watch(deckBrief, (b) => {
 }
 .plp-act:hover, .plp-act:focus-visible { background: var(--ui-accent); outline: none; }
 .plp-act:focus-visible { box-shadow: inset 0 0 0 2px var(--ui-primary); }
-.plp-act-kind { flex: none; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-act-kind { flex: none; font-size: 12px; padding: 2px 6px; border-radius: 5px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
 .plp-act-kind.is-log { background: var(--ui-warning); color: var(--ui-warning-foreground); }
 .plp-act-kind.is-card { background: var(--ui-primary); color: var(--ui-primary-foreground); }
 .plp-act-kind.is-decision { background: var(--ui-success); color: var(--ui-success-foreground); }
-.plp-act-title { flex: 1 1 320px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--ui-foreground); }
-.plp-act-meta { flex: none; font-size: 11.5px; color: var(--ui-muted-foreground); }
+.plp-act-title { flex: 1 1 320px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ui-foreground); }
+.plp-act-meta { flex: none; font-size: 12px; color: var(--ui-muted-foreground); }
 .plp-asset-list { display: flex; flex-direction: column; gap: 3px; }
 .plp-asset { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; }
 .plp-asset:hover { background: var(--ui-accent); }
 .plp-asset.is-missing { opacity: .62; }
-.plp-asset-kind { flex: none; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
+.plp-asset-kind { flex: none; font-size: 12px; padding: 2px 6px; border-radius: 5px; background: var(--ui-accent); color: var(--ui-muted-foreground); }
 .plp-asset-main { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.plp-asset-main b { font-size: 12.5px; color: var(--ui-foreground); }
-.plp-asset-main .plp-muted { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plp-asset-meta { flex: none; font-size: 11.5px; color: var(--ui-muted-foreground); }
+.plp-asset-main b { font-size: 13px; color: var(--ui-foreground); }
+.plp-asset-main .plp-muted { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plp-asset-meta { flex: none; font-size: 12px; color: var(--ui-muted-foreground); }
 
 /* IBIS 议题（2026-12-13 · S-01 第一版：列表，不做图） */
 .plp-issues { display: flex; flex-direction: column; gap: 8px; }
@@ -2841,9 +2816,9 @@ watch(deckBrief, (b) => {
 .plp-issue-h b { font-size: 13px; color: var(--ui-foreground); }
 .plp-pos { margin: 4px 0 0 8px; }
 .plp-pos-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.plp-pos-h b { font-size: 12.5px; color: var(--ui-foreground); }
-.plp-arg { margin: 2px 0 0 8px; font-size: 12px; line-height: 1.55; color: var(--ui-muted-foreground); }
-.plp-arg-tag { display: inline-block; margin-right: 6px; padding: 0 4px; border-radius: 4px; font-size: 10.5px; font-weight: 600; }
+.plp-pos-h b { font-size: 13px; color: var(--ui-foreground); }
+.plp-arg { margin: 2px 0 0 8px; font-size: 13px; line-height: 1.55; color: var(--ui-muted-foreground); }
+.plp-arg-tag { display: inline-block; margin-right: 6px; padding: 0 4px; border-radius: 4px; font-size: 12px; font-weight: 600; }
 .plp-arg.is-pro .plp-arg-tag { background: var(--badge-ok-bg); color: var(--badge-ok-fg); }
 .plp-arg.is-con .plp-arg-tag { background: var(--badge-revoked-bg); color: var(--badge-revoked-fg); }
 
@@ -2853,16 +2828,16 @@ watch(deckBrief, (b) => {
 .plp-template:hover { background: var(--ui-accent); }
 .plp-template-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .plp-template-main b { font-size: 13px; color: var(--ui-foreground); }
-.plp-template-main .plp-muted { font-size: 11.5px; }
-.plp-template-sections { font-size: 11px; color: var(--ui-muted-foreground); opacity: .85; }
+.plp-template-main .plp-muted { font-size: 12px; }
+.plp-template-sections { font-size: 12px; color: var(--ui-muted-foreground); }
 
 /* 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 + 问题池 */
 .plp-req-form { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ui-border); display: flex; flex-direction: column; gap: 8px; }
-.plp-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--ui-foreground); }
+.plp-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ui-foreground); }
 .plp-ta {
   width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--ui-border);
   border-radius: 6px; background: var(--ui-card); color: var(--ui-foreground);
-  font: inherit; font-size: 12.5px; line-height: 1.6; resize: vertical;
+  font: inherit; font-size: 13px; line-height: 1.6; resize: vertical;
 }
 .plp-ta:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -1px; }
 .plp-req-form-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -2877,14 +2852,14 @@ watch(deckBrief, (b) => {
 }
 .plp-slice-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .plp-slice-h b { font-size: 13px; color: var(--ui-foreground); }
-.plp-slice-what { font-size: 12.5px; line-height: 1.6; color: var(--ui-foreground); }
-.plp-slice-req { font-size: 12px; line-height: 1.55; color: var(--ui-primary); }
-.plp-slice-line { font-size: 12px; line-height: 1.55; color: var(--ui-muted-foreground); }
+.plp-slice-what { font-size: 13px; line-height: 1.6; color: var(--ui-foreground); }
+.plp-slice-req { font-size: 13px; line-height: 1.55; color: var(--ui-primary); }
+.plp-slice-line { font-size: 13px; line-height: 1.55; color: var(--ui-muted-foreground); }
 
 /* 资源日历 / 验收页（2026-12-15） */
 .plp-res { margin: 0 0 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .plp-res-list { display: flex; flex-direction: column; gap: 4px; }
-.plp-res-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12.5px; line-height: 1.6; }
+.plp-res-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; line-height: 1.6; }
 .plp-res-row b { color: var(--ui-foreground); }
 .plp-acc-rule { margin: 0 0 12px; }
 .plp-acc-list { display: flex; flex-direction: column; gap: 12px; }
@@ -2919,7 +2894,7 @@ watch(deckBrief, (b) => {
 }
 .plp-reader-titlewrap { flex: 1; min-width: 0; }
 .plp-reader-title { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.4; }
-.plp-reader-meta { margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-reader-meta { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--ui-muted-foreground); }
 .plp-reader-body { flex: 1; min-height: 280px; overflow: auto; padding: 20px 24px; }
 .plp-reader-state { padding: 48px 0; text-align: center; font-size: 13px; color: var(--ui-muted-foreground); }
 .plp-reader-doc { font-size: 14px; line-height: 1.75; }
@@ -2946,9 +2921,9 @@ watch(deckBrief, (b) => {
   background: var(--ui-accent);
 }
 .plp-reader-confirm-h { font-size: 13px; font-weight: 600; }
-.plp-reader-confirm-d { margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-reader-confirm-d { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--ui-muted-foreground); }
 .plp-reader-confirm .plp-reader-actions { margin-top: 8px; }
-.plp-reader-note { font-size: 12.5px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.plp-reader-note { font-size: 13px; line-height: 1.6; color: var(--ui-muted-foreground); }
 .plp-reader-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .plp-reader-tip { font-size: 12px; color: var(--ui-muted-foreground); }
 .plp-reader-spacer { flex: 1; }
@@ -2956,6 +2931,7 @@ watch(deckBrief, (b) => {
 @media (max-width: 900px) {
   .plp-grid, .plp-grid-3 { grid-template-columns: 1fr; }
   .plp-skel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .plp-project { flex-direction: column; }
+  .plp-judge-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .plp-judge-split { grid-template-columns: 1fr; }
 }
 </style>

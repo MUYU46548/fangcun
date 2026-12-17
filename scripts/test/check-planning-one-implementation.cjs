@@ -22,6 +22,9 @@ const app = read('desktop/src/renderer/App.vue')
 const pv = read('desktop/src/renderer/views/PlanningView.vue')
 const phv = read('desktop/src/renderer/views/PlanningHomeView.vue')
 const dlg = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
+const planPy = read('scripts/plan.py')
+const convergePy = read('scripts/converge.py')
+const judgeCli = read('desktop/src/main/checks/plan-judge-cli.ts')
 
 let pass = 0
 let fail = 0
@@ -71,6 +74,17 @@ check('★★ 规划页动作按钮全部用共享 Button，没有新的裸按�
 check('★★ 规划页动作按钮用 tool 档（28px，与老 .pri/.ghost 零像素差）', actual.toolButtons > 0 && actual.smButtons === 0,
   `tool=${actual.toolButtons} sm=${actual.smButtons}`)
 check('★ 弹窗组件确实是那一个文件', /让 DSH 做规划/.test(dlg) && /sendPlanDispatch|emit\('send'/.test(dlg))
+
+// 2026-12-17（卡 1217 收尾）：判定器 / 收敛账只有一份实现 —— TS 判定器；Python 只读脚本只委托。
+check('★★ 判定器 / 收敛账只剩一份实现：Python 只委托 plan-judge-cli.cjs',
+  /plan-judge-cli\.cjs/.test(planPy) && /plan-judge-cli\.cjs/.test(convergePy))
+check('★★ Python 不再自己解析 frontmatter / 自己算判定（无 fm()/parse_time()/CRIT 正则）',
+  !/def\s+fm\s*\(|def\s+parse_time\s*\(|CRIT\s*=\s*re\.compile/.test(planPy + '\n' + convergePy))
+check('★ 判定器 CLI 不另写口径，只调 getPlanningDigest（主进程同一份）',
+  /getPlanningDigest/.test(judgeCli)
+    && !/normalizePlanTitle|titleCount|staleDays\s*=|cutByReason\s*=\{/.test(judgeCli))
+check('反向样例：Python 自己再写一套解析会被抓',
+  /def\s+fm\s*\(/.test('def fm(text):\n    pass') && !/plan-judge-cli\.cjs/.test('import re'))
 
 // 反向样例：出现第二套实现 / 直发 / 裸动作按钮时，必须变红。
 const bad = scan({
