@@ -46,20 +46,34 @@ check('★★ 按项目过滤到真卡（不是 0 张）', input.tasks.length >=
 check('★★ 英文键没写错：每张都有标题', input.tasks.every((t) => t.title && t.title.length > 2),
   input.tasks.filter((t) => !t.title).slice(0, 3))
 
-const withPlan = input.tasks.filter((t) => t.plan && t.plan.length > 10)
-const withActual = input.tasks.filter((t) => t.actual && t.actual.length > 10)
-check('★★ 方案正文进了上下文（不是只有标题）', withPlan.length >= 5, { withPlan: withPlan.length, total: input.tasks.length })
-check('★★ 结果记录正文进了上下文', withActual.length >= 3, { withActual: withActual.length })
+// 2026-12-17（卡 cdec0303）：真数据 top 24 的写法会随卡模板漂移（旧 ## 方案 → ## 开工拷问 / ## 现状 / ## 要做），
+// 不再拿真数据里“有几张带 ## 方案”当判据（那不是提取器坏了）。提取口径用**受控夹具**钉死，
+// 真数据只保留“能读到卡 / 项目过滤 / 英文键 / 已完成只给标题 / 排序”等不随内容漂移的断言。
+const fixtureBodies = [
+  { id: 'fx-plan-1', body: '前言\n\n## 方案\n先读三份现状再定改动，分两步走完。\n\n## 结果记录\n跑通：4/0，原文保留。\n' },
+  { id: 'fx-plan-2', body: '## 方案（未开工）\n只改入口，不删任何已有入口。\n\n## 结果记录\n入口数量未减少，输出 3 项。\n' },
+  { id: 'fx-plan-3', body: '## 计划\n第一步写断言，第二步改实现。\n\n## 结果\n断言 12/0，全部通过。\n' },
+  { id: 'fx-plan-4', body: '## 开工拷问\n- 证据：fixture 文件存在\n- 最小改动：只改测试夹具\n- 完成判据：受控夹具全过\n\n## 结果记录\n受控夹具通过，没有动真实数据。\n' },
+  { id: 'fx-plan-5', body: '正文\n\n## 开工拷问（2026-12-17）\n- 证据：卡正文有 ## 开工拷问 段\n- 替代方案：换一套实现\n\n## 结果记录（2026-12-17）\n取到开工拷问与结果记录两段。\n' },
+]
+const fixture = fixtureBodies.map((f, i) => ({
+  id: f.id,
+  body: f.body,
+  fm: { project: 'fangcun-base', status: '待办', title: '夹具卡 ' + (i + 1), updated: `1999-01-0${i + 1}T00:00:00.000Z` },
+}))
+const finput = buildPlanDraftInput([...fixture, ...raw], { project: 'fangcun-base', maxOpen: 24, maxDone: 8 })
+const fWithPlan = finput.tasks.filter((t) => t.plan && t.plan.length > 10)
+const fWithActual = finput.tasks.filter((t) => t.actual && t.actual.length > 10)
+check('★★ 方案正文进了上下文（受控夹具，不靠真数据波动）', fWithPlan.length >= 5, { withPlan: fWithPlan.length, total: finput.tasks.length })
+check('★★ 结果记录正文进了上下文（受控夹具）', fWithActual.length >= 3, { withActual: fWithActual.length })
+const realWithPlan = input.tasks.filter((t) => t.plan && t.plan.length > 10)
+check('★ 真数据也至少取到 1 条方案（不拿张数当阈值）', realWithPlan.length >= 1, { withPlan: realWithPlan.length, total: input.tasks.length })
 
-const sample = withPlan[0]
-check('★ 正文是原文片段（能在卡文件里找到）', (() => {
-  if (!sample) return false
-  const f = path.join(REPO, 'task-data', sample.id + '.md')
-  if (!fs.existsSync(f)) return false
-  const body = fs.readFileSync(f, 'utf8')
-  const head = sample.plan.replace(/\s+/g, ' ').slice(0, 30)
-  return head.length > 5 && body.replace(/\s+/g, ' ').includes(head.replace(/\s+/g, ' ').slice(0, 18))
-})(), sample ? sample.id : '(无)')
+const sample = fWithPlan[0]
+check('★ 正文是原文片段（受控夹具逐字在原文里，不是摘要）',
+  !!sample && fixture.some((t) => t.body.includes(sample.plan)), sample ? sample.id : '(无)')
+const aliasHit = fWithPlan.find((t) => /最小改动：只改测试夹具/.test(String(t.plan)))
+check('★ 新卡写成 ## 开工拷问 也当方案段取（旧 ## 方案 仍优先）', !!aliasHit, aliasHit ? aliasHit.id : '(无)')
 
 // ③ 已完成只给标题
 const dones = input.tasks.filter((t) => t.status === '完成')
