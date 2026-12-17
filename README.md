@@ -117,7 +117,7 @@ flowchart LR
 
 Windows 11 x64，从 [Releases](https://github.com/MUYU46548/fangcun/releases/latest) 下载最新 `Fangcun-Setup.<版本>.exe`，双击安装。同 appId 覆盖安装，无需先卸载。
 
-当前版本 **0.10.2**（版本号真源只有 `desktop/package.json` 一处）；每一版改了什么见 [Releases 说明](https://github.com/MUYU46548/fangcun/releases)。
+当前版本 **0.10.3**（版本号真源只有 `desktop/package.json` 一处）；每一版改了什么见 [Releases 说明](https://github.com/MUYU46548/fangcun/releases)。
 
 - 安装包未做代码签名：SmartScreen 提示“未知发布者”时，核对 SHA256 后选“仍要运行”。
 - 首次启动会让你选择数据目录：可以新建空白看板，也可以指向已有的 `registry.yaml` + `task-data/`。

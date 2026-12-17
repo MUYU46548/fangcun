@@ -1,6 +1,6 @@
 {
   "name": "fangcun-desktop",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "description": "方寸 — 本地优先的项目全周期管理台",
   "main": "dist/boot.js",
   "bin": {
