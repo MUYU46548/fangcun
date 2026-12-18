@@ -22,6 +22,8 @@ import * as path from 'path'
 import { createHash } from 'crypto'
 import { atomicWrite, getTaskDir } from './index'
 import {
+  addGateDemand,
+  attachPlanningReceipt,
   createPlanningSession,
   evaluatePlanningBrief,
   nextPlanningAction,
@@ -30,8 +32,11 @@ import {
   submitPlanningRound,
 } from '../../shared/planningControl'
 import type {
+  PlanningEvaluationContext,
+  PlanningGateRequest,
   PlanningNextAction,
   PlanningPack,
+  PlanningReceiptInput,
   PlanningRound,
   PlanningRoundSubmission,
   PlanningSession,
@@ -97,6 +102,10 @@ export function readPlanningControlSession(project: string): PlanningSessionLoad
     if (!parsed || parsed.project !== pid || !parsed.brief || !Array.isArray(parsed.brief.rows)) {
       return { ok: false, exists: true, file, error: '规划会话文件形状不对（不是有效 PlanningSession）' }
     }
+    // 2026-12-19（gate/delivery）：旧会话文件没有这三格；读出来补齐，下次写入时才持久化。
+    if (!Array.isArray(parsed.gates)) parsed.gates = []
+    if (parsed.lastReceipt === undefined) parsed.lastReceipt = null
+    if (parsed.lastDelivery === undefined) parsed.lastDelivery = null
     return { ok: true, exists: true, file, session: parsed as PlanningSession }
   } catch (e: any) {
     return { ok: false, exists: true, file, error: '规划会话文件读不出：' + String((e && e.message) || e) }
@@ -154,39 +163,51 @@ export interface PlanningControlState {
   briefRevision?: number
   canConfirm?: boolean
   openWants?: number
+  openGates?: number
+  pendingReceipt?: boolean
   blocking?: number
   selectedQuestion?: SelectedUserQuestion | null
   session?: PlanningSession
   error?: string
 }
 
-function stateOf(session: PlanningSession, project: string, file: string): PlanningControlState {
-  const evaluation = evaluatePlanningBrief(session)
+function stateOf(
+  session: PlanningSession,
+  project: string,
+  file: string,
+  context: PlanningEvaluationContext = {},
+): PlanningControlState {
+  const evaluation = evaluatePlanningBrief(session, context)
   return {
     ok: true,
     exists: true,
     project,
     file,
     sessionState: session.state,
-    nextAction: nextPlanningAction(session),
+    nextAction: nextPlanningAction(session, context),
     round: session.round,
     briefRevision: session.brief.revision,
     canConfirm: evaluation.canConfirm,
     openWants: evaluation.openWants.length,
+    openGates: Array.isArray(session.gates) ? session.gates.filter((gate) => gate.status === 'open').length : 0,
+    pendingReceipt: !!(session.lastReceipt && !String(session.lastReceipt.processedAt || '').trim()),
     blocking: evaluation.blocking.length,
-    selectedQuestion: selectUserQuestion(session),
+    selectedQuestion: selectUserQuestion(session, context),
     session,
   }
 }
 
 /** 只读的当前状态；不创建会话。 */
-export function getPlanningControlState(project: string): PlanningControlState {
+export function getPlanningControlState(
+  project: string,
+  context: PlanningEvaluationContext = {},
+): PlanningControlState {
   const pid = String(project || '').trim()
   if (!pid) return { ok: false, exists: false, project: '', file: '', error: 'project 必填（方寸项目 id）' }
   const loaded = readPlanningControlSession(pid)
   if (!loaded.ok) return { ok: false, exists: loaded.exists, project: pid, file: loaded.file, error: loaded.error }
   if (!loaded.exists || !loaded.session) return { ok: true, exists: false, project: pid, file: loaded.file }
-  return stateOf(loaded.session, pid, loaded.file)
+  return stateOf(loaded.session, pid, loaded.file, context)
 }
 
 export interface OpenPlanningRoundResult {
@@ -211,10 +232,15 @@ export interface OpenPlanningRoundOptions {
 
 /**
  * 按方寸算出的 nextAction 开下一个回合。
- * 只开 plan 回合；没有现状包、需要用户回答、可以确认、blocked 等都不开。
+ * 按 nextAction 开 plan / gate / delivery 回合；没有现状包、需要用户回答、
+ * 可以确认、blocked、已确认待导出等都不开。
  * 不代替用户回答、不代替用户确认，也不在方寸里偷偷跑模型。
  */
-export function openNextPlanningRound(project: string, opts: OpenPlanningRoundOptions = {}): OpenPlanningRoundResult {
+export function openNextPlanningRound(
+  project: string,
+  opts: OpenPlanningRoundOptions = {},
+  context: PlanningEvaluationContext = {},
+): OpenPlanningRoundResult {
   const pid = String(project || '').trim()
   if (!pid) return { ok: false, opened: false, project: '', file: '', error: 'project 必填（方寸项目 id）' }
   const ensured = ensurePlanningControlSession(pid, opts.at)
@@ -222,7 +248,7 @@ export function openNextPlanningRound(project: string, opts: OpenPlanningRoundOp
     return { ok: false, opened: false, project: pid, file: ensured.file || '', error: ensured.error || '建不了规划会话' }
   }
   const session = ensured.session
-  const action = nextPlanningAction(session)
+  const action = nextPlanningAction(session, context)
   const common: OpenPlanningRoundResult = {
     ok: true,
     opened: false,
@@ -230,13 +256,19 @@ export function openNextPlanningRound(project: string, opts: OpenPlanningRoundOp
     file: ensured.file,
     nextAction: action,
     round: session.round,
-    selectedQuestion: selectUserQuestion(session),
+    selectedQuestion: selectUserQuestion(session, context),
     session,
   }
-  if (action !== 'plan_round') {
+  const openKind = action === 'plan_round' ? 'plan'
+    : action === 'gate_round' ? 'gate'
+      : action === 'delivery' ? 'delivery'
+        : null
+  if (!openKind) {
     if (action === 'refresh_pack') common.error = '现状包不存在：先刷新现状包，再开规划回合'
     else if (action === 'ask_user') common.error = '有用户问题要先回答，才开下一回合'
     else if (action === 'await_confirm') common.error = '已经到“确认”这一步，不再开模型回合'
+    else if (action === 'await_round') common.error = '已有一个没关闭的回合'
+    else if (action === 'export') common.error = '已经确认，进入导出，不再开模型回合'
     else if (action === 'blocked') common.error = session.blockedReason || '规划会话已被阻塞'
     return common
   }
@@ -244,10 +276,10 @@ export function openNextPlanningRound(project: string, opts: OpenPlanningRoundOp
     || `round-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   const outcome = openPlanningRound(session, {
     id: rid,
-    kind: 'plan',
+    kind: openKind,
     ...(opts.focus ? { focus: String(opts.focus) } : {}),
     ...(opts.at ? { at: String(opts.at) } : {}),
-  })
+  }, context)
   if (!outcome.ok) {
     return { ...common, ok: false, opened: false, nextAction: outcome.nextAction, error: outcome.errors.join('；') }
   }
@@ -274,6 +306,7 @@ export interface SubmitPlanningRoundResult extends RoundSubmitOutcome {
 export function submitPlanningControlRound(
   project: string,
   submission: PlanningRoundSubmission,
+  context: PlanningEvaluationContext = {},
 ): SubmitPlanningRoundResult {
   const pid = String(project || '').trim()
   if (!pid) return { ok: false, accepted: false, errors: ['project 必填（方寸项目 id）'], project: '', file: '', session: null as any, nextAction: 'blocked' }
@@ -285,7 +318,7 @@ export function submitPlanningControlRound(
     }
   }
   const before = loaded.session
-  const outcome = submitPlanningRound(before, submission)
+  const outcome = submitPlanningRound(before, submission, context)
   let file = loaded.file
   if (outcome.session !== before) {
     try {
@@ -301,13 +334,113 @@ export function submitPlanningControlRound(
       }
     }
   }
-  const evaluation = evaluatePlanningBrief(outcome.session)
+  const evaluation = evaluatePlanningBrief(outcome.session, context)
   return {
     ...outcome,
     project: pid,
     file,
-    selectedQuestion: selectUserQuestion(outcome.session),
+    selectedQuestion: selectUserQuestion(outcome.session, context),
     canConfirm: evaluation.canConfirm,
+  }
+}
+
+export interface PlanningControlActionResult {
+  ok: boolean
+  errors: string[]
+  project: string
+  file: string
+  nextAction?: PlanningNextAction
+  session?: PlanningSession
+  error?: string
+}
+
+/** 控制面加一道门禁题（不是模型工具）；有开放门禁题后 nextAction 变为 gate_round。 */
+export function requestPlanningGate(
+  project: string,
+  request: PlanningGateRequest,
+  context: PlanningEvaluationContext = {},
+): PlanningControlActionResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, errors: ['project 必填（方寸项目 id）'], project: '', file: '' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok || !loaded.exists || !loaded.session) {
+    return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
+  }
+  const outcome = addGateDemand(loaded.session, request, context)
+  if (!outcome.ok) {
+    return {
+      ok: false,
+      errors: outcome.errors,
+      project: pid,
+      file: loaded.file,
+      nextAction: outcome.nextAction,
+      session: outcome.session,
+    }
+  }
+  try {
+    const file = writePlanningControlSession(pid, outcome.session)
+    return {
+      ok: true,
+      errors: [],
+      project: pid,
+      file,
+      nextAction: outcome.nextAction,
+      session: outcome.session,
+    }
+  } catch (e: any) {
+    return {
+      ok: false,
+      errors: ['落盘失败：' + String((e && e.message) || e)],
+      project: pid,
+      file: loaded.file,
+      nextAction: outcome.nextAction,
+      session: outcome.session,
+    }
+  }
+}
+
+/** 执行回执到达方寸（不是模型工具）；有未处理回执后已确认会话的 nextAction 变为 delivery。 */
+export function recordPlanningReceipt(
+  project: string,
+  receipt: PlanningReceiptInput,
+  context: PlanningEvaluationContext = {},
+): PlanningControlActionResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, errors: ['project 必填（方寸项目 id）'], project: '', file: '' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok || !loaded.exists || !loaded.session) {
+    return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
+  }
+  const outcome = attachPlanningReceipt(loaded.session, receipt, context)
+  if (!outcome.ok) {
+    return {
+      ok: false,
+      errors: outcome.errors,
+      project: pid,
+      file: loaded.file,
+      nextAction: outcome.nextAction,
+      session: loaded.session,
+    }
+  }
+  try {
+    const file = writePlanningControlSession(pid, outcome.session)
+    return {
+      ok: true,
+      errors: [],
+      project: pid,
+      file,
+      nextAction: outcome.nextAction,
+      session: outcome.session,
+    }
+  } catch (e: any) {
+    return {
+      ok: false,
+      errors: ['落盘失败：' + String((e && e.message) || e)],
+      project: pid,
+      file: loaded.file,
+      nextAction: outcome.nextAction,
+      session: loaded.session,
+    }
   }
 }
 
@@ -323,8 +456,8 @@ export function readStoredBriefRows(project: string): BriefRow[] {
 }
 
 /** 给调试/测试用：当前会话的 nextAction（不创建）。 */
-export function readStoredNextAction(project: string): PlanningNextAction | null {
+export function readStoredNextAction(project: string, context: PlanningEvaluationContext = {}): PlanningNextAction | null {
   const loaded = readPlanningControlSession(project)
   if (!loaded.ok || !loaded.exists || !loaded.session) return null
-  return nextPlanningAction(loaded.session)
+  return nextPlanningAction(loaded.session, context)
 }

@@ -40,6 +40,69 @@ export type PlanningNextAction =
 
 export type BriefRowState = 'valid' | 'guess' | 'red' | 'waiting' | 'open'
 
+export type PlanningGateNode = 'intake' | 'row' | 'export' | 'delivery'
+
+export interface PlanningGateDemand {
+  id: string
+  node: PlanningGateNode
+  /** 这道门禁题要补哪一行的证据（可选；不绑行就只记答案与证据） */
+  rowId?: string
+  question: string
+  /** 期望的证据口类型（可选提示；不替代 knownEvidence 核验） */
+  expected?: string
+  status: 'open' | 'answered'
+  createdAt: string
+  answeredAt?: string
+  answer?: string
+  evidence?: string[]
+}
+
+export interface PlanningGateRequest {
+  id?: string
+  node: PlanningGateNode
+  rowId?: string
+  question: string
+  expected?: string
+  at?: string
+}
+
+export interface PlanningGateAnswer {
+  demandId: string
+  answer: string
+  evidence?: string[]
+}
+
+export interface PlanningReceipt {
+  id: string
+  at: string
+  source: string
+  summary: string
+  evidence: string[]
+  receivedAt: string
+  processedAt?: string
+}
+
+export interface PlanningReceiptInput {
+  id: string
+  at?: string
+  source?: string
+  summary: string
+  evidence?: string[]
+}
+
+export interface PlanningLearnedCandidate {
+  text: string
+  evidence?: string[]
+}
+
+export interface PlanningDeliveryRecord {
+  roundId: string
+  receiptId: string
+  at: string
+  learnedRowIds: string[]
+  reviewGaps: string[]
+}
+
 export interface PlanningPack {
   digest: string
   repoHead?: string
@@ -114,6 +177,12 @@ export interface PlanningSession {
   pack: PlanningPack | null
   round: PlanningRound | null
   rounds: PlanningRoundLog[]
+  /** 四道门追加产生的门禁题；只追加，不覆盖历史 */
+  gates: PlanningGateDemand[]
+  /** 最近一次执行回执；processedAt 为空 = 还在等 delivery 回合 */
+  lastReceipt: PlanningReceipt | null
+  /** 最近一次 delivery 回合的落账结果（学习行 + 审查漏项） */
+  lastDelivery: PlanningDeliveryRecord | null
   noProgressStreak: number
   blockedReason: string
   commit: PlanningCommit | null
@@ -196,6 +265,9 @@ export interface PlanningRoundSubmission {
   status: 'ok' | 'needs_user' | 'blocked' | 'failed'
   ops?: BriefOp[]
   userQuestionCandidates?: RoundUserQuestionCandidate[]
+  gateAnswers?: PlanningGateAnswer[]
+  learnedCandidates?: PlanningLearnedCandidate[]
+  reviewGaps?: string[]
   pack?: PlanningPack
   summary?: string
   at?: string
@@ -279,6 +351,15 @@ function hasAcceptedPlanRound(session: PlanningSession): boolean {
   return session.rounds.some((round) => round.accepted && round.kind === 'plan')
 }
 
+function gatesOf(session: PlanningSession): PlanningGateDemand[] {
+  return Array.isArray(session.gates) ? session.gates : []
+}
+
+/** 对外可见的开放门禁题（控制面据此决定开 gate 回合） */
+export function openGateDemands(session: PlanningSession): PlanningGateDemand[] {
+  return gatesOf(session).filter((gate) => gate && gate.status === 'open')
+}
+
 /* ───────────────────────────── 创建 / 读取 ───────────────────────────── */
 
 export function createPlanningSession(input: CreatePlanningSessionInput): PlanningSession {
@@ -313,6 +394,9 @@ export function createPlanningSession(input: CreatePlanningSessionInput): Planni
     pack: input.pack ? normalizePack(input.pack) : null,
     round: null,
     rounds: [],
+    gates: [],
+    lastReceipt: null,
+    lastDelivery: null,
     noProgressStreak: 0,
     blockedReason: '',
     commit: null,
@@ -400,19 +484,25 @@ export function evaluatePlanningBrief(
  * 下一动作。优先级：状态 -> 在途回合 -> 现状包 -> 用户问题 -> 已走过的计划回合
  * -> 阻塞 -> 可确认。
  *
- * 第一刀没有 gate_round / delivery 的触发器；它们在联合类型里留着，下一刀接。
+ * 触发顺序：阻塞 → 已确认（待处理回执走 delivery，否则 export）→ 在途回合 →
+ * 现状包 → 用户问题 → 开放门禁题（gate_round）→ 计划回合 → 可确认。
  */
 export function nextPlanningAction(
   session: PlanningSession,
   context: PlanningEvaluationContext = {},
 ): PlanningNextAction {
   if (session.state === 'blocked' || session.state === 'archived') return 'blocked'
-  if (session.state === 'committed') return session.commit ? 'export' : 'blocked'
   if (session.round) return 'await_round'
+  if (session.state === 'committed') {
+    if (!session.commit) return 'blocked'
+    if (session.lastReceipt && !String(session.lastReceipt.processedAt || '').trim()) return 'delivery'
+    return 'export'
+  }
   if (!session.pack || context.packCurrent === false) return 'refresh_pack'
 
   const evaluation = evaluatePlanningBrief(session, context)
   if (evaluation.openWants.length > 0) return 'ask_user'
+  if (openGateDemands(session).length > 0) return 'gate_round'
   if (!hasAcceptedPlanRound(session)) return 'plan_round'
   if (!evaluation.canConfirm) return 'plan_round'
   return 'await_confirm'
@@ -431,6 +521,85 @@ export function selectUserQuestion(
   return { rowId: first.row.id, question, text: first.row.text }
 }
 
+/* ───────────────────────────── 门禁题 / 执行回执 ───────────────────────────── */
+
+/**
+ * 控制面增加一道门禁题（四道门之一需要模型按证据回答时）。
+ * 这不是模型工具：模型只能看到 openGateDemands 并在 gate 回合里回答。
+ */
+export function addGateDemand(
+  session: PlanningSession,
+  request: PlanningGateRequest,
+  context: PlanningEvaluationContext = {},
+): ControlActionOutcome {
+  const at = isoAt(request.at)
+  const errors: string[] = []
+  const node = String(request.node || '').trim() as PlanningGateNode
+  if (!['intake', 'row', 'export', 'delivery'].includes(node)) errors.push(`门禁节点不合法：${String(request.node || '')}`)
+  const question = String(request.question || '').trim()
+  if (!question) errors.push('门禁题缺少问题')
+  const rowId = String(request.rowId || '').trim()
+  if (rowId && !session.brief.rows.some((row) => row.id === rowId)) errors.push(`门禁题挂的行不存在：${rowId}`)
+  if (session.state !== 'active') errors.push('只有 active 会话能增加门禁题')
+  const existing = gatesOf(session)
+  let id = String(request.id || '').trim()
+  if (id && existing.some((gate) => gate.id === id)) errors.push(`门禁题 id 重复：${id}`)
+  if (!id) {
+    let n = 1
+    while (existing.some((gate) => gate.id === `gate-${n}`)) n++
+    id = `gate-${n}`
+  }
+  if (errors.length > 0) {
+    return { ok: false, errors, session, nextAction: nextPlanningAction(session, context) }
+  }
+  const gate: PlanningGateDemand = {
+    id,
+    node,
+    question,
+    ...(rowId ? { rowId } : {}),
+    ...(request.expected !== undefined && String(request.expected).trim()
+      ? { expected: String(request.expected).trim() } : {}),
+    status: 'open',
+    createdAt: at,
+  }
+  const next: PlanningSession = { ...session, gates: [...existing, gate], updatedAt: at }
+  return { ok: true, errors: [], session: next, nextAction: nextPlanningAction(next, context) }
+}
+
+/**
+ * 执行回执到达方寸：只挂在已确认会话上，下一次 nextAction 变成 delivery。
+ * 一张待处理回执只能有一个；processedAt 由 delivery 回合写入。
+ */
+export function attachPlanningReceipt(
+  session: PlanningSession,
+  request: PlanningReceiptInput,
+  context: PlanningEvaluationContext = {},
+): ControlActionOutcome {
+  const at = isoAt(request.at)
+  const errors: string[] = []
+  if (session.state !== 'committed' || !session.commit) errors.push('还没确认导出，不收执行回执')
+  if (session.lastReceipt && !String(session.lastReceipt.processedAt || '').trim()) {
+    errors.push('上一张回执还没走 delivery 回合')
+  }
+  const id = String(request.id || '').trim()
+  if (!id) errors.push('回执缺少 id')
+  const summary = String(request.summary || '').trim()
+  if (!summary) errors.push('回执缺少摘要')
+  if (errors.length > 0) {
+    return { ok: false, errors, session, nextAction: nextPlanningAction(session, context) }
+  }
+  const receipt: PlanningReceipt = {
+    id,
+    at,
+    source: String(request.source || 'execution').trim() || 'execution',
+    summary,
+    evidence: normalizeList(request.evidence),
+    receivedAt: at,
+  }
+  const next: PlanningSession = { ...session, lastReceipt: receipt, updatedAt: at }
+  return { ok: true, errors: [], session: next, nextAction: nextPlanningAction(next, context) }
+}
+
 /* ───────────────────────────── 开回合 ───────────────────────────── */
 
 export function openPlanningRound(
@@ -443,7 +612,9 @@ export function openPlanningRound(
   const expected: PlanningRoundKind | null =
     action === 'plan_round' ? 'plan'
       : action === 'refresh_pack' ? 'pack'
-        : null
+        : action === 'gate_round' ? 'gate'
+          : action === 'delivery' ? 'delivery'
+            : null
   const requestId = String(request.id || '').trim()
 
   if (!requestId) errors.push('回合缺少 id')
@@ -649,7 +820,6 @@ export function submitPlanningRound(
   if (!submission.roundId || submission.roundId !== round.id) {
     return roundSubmitOutcome(session, false, ['回合 id 不匹配'], context)
   }
-  if (session.state !== 'active') return roundSubmitOutcome(session, false, ['会话当前不能接回合'], context)
 
   if (submission.kind !== round.kind) {
     const closed = closeRound(session, round, at, false, [`提交的 kind（${submission.kind}）和打开的回合（${round.kind}）不一致`], submission.summary)
@@ -661,6 +831,10 @@ export function submitPlanningRound(
     const closed = closeRound(session, round, at, false, [message], submission.summary)
     return roundSubmitOutcome(closed, false, [message], context)
   }
+
+  const stateAllowed = round.kind === 'delivery' ? session.state === 'committed' : session.state === 'active'
+  if (!stateAllowed) return roundSubmitOutcome(session, false, ['会话当前不能接回合'], context)
+  if (round.kind === 'delivery') return submitDeliveryRound(session, round, submission, context, at)
 
   if (submission.status === 'failed') {
     const errors = [submission.summary || 'worker 报告本回合 failed']
@@ -720,6 +894,10 @@ export function submitPlanningRound(
     return roundSubmitOutcome(next, true, [], context)
   }
 
+  if (round.kind === 'gate') {
+    return submitGateRound(session, round, submission, context, at)
+  }
+
   if (round.kind !== 'plan') {
     const errors = [`第一刀尚未实现 ${round.kind} 回合`]
     const closed = closeRound(session, round, at, false, errors, submission.summary)
@@ -755,6 +933,199 @@ export function submitPlanningRound(
     state: 'active',
     noProgressStreak: 0,
     blockedReason: '',
+  }
+  return roundSubmitOutcome(next, true, [], context)
+}
+
+/**
+ * gate 回合：模型针对开放门禁题给出答案 + 已核证据。
+ * 不改解读文本；若门禁题绑了行，只把已核证据追加进该行（并补 brief 修订）。
+ */
+function submitGateRound(
+  session: PlanningSession,
+  round: PlanningRound,
+  submission: PlanningRoundSubmission,
+  context: PlanningEvaluationContext,
+  at: string,
+): RoundSubmitOutcome {
+  const errors: string[] = []
+  if (submission.status !== 'ok') errors.push('gate 回合只能提交 ok 状态')
+  if (submission.ops && submission.ops.length > 0) errors.push('gate 回合不能改账本行（不直接改解读）')
+  if (submission.userQuestionCandidates && submission.userQuestionCandidates.length > 0) {
+    errors.push('gate 回合不产生用户问题候选')
+  }
+  const answers = submission.gateAnswers || []
+  if (answers.length === 0) errors.push('gate 回合缺少 gateAnswers')
+  const gates = gatesOf(session)
+  const known = knownSetOf(context)
+  const accepted = new Map<string, { answer: string; evidence: string[] }>()
+
+  for (const item of answers) {
+    const demandId = String(item && item.demandId || '').trim()
+    if (!demandId) {
+      errors.push('gateAnswers 缺少 demandId')
+      continue
+    }
+    if (accepted.has(demandId)) {
+      errors.push(`gateAnswers 重复回答同一题：${demandId}`)
+      continue
+    }
+    const demand = gates.find((gate) => gate.id === demandId)
+    if (!demand) {
+      errors.push(`找不到门禁题：${demandId}`)
+      continue
+    }
+    if (demand.status !== 'open') {
+      errors.push(`门禁题 ${demandId} 已经回答过`)
+      continue
+    }
+    const answer = String(item.answer === undefined || item.answer === null ? '' : item.answer).trim()
+    if (!answer) {
+      errors.push(`门禁题 ${demandId} 的回答为空`)
+      continue
+    }
+    const evidence = normalizeList(item.evidence)
+    if (evidence.length === 0) {
+      errors.push(`门禁题 ${demandId} 的回答没有证据口`)
+      continue
+    }
+    const unknown = evidence.filter((key) => !isKnown(key, known))
+    if (unknown.length > 0) {
+      errors.push(`门禁题 ${demandId} 的证据口核不到：${unknown.join('、')}`)
+      continue
+    }
+    accepted.set(demandId, { answer, evidence })
+  }
+
+  if (errors.length > 0) {
+    const closed = bumpNoProgress(closeRound(session, round, at, false, errors, submission.summary), at)
+    return roundSubmitOutcome(closed, false, errors, context)
+  }
+
+  let briefChanged = false
+  const rows = session.brief.rows.map(cloneRow)
+  const nextGates: PlanningGateDemand[] = gates.map((gate) => {
+    const hit = accepted.get(gate.id)
+    if (!hit) return gate
+    if (gate.rowId) {
+      const row = rows.find((item) => item.id === gate.rowId)
+      if (row) {
+        const before = new Set(row.evidence)
+        const added = hit.evidence.filter((key) => !before.has(key))
+        if (added.length > 0) {
+          row.evidence = normalizeList([...row.evidence, ...hit.evidence])
+          row.updatedAt = at
+          row.revision = (row.revision || 0) + 1
+          briefChanged = true
+        }
+      }
+    }
+    return {
+      ...gate,
+      status: 'answered' as const,
+      answeredAt: at,
+      answer: hit.answer,
+      evidence: hit.evidence,
+    }
+  })
+  const closed = closeRound(session, round, at, true, [], submission.summary)
+  const next: PlanningSession = {
+    ...closed,
+    gates: nextGates,
+    brief: { revision: session.brief.revision + (briefChanged ? 1 : 0), rows },
+    state: 'active',
+    noProgressStreak: 0,
+    blockedReason: '',
+    updatedAt: at,
+  }
+  return roundSubmitOutcome(next, true, [], context)
+}
+
+/**
+ * delivery 回合：执行回执到达后，只把 learned 行和审查漏项落账；
+ * 不改普通行 / 不改 decision；处理完把回执标 processedAt，下一步回到 export。
+ */
+function submitDeliveryRound(
+  session: PlanningSession,
+  round: PlanningRound,
+  submission: PlanningRoundSubmission,
+  context: PlanningEvaluationContext,
+  at: string,
+): RoundSubmitOutcome {
+  const errors: string[] = []
+  const receipt = session.lastReceipt
+  if (!receipt) errors.push('没有待处理的执行回执')
+  if (receipt && String(receipt.processedAt || '').trim()) errors.push('最近一张执行回执已经处理过')
+  if (submission.status !== 'ok') errors.push('delivery 回合只能提交 ok 状态')
+  if (submission.ops && submission.ops.length > 0) errors.push('delivery 回合只能写 learned 行，不能改其他行')
+  if (submission.gateAnswers && submission.gateAnswers.length > 0) errors.push('delivery 回合不收门禁答案')
+  if (submission.userQuestionCandidates && submission.userQuestionCandidates.length > 0) {
+    errors.push('delivery 回合不产生用户问题候选')
+  }
+  const candidates = submission.learnedCandidates || []
+  const gaps = normalizeList(submission.reviewGaps)
+  if (candidates.length === 0 && gaps.length === 0) errors.push('delivery 回合没有 learned 行或审查漏项')
+  const known = knownSetOf(context)
+  const learned: PlanningLearnedCandidate[] = []
+  for (const item of candidates) {
+    const text = String(item && item.text || '').trim()
+    if (!text) {
+      errors.push('learned 候选缺少 text')
+      continue
+    }
+    const evidence = normalizeList(item && item.evidence)
+    const unknown = evidence.filter((key) => !isKnown(key, known))
+    if (unknown.length > 0) {
+      errors.push(`learned 候选的证据口核不到：${unknown.join('、')}`)
+      continue
+    }
+    learned.push({ text, evidence })
+  }
+
+  if (errors.length > 0 || !receipt) {
+    const finalErrors = errors.length > 0 ? errors : ['没有待处理的执行回执']
+    const closed = closeRound(session, round, at, false, finalErrors, submission.summary)
+    return roundSubmitOutcome(closed, false, finalErrors, context)
+  }
+
+  const receiptKey = `receipt:${receipt.id}`
+  const rows = session.brief.rows.map(cloneRow)
+  const createdIds: string[] = []
+  for (const item of learned) {
+    const base = `learned-${receipt.id}-${createdIds.length + 1}`
+    let id = base
+    let n = 2
+    while (rows.some((row) => row.id === id)) {
+      id = `${base}-${n++}`
+    }
+    rows.push({
+      id,
+      kind: 'learned',
+      text: item.text,
+      evidence: normalizeList([...(item.evidence || []), receiptKey]),
+      dependsOn: [],
+      createdAt: at,
+      updatedAt: at,
+      revision: 1,
+    })
+    createdIds.push(id)
+  }
+  const closed = closeRound(session, round, at, true, [], submission.summary)
+  const next: PlanningSession = {
+    ...closed,
+    brief: { revision: session.brief.revision + (createdIds.length > 0 ? 1 : 0), rows },
+    lastReceipt: { ...receipt, processedAt: at },
+    lastDelivery: {
+      roundId: round.id,
+      receiptId: receipt.id,
+      at,
+      learnedRowIds: createdIds,
+      reviewGaps: gaps,
+    },
+    state: 'committed',
+    noProgressStreak: 0,
+    blockedReason: '',
+    updatedAt: at,
   }
   return roundSubmitOutcome(next, true, [], context)
 }

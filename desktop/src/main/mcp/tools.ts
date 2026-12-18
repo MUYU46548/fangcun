@@ -595,7 +595,8 @@ export const MCP_TOOLS: MCPTool[] = [
     name: 'planning_session_get',
     description:
       'READ-ONLY. Read the v0.2 planning control-plane state for one project: current PlanningSession, '
-      + 'nextAction, current round, brief revision, canConfirm, and the single selected user question. '
+      + 'nextAction, current round, brief revision, canConfirm, the single selected user question, '
+      + 'open gate demands, and any receipt waiting for a delivery round. '
       + 'This is the control plane, not a plan artifact. When no session exists it says exists=false; it never '
       + 'invents a state and never calls a model.',
     inputSchema: {
@@ -609,10 +610,12 @@ export const MCP_TOOLS: MCPTool[] = [
   {
     name: 'planning_round_open',
     description:
-      'Open the next v0.2 planning round if and only if the control plane nextAction is plan_round. '
+      'Open the next v0.2 planning round (plan / gate / delivery) if and only if the control plane nextAction '
+      + 'is plan_round / gate_round / delivery. '
       + 'Internal control-plane endpoint used by the DSH plugin / a future UI; the agent must not use it to '
       + 'invent rounds. It ensures the PlanningSession exists, refuses when a pack is missing / a user question '
-      + 'is waiting / the session is ready to confirm, and returns the open round plus the full session. '
+      + 'is waiting / the session is ready to confirm / it is waiting for export, and returns the open round '
+      + 'plus the full session. '
       + 'No model is called here.',
     inputSchema: {
       type: 'object',
@@ -630,6 +633,8 @@ export const MCP_TOOLS: MCPTool[] = [
     description:
       'Validate and apply one v0.2 planning round transaction. The control plane checks active round, baseRevision, '
       + 'new evidence for any interpretation change, at most one user-question candidate, pack rules, and progress; '
+      + 'gate rounds answer open gate demands with evidence and must not edit the brief; delivery rounds record '
+      + 'learned rows and review gaps for the pending receipt; '
       + 'it rejects the whole transaction if any part fails. Writes the PlanningSession file; never changes '
       + 'task cards. The DSH plugin exposes a model-facing wrapper for this endpoint; normal chat does not count '
       + 'unless this transaction is accepted.',
@@ -638,7 +643,7 @@ export const MCP_TOOLS: MCPTool[] = [
       properties: {
         project: { type: 'string', description: 'Project id' },
         round_id: { type: 'string', description: 'Id of the open round returned by planning_round_open' },
-        kind: { type: 'string', enum: ['plan', 'pack'], description: 'Round kind' },
+        kind: { type: 'string', enum: ['plan', 'pack', 'gate', 'delivery'], description: 'Round kind' },
         base_revision: { type: 'integer', description: 'Brief revision the round was opened on' },
         status: { type: 'string', enum: ['ok', 'needs_user', 'blocked', 'failed'], description: 'Worker-reported status' },
         ops: {
@@ -670,6 +675,38 @@ export const MCP_TOOLS: MCPTool[] = [
               question: { type: 'string' },
             },
           },
+        },
+        gate_answers: {
+          type: 'array',
+          description: 'Required for gate rounds: answer + evidence for each open gate demand; gate rounds cannot edit the brief',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              demandId: { type: 'string' },
+              answer: { type: 'string' },
+              evidence: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['demandId', 'answer', 'evidence'],
+          },
+        },
+        learned_candidates: {
+          type: 'array',
+          description: 'Delivery rounds only: learned rows derived from the pending receipt',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              text: { type: 'string' },
+              evidence: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['text'],
+          },
+        },
+        review_gaps: {
+          type: 'array',
+          description: 'Delivery rounds only: review omissions recorded with the delivery',
+          items: { type: 'string' },
         },
         summary: { type: 'string', description: 'Optional short summary recorded with the round' },
         at: { type: 'string', description: 'Optional ISO timestamp (tests)' },
@@ -2242,6 +2279,22 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       }
       if (args && Array.isArray(args.user_question_candidates)) {
         submission.userQuestionCandidates = args.user_question_candidates
+      }
+      if (args && Array.isArray(args.gate_answers)) {
+        submission.gateAnswers = args.gate_answers.map((item: any) => ({
+          demandId: String(item && (item.demandId ?? item.demand_id) || ''),
+          answer: String(item && item.answer || ''),
+          ...(item && Array.isArray(item.evidence) ? { evidence: item.evidence.map(String) } : {}),
+        }))
+      }
+      if (args && Array.isArray(args.learned_candidates)) {
+        submission.learnedCandidates = args.learned_candidates.map((item: any) => ({
+          text: String(item && item.text || ''),
+          ...(item && Array.isArray(item.evidence) ? { evidence: item.evidence.map(String) } : {}),
+        }))
+      }
+      if (args && Array.isArray(args.review_gaps)) {
+        submission.reviewGaps = args.review_gaps.map(String)
       }
       if (args && args.summary !== undefined) submission.summary = String(args.summary)
       if (args && args.at !== undefined) submission.at = String(args.at)
