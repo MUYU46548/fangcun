@@ -71,6 +71,8 @@ import { listPlanFiles, readPlan, proposeStage, parkedPlanSummary } from '../dat
 // 规划产物任务书只在这里生成一份；DSH 插件通过只读 MCP 拿同一份，不在插件里另写提示词。
 import { getPlanningOverview } from '../data/planning'
 import { buildPlanTaskBook } from '../../shared/planDispatch'
+// 2026-12-18 · 规划控制面 v0.2 第二刀 A-1：会话状态与回合事务走这一层（不绕旧 roundQa）。
+import * as planningSessions from '../data/planningSessions'
 // 结构地图“结构大改就过期”（2026-11-08）：判断在 shared，取数在 services
 import { structureDrift } from '../services/structureDrift'
 // 问卷：agent 侧此前只有「界面里点」，MCP 一个字都读不到也写不进（2026-11-08 补）
@@ -587,6 +589,92 @@ export const MCP_TOOLS: MCPTool[] = [
         project: { type: 'string', description: '项目 id（registry.yaml 里登记的，如 fangcun-base）' },
       },
       required: ['project'],
+    },
+  },
+  {
+    name: 'planning_session_get',
+    description:
+      'READ-ONLY. Read the v0.2 planning control-plane state for one project: current PlanningSession, '
+      + 'nextAction, current round, brief revision, canConfirm, and the single selected user question. '
+      + 'This is the control plane, not a plan artifact. When no session exists it says exists=false; it never '
+      + 'invents a state and never calls a model.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id in registry.yaml, e.g. fangcun-base' },
+      },
+      required: ['project'],
+    },
+  },
+  {
+    name: 'planning_round_open',
+    description:
+      'Open the next v0.2 planning round if and only if the control plane nextAction is plan_round. '
+      + 'Internal control-plane endpoint used by the DSH plugin / a future UI; the agent must not use it to '
+      + 'invent rounds. It ensures the PlanningSession exists, refuses when a pack is missing / a user question '
+      + 'is waiting / the session is ready to confirm, and returns the open round plus the full session. '
+      + 'No model is called here.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id' },
+        focus: { type: 'string', description: 'Optional focus for this round (a user concern or blocking row)' },
+        round_id: { type: 'string', description: 'Optional explicit round id for tests/recovery' },
+        at: { type: 'string', description: 'Optional ISO timestamp (tests)' },
+      },
+      required: ['project'],
+    },
+  },
+  {
+    name: 'planning_round_submit',
+    description:
+      'Validate and apply one v0.2 planning round transaction. The control plane checks active round, baseRevision, '
+      + 'new evidence for any interpretation change, at most one user-question candidate, pack rules, and progress; '
+      + 'it rejects the whole transaction if any part fails. Writes the PlanningSession file; never changes '
+      + 'task cards. The DSH plugin exposes a model-facing wrapper for this endpoint; normal chat does not count '
+      + 'unless this transaction is accepted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id' },
+        round_id: { type: 'string', description: 'Id of the open round returned by planning_round_open' },
+        kind: { type: 'string', enum: ['plan', 'pack'], description: 'Round kind' },
+        base_revision: { type: 'integer', description: 'Brief revision the round was opened on' },
+        status: { type: 'string', enum: ['ok', 'needs_user', 'blocked', 'failed'], description: 'Worker-reported status' },
+        ops: {
+          type: 'array',
+          description: 'Brief operations; changing interpretation requires at least one new evidence key',
+          items: {
+            type: 'object',
+            additionalProperties: true,
+            properties: {
+              id: { type: 'string' },
+              kind: { type: 'string' },
+              text: { type: 'string' },
+              question: { type: 'string' },
+              answer: { type: 'string' },
+              evidence: { type: 'array', items: { type: 'string' } },
+              dependsOn: { type: 'array', items: { type: 'string' } },
+              reason: { type: 'string' },
+            },
+          },
+        },
+        user_question_candidates: {
+          type: 'array',
+          description: 'At most one candidate; more than one rejects the round',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              rowId: { type: 'string' },
+              question: { type: 'string' },
+            },
+          },
+        },
+        summary: { type: 'string', description: 'Optional short summary recorded with the round' },
+        at: { type: 'string', description: 'Optional ISO timestamp (tests)' },
+      },
+      required: ['project', 'round_id', 'kind', 'base_revision', 'status'],
     },
   },
   {
@@ -2127,6 +2215,40 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
      * 才返回**与方寸规划页同一份** `buildPlanTaskBook(mode=artifact)`；否则带原因停手。
      * 不派单、不写规划、不批准；DSH 插件拿到任务书只负责在宿主里开会话。
      */
+    // ── 规划控制面 v0.2（第二刀 A-1）──────────────────────────────────
+    // 方寸是控制面：会话文件、下一动作、回合开关、事务校验都在 planningSessions 里。
+    // 插件/界面只调这三个口；本层不调模型。
+    case 'planning_session_get': {
+      const result = planningSessions.getPlanningControlState(String((args && args.project) || ''))
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+    }
+
+    case 'planning_round_open': {
+      const result = planningSessions.openNextPlanningRound(String((args && args.project) || ''), {
+        ...(args && args.focus !== undefined ? { focus: String(args.focus) } : {}),
+        ...(args && args.round_id ? { roundId: String(args.round_id) } : {}),
+        ...(args && args.at ? { at: String(args.at) } : {}),
+      })
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+    }
+
+    case 'planning_round_submit': {
+      const submission: any = {
+        roundId: String((args && args.round_id) || ''),
+        kind: String((args && args.kind) || ''),
+        baseRevision: Number(args && args.base_revision),
+        status: args && args.status,
+        ops: args && Array.isArray(args.ops) ? args.ops : [],
+      }
+      if (args && Array.isArray(args.user_question_candidates)) {
+        submission.userQuestionCandidates = args.user_question_candidates
+      }
+      if (args && args.summary !== undefined) submission.summary = String(args.summary)
+      if (args && args.at !== undefined) submission.at = String(args.at)
+      const result = planningSessions.submitPlanningControlRound(String((args && args.project) || ''), submission)
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+    }
+
     case 'planning_taskbook': {
       const pid = String(args.project || '').trim()
       const fail = (error: string, extra: Record<string, any> = {}) => ({

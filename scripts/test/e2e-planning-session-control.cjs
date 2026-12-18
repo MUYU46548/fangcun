@@ -1,0 +1,177 @@
+#!/usr/bin/env node
+/**
+ * 规划控制面 v0.2 · A-1：会话持久层 + MCP 读写口（2026-12-18 · 卡 8fbab8ac）
+ *
+ * 改这层必须证明：
+ *   · 没有会话时 get 不编状态；open 才按方寸的 nextAction 建会话、开 plan 回合；
+ *   · open 只开 plan 回合，不绕过“没 pack / 等用户 / 待确认 / blocked”；
+ *   · 以 MCP 口提交的回合事务按第一刀状态机校验并落盘；错误基准拒绝、不改账本；
+ *   · 回合可以新增 open 的 wanted，方寸选出一个用户问题，下一次 open 被挡住；
+ *   · 会话文件真的落在 task-data/规划会话/<project>.json，重启读得回来。
+ *
+ * 运行（仓库根）：cd desktop && npm run build 后 node scripts/test/e2e-planning-session-control.cjs
+ */
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const Module = require('module')
+
+const REPO = path.resolve(__dirname, '../..')
+const DIST = path.join(REPO, 'desktop', 'dist', 'main')
+const STUB = path.join(__dirname, 'electron-stub.cjs')
+const origResolve = Module._resolveFilename
+Module._resolveFilename = function (request, ...args) {
+  if (request === 'electron') return STUB
+  return origResolve.call(this, request, ...args)
+}
+
+let pass = 0
+let fail = 0
+const failures = []
+function check(name, cond, detail = '') {
+  if (cond) { pass++; console.log(`PASS  ${name}`) }
+  else { fail++; failures.push(`${name}${detail ? ' :: ' + detail : ''}`); console.log(`FAIL  ${name}  → ${detail}`) }
+}
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-planning-session-'))
+const TASK = path.join(TMP, 'task-data')
+const PACK_DIR = path.join(TASK, '现状包')
+const SESSION_DIR = path.join(TASK, '规划会话')
+fs.mkdirSync(PACK_DIR, { recursive: true })
+fs.writeFileSync(path.join(PACK_DIR, 'demo.md'), '# 现状包 · demo\n\n> 生成于 2026-12-18 14:00\n\n- 当前状态：控制面做 A\n', 'utf8')
+fs.writeFileSync(path.join(PACK_DIR, 'question.md'), '# 现状包 · question\n\n> 生成于 2026-12-18 14:00\n\n- 还有一个想要没答\n', 'utf8')
+fs.writeFileSync(path.join(PACK_DIR, 'mismatch.md'), '# 现状包 · mismatch\n\n> 生成于 2026-12-18 14:00\n\n- 用来验基准版本过期\n', 'utf8')
+
+function call(tools, name, args) {
+  const out = tools.handleMCPToolCall(name, args)
+  const raw = String(out && out.content && out.content[0] && out.content[0].text || '')
+  let json = null
+  try { json = JSON.parse(raw) } catch { /* leave null */ }
+  return { out, raw, json }
+}
+
+try {
+  const data = require(path.join(DIST, 'data', 'index.js'))
+  data.setDataDir(TMP)
+  const tools = require(path.join(DIST, 'mcp', 'tools.js'))
+  const wg = require(path.join(DIST, 'mcp', 'writeGate.js'))
+
+  check('① 三个新 MCP 口都登记了', ['planning_session_get', 'planning_round_open', 'planning_round_submit']
+    .every((name) => tools.MCP_TOOLS.some((tool) => tool.name === name)))
+  check('①b get 是只读档，open/submit 是写档', wg.tierOf('planning_session_get') === 'read'
+    && wg.tierOf('planning_round_open') === 'write' && wg.tierOf('planning_round_submit') === 'write')
+
+  let r = call(tools, 'planning_session_get', { project: 'demo' })
+  check('② 没有会话时 get 说 exists=false，不编状态', r.json && r.json.ok === true && r.json.exists === false)
+  check('②b 没有会话时还没落文件', !fs.existsSync(path.join(SESSION_DIR, 'demo.json')))
+
+  r = call(tools, 'planning_round_open', { project: 'demo', focus: '第一轮只验控制面' })
+  check('③ 没有会话时 open 建会话并开第一个 plan 回合', r.json && r.json.ok === true && r.json.opened === true
+    && r.json.nextAction === 'await_round' && r.json.round && r.json.round.kind === 'plan', r.raw.slice(0, 300))
+  check('③b 回合带 baseRevision（brief 初始为 1）', r.json && r.json.round && r.json.round.baseRevision === 1)
+  check('③c 现状包摘要进了会话', r.json && r.json.session && r.json.session.pack
+    && /^sha256:[0-9a-f]{64}$/.test(String(r.json.session.pack.digest || '')), r.json && r.json.session && r.json.session.pack)
+  const round1 = r.json && r.json.round
+  const sessionFile = path.join(SESSION_DIR, 'demo.json')
+  check('③d 会话文件真的落在 task-data/规划会话 下', fs.existsSync(sessionFile))
+  const onDisk = JSON.parse(fs.readFileSync(sessionFile, 'utf8'))
+  check('③e 磁盘上 round 在、brief 仍是 1', onDisk.round && onDisk.round.id === round1.id && onDisk.brief.revision === 1)
+
+  r = call(tools, 'planning_session_get', { project: 'demo' })
+  check('④ open 后 get 读到 await_round 和当前回合', r.json && r.json.ok === true && r.json.exists === true
+    && r.json.nextAction === 'await_round' && r.json.round && r.json.round.id === round1.id)
+
+  // 用 MCP 口提交第一轮：新增一条有证据的 fact，走状态机接受
+  const submit1 = call(tools, 'planning_round_submit', {
+    project: 'demo',
+    round_id: round1.id,
+    kind: 'plan',
+    base_revision: 1,
+    status: 'ok',
+    ops: [{ id: 'f-1', kind: 'fact', text: '控制面先落 A-1', evidence: ['file:demo.md:1'] }],
+    summary: '第一条账本行',
+    at: '2026-12-18T15:00:00.000Z',
+  })
+  check('⑤ MCP 提交带新证据的回合被接受', submit1.json && submit1.json.accepted === true
+    && submit1.json.session && submit1.json.session.brief.revision === 2, submit1.raw.slice(0, 400))
+  check('⑤b 接受后下一步是 await_confirm', submit1.json && submit1.json.nextAction === 'await_confirm'
+    && submit1.json.canConfirm === true)
+  const after = JSON.parse(fs.readFileSync(sessionFile, 'utf8'))
+  check('⑤c 回合关闭并落盘', !after.round && after.brief && after.brief.revision === 2
+    && after.brief.rows.some((row) => row.id === 'f-1'))
+
+  r = call(tools, 'planning_round_open', { project: 'demo' })
+  check('⑥ await_confirm 时 open 不再开模型回合', r.json && r.json.ok === true && r.json.opened === false
+    && r.json.nextAction === 'await_confirm', r.raw.slice(0, 300))
+
+  // 错 baseRevision：拒绝，不改账本
+  const noPack = call(tools, 'planning_round_open', { project: 'nopack' })
+  check('⑦ 没现状包时 open 停在 refresh_pack，不开回合', noPack.json && noPack.json.ok === true
+    && noPack.json.opened === false && noPack.json.nextAction === 'refresh_pack'
+    && /现状包/.test(String(noPack.json.error || '')), noPack.raw.slice(0, 300))
+
+  // 开一个带用户问题的项目：回合里新增 open 的 want，方寸选出一个问题；下一次 open 被挡
+  const qOpen = call(tools, 'planning_round_open', { project: 'question' })
+  const qRound = qOpen.json && qOpen.json.round
+  const qSubmit = call(tools, 'planning_round_submit', {
+    project: 'question',
+    round_id: qRound && qRound.id,
+    kind: 'plan',
+    base_revision: 1,
+    status: 'ok',
+    ops: [
+      { id: 'w-1', kind: 'want', text: '先做界面还是控制面？', question: '先做界面还是控制面？' },
+      { id: 'f-ok', kind: 'fact', text: '有一个可核事实', evidence: ['file:question.md:1'] },
+    ],
+    at: '2026-12-18T15:01:00.000Z',
+  })
+  check('⑧ 回合里新增的想会被方寸标成等待用户', qSubmit.json && qSubmit.json.accepted === true
+    && qSubmit.json.nextAction === 'ask_user' && qSubmit.json.selectedQuestion
+    && qSubmit.json.selectedQuestion.rowId === 'w-1', qSubmit.raw.slice(0, 400))
+  const qAgain = call(tools, 'planning_round_open', { project: 'question' })
+  check('⑧b ask_user 时 open 被挡，不给模型再开一回合', qAgain.json && qAgain.json.opened === false
+    && qAgain.json.nextAction === 'ask_user' && /用户问题/.test(String(qAgain.json.error || '')), qAgain.raw.slice(0, 300))
+
+  // 错 baseRevision 的回合事务：拒绝并关闭，已有账本不动
+  const mOpen = call(tools, 'planning_round_open', { project: 'mismatch' })
+  const mRound = mOpen.json && mOpen.json.round
+  const mismatch = call(tools, 'planning_round_submit', {
+    project: 'mismatch',
+    round_id: mRound && mRound.id,
+    kind: 'plan',
+    base_revision: 99,
+    status: 'ok',
+    ops: [{ id: 'f-bad', kind: 'fact', text: '不该落地', evidence: ['file:mismatch.md:1'] }],
+  })
+  check('⑨ 错 base_revision 被拒，回合关闭', mismatch.json && mismatch.json.accepted === false
+    && /过期/.test(String((mismatch.json.errors || []).join(' '))) && mismatch.json.session && !mismatch.json.session.round,
+    mismatch.raw.slice(0, 300))
+  const mDisk = JSON.parse(fs.readFileSync(path.join(SESSION_DIR, 'mismatch.json'), 'utf8'))
+  check('⑨b 错 base_revision 没有把那段 op 写进账本', mDisk.brief.revision === 1
+    && !mDisk.brief.rows.some((row) => row.id === 'f-bad'))
+
+  // 已关闭回合再提交：拒绝，不会复活旧回合
+  const stale = call(tools, 'planning_round_submit', {
+    project: 'demo', round_id: round1.id, kind: 'plan', base_revision: 2, status: 'ok', ops: [],
+  })
+  check('⑩ 已关闭回合再提交被拒（不会复活旧回合）', stale.json && stale.json.accepted === false
+    && stale.json.session && !stale.json.session.round)
+
+  // 缺参数
+  r = call(tools, 'planning_session_get', {})
+  check('⑪ project 缺失明确报错', r.json && r.json.ok === false && /project/.test(String(r.json.error || '')))
+} catch (error) {
+  fail++
+  failures.push('exception: ' + (error && error.stack || error))
+  console.error('FAIL  exception →', error && error.stack || error)
+}
+
+try { fs.rmSync(TMP, { recursive: true, force: true }) } catch { /* ignore */ }
+
+console.log('')
+if (failures.length) {
+  console.log('失败明细：')
+  failures.forEach((item) => console.log('  · ' + item))
+}
+console.log(`RESULT ${pass} / ${pass + fail}`)
+process.exit(fail === 0 ? 0 : 1)

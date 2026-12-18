@@ -1,0 +1,330 @@
+/**
+ * 规划控制面的持久层（2026-12-18 · 第二刀 A-1）
+ *
+ * 第一刀的状态机在 `desktop/src/shared/planningControl.ts`，只算状态、不落盘。
+ * 这里把一次 PlanningSession 写到 `task-data/规划会话/<project>.json`，并给
+ * MCP 工具（以及 DSH 插件）四个稳定入口：
+ *   · 读当前状态（planning_session_get）；
+ *   · 需要时创建会话（ensure，由 open 内部调用）；
+ *   · 按方寸的 nextAction 开下一个回合（planning_round_open）；
+ *   · 校验并接收回合事务（planning_round_submit）。
+ *
+ * 边界：
+ *   · 方寸是控制面：状态、是否开回合、接不接受事务都在这里算；插件不能自己拍板。
+ *   · 不调模型、不写 UI、不带模型 key；所有具体模型工作都在 DSH 会话里。
+ *   · 现状包用已有的 `task-data/现状包/<project>.md`；本层只取它的 sha256 做 digest，
+ *     没有就返回 pack=null，让状态机停在 refresh_pack。
+ *   · 当前版本还没有接“证据口真核验”（knownEvidence）；这一层不伪造通过，
+ *     只是先让控制流与回合事务可以真实落盘。证据核验接上之前，这一步不算完整。
+ */
+import * as fs from 'fs'
+import * as path from 'path'
+import { createHash } from 'crypto'
+import { atomicWrite, getTaskDir } from './index'
+import {
+  createPlanningSession,
+  evaluatePlanningBrief,
+  nextPlanningAction,
+  openPlanningRound,
+  selectUserQuestion,
+  submitPlanningRound,
+} from '../../shared/planningControl'
+import type {
+  PlanningNextAction,
+  PlanningPack,
+  PlanningRound,
+  PlanningRoundSubmission,
+  PlanningSession,
+  PlanningSessionState,
+  RoundSubmitOutcome,
+  SelectedUserQuestion,
+  BriefRow,
+} from '../../shared/planningControl'
+
+const SESSION_DIR = '规划会话'
+const PACK_DIR = '现状包'
+
+/** 文件名只换掉路径分隔符等危险字符；project id 本身原样写进 JSON。 */
+function safePart(raw: string): string {
+  return String(raw || '').trim().replace(/[\\/:*?"<>|]/g, '_')
+}
+
+/** 唯一真身文件。数据根变化时这里也跟着变（getTaskDir 每次读取）。 */
+export function planningSessionFilePath(project: string): string {
+  return path.join(getTaskDir(), SESSION_DIR, `${safePart(project)}.json`)
+}
+
+function packFileOf(project: string): string {
+  return path.join(getTaskDir(), PACK_DIR, `${safePart(project)}.md`)
+}
+
+function sha256(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex')
+}
+
+function currentPack(project: string): PlanningPack | null {
+  const file = packFileOf(project)
+  try {
+    if (!fs.existsSync(file)) return null
+    const text = fs.readFileSync(file, 'utf8')
+    const m = />\s*生成于\s*([0-9-]{10}\s+[0-9:]+)/.exec(text)
+    return {
+      digest: `sha256:${sha256(text)}`,
+      path: `task-data/${PACK_DIR}/${safePart(project)}.md`,
+      ...(m ? { generatedAt: m[1].trim() } : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+export interface PlanningSessionLoadResult {
+  ok: boolean
+  exists: boolean
+  file: string
+  session?: PlanningSession
+  error?: string
+}
+
+/** 只读。没有文件就是 exists=false；文件存在但读不出就是 ok=false（不把它当“没有”）。 */
+export function readPlanningControlSession(project: string): PlanningSessionLoadResult {
+  const pid = String(project || '').trim()
+  const file = planningSessionFilePath(pid)
+  if (!pid) return { ok: false, exists: false, file, error: 'project 必填（方寸项目 id）' }
+  if (!fs.existsSync(file)) return { ok: true, exists: false, file }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (!parsed || parsed.project !== pid || !parsed.brief || !Array.isArray(parsed.brief.rows)) {
+      return { ok: false, exists: true, file, error: '规划会话文件形状不对（不是有效 PlanningSession）' }
+    }
+    return { ok: true, exists: true, file, session: parsed as PlanningSession }
+  } catch (e: any) {
+    return { ok: false, exists: true, file, error: '规划会话文件读不出：' + String((e && e.message) || e) }
+  }
+}
+
+function writePlanningControlSession(project: string, session: PlanningSession): string {
+  const file = planningSessionFilePath(project)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  atomicWrite(file, JSON.stringify(session, null, 2) + '\n')
+  return file
+}
+
+export interface EnsurePlanningSessionResult {
+  ok: boolean
+  created: boolean
+  file: string
+  session?: PlanningSession
+  error?: string
+  packPresent?: boolean
+}
+
+/** 确保有会话：没有就用当前现状包建；有就原样返回。读不出/坏了就报错，不覆盖。 */
+export function ensurePlanningControlSession(project: string, at?: string): EnsurePlanningSessionResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, created: false, file: '', error: 'project 必填（方寸项目 id）' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok) return { ok: false, created: false, file: loaded.file, error: loaded.error }
+  if (loaded.exists && loaded.session) {
+    return { ok: true, created: false, file: loaded.file, session: loaded.session, packPresent: !!loaded.session.pack }
+  }
+  const pack = currentPack(pid)
+  const session = createPlanningSession({
+    id: `planning-${safePart(pid)}`,
+    project: pid,
+    pack,
+    at: at || new Date().toISOString(),
+  })
+  try {
+    const file = writePlanningControlSession(pid, session)
+    return { ok: true, created: true, file, session, packPresent: !!pack }
+  } catch (e: any) {
+    return { ok: false, created: false, file: loaded.file, error: '落规划会话失败：' + String((e && e.message) || e) }
+  }
+}
+
+export interface PlanningControlState {
+  ok: boolean
+  exists: boolean
+  project: string
+  file: string
+  sessionState?: PlanningSessionState
+  nextAction?: PlanningNextAction
+  round?: PlanningRound | null
+  briefRevision?: number
+  canConfirm?: boolean
+  openWants?: number
+  blocking?: number
+  selectedQuestion?: SelectedUserQuestion | null
+  session?: PlanningSession
+  error?: string
+}
+
+function stateOf(session: PlanningSession, project: string, file: string): PlanningControlState {
+  const evaluation = evaluatePlanningBrief(session)
+  return {
+    ok: true,
+    exists: true,
+    project,
+    file,
+    sessionState: session.state,
+    nextAction: nextPlanningAction(session),
+    round: session.round,
+    briefRevision: session.brief.revision,
+    canConfirm: evaluation.canConfirm,
+    openWants: evaluation.openWants.length,
+    blocking: evaluation.blocking.length,
+    selectedQuestion: selectUserQuestion(session),
+    session,
+  }
+}
+
+/** 只读的当前状态；不创建会话。 */
+export function getPlanningControlState(project: string): PlanningControlState {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, exists: false, project: '', file: '', error: 'project 必填（方寸项目 id）' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok) return { ok: false, exists: loaded.exists, project: pid, file: loaded.file, error: loaded.error }
+  if (!loaded.exists || !loaded.session) return { ok: true, exists: false, project: pid, file: loaded.file }
+  return stateOf(loaded.session, pid, loaded.file)
+}
+
+export interface OpenPlanningRoundResult {
+  ok: boolean
+  opened: boolean
+  project: string
+  file: string
+  nextAction?: PlanningNextAction
+  round?: PlanningRound | null
+  selectedQuestion?: SelectedUserQuestion | null
+  session?: PlanningSession
+  error?: string
+}
+
+export interface OpenPlanningRoundOptions {
+  /** 这一轮只想先解决什么（用户关注点/阻塞行/门禁题） */
+  focus?: string
+  /** 不传就生成唯一 id；测试与插件可以指定。 */
+  roundId?: string
+  at?: string
+}
+
+/**
+ * 按方寸算出的 nextAction 开下一个回合。
+ * 只开 plan 回合；没有现状包、需要用户回答、可以确认、blocked 等都不开。
+ * 不代替用户回答、不代替用户确认，也不在方寸里偷偷跑模型。
+ */
+export function openNextPlanningRound(project: string, opts: OpenPlanningRoundOptions = {}): OpenPlanningRoundResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, opened: false, project: '', file: '', error: 'project 必填（方寸项目 id）' }
+  const ensured = ensurePlanningControlSession(pid, opts.at)
+  if (!ensured.ok || !ensured.session) {
+    return { ok: false, opened: false, project: pid, file: ensured.file || '', error: ensured.error || '建不了规划会话' }
+  }
+  const session = ensured.session
+  const action = nextPlanningAction(session)
+  const common: OpenPlanningRoundResult = {
+    ok: true,
+    opened: false,
+    project: pid,
+    file: ensured.file,
+    nextAction: action,
+    round: session.round,
+    selectedQuestion: selectUserQuestion(session),
+    session,
+  }
+  if (action !== 'plan_round') {
+    if (action === 'refresh_pack') common.error = '现状包不存在：先刷新现状包，再开规划回合'
+    else if (action === 'ask_user') common.error = '有用户问题要先回答，才开下一回合'
+    else if (action === 'await_confirm') common.error = '已经到“确认”这一步，不再开模型回合'
+    else if (action === 'blocked') common.error = session.blockedReason || '规划会话已被阻塞'
+    return common
+  }
+  const rid = String(opts.roundId || '').trim()
+    || `round-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  const outcome = openPlanningRound(session, {
+    id: rid,
+    kind: 'plan',
+    ...(opts.focus ? { focus: String(opts.focus) } : {}),
+    ...(opts.at ? { at: String(opts.at) } : {}),
+  })
+  if (!outcome.ok) {
+    return { ...common, ok: false, opened: false, nextAction: outcome.nextAction, error: outcome.errors.join('；') }
+  }
+  const file = writePlanningControlSession(pid, outcome.session)
+  return {
+    ...common,
+    opened: true,
+    file,
+    round: outcome.session.round,
+    nextAction: outcome.nextAction,
+    session: outcome.session,
+  }
+}
+
+export interface SubmitPlanningRoundResult extends RoundSubmitOutcome {
+  project: string
+  file: string
+  selectedQuestion?: SelectedUserQuestion | null
+  canConfirm?: boolean
+  error?: string
+}
+
+/** 校验并接收回合事务；只有状态机真的处理了才落盘（结构错误不改文件）。 */
+export function submitPlanningControlRound(
+  project: string,
+  submission: PlanningRoundSubmission,
+): SubmitPlanningRoundResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, accepted: false, errors: ['project 必填（方寸项目 id）'], project: '', file: '', session: null as any, nextAction: 'blocked' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok || !loaded.exists || !loaded.session) {
+    return {
+      ok: false, accepted: false, errors: [loaded.error || '还没有这个项目的规划会话'],
+      project: pid, file: loaded.file, session: null as any, nextAction: 'blocked',
+    }
+  }
+  const before = loaded.session
+  const outcome = submitPlanningRound(before, submission)
+  let file = loaded.file
+  if (outcome.session !== before) {
+    try {
+      file = writePlanningControlSession(pid, outcome.session)
+    } catch (e: any) {
+      return {
+        ...outcome,
+        ok: false,
+        accepted: false,
+        errors: [...outcome.errors, '落盘失败：' + String((e && e.message) || e)],
+        project: pid,
+        file,
+      }
+    }
+  }
+  const evaluation = evaluatePlanningBrief(outcome.session)
+  return {
+    ...outcome,
+    project: pid,
+    file,
+    selectedQuestion: selectUserQuestion(outcome.session),
+    canConfirm: evaluation.canConfirm,
+  }
+}
+
+/** 给调试/测试读：当前已持久化的回合整体（null 表示没有会话）。 */
+export function readStoredPlanningSession(project: string): PlanningSession | null {
+  const loaded = readPlanningControlSession(project)
+  return loaded.ok && loaded.exists ? loaded.session || null : null
+}
+
+/** 供测试/诊断使用：当前会话的账本行副本。 */
+export function readStoredBriefRows(project: string): BriefRow[] {
+  return readStoredPlanningSession(project)?.brief.rows || []
+}
+
+/** 给调试/测试用：当前会话的 nextAction（不创建）。 */
+export function readStoredNextAction(project: string): PlanningNextAction | null {
+  const loaded = readPlanningControlSession(project)
+  if (!loaded.ok || !loaded.exists || !loaded.session) return null
+  return nextPlanningAction(loaded.session)
+}
