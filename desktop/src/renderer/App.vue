@@ -975,6 +975,7 @@ import { renderBody } from './markdown'
 import { readUiPref, saveUiPref } from './prefs'
 // 「已取消」列的开关与终态口径（2026-11-24 K2）：判定只此一份，别处 import
 import { CANCEL_STATUS, isClosedStatus } from '../shared/cancelColumn'
+import { isFrozenTask } from '../shared/frozen'
 // 2026-11-28：问卷「待答」口径只有一份（`shared/deckGroups.isPendingDeck`）。
 // 这里原来自己写 `!approved && total > 0`，漏了 voided / replacedBy / archived ——
 // 一卷已被作废的问卷让顶栏「问卷 1」挂了一整天（暮雨：「都没问卷了还显示一个 1」）。
@@ -5686,6 +5687,7 @@ async function copyTaskTitle(t: Task) {
 async function buildTaskDispatch(t: Task): Promise<
   { ok: true; text: string; clarify: string } | { ok: false; error: string }
 > {
+  if (isFrozenTask(t)) return { ok: false, error: '这张卡已冻结（标签 冻结）—— 先解冻（去掉标签）再派' }
   const key = normProject((t as any).project)
   const proj: any = (projects.value as any[]).find((p) => p && p.id === key)
   // 2026-11-09（S3=B）：派工单也在澄清闸里。卡上没写 `澄清: <卷>` = 不许派；

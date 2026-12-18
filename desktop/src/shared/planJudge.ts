@@ -15,11 +15,15 @@
  * 这里不写任何文件、不读盘：调用方（planning.ts）喂卡进来。
  */
 
+import { isFrozenTask } from './frozen'
+
 export interface PlanJudgeCard {
   id: string
   title: string
   status: string
   priority: string
+  /** 标签（冻结判定只认保留标签 `冻结`；见 shared/frozen.ts） */
+  tags?: string[]
   /** 原始更新时间（ISO 或时间戳字符串） */
   updated: string
   /** 原始创建时间 */
@@ -149,7 +153,8 @@ export function computePlanJudge(cards: readonly PlanJudgeCard[], opts: PlanJudg
   const nowMs = (opts.now ? opts.now.getTime() : Date.now())
   const staleDays = Math.max(1, Math.floor(opts.staleDays || 30))
   const top = Math.max(1, Math.floor(opts.top || 10))
-  const open = cards.filter((c) => isOpenStatus(c.status))
+  // 冻结卡留在看板/搜索里，但不算“可执行未结”：不进该砍/候选/拖最久。
+  const open = cards.filter((c) => isOpenStatus(c.status) && !isFrozenTask(c))
 
   const titleCount = new Map<string, number>()
   for (const c of open) {
@@ -248,6 +253,8 @@ export function computeConvergence(cards: readonly PlanJudgeCard[], opts: Conver
   const openRows: { id: string; title: string; updatedMs: number | null; createdMs: number | null }[] = []
 
   for (const c of cards) {
+    // 冻结不是完成/取消，也不是“关闭”：四条账都不计它，免得解冻后假装净减。
+    if (isFrozenTask(c)) continue
     const updatedMs = parseJudgeTime(c.updated)
     const createdMs = parseJudgeTime(c.created)
     const openNow = isOpenStatus(c.status)

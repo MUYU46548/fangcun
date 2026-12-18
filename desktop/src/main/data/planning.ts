@@ -32,6 +32,7 @@ import {
   computePlanJudge, computeConvergence, extractPlanCriteria,
   type PlanJudgeCard, type PlanJudgeResult, type ConvergenceResult,
 } from '../../shared/planJudge'
+import { isFrozenTask } from '../../shared/frozen'
 
 export interface PlanningJudge {
   kind: string
@@ -669,6 +670,8 @@ export function readCurrentBuild(project: string): PlanningCurrentTask {
         return Array.isArray(raw) ? raw : [raw]
       })()
       if (!projects.some((x) => String(x || '').trim() === pid)) continue
+      // 冻结卡不是“当前施工卡”：不能占住“项目只许一张在途施工卡”的位置。
+      if (isFrozenTask(t)) continue
       if (String(t.body || '').indexOf(marker) < 0) continue
       const status = String((t.fm as any).status || '')
       if (!isOpenTaskStatus(status)) continue
@@ -977,6 +980,8 @@ function readCards(project: string): PlanningCards {
       const raw = (t.fm as any).project
       const projects = Array.isArray(raw) ? raw : [raw]
       if (!projects.some((x) => String(x || '').trim() === project)) continue
+      // 冻结卡不改原状态，但不算“未结/任务总数”——否则看板冻了，规划页仍把它当活卡。
+      if (isFrozenTask(t)) continue
       const rawTags = (t.fm as any).tags
       out.push({
         id: String(t.id || ''),
@@ -1022,6 +1027,9 @@ function readJudgeCards(project: string): PlanJudgeCard[] {
         title: String(fm.title || t.id || ''),
         status: String(fm.status || ''),
         priority: String(fm.priority || ''),
+        tags: Array.isArray(fm.tags)
+          ? fm.tags.map((x: any) => String(x || '').trim()).filter(Boolean)
+          : String(fm.tags || '').split(/[,，\s]+/).map((x: string) => x.trim()).filter(Boolean),
         updated: String(fm.updated ?? ''),
         created: String(fm.created ?? ''),
         criteria: extractPlanCriteria(t.body),

@@ -103,6 +103,11 @@ _CLOSED_STATUSES = frozenset({"完成", "驳回", "已取消"})
 #: 因为 write_task_file 是全站唯一落盘点，硬拦会让批量导入半途中止、留一堆半成品。
 STATUS_ALIASES = {"已完成": "完成", "待处理": "待办"}
 
+#: 冻结标记（2026-12-19 · 卡 34e81be1 / 4602a38b）：保留标签 `冻结`，不是第九个状态。
+#: 与 desktop/src/shared/frozen.ts 同口径：保留原状态与正文；不计可执行未结、不进派单；
+#: 移出标签即解冻。调用方用 `is_frozen_task(d)` 过滤，别改 `load_tasks` 的全局返回（搜索仍要能搜到）。
+FROZEN_TAG = "冻结"
+
 
 def normalize_status(status):
     """已知误写 → 合法值；其余（含合法值与空值）原样返回。"""
@@ -883,6 +888,26 @@ def _as_list(v):
         s = v.strip()
         return [s] if s else []
     return [v]
+
+
+def is_frozen_task(d):
+    """任务卡是否带保留标签 `冻结`（与 TS `shared/frozen.ts#isFrozenTask` 同口径）。"""
+    if not isinstance(d, dict):
+        return False
+    raws = [d.get("标签"), d.get("tags")]
+    fm = d.get("fm")
+    if isinstance(fm, dict):
+        raws.extend([fm.get("tags"), fm.get("标签")])
+    for raw in raws:
+        if raw is None:
+            continue
+        if isinstance(raw, str):
+            items = [x.strip() for x in re.split(r"[,，\s]+", raw) if x.strip()]
+        else:
+            items = [str(x).strip() for x in _as_list(raw)]
+        if FROZEN_TAG in items:
+            return True
+    return False
 
 
 def _join_block_scalar(indicator, lines):
@@ -3719,7 +3744,7 @@ def build_project_brief(project_id):
         lines.append("（未找到立项契约.md——契约主线未落地，先看仓库 README）")
 
     # ── 在途任务（活跃区，按状态分组）──
-    tasks = load_tasks(pid, "active")
+    tasks = [t for t in load_tasks(pid, "active") if not is_frozen_task(t)]
     lines.append("")
     lines.append(f"## 在途任务（活跃 {len(tasks)} 张）")
     if tasks:
@@ -3902,7 +3927,7 @@ def build_arch_profile(project_id):
         lines.append("（未找到立项契约.md——契约主线未落地）")
 
     # ── 任务分布 ──
-    tasks = load_tasks(pid, "active")
+    tasks = [t for t in load_tasks(pid, "active") if not is_frozen_task(t)]
     lines += ["", f"## 任务分布（活跃 {len(tasks)} 张）"]
     if tasks:
         for st in ("进行中", "待验收", "待办", "待审批", "草稿"):
@@ -4433,6 +4458,8 @@ def dispatch_task(tid, launch=True, force=False, dry_run=False, agent=None):
     if err:
         return False, err, None
     d, fn = info["d"], info["fn"]
+    if is_frozen_task(d):
+        return False, "这张卡已冻结（标签 冻结）—— 先解冻（去掉标签）再派", None
     # 体检一次列全（卡 007）：block 恒拦；forceable 只有 --force 才放行；warn 永远只提醒
     pre = _dispatch_precheck(d, tid, force)
     hard = list(pre["block"]) + ([] if force else list(pre["forceable"]))
@@ -5542,6 +5569,8 @@ def scan_project_status(p):
 
     # --- 任务关联 ---
     for t in load_tasks(project=pid, view="active"):
+        if is_frozen_task(t):
+            continue
         s["tasks"]["total"] += 1
         st = t.get("状态", "")
         tid = t.get("id", "")
@@ -5665,6 +5694,8 @@ def find_timeout_tasks(threshold_hours=24):
     """查找进行中但超过 threshold_hours 未回写的任务。"""
     timeouts = []
     for t in load_tasks(view="active"):
+        if is_frozen_task(t):
+            continue
         if t.get("状态") != "进行中":
             continue
         dispatched = t.get("派活时间")
@@ -6513,6 +6544,7 @@ def _batch_status(tasks_in_batch):
 def aggregate_roadmap(project_id=None):
     """从任务文件聚合路线图。返回结构化 dict。"""
     tasks = load_tasks(view="active")
+    tasks = [t for t in tasks if not is_frozen_task(t)]
     
     # 按项目分组
     projects_map = {}
@@ -6802,6 +6834,8 @@ def mcp_list_tasks(params):
     if tid:
         return mcp_get_task(p)
     tasks = load_tasks(p.get("project") or None, p.get("view") or "active")
+    if not p.get("include_frozen"):
+        tasks = [t for t in tasks if not is_frozen_task(t)]
     if p.get("status"):
         tasks = [t for t in tasks if t.get("状态") == p["status"]]
     if p.get("tag"):
@@ -7147,6 +7181,7 @@ MCP_TOOLS = [
          "status": {"type": "string", "description": "任务状态，如 待办/进行中/待验收/完成"},
          "project": {"type": "string", "description": "项目 id"},
          "tag": {"type": "string", "description": "标签"},
+         "include_frozen": {"type": "boolean", "description": "是否包含冻结卡（标签 冻结）；默认 false"},
          "limit": {"type": "integer", "description": "最大返回数，默认 50"}}}},
     {"name": "get_task", "description": "获取单个任务的完整信息（含方案进度）",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "description": "任务 id"}}}},

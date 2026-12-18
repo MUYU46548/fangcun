@@ -24,6 +24,7 @@ import { gitFactsOfProject } from '../services/gitFacts'
 // ⚠ 「在制上限」那道闸 2026-11-29 暮雨否掉并撤回 —— 进行中几张是工作习惯，产品不该硬拦。
 import { interrogationGate, closureGate, planInterrogationGate, PLAN_INTERROGATION_BRIEF, inquiryGate, INQUIRY_BRIEF, isPlanningCard } from '../../shared/interrogation'
 import { isPlanMemo, planMemoStatusOf } from '../../shared/planMemo'
+import { isFrozenTask } from '../../shared/frozen'
 // 2026-12-06（P26）：交付前结论卡（默认关；只有 reviewVerdictProjects 点名的项目才要求）
 import { reviewGate, verdictIdOf, REVIEW_VERDICT_TYPE } from '../../shared/reviewVerdict'
 import { recordRead, readStats } from './usage'
@@ -244,6 +245,7 @@ export const MCP_TOOLS: MCPTool[] = [
         project: { type: 'string', description: 'Filter by project ID' },
         status: { type: 'string', description: 'Filter by status' },
         include_memos: { type: 'boolean', description: 'Also include plan-memos (type=plan-memo). Default false — they are not tasks; their task status is historical. When included they carry memo_status.' },
+        include_frozen: { type: 'boolean', description: 'Also include frozen cards (tag 冻结). Default false — frozen cards are visible via search/card and excluded from executable open lists.' },
       },
     },
   },
@@ -1494,6 +1496,11 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       if (view !== 'trash' && args.include_memos !== true) {
         result = result.filter((t: any) => !isPlanMemo(t))
       }
+      // 冻结 = 保留标签 `冻结`（shared/frozen.ts）：默认不进“未结任务列表”，
+      // 要查冻结卡走 search_tasks / get_task，或显式 include_frozen=true。
+      if (view !== 'trash' && args.include_frozen !== true) {
+        result = result.filter((t: any) => !isFrozenTask(t))
+      }
       // 取字段：任务有 fm 包裹，回收站条目是扁平的 —— 两种形状一起认
       const val = (t: any, k: string) => (t && t.fm && t.fm[k] !== undefined) ? t.fm[k] : t[k]
       if (args.project) {
@@ -1517,6 +1524,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
           id: t.id, title: val(t, 'title'), status: val(t, 'status'), project: val(t, 'project'),
           // 返工卡：列表里就标出来，agent 不用先 get_task 才知道它是被打回的
           rework: rw.is_rework, reject_reason: rw.reason,
+          ...(isFrozenTask(t) ? { frozen: true } : {}),
           // 2026-12-05：规划备忘带出真正的阅读状态（任务状态对它没意义）
           is_memo: memo,
           ...(memo ? { memo_status: planMemoStatusOf(t.fm || t) } : {}),

@@ -139,6 +139,12 @@ def collect_cards():
         st = str(d.get("状态") or "").strip()
         if st in DONE_STATUSES:
             continue
+        # 冻结（保留标签 `冻结`）不是完成/取消，但不算“未完成待办”——保留原卡，移标签即解冻。
+        tags = d.get("标签") or []
+        if isinstance(tags, str):
+            tags = [x.strip() for x in re.split(r"[,，\s]+", tags) if x.strip()]
+        if any(str(x).strip() == "冻结" for x in tags):
+            continue
         p = d.get("项目")
         pid = (p[0] if isinstance(p, list) and p else (str(p) if p else "")) or "(未归属)"
         tid = str(d.get("id") or os.path.basename(f)[:-3])

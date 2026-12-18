@@ -28,6 +28,7 @@ import { getBlockerChains } from '../data/tasks'
 import { loadFlags } from './blockFlags'
 // 2026-12-06：任务书里的「阻塞」段是纯逻辑（shared），取数在这里
 import { buildBlockerBrief, extractDependencies, type InferredDependency } from '../../shared/blockerBrief'
+import { isFrozenTask } from '../../shared/frozen'
 import { loadDecisions } from '../data/decisions'
 import { buildProjectAlias, decisionMatchesProject } from '../../shared/decisionScope'
 import { getPolicy } from './policies'
@@ -322,7 +323,8 @@ function blockerBriefLines(pid: string, cards: any[]): string[] {
 
   const nextCardOf = (targetId: string) => {
     const rows = active.filter((t) => asList(t?.fm?.project).includes(String(targetId))
-      && !BLOCKER_CLOSED.has(String(t?.fm?.status || '')))
+      && !BLOCKER_CLOSED.has(String(t?.fm?.status || ''))
+      && !isFrozenTask(t))
     rows.sort((a, b) => blockerStatusRank(a) - blockerStatusRank(b)
       || prioRank(a?.fm?.priority) - prioRank(b?.fm?.priority))
     const t = rows[0]
@@ -650,7 +652,7 @@ export function buildContextPack(
   const open = tasks
     .filter((t: any) => {
       const s = String(t?.fm?.status || '')
-      return s !== '完成' && s !== '驳回'
+      return s !== '完成' && s !== '驳回' && !isFrozenTask(t)
     })
     .sort((a: any, b: any) => prioRank(a?.fm?.priority) - prioRank(b?.fm?.priority))
   out.push(`## 5. 还没做完的卡（${open.length} 张${tasks.length !== open.length ? `，另有 ${tasks.length - open.length} 张已完成` : ''}）`)

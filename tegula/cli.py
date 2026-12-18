@@ -50,6 +50,8 @@ from tegula.core import (
     DISPATCH_PLAN_MAX, _dispatch_precheck,
     # 开工拷问（2026-11-28）：CLI 回写也要过同一套 5 答闸，不能只卡 DSH 那条路。
     interrogation_check,
+    # 冻结（2026-12-19）：保留标签 `冻结` = 不派单、不进下一步；保留原卡，移标签即解冻。
+    is_frozen_task,
     # 收工闸（2026-11-29）：回写「待验收」必须有结果记录 + 可查证据。
     closure_check,
     _rules_path, load_rules, save_rules, _plan_all_checked, evaluate_rules,
@@ -806,6 +808,8 @@ def _pick_next(active, project=None, include_claimed=False):
     cands = []
     now = time.time()
     for t in active:
+        if is_frozen_task(t):
+            continue
         # 2026-11-21 暮雨：驳回卡不需要先退回待办 —— AI 直接读驳回卡开工，
         # 少一次搬运、也少一次“退回后没人看”。返工判定与理由在下面照常输出。
         if str(t.get("状态") or "").strip() not in ("待办", "进行中", "驳回"):
@@ -1726,6 +1730,7 @@ _MCP_TOOLS_LOCAL = [
          "status": {"type": "string", "description": "任务状态，如 待办/进行中/待验收/完成"},
          "project": {"type": "string", "description": "项目 id，如 fangcun-base"},
          "tag": {"type": "string", "description": "标签名"},
+         "include_frozen": {"type": "boolean", "description": "是否包含冻结卡（标签 冻结）；默认 false"},
          "view": {"type": "string", "description": "active(默认)/archive/trash"}},
          "required": []}},
     {"name": "get_task", "description": "按 id 获取任务详情",
