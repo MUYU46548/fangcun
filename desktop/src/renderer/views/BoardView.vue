@@ -15,7 +15,7 @@
     `src/renderer/components/`（`check-ui-base` 守着），views/ 下写的 utility 不会生成 CSS。
 -->
 <template>
-  <main id="board" :class="boardClass">
+  <BoardShell :class="boardClass">
     <!-- 列表视图（多视图第 1 项）。与列视图**共用** columns / collapsedGroups / 拖拽处理：
          拖一行到某个分区里 = 改成该状态，和拖到列里是同一件事。 -->
     <div v-if="boardView === 'list'" class="board-list">
@@ -30,13 +30,13 @@
         @contextmenu="openColumnMenu($event, col.key)"
       >
         <div class="blgrp-head">
-          <button class="lpill" :title="groupCollapsed(col.key) ? '点击展开' : '点击折叠'"
+          <Button variant="ghost" size="sm" class="lpill" :title="groupCollapsed(col.key) ? '点击展开' : '点击折叠'"
             @click="toggleGroup(col.key)">
             <span class="chev" :class="{ open: !groupCollapsed(col.key) }"></span>
             <span class="gdot" :class="'gdot-' + statusClass(col.key)"></span>
             <span class="glabel">{{ col.label }}</span>
             <span class="gn">{{ col.tasks.length }}</span>
-          </button>
+          </Button>
           <span class="f1"></span>
           <!-- 分区头整组勾选（2026-10-25 第 11 条），与列视图同一套逻辑 -->
           <label v-if="batchMode && col.tasks.length" class="grp-chk"
@@ -49,7 +49,7 @@
           </label>
         </div>
         <TaskCardMenu v-for="t in col.tasks" :key="'blr-' + t.id" :task="t" @pick="onCardMenuPick">
-          <div
+          <Card
             v-show="!groupCollapsed(col.key)"
             class="brow"
             :class="{
@@ -84,13 +84,15 @@
             <!-- 状态徽章同列视图的规矩：分区已经说明了状态就不重复占宽 -->
             <span v-if="groupMode !== 'status'" class="st" :class="'st-' + statusClass(t.status)">{{ t.status }}</span>
             <span v-if="t.archived" class="src-badge" title="归档任务">📦</span>
+            <Badge v-if="isFrozenTask(t)" variant="neutral" class="src-badge"
+              title="已冻结（标签 冻结）：保留原卡；不派单、不计可执行未结；去掉标签即解冻">冻结</Badge>
             <span class="card-meta">
               <span v-if="cardDate(t).text" class="card-date"
                 :class="{ over: cardDate(t).over, dim: cardDate(t).kind === 'updated' }"
                 :title="cardDate(t).kind === 'due' ? '截止日' : '最后更新'">{{ cardDate(t).text }}</span>
               <span class="card-proj" :title="normProject(t.project) || '未归属任何项目'">{{ projShort(t.project) }}</span>
             </span>
-          </div>
+          </Card>
         </TaskCardMenu>
         <div v-if="!col.tasks.length" v-show="!groupCollapsed(col.key)" class="emptyhint">拖拽卡片到此处</div>
       </div>
@@ -119,13 +121,13 @@
         @contextmenu="openColumnMenu($event, col.key)"
       >
         <div class="pwg-head">
-          <button class="lpill" :title="groupCollapsed(col.key) ? '点击展开' : '点击折叠'"
+          <Button variant="ghost" size="sm" class="lpill" :title="groupCollapsed(col.key) ? '点击展开' : '点击折叠'"
             @click="toggleGroup(col.key)">
             <span class="chev" :class="{ open: !groupCollapsed(col.key) }"></span>
             <span class="gdot" :class="'gdot-' + statusClass(col.key)"></span>
             <span class="glabel">{{ col.label }}</span>
             <span class="gn">{{ col.tasks.length }}</span>
-          </button>
+          </Button>
           <span class="pwg-line"></span>
           <!-- 分区头整组勾选（2026-10-25 第 11 条），与列/列表视图同一套逻辑 -->
           <label v-if="batchMode && col.tasks.length" class="grp-chk"
@@ -139,7 +141,7 @@
         </div>
         <div class="pwc-grid" v-show="!groupCollapsed(col.key)">
           <TaskCardMenu v-for="t in col.tasks" :key="'pwc-' + t.id" :task="t" @pick="onCardMenuPick">
-            <div
+            <Card
               class="pvcard"
               :class="['tone-' + (cw(t).tone || 'none'), {
                 stale: isStale(t),
@@ -161,6 +163,8 @@
                   @click.stop="copyId(t.id)">{{ cw(t).id }}</span>
                 <span class="st pwc-st" :class="'st-' + statusClass(t.status)">{{ t.status }}</span>
                 <span v-if="t.archived" class="src-badge" title="归档任务">📦</span>
+                <Badge v-if="isFrozenTask(t)" variant="neutral" class="src-badge"
+                  title="已冻结（标签 冻结）：保留原卡；不派单、不计可执行未结；去掉标签即解冻">冻结</Badge>
               </div>
               <div class="pwc-title">{{ t.title || t.id }}</div>
               <div class="pwc-foot">
@@ -172,7 +176,7 @@
                   :title="cardDate(t).kind === 'due' ? '截止日' : '最后更新'">{{ cardDate(t).text }}</span>
                 <span class="pwc-proj" :title="normProject(t.project) || '未归属任何项目'">{{ projShort(t.project) }}</span>
               </div>
-            </div>
+            </Card>
           </TaskCardMenu>
           <div v-if="!col.tasks.length" class="pwg-empty">拖拽卡片到此处</div>
         </div>
@@ -218,7 +222,7 @@
         </label>
       </h3>
       <TaskCardMenu v-for="t in col.tasks" :key="'kan-' + t.id" :task="t" @pick="onCardMenuPick">
-        <div
+        <Card
           v-show="!groupCollapsed(col.key)"
           class="card"
           :class="{
@@ -262,6 +266,8 @@
                  多一个文字徽章只是重复占宽（紧凑卡上宽度很贵）。 -->
             <span v-if="groupMode !== 'status'" class="st" :class="'st-' + statusClass(t.status)">{{ t.status }}</span>
             <span v-if="t.archived" class="src-badge" title="归档任务">📦</span>
+            <Badge v-if="isFrozenTask(t)" variant="neutral" class="src-badge"
+              title="已冻结（标签 冻结）：保留原卡；不派单、不计可执行未结；去掉标签即解冻">冻结</Badge>
             <!-- 右侧 meta：**所属项目 + 日期常驻可见**（2026-09-28 用户反馈“希望看见所属项目和日期”）。
                  日期优先截止日（可行动），没有截止日就退到“更新”——保证卡上永远有一个日期。
                  cardDate() 是纯函数且很便宜，表里多调两次无所谓（每次重渲染才跑，不是每帧）。 -->
@@ -285,23 +291,28 @@
                把两个出口直接放到卡上：通过 / 驳回都进同一个裁决框（要留痕），
                区别只是打开后焦点落在哪 —— 不再需要先猜"点哪里"。 -->
           <div v-if="t.status === '待验收'" class="card-verdict" @click.stop @mousedown.stop>
-            <button class="ok" title="通过验收（可填验收结论，会写进结果记录）"
-              @click.stop="openReview(t, 'accept')">✅ 通过</button>
-            <button class="danger" title="驳回（必须填理由，会写进结果记录）"
-              @click.stop="openReview(t, 'reject')">↩ 驳回</button>
+            <Button variant="success" size="sm" class="ok" title="通过验收（可填验收结论，会写进结果记录）"
+              @click.stop="openReview(t, 'accept')">✅ 通过</Button>
+            <Button variant="danger" size="sm" class="danger" title="驳回（必须填理由，会写进结果记录）"
+              @click.stop="openReview(t, 'reject')">↩ 驳回</Button>
           </div>
-        </div>
+        </Card>
       </TaskCardMenu>
       <div v-if="!col.tasks.length" v-show="!groupCollapsed(col.key)" class="emptyhint">拖拽卡片到此处</div>
     </div>
     </template>
-  </main>
+  </BoardShell>
 </template>
 
 <script setup lang="ts">
 import { toRef } from 'vue'
 import TaskCardMenu from '../components/TaskCardMenu.vue'
+import BoardShell from '../components/board/BoardShell.vue'
+import Badge from '../components/ui/Badge.vue'
+import Button from '../components/ui/Button.vue'
+import Card from '../components/ui/Card.vue'
 import { statusClass } from '../../shared/status'
+import { isFrozenTask } from '../../shared/frozen'
 import { formatDateTime } from '../../shared/time'
 
 /**

@@ -183,8 +183,8 @@ const ALLOW = {
   'cal-cell-more': '日历格子里的“+N”角标钮（铺在日期格右下角，`.less` 是它的收起态）：'
     + '绝对定位的小角标，换成 24/28 高的按钮会把格子撑开',
   'less': '同上（`.cal-cell-more.less` 的展开/收起态修饰）',
-  'lpill': '看板顶部的胶囊筛选（“🔗 有阻塞”“⏰ 逾期”…，`.on` 表示选中）：一组连排的筛选 chip，'
-    + '与 lts / plan-proj-chip 同类 —— 换成 Button 会让人以为可以多选',
+  // 2026-12-19：`lpill` 豁免已退休 —— 看板的分区折叠胶囊迁到基座 Button（ghost + sm），
+  // 列头仍走 BoardShell 的 Tailwind 工具类；不再有裸 `<button class="lpill">`。
   'rice-chip': '需求矩阵里的 RICE 分档胶囊（可点的筛选 chip，`.on` 选中）：同上',
   'skills-btn': '技能/服务/项目选择列表里的**整行项**（一行 = 一个技能/服务/项目，四栏堆叠）：'
     + '是列表项不是动作按钮（与 qn-deck / qd-row 同类）',

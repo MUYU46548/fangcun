@@ -4528,7 +4528,9 @@ const columnsRaw = useBoardColumns({
  * ⚠ 不能只过滤"空列"：那样一旦有一张已取消的卡，列就自己冒出来了，
  *   用户会以为看板在随机变宽。开关就是开关，与数据里有没有卡无关。
  */
-const columns = computed(() => columnsRaw.value.filter((c) => c.key !== CANCEL_STATUS))
+const columns = computed(() => (
+  columnsRaw.value.filter((c) => c.key !== CANCEL_STATUS)
+))
 /** 已取消的卡数（2026-11-27 起挂在入口上）：别让用户猜「里面到底有没有东西」。
  *  用全量 tasks 而不是 columnsRaw —— columnsRaw 受看板筛选影响，数字会跟着搜索/项目变，
  *  而「已取消」子页显示的是全部已取消（与看板的筛选互不相干）。

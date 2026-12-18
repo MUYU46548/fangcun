@@ -101,6 +101,11 @@ try {
     { id: 'b', title: 'B', status: '待办', priority: '高', updated: iso(1), created: iso(1), criteria: ['cmd: true'], rejected: false, tags: ['冻结'] },
   ]
   check('⑤b computePlanJudge 纯函数对冻结卡同样不计', planJudge.computePlanJudge(jc, { now: new Date() }).total === 1)
+  // 看板可见：三种摆法（列表 / 信息卡墙 / 列）都渲染“冻结”徽章；不隐藏、不删。
+  const boardSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'BoardView.vue'), 'utf8')
+  const frozenBadges = (boardSrc.match(/<Badge v-if="isFrozenTask\(t\)"/g) || []).length
+  check('⑤c 看板三摆法都带冻结徽章（可见）', frozenBadges === 3, `badges=${frozenBadges}`)
+  check('⑤d 看板徽章是基座 Badge（不是手搓 span）', /import Badge from '\.\.\/components\/ui\/Badge\.vue'/.test(boardSrc) && /冻结<\/Badge>/.test(boardSrc))
 
   // ── Python：load_tasks 仍可见；list 默认不列；search 能搜；next 不挑；dispatch 拒 ──
   const pyCode = `
