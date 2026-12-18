@@ -13,14 +13,16 @@
  * 不写项目数据、不跑页面、不改源码。
  *
  * 用法（仓库根）：
- *   node scripts/worktree-kit.cjs create <name> [--base <ref>] [--path <dir>] [--ci] [--no-node-modules] [--no-preflight]
+ *   node scripts/worktree-kit.cjs create <name> [--base <ref>] [--path <dir>] [--no-node-modules] [--no-preflight]
  *   node scripts/worktree-kit.cjs list
  *   node scripts/worktree-kit.cjs remove <name> [--force] [--delete-branch]
  *
  * 支持目录默认只读共享（Windows junction；POSIX 目录 symlink）：
  *   task-data, memory, docs, policies, todos, ideas, notifications, backups
  * 支持文件默认硬链/复制：registry.yaml, data-dir.json
- * desktop/node_modules 默认 junction 到主树；传 --ci 改成在树内 npm ci（可改依赖时用）。
+ * desktop/node_modules 默认 junction 到主树（省磁盘/安装时间）。⚠ 本仓 2026-12-19 实测
+ * `npm ci` 失败：desktop/package-lock.json 与 package.json 不同步（缺 fs-extra 等），
+ * 因此本工具不提供独立安装选项；要改依赖先在主树把 lock 修好（另卡追踪）。
  */
 const fs = require('fs')
 const path = require('path')
@@ -76,13 +78,12 @@ function parseArgs(argv) {
   const args = [...argv]
   const cmd = args.shift() || ''
   const positional = []
-  const flags = { force: false, ci: false, noNodeModules: false, noPreflight: false, deleteBranch: false }
+  const flags = { force: false, noNodeModules: false, noPreflight: false, deleteBranch: false }
   let base = ''
   let target = ''
   while (args.length) {
     const a = args.shift()
     if (a === '--force' || a === '-f') flags.force = true
-    else if (a === '--ci') flags.ci = true
     else if (a === '--no-node-modules') flags.noNodeModules = true
     else if (a === '--no-preflight') flags.noPreflight = true
     else if (a === '--delete-branch') flags.deleteBranch = true
@@ -217,23 +218,14 @@ function cmdCreate(opts) {
 
   if (opts.flags.noNodeModules) {
     console.log('deps:     未接 desktop/node_modules（--no-node-modules）')
-  } else if (opts.flags.ci) {
-    console.log('deps:     在树内 npm ci（可能几分钟）...')
-    const npm = run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci'], {
-      cwd: path.join(target, 'desktop'),
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
-    })
-    if (npm.status !== 0) fail('npm ci 失败；树已保留，修好后重跑或 remove')
-    console.log('deps:     npm ci 完成')
   } else {
     const mainNm = path.join(main, 'desktop', 'node_modules')
     const wtNm = path.join(target, 'desktop', 'node_modules')
     if (fs.existsSync(mainNm)) {
       if (!fs.existsSync(wtNm)) fs.symlinkSync(mainNm, wtNm, junctionType())
-      console.log(`deps:     desktop/node_modules -> ${mainNm} (junction；改依赖请用 --ci 新树)`)
+      console.log(`deps:     desktop/node_modules -> ${mainNm} (junction；改依赖需先修 lock 并另开树)`)
     } else {
-      console.log('deps:     主树没有 desktop/node_modules；先在主树 npm ci 或用 --ci')
+      console.log('deps:     主树没有 desktop/node_modules；先在主树装依赖（注意 npm ci 当前因 lock 失配会失败）')
     }
   }
 
@@ -303,12 +295,13 @@ function cmdRemove(opts) {
 function usage() {
   console.log(`方寸并行工作树套件
 用法：
-  node scripts/worktree-kit.cjs create <name> [--base <ref>] [--path <dir>] [--ci] [--no-node-modules] [--no-preflight]
+  node scripts/worktree-kit.cjs create <name> [--base <ref>] [--path <dir>] [--no-node-modules] [--no-preflight]
   node scripts/worktree-kit.cjs list
   node scripts/worktree-kit.cjs remove <name> [--force] [--delete-branch]
 
 默认：新树在 ..\\${path.basename(process.cwd())}-w-<name>；分支 w/<name>；共享运行时支持目录（junction），
-desktop/node_modules 默认 junction 到主树（不复制）；docs/截图写入主树 docs（junction），删树不丢证据。`)
+desktop/node_modules 默认 junction 到主树（不复制）；docs/截图写入主树 docs（junction），删树不丢证据。
+本仓 npm ci 当前因 package-lock.json 与 package.json 不同步而失败，所以本工具不提供独立安装。`)
 }
 
 try {
