@@ -1,0 +1,922 @@
+/**
+ * 规划控制面状态机（第一刀，2026-12-18）
+ *
+ * 依据：docs/规划功能-v2.0-方寸控制面架构-改进方案-v0.2-20261218.md。
+ *
+ * 这一层只做确定性状态机，不读盘、不调模型、不发 IPC：
+ *   · 谁可以开回合、开什么回合；
+ *   · 回合事务怎么校验、怎么一次性落入账本；
+ *   · 用户改行 / 用户确认 / 用户恢复如何推进；
+ *   · 下一动作（nextAction）由方寸算，DSH 只执行。
+ *
+ * 它管的是“控制面”，不是整份活简报。账本行模型在 v0.1，证据口、版本和
+ * 冲突处理沿用那一套；这里先把回合边界、状态流转和机器判据立起来。
+ *
+ * 关键不变量：
+ *   1. 只有被本模块接受的回合、用户直接改行、用户确认，才能推进状态；
+ *   2. 模型改解读必须带来上一版没有的证据口；
+ *   3. 没有带新证据的回合不接受；连续两轮无进展后 blocked；
+ *   4. 猜 / 红 / 依赖未答的想要都阻断确认；
+ *   5. 用户改行永远优先；在途旧回合因 baseRevision 过期作废；
+ *   6. 用户问题由方寸从账本计算，一个时刻只对外给一个。
+ *
+ * 时间戳默认取当前时间；测试里传 at 保持确定性。所有函数都返回新对象，不改输入。
+ */
+
+export type PlanningSessionState = 'active' | 'blocked' | 'committed' | 'archived'
+
+export type PlanningRoundKind = 'pack' | 'plan' | 'gate' | 'delivery'
+
+export type PlanningNextAction =
+  | 'refresh_pack'
+  | 'plan_round'
+  | 'gate_round'
+  | 'ask_user'
+  | 'await_confirm'
+  | 'export'
+  | 'delivery'
+  | 'blocked'
+  | 'await_round'
+
+export type BriefRowState = 'valid' | 'guess' | 'red' | 'waiting' | 'open'
+
+export interface PlanningPack {
+  digest: string
+  repoHead?: string
+  generatedAt?: string
+  path?: string
+}
+
+export interface BriefRow {
+  id: string
+  kind: string
+  text: string
+  /** 用户想确定的事，用大白话写；缺省时取 text */
+  question?: string
+  /** 用户对“想要什么”的回答；空或缺省 = 未答 */
+  answer?: string
+  /** 证据口 key，例如 file:README.md#L12、card:...、user:msg-... */
+  evidence: string[]
+  /** 依赖的行 id */
+  dependsOn: string[]
+  createdAt?: string
+  updatedAt?: string
+  revision?: number
+}
+
+export interface BriefOp {
+  id: string
+  kind?: string
+  text?: string
+  question?: string
+  answer?: string
+  evidence?: string[]
+  dependsOn?: string[]
+  reason?: string
+}
+
+export interface PlanningRound {
+  id: string
+  kind: PlanningRoundKind
+  baseRevision: number
+  openedAt: string
+  focus?: string
+  status: 'open'
+}
+
+export interface PlanningRoundLog {
+  id: string
+  kind: PlanningRoundKind
+  baseRevision: number
+  openedAt: string
+  submittedAt: string
+  accepted: boolean
+  status: 'accepted' | 'rejected'
+  errors: string[]
+  summary?: string
+}
+
+export interface PlanningCommit {
+  revision: number
+  at: string
+  by: 'user'
+}
+
+export interface PlanningSession {
+  schema: 1
+  project: string
+  id: string
+  state: PlanningSessionState
+  brief: {
+    revision: number
+    rows: BriefRow[]
+  }
+  pack: PlanningPack | null
+  round: PlanningRound | null
+  rounds: PlanningRoundLog[]
+  noProgressStreak: number
+  blockedReason: string
+  commit: PlanningCommit | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PlanningEvaluationContext {
+  /**
+   * 方寸当前能核到的证据口集合。
+   * 省略 = 这一层暂不核（测试或调用方还没接证据核验）；传数组/Set = 只认这些。
+   */
+  knownEvidence?: Iterable<string>
+  /** 传 false 时空包也按过期处理；缺省只看 pack 有没有 */
+  packCurrent?: boolean
+}
+
+export interface PlanningRowEvaluation {
+  row: BriefRow
+  state: BriefRowState
+  reasons: string[]
+  isOpenWant: boolean
+}
+
+export interface PlanningBriefEvaluation {
+  rows: PlanningRowEvaluation[]
+  openWants: PlanningRowEvaluation[]
+  blocking: PlanningRowEvaluation[]
+  canConfirm: boolean
+}
+
+export interface SelectedUserQuestion {
+  rowId: string
+  question: string
+  text: string
+}
+
+export interface PlanningSeedRow {
+  id: string
+  kind: string
+  text: string
+  question?: string
+  answer?: string
+  evidence?: string[]
+  dependsOn?: string[]
+}
+
+export interface CreatePlanningSessionInput {
+  id: string
+  project: string
+  pack?: PlanningPack | null
+  rows?: PlanningSeedRow[]
+  at?: string
+}
+
+export interface OpenRoundRequest {
+  id: string
+  kind: PlanningRoundKind
+  focus?: string
+  at?: string
+}
+
+export interface OpenRoundOutcome {
+  ok: boolean
+  errors: string[]
+  session: PlanningSession
+  roundId?: string
+  nextAction: PlanningNextAction
+}
+
+export interface RoundUserQuestionCandidate {
+  rowId: string
+  question?: string
+}
+
+export interface PlanningRoundSubmission {
+  roundId: string
+  kind: PlanningRoundKind
+  baseRevision: number
+  status: 'ok' | 'needs_user' | 'blocked' | 'failed'
+  ops?: BriefOp[]
+  userQuestionCandidates?: RoundUserQuestionCandidate[]
+  pack?: PlanningPack
+  summary?: string
+  at?: string
+}
+
+export interface RoundSubmitOutcome {
+  ok: boolean
+  accepted: boolean
+  errors: string[]
+  session: PlanningSession
+  nextAction: PlanningNextAction
+}
+
+export interface ControlActionOutcome {
+  ok: boolean
+  errors: string[]
+  session: PlanningSession
+  nextAction: PlanningNextAction
+}
+
+/* ───────────────────────────── 基础工具 ───────────────────────────── */
+
+function isoAt(at?: string): string {
+  return at || new Date().toISOString()
+}
+
+function normalizeList(input?: Iterable<string> | null): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  if (!input) return out
+  for (const raw of input) {
+    const key = String(raw === undefined || raw === null ? '' : raw).trim()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(key)
+  }
+  return out
+}
+
+function sameList(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
+function knownSetOf(context: PlanningEvaluationContext): Set<string> | null {
+  if (context.knownEvidence === undefined) return null
+  return new Set(context.knownEvidence)
+}
+
+function isKnown(key: string, known: Set<string> | null): boolean {
+  return known === null || known.has(key)
+}
+
+function isOpenWantState(row: BriefRow): boolean {
+  return row.kind === 'want' && !String(row.answer || '').trim()
+}
+
+function hasAnswer(row: BriefRow): boolean {
+  return String(row.answer || '').trim().length > 0
+}
+
+function cloneRow(row: BriefRow): BriefRow {
+  return {
+    ...row,
+    evidence: [...row.evidence],
+    dependsOn: [...row.dependsOn],
+  }
+}
+
+function normalizePack(pack: PlanningPack): PlanningPack {
+  return {
+    digest: String(pack.digest || '').trim(),
+    ...(pack.repoHead !== undefined ? { repoHead: String(pack.repoHead) } : {}),
+    ...(pack.generatedAt !== undefined ? { generatedAt: String(pack.generatedAt) } : {}),
+    ...(pack.path !== undefined ? { path: String(pack.path) } : {}),
+  }
+}
+
+function hasAcceptedPlanRound(session: PlanningSession): boolean {
+  return session.rounds.some((round) => round.accepted && round.kind === 'plan')
+}
+
+/* ───────────────────────────── 创建 / 读取 ───────────────────────────── */
+
+export function createPlanningSession(input: CreatePlanningSessionInput): PlanningSession {
+  const at = isoAt(input.at)
+  const rows: BriefRow[] = (input.rows || []).map((row) => {
+    const next: BriefRow = {
+      id: String(row.id),
+      kind: String(row.kind),
+      text: String(row.text),
+      evidence: normalizeList(row.evidence),
+      dependsOn: normalizeList(row.dependsOn),
+      createdAt: at,
+      updatedAt: at,
+      revision: 1,
+    }
+    if (row.question !== undefined) next.question = String(row.question)
+    if (row.answer !== undefined) next.answer = String(row.answer)
+    return next
+  })
+  const ids = new Set<string>()
+  for (const row of rows) {
+    if (!row.id) throw new Error('规划会话的行缺少 id')
+    if (ids.has(row.id)) throw new Error(`规划会话的行 id 重复：${row.id}`)
+    ids.add(row.id)
+  }
+  return {
+    schema: 1,
+    project: String(input.project),
+    id: String(input.id),
+    state: 'active',
+    brief: { revision: 1, rows },
+    pack: input.pack ? normalizePack(input.pack) : null,
+    round: null,
+    rounds: [],
+    noProgressStreak: 0,
+    blockedReason: '',
+    commit: null,
+    createdAt: at,
+    updatedAt: at,
+  }
+}
+
+/**
+ * 算账本行状态、阻塞和能否确认。
+ * 规则：想要未答 = open；非想要无证据 = guess；证据核不到 = red；
+ * 依赖到不存在的行或 non-valid 行 = waiting。open 的想要不因依赖降级。
+ */
+export function evaluatePlanningBrief(
+  session: PlanningSession,
+  context: PlanningEvaluationContext = {},
+): PlanningBriefEvaluation {
+  const known = knownSetOf(context)
+  const base = new Map<string, { state: BriefRowState; reasons: string[] }>()
+  for (const row of session.brief.rows) {
+    const reasons: string[] = []
+    let state: BriefRowState = 'valid'
+    if (isOpenWantState(row)) {
+      state = 'open'
+      reasons.push('用户还没回答这个想要')
+    } else {
+      const unknown = row.evidence.filter((key) => !isKnown(key, known))
+      if (row.evidence.length > 0 && unknown.length > 0) {
+        state = 'red'
+        reasons.push(`证据口核不到：${unknown.join('、')}`)
+      } else if (row.evidence.length === 0 && !(row.kind === 'want' && hasAnswer(row))) {
+        state = 'guess'
+        reasons.push('没有证据')
+      }
+    }
+    base.set(row.id, { state, reasons })
+  }
+
+  const rowIds = new Set(session.brief.rows.map((row) => row.id))
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const row of session.brief.rows) {
+      const current = base.get(row.id)!
+      if (current.state === 'open') continue
+      let reason = ''
+      for (const dep of row.dependsOn) {
+        if (!rowIds.has(dep)) {
+          reason = `依赖的行不存在：${dep}`
+          break
+        }
+        const depState = base.get(dep)!.state
+        if (depState !== 'valid') {
+          reason = `依赖未解：${dep}（${depState}）`
+          break
+        }
+      }
+      if (reason && current.state !== 'waiting') {
+        base.set(row.id, { state: 'waiting', reasons: [...current.reasons, reason] })
+        changed = true
+      }
+    }
+  }
+
+  const rows: PlanningRowEvaluation[] = session.brief.rows.map((row) => {
+    const value = base.get(row.id)!
+    return {
+      row,
+      state: value.state,
+      reasons: [...value.reasons],
+      isOpenWant: isOpenWantState(row),
+    }
+  })
+  const openWants = rows.filter((row) => row.isOpenWant)
+  const blocking = rows.filter((row) => row.isOpenWant || row.state !== 'valid')
+  return {
+    rows,
+    openWants,
+    blocking,
+    canConfirm: openWants.length === 0 && blocking.length === 0,
+  }
+}
+
+/**
+ * 下一动作。优先级：状态 -> 在途回合 -> 现状包 -> 用户问题 -> 已走过的计划回合
+ * -> 阻塞 -> 可确认。
+ *
+ * 第一刀没有 gate_round / delivery 的触发器；它们在联合类型里留着，下一刀接。
+ */
+export function nextPlanningAction(
+  session: PlanningSession,
+  context: PlanningEvaluationContext = {},
+): PlanningNextAction {
+  if (session.state === 'blocked' || session.state === 'archived') return 'blocked'
+  if (session.state === 'committed') return session.commit ? 'export' : 'blocked'
+  if (session.round) return 'await_round'
+  if (!session.pack || context.packCurrent === false) return 'refresh_pack'
+
+  const evaluation = evaluatePlanningBrief(session, context)
+  if (evaluation.openWants.length > 0) return 'ask_user'
+  if (!hasAcceptedPlanRound(session)) return 'plan_round'
+  if (!evaluation.canConfirm) return 'plan_round'
+  return 'await_confirm'
+}
+
+/** 一个时刻只对外给一个用户问题；其他未答的想要留在账本里等。 */
+export function selectUserQuestion(
+  session: PlanningSession,
+  context: PlanningEvaluationContext = {},
+): SelectedUserQuestion | null {
+  if (nextPlanningAction(session, context) !== 'ask_user') return null
+  const evaluation = evaluatePlanningBrief(session, context)
+  const first = evaluation.openWants[0]
+  if (!first) return null
+  const question = String(first.row.question || first.row.text || '').trim()
+  return { rowId: first.row.id, question, text: first.row.text }
+}
+
+/* ───────────────────────────── 开回合 ───────────────────────────── */
+
+export function openPlanningRound(
+  session: PlanningSession,
+  request: OpenRoundRequest,
+  context: PlanningEvaluationContext = {},
+): OpenRoundOutcome {
+  const errors: string[] = []
+  const action = nextPlanningAction(session, context)
+  const expected: PlanningRoundKind | null =
+    action === 'plan_round' ? 'plan'
+      : action === 'refresh_pack' ? 'pack'
+        : null
+  const requestId = String(request.id || '').trim()
+
+  if (!requestId) errors.push('回合缺少 id')
+  if (!expected) errors.push(`当前不能开回合（下一步：${action}）`)
+  else if (request.kind !== expected) errors.push(`当前这一步只能开 ${expected} 回合，不能开 ${request.kind} 回合`)
+  if (session.round) errors.push('已有一个没关闭的回合')
+  if (session.rounds.some((round) => round.id === requestId)) errors.push(`回合 id 重复：${requestId}`)
+
+  if (errors.length) {
+    return { ok: false, errors, session, nextAction: nextPlanningAction(session, context) }
+  }
+
+  const at = isoAt(request.at)
+  const round: PlanningRound = {
+    id: requestId,
+    kind: request.kind,
+    baseRevision: session.brief.revision,
+    openedAt: at,
+    status: 'open',
+    ...(request.focus !== undefined ? { focus: String(request.focus) } : {}),
+  }
+  const next: PlanningSession = { ...session, round, updatedAt: at }
+  return { ok: true, errors: [], session: next, roundId: round.id, nextAction: nextPlanningAction(next, context) }
+}
+
+/* ───────────────────────────── 回合事务校验 ───────────────────────────── */
+
+interface ApplyBriefOpsResult {
+  rows: BriefRow[]
+  errors: string[]
+  freshVerifiedEvidence: boolean
+}
+
+/**
+ * 把 agent 的 ops 应用到账本副本。
+ *
+ * 规则：
+ *   · 改解读 / 改 kind / 改 answer / 改 question / 改 dependsOn 必须带新的证据口；
+ *   · 只加证据（不改解读）允许，必须有新证据；
+ *   · 新行允许暂时没有证据（会按 guess 算），但整个回合必须有新已核证据才算进展；
+ *   · 任一 op 报错时整回合拒收，不能半写。
+ */
+function applyBriefOps(
+  rowsInput: BriefRow[],
+  ops: BriefOp[],
+  at: string,
+  context: PlanningEvaluationContext,
+): ApplyBriefOpsResult {
+  const rows = rowsInput.map(cloneRow)
+  const index = new Map<string, number>()
+  rows.forEach((row, i) => index.set(row.id, i))
+  const known = knownSetOf(context)
+  const errors: string[] = []
+  let freshVerifiedEvidence = false
+
+  for (const op of ops) {
+    const id = String((op && op.id) || '').trim()
+    if (!id) {
+      errors.push('操作缺少行 id')
+      continue
+    }
+    const pos = index.get(id)
+    if (pos === undefined) {
+      const kind = String(op.kind || '').trim()
+      const text = op.text === undefined ? '' : String(op.text)
+      if (!kind) {
+        errors.push(`新行 ${id} 缺少 kind`)
+        continue
+      }
+      if (!text.trim()) {
+        errors.push(`新行 ${id} 缺少 text`)
+        continue
+      }
+      const newRow: BriefRow = {
+        id,
+        kind,
+        text,
+        evidence: normalizeList(op.evidence),
+        dependsOn: normalizeList(op.dependsOn),
+        createdAt: at,
+        updatedAt: at,
+        revision: 1,
+      }
+      if (op.question !== undefined) newRow.question = String(op.question)
+      if (op.answer !== undefined) newRow.answer = String(op.answer)
+      for (const key of newRow.evidence) {
+        if (isKnown(key, known)) freshVerifiedEvidence = true
+      }
+      rows.push(newRow)
+      index.set(id, rows.length - 1)
+      continue
+    }
+
+    const old = rows[pos]
+    const nextKind = op.kind !== undefined ? String(op.kind).trim() : old.kind
+    if (!nextKind) {
+      errors.push(`行 ${id} 的 kind 不能为空`)
+      continue
+    }
+    const oldEvidence = new Set(old.evidence)
+    const nextEvidence = op.evidence !== undefined ? normalizeList(op.evidence) : old.evidence
+    const addedEvidence = nextEvidence.filter((key) => !oldEvidence.has(key))
+    const nextText = op.text !== undefined ? String(op.text) : old.text
+    const nextQuestion = op.question !== undefined ? String(op.question) : old.question
+    const nextAnswer = op.answer !== undefined ? String(op.answer) : old.answer
+    const nextDepends = op.dependsOn !== undefined ? normalizeList(op.dependsOn) : old.dependsOn
+    const meaningChanged =
+      nextKind !== old.kind ||
+      nextText !== old.text ||
+      nextQuestion !== old.question ||
+      nextAnswer !== old.answer ||
+      !sameList(nextDepends, old.dependsOn)
+    const changed = meaningChanged || !sameList(nextEvidence, old.evidence)
+
+    if (meaningChanged && addedEvidence.length === 0) {
+      errors.push(`行 ${id} 改了内容但没有带新的证据口`)
+      continue
+    }
+    if (!changed) continue
+
+    rows[pos] = {
+      ...old,
+      kind: nextKind,
+      text: nextText,
+      ...(nextQuestion !== undefined ? { question: nextQuestion } : {}),
+      ...(nextAnswer !== undefined ? { answer: nextAnswer } : {}),
+      evidence: nextEvidence,
+      dependsOn: nextDepends,
+      updatedAt: at,
+      revision: (old.revision || 0) + 1,
+    }
+    for (const key of addedEvidence) {
+      if (isKnown(key, known)) freshVerifiedEvidence = true
+    }
+  }
+
+  return { rows, errors, freshVerifiedEvidence }
+}
+
+/* ───────────────────────────── 关闭回合 / 拒收 ───────────────────────────── */
+
+function closeRound(
+  session: PlanningSession,
+  round: PlanningRound,
+  at: string,
+  accepted: boolean,
+  errors: string[],
+  summary?: string,
+): PlanningSession {
+  const record: PlanningRoundLog = {
+    id: round.id,
+    kind: round.kind,
+    baseRevision: round.baseRevision,
+    openedAt: round.openedAt,
+    submittedAt: at,
+    accepted,
+    status: accepted ? 'accepted' : 'rejected',
+    errors: [...errors],
+    ...(summary ? { summary } : {}),
+  }
+  return {
+    ...session,
+    round: null,
+    rounds: [...session.rounds, record],
+    updatedAt: at,
+  }
+}
+
+function bumpNoProgress(session: PlanningSession, at: string): PlanningSession {
+  const noProgressStreak = session.noProgressStreak + 1
+  const next: PlanningSession = { ...session, noProgressStreak, updatedAt: at }
+  if (noProgressStreak >= 2) {
+    next.state = 'blocked'
+    next.blockedReason = '连续两轮没有进展'
+  }
+  return next
+}
+
+function roundSubmitOutcome(
+  session: PlanningSession,
+  accepted: boolean,
+  errors: string[],
+  context: PlanningEvaluationContext,
+): RoundSubmitOutcome {
+  return {
+    ok: accepted,
+    accepted,
+    errors: [...errors],
+    session,
+    nextAction: nextPlanningAction(session, context),
+  }
+}
+
+export function submitPlanningRound(
+  session: PlanningSession,
+  submission: PlanningRoundSubmission,
+  context: PlanningEvaluationContext = {},
+): RoundSubmitOutcome {
+  const round = session.round
+  const at = isoAt(submission.at)
+
+  if (!round) return roundSubmitOutcome(session, false, ['没有打开的回合'], context)
+  if (!submission.roundId || submission.roundId !== round.id) {
+    return roundSubmitOutcome(session, false, ['回合 id 不匹配'], context)
+  }
+  if (session.state !== 'active') return roundSubmitOutcome(session, false, ['会话当前不能接回合'], context)
+
+  if (submission.kind !== round.kind) {
+    const closed = closeRound(session, round, at, false, [`提交的 kind（${submission.kind}）和打开的回合（${round.kind}）不一致`], submission.summary)
+    return roundSubmitOutcome(closed, false, [`提交的 kind（${submission.kind}）和打开的回合（${round.kind}）不一致`], context)
+  }
+
+  if (submission.baseRevision !== round.baseRevision || submission.baseRevision !== session.brief.revision) {
+    const message = '回合的基准版本已经过期（用户改过账本或账本已更新），这个回合作废'
+    const closed = closeRound(session, round, at, false, [message], submission.summary)
+    return roundSubmitOutcome(closed, false, [message], context)
+  }
+
+  if (submission.status === 'failed') {
+    const errors = [submission.summary || 'worker 报告本回合 failed']
+    const closed = bumpNoProgress(closeRound(session, round, at, false, errors, submission.summary), at)
+    return roundSubmitOutcome(closed, false, errors, context)
+  }
+
+  if (submission.status === 'blocked') {
+    const reason = submission.summary || 'worker 报告本回合 blocked'
+    const closed = closeRound(session, round, at, false, [reason], submission.summary)
+    const next: PlanningSession = { ...closed, state: 'blocked', blockedReason: reason }
+    return roundSubmitOutcome(next, false, [reason], context)
+  }
+
+  if (submission.status !== 'ok' && submission.status !== 'needs_user') {
+    const errors = [`不认识的回合状态：${String(submission.status)}`]
+    const closed = closeRound(session, round, at, false, errors, submission.summary)
+    return roundSubmitOutcome(closed, false, errors, context)
+  }
+
+  const candidates = submission.userQuestionCandidates || []
+  if (candidates.length > 1) {
+    const errors = ['一个回合最多只收一个用户问题候选']
+    const closed = closeRound(session, round, at, false, errors, submission.summary)
+    return roundSubmitOutcome(closed, false, errors, context)
+  }
+
+  if (round.kind === 'pack') {
+    if (submission.ops && submission.ops.length > 0) {
+      const errors = ['pack 回合只换现状包，不改账本']
+      const closed = closeRound(session, round, at, false, errors, submission.summary)
+      return roundSubmitOutcome(closed, false, errors, context)
+    }
+    if (!submission.pack || !String(submission.pack.digest || '').trim()) {
+      const errors = ['pack 回合缺少现状包 digest']
+      const closed = bumpNoProgress(closeRound(session, round, at, false, errors, submission.summary), at)
+      return roundSubmitOutcome(closed, false, errors, context)
+    }
+    const nextPack = normalizePack(submission.pack)
+    const oldPack = session.pack
+    const samePack = !!oldPack
+      && oldPack.digest === nextPack.digest
+      && String(oldPack.repoHead || '') === String(nextPack.repoHead || '')
+    if (samePack) {
+      const errors = ['现状包 digest 和上一个相同']
+      const closed = bumpNoProgress(closeRound(session, round, at, false, errors, submission.summary), at)
+      return roundSubmitOutcome(closed, false, errors, context)
+    }
+    const accepted = closeRound(session, round, at, true, [], submission.summary)
+    const next: PlanningSession = {
+      ...accepted,
+      pack: nextPack,
+      state: 'active',
+      noProgressStreak: 0,
+      blockedReason: '',
+    }
+    return roundSubmitOutcome(next, true, [], context)
+  }
+
+  if (round.kind !== 'plan') {
+    const errors = [`第一刀尚未实现 ${round.kind} 回合`]
+    const closed = closeRound(session, round, at, false, errors, submission.summary)
+    return roundSubmitOutcome(closed, false, errors, context)
+  }
+
+  const opsResult = applyBriefOps(session.brief.rows, submission.ops || [], at, context)
+  const rejectionErrors = [...opsResult.errors]
+
+  if (rejectionErrors.length > 0) {
+    const closed = bumpNoProgressIfNeeded(
+      closeRound(session, round, at, false, rejectionErrors, submission.summary),
+      !opsResult.freshVerifiedEvidence,
+      at,
+    )
+    return roundSubmitOutcome(closed, false, rejectionErrors, context)
+  }
+
+  if (!opsResult.freshVerifiedEvidence) {
+    const errors = ['这一回合没有带来新的已核证据，不算进展']
+    const closed = bumpNoProgressIfNeeded(
+      closeRound(session, round, at, false, errors, submission.summary),
+      true,
+      at,
+    )
+    return roundSubmitOutcome(closed, false, errors, context)
+  }
+
+  const accepted = closeRound(session, round, at, true, [], submission.summary)
+  const next: PlanningSession = {
+    ...accepted,
+    brief: { revision: session.brief.revision + 1, rows: opsResult.rows },
+    state: 'active',
+    noProgressStreak: 0,
+    blockedReason: '',
+  }
+  return roundSubmitOutcome(next, true, [], context)
+}
+
+/** 无新证据的拒收才累计“无进展”；其他校验拒收不朝 blocked 推。 */
+function bumpNoProgressIfNeeded(session: PlanningSession, noProgress: boolean, at: string): PlanningSession {
+  return noProgress ? bumpNoProgress(session, at) : session
+}
+
+/* ───────────────────────────── 用户动作 ───────────────────────────── */
+
+interface ApplyUserEditResult {
+  rows: BriefRow[]
+  errors: string[]
+  changed: boolean
+}
+
+function applyUserEditToRows(rowsInput: BriefRow[], op: BriefOp, at: string): ApplyUserEditResult {
+  const rows = rowsInput.map(cloneRow)
+  const id = String(op.id || '').trim()
+  if (!id) return { rows, errors: ['用户改行缺少 id'], changed: false }
+  const index = rows.findIndex((row) => row.id === id)
+  if (index === -1) {
+    const kind = String(op.kind || '').trim()
+    const text = op.text === undefined ? '' : String(op.text)
+    if (!kind) return { rows, errors: [`新行 ${id} 缺少 kind`], changed: false }
+    if (!text.trim()) return { rows, errors: [`新行 ${id} 缺少 text`], changed: false }
+    const newRow: BriefRow = {
+      id,
+      kind,
+      text,
+      evidence: normalizeList(op.evidence),
+      dependsOn: normalizeList(op.dependsOn),
+      createdAt: at,
+      updatedAt: at,
+      revision: 1,
+    }
+    if (op.question !== undefined) newRow.question = String(op.question)
+    if (op.answer !== undefined) newRow.answer = String(op.answer)
+    rows.push(newRow)
+    return { rows, errors: [], changed: true }
+  }
+
+  const old = rows[index]
+  const nextKind = op.kind !== undefined ? String(op.kind).trim() : old.kind
+  if (!nextKind) return { rows, errors: [`行 ${id} 的 kind 不能为空`], changed: false }
+  const next: BriefRow = {
+    ...old,
+    kind: nextKind,
+    text: op.text !== undefined ? String(op.text) : old.text,
+    ...(op.question !== undefined ? { question: String(op.question) } : {}),
+    ...(op.answer !== undefined ? { answer: String(op.answer) } : {}),
+    evidence: op.evidence !== undefined ? normalizeList(op.evidence) : old.evidence,
+    dependsOn: op.dependsOn !== undefined ? normalizeList(op.dependsOn) : old.dependsOn,
+  }
+  const changed =
+    next.kind !== old.kind ||
+    next.text !== old.text ||
+    next.question !== old.question ||
+    next.answer !== old.answer ||
+    !sameList(next.evidence, old.evidence) ||
+    !sameList(next.dependsOn, old.dependsOn)
+  if (!changed) return { rows, errors: ['行没有变化'], changed: false }
+  next.updatedAt = at
+  next.revision = (old.revision || 0) + 1
+  rows[index] = next
+  return { rows, errors: [], changed: true }
+}
+
+/** 用户直接改行：不受“必须带新证据”约束；用户优先。 */
+export function applyUserBriefEdit(
+  session: PlanningSession,
+  op: BriefOp,
+  at?: string,
+): ControlActionOutcome {
+  if (session.state === 'committed' || session.state === 'archived') {
+    return {
+      ok: false,
+      errors: ['会话已确认或已归档，不能再由用户改行'],
+      session,
+      nextAction: nextPlanningAction(session),
+    }
+  }
+  const stamp = isoAt(at)
+  const result = applyUserEditToRows(session.brief.rows, op, stamp)
+  if (result.errors.length) {
+    return { ok: false, errors: result.errors, session, nextAction: nextPlanningAction(session) }
+  }
+  const next: PlanningSession = {
+    ...session,
+    brief: { revision: session.brief.revision + 1, rows: result.rows },
+    state: 'active',
+    noProgressStreak: 0,
+    blockedReason: '',
+    updatedAt: stamp,
+  }
+  return { ok: true, errors: [], session: next, nextAction: nextPlanningAction(next) }
+}
+
+/** 用户回答一个还没答的“想要”。走用户直改，不吃模型证据规则。 */
+export function answerOpenWant(
+  session: PlanningSession,
+  rowId: string,
+  answer: string,
+  at?: string,
+): ControlActionOutcome {
+  const id = String(rowId || '').trim()
+  const row = session.brief.rows.find((item) => item.id === id)
+  if (!row) {
+    return { ok: false, errors: [`找不到行：${id || '(空)'}`], session, nextAction: nextPlanningAction(session) }
+  }
+  if (row.kind !== 'want') {
+    return { ok: false, errors: [`行 ${id} 不是“想要”，不能按想要回答`], session, nextAction: nextPlanningAction(session) }
+  }
+  if (!String(answer || '').trim()) {
+    return { ok: false, errors: ['回答不能为空'], session, nextAction: nextPlanningAction(session) }
+  }
+  return applyUserBriefEdit(session, { id, answer: String(answer) }, at)
+}
+
+export function resumePlanningSession(session: PlanningSession, at?: string): ControlActionOutcome {
+  if (session.state !== 'blocked') {
+    return { ok: false, errors: ['当前不在 blocked，不需要恢复'], session, nextAction: nextPlanningAction(session) }
+  }
+  const stamp = isoAt(at)
+  const next: PlanningSession = {
+    ...session,
+    state: 'active',
+    noProgressStreak: 0,
+    blockedReason: '',
+    updatedAt: stamp,
+  }
+  return { ok: true, errors: [], session: next, nextAction: nextPlanningAction(next) }
+}
+
+/**
+ * 用户点“确认”。这是唯一能写 commit 的函数；agent 的回合提交里没有这个口。
+ * 确认前会再算一次：必须走到 await_confirm（即没有在途回合、猜到/红/依赖未答都清零、
+ * 没有未答的想要）。
+ */
+export function confirmPlanningSession(
+  session: PlanningSession,
+  context: PlanningEvaluationContext = {},
+  at?: string,
+): ControlActionOutcome {
+  if (session.commit || session.state === 'committed') {
+    return { ok: false, errors: ['这个会话已经确认过'], session, nextAction: nextPlanningAction(session, context) }
+  }
+  const action = nextPlanningAction(session, context)
+  if (action !== 'await_confirm') {
+    const evaluation = evaluatePlanningBrief(session, context)
+    const reasons: string[] = [`当前不能确认（下一步：${action}）`]
+    if (evaluation.openWants.length > 0) reasons.push(`还有 ${evaluation.openWants.length} 个想要未答`)
+    if (evaluation.blocking.length > 0) reasons.push(`还有 ${evaluation.blocking.length} 行没有通过`)
+    return { ok: false, errors: reasons, session, nextAction: action }
+  }
+  const stamp = isoAt(at)
+  const next: PlanningSession = {
+    ...session,
+    state: 'committed',
+    commit: { revision: session.brief.revision, at: stamp, by: 'user' },
+    updatedAt: stamp,
+  }
+  return { ok: true, errors: [], session: next, nextAction: nextPlanningAction(next, context) }
+}
