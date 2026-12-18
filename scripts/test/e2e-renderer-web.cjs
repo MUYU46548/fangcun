@@ -618,6 +618,9 @@ function main() {
       // 2026-11-08：使用手册整页重排（暮雨第 1 条：“? 打开的是手册，样式和其他页格格不入”）
       // 走顶栏那个 ? 按钮进（页签名可能被收进「更多」，按文字点不到）。
       ['看板', '列视图', 'help-manual', 'helptab'],
+      // 2026-12-18（用户：关于页 LOGO 一直错，没人真正看过它）：
+      // 把“关于方寸”弹窗本身纳入截图清单；以后改品牌资产必须留下前后图。
+      ['看板', '列视图', 'about-modal', 'aboutmodal'],
       // 2026-12-03（第三刀）：问卷**列表**第一次有截图 —— 此前后只有"答题中"那一帧，
       // 而用户抱怨的正是"找不到卷"。这张要看见：筛选行 + 待答段 + 已答段（答过的不消失）。
       ['看板', '列视图', 'qn-list', 'qnlist'],
@@ -1799,6 +1802,14 @@ const SHOT_PRIOR = {
     const lab = ${JSON.stringify(extra === 'skills' ? '技能' : '插件')}
     const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf(lab) >= 0)
     if (opt) { opt.click(); await sleep(900) }
+  }
+` : ''}
+  ${extra === 'aboutmodal' ? `
+  // 2026-12-18：关于页 LOGO 的截图必须真的打开弹窗，不能只拍看板。
+  {
+    const aboutBrand = document.querySelector('#bar .brand')
+    if (aboutBrand) aboutBrand.click()
+    await sleep(600)
   }
 ` : ''}
   ${(extra === 'logdupbefore' || extra === 'logdupafter') ? `

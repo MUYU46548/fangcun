@@ -3,10 +3,10 @@
     <div id="about-modal">
       <h3>关于方寸</h3>
       <div class="about-brand">
-        <span class="about-logo">方</span>
+        <img class="about-logo" :src="logoSrc" alt="方寸" width="44" height="44" />
         <div>
           <b>方寸 tegula</b><span class="about-ver">v{{ ctl.appVersion || '…' }}</span>
-          <div class="about-sub">本地优先的 agent 任务调度台 · 零依赖 · 数据在你自己手里</div>
+          <div class="about-sub">本地优先的 agent 任务调度台 · 数据在你自己手里</div>
         </div>
       </div>
       <p class="about-intro">
@@ -51,4 +51,13 @@
  * 样式没动：`#about-modal` 这些 id 选择器还在 app.css 里，组件内保留同一组 id。
  */
 defineProps<{ ctl: any }>()
+
+/**
+ * 2026-12-18（用户：关于页 LOGO 还是错的）：
+ * 用真实品牌图标，不再手写一个“方”字冒充品牌。
+ * 路径在运行时按页面基址拼（不用 Vite 的 import.meta）：无头网页用例把构建产物
+ * 以内联 classic script 注入，import.meta 会让整页白屏；同时这也保证 dev / file:// /
+ * app.asar 三种加载方式都指向同目录的 icon.png。
+ */
+const logoSrc = new URL('icon.png', document.baseURI).href
 </script>

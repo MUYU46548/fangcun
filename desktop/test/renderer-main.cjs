@@ -3057,6 +3057,40 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
       JSON.stringify({ clickedChip, smapClosed }))
   }
 
+  // ⑥ 关于页（2026-12-18 · 用户：关于页 LOGO 还是错的，等了十几个版本）：
+  //    真 Electron 里也必须用真实品牌图标，并且得真加载出来。
+  {
+    const clickedBrand = await js(`(() => {
+      const b = document.querySelector('#bar .brand')
+      if (!b) return false
+      b.click(); return true
+    })()`)
+    await sleep(700)
+    const aboutLogo = await js(`(() => {
+      const l = document.querySelector('#about-modal .about-logo')
+      return l ? {
+        tag: l.tagName,
+        src: l.getAttribute('src') || '',
+        alt: l.getAttribute('alt') || '',
+        complete: !!l.complete,
+        naturalWidth: Number(l.naturalWidth || 0),
+        version: ((document.querySelector('#about-modal .about-ver') || {}).textContent || '').trim(),
+      } : null
+    })()`)
+    check('★★ 关于页 LOGO 是真实品牌图标且真加载（真 Electron）',
+      clickedBrand && !!aboutLogo && aboutLogo.tag === 'IMG'
+        && /(^|\/)icon\.png(\?|$)/.test(aboutLogo.src)
+        && /方寸/.test(aboutLogo.alt)
+        && aboutLogo.complete && aboutLogo.naturalWidth > 0,
+      JSON.stringify({ clickedBrand, aboutLogo }))
+    await js(`(() => {
+      const b = [...document.querySelectorAll('#about-modal button')].find((x) => (x.textContent || '').trim() === '关闭')
+      if (b) b.click()
+      return !!b
+    })()`)
+    await sleep(300)
+  }
+
   // ── 派单闸（2026-11-19 · 卡「施工当前真点击 e2e…」）────────────────────
   //    放在最后：它会把页面带去项目详情，避免影响前面按项目墙布局的断言。
   await dispatchClickOnlySection(shot)

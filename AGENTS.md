@@ -38,7 +38,7 @@ Python 3 标准库；数据 = `task-data/` Markdown + YAML frontmatter（不入 
 
 口径：**「跑过」≠「绿」**，绿要看到 `n / 0`；**SKIP 不算通过**。完整对照表见 `docs/agent-notes/验证方式-全文.md`。
 
-## 三条硬闸（agent 面；界面不写作业）
+## 作业硬闸（agent 面；界面不写作业）
 
 - **新增文本禁直角引号**：新增的界面文案 / 脚本 / 用例 / 文档一律用中文双引号“”，禁用直角引号；
   `node scripts/test/check-punct-hygiene.cjs` 只查本次新增行（git diff + 未跟踪文件），红就改。
@@ -85,7 +85,6 @@ Python 3 标准库；数据 = `task-data/` Markdown + YAML frontmatter（不入 
 
 ## 重要约束
 
-- **零依赖红线**：不引入 pip 包 / 数据库 / 前端框架。
 - **task-data 与代码分割**：任务内容永不入 git。
 - **回归铁律**：改解析/写入逻辑 → `python verify.py` 全绿；改 UI/IPC → 加跑 `check-ipc-parity.cjs`。
 - 写 Python 读卡脚本：frontmatter 真身键是中文（`标题` / `项目` / `状态` / `优先级` / `更新` / `阻塞`），

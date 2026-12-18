@@ -10298,6 +10298,18 @@
         check('★★ 关于里有简介/作者/许可证/手册入口（不是只有一句话）',
           /关于方寸/.test(aboutTxt) && /MUYU46548/.test(aboutTxt) && /MIT/.test(aboutTxt) && /使用手册/.test(aboutTxt),
           aboutTxt.slice(0, 140))
+        const aboutLogo = $('#about-modal .about-logo')
+        check('★★ 关于页 LOGO 用的是真实品牌图标（不是手写“方”字）',
+          !!aboutLogo && aboutLogo.tagName === 'IMG' && /(^|\/)icon\.png(\?|$)/.test(aboutLogo.getAttribute('src') || '')
+            && /方寸/.test(aboutLogo.getAttribute('alt') || ''),
+          `tag=${aboutLogo && aboutLogo.tagName} src=${aboutLogo && aboutLogo.getAttribute('src')}`)
+        check('★★ 关于页品牌图标真的加载出来（不看 DOM 猜）',
+          await waitFor(() => {
+            const l = $('#about-modal .about-logo')
+            return !!l && l.tagName === 'IMG' && l.complete && l.naturalWidth > 0
+          }, 3000, 'about logo loaded'),
+          `naturalWidth=${aboutLogo && aboutLogo.naturalWidth}`)
+        check('  关于页副标题不再宣称“零依赖”', !/零依赖/.test(aboutTxt), aboutTxt.slice(0, 160))
         // 关于 → 使用手册：真的能跳过去（不是摆一个按钮）
         const toHelp = $$('#about-modal button').find((b) => (b.textContent || '').indexOf('使用手册') >= 0)
         if (toHelp) toHelp.click()
