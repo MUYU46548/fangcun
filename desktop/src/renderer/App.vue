@@ -662,6 +662,8 @@
 
     <!-- 待办编辑弹窗（2026-09-25 第 12、14 条）：大框，写长内容不憋屈；已完成也能改 -->
     <TodoEditModal v-if="todoEdit_" :ctl="todoCtl" />
+    <!-- 待办确认框（2026-12-19 返工）：替代原生 window.confirm，样式与全站弹窗一致 -->
+    <TodoConfirmDialog v-if="todoConfirm_" :ctl="todoViewCtl" />
 
     <!-- Logs view
          ⚠ `v-if` 而**不是** `v-else-if` —— 这是硬约束，别改回去。
@@ -724,7 +726,7 @@
         <button @click="ctxOtherRun(copyTodoText)">📄 复制内容</button>
         <button @click="ctxOtherRun(editTodoFromMenu)">✏️ 编辑</button>
         <div class="ctx-sep"></div>
-        <button class="danger" @click="ctxOtherRun(deleteTodoFromMenu)">🗑 删除（二次确认）</button>
+        <button class="danger" @click="ctxOtherRun(deleteTodoFromMenu)">🗑 删除待办</button>
       </template>
     </div>
 
@@ -1017,6 +1019,7 @@ import ViewLayoutModal from './components/ViewLayoutModal.vue'
 import CalAssignModal from './components/CalAssignModal.vue'
 import MigrateModal from './components/MigrateModal.vue'
 import TodoEditModal from './components/TodoEditModal.vue'
+import TodoConfirmDialog from './components/todo/TodoConfirmDialog.vue'
 import SetupWizard from './components/SetupWizard.vue'
 import LogEditModal from './components/LogEditModal.vue'
 import RelayModal from './components/RelayModal.vue'
@@ -1877,8 +1880,8 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
     { v: 'cards', label: '▩ 信息卡墙', hint: '一张卡把信息一次给全：任务 ID / 优先级 / 阻塞；一屏约 9~12 张，不横滚，点 ID 可复制' },
   ]
   if (curView.value === 'todos') return [
-    { v: 'list', label: '☰ 清单', hint: '两行卡：上行标题、下行优先级/项目/到期，右侧动作；批量勾选最快' },
-    { v: 'grid', label: '▦ 卡片网格', hint: '方块卡片，长标题最多 3 行不截断；点标题进编辑，右键出菜单' },
+    { v: 'list', label: '☰ 清单', hint: '清单视图，便于快速核对待办事项，逐条清点。' },
+    { v: 'grid', label: '▦ 卡片网格', hint: '方块卡片视图，便于快速浏览与布局。' },
   ]
   if (curView.value === 'projects') return [
     { v: 'tiles', label: '▦ 项目墙', hint: '现状：一格一个项目，四个数字（进行中/总数/完成率/最近活动）' },
@@ -2377,8 +2380,9 @@ const todosApi = useTodos({ toast: showToast, offerUndo })
 const {
   todos, todoFilter, todoProjectFilter, todoSort, showConvertedTodos,
   convertedTodosCount, filteredTodos, todoStats, todoHealthIssue,
+  todoConfirm_,
   todoProjectFilterProject, clearTodoFilters, overdueDays, prioClass, loadTodos,
-  importTextLinesAsTodos, toggleTodo, deleteTodo,
+  importTextLinesAsTodos, toggleTodo, askDeleteTodo,
   todoBatchMode, selectedTodoBatch, toggleTodoBatchMode, toggleTodoBatchSelect,
   onTodoItemClick, toggleSelectAllTodos, exitTodoBatch,
   executeBatchTodoDone, executeBatchTodoDelete,
@@ -7221,9 +7225,8 @@ async function copyTodoText(todo: any): Promise<void> {
 
 function editTodoFromMenu(todo: any): void { openTodoEditor(todo) }
 
-async function deleteTodoFromMenu(todo: any): Promise<void> {
-  if (!confirm(`删除待办“${todo.title}”？\n\n待办是随手记的清单，删掉不进回收站。`)) return
-  await deleteTodo(todo.id)
+function deleteTodoFromMenu(todo: any): void {
+  askDeleteTodo(todo)
 }
 
 /**

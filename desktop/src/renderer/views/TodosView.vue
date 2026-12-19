@@ -28,7 +28,7 @@
     <div class="todos-stats">
       共 {{ ctl.todos.length }} 条 · 未完成 {{ ctl.todoStats.active }} · 已完成 {{ ctl.todos.length - ctl.todoStats.active }}
       <span v-if="ctl.todoStats.overdue" class="todos-overdue-count">· 逾期 {{ ctl.todoStats.overdue }}</span>
-      <span v-if="ctl.todoStats.hidden" class="todos-hidden">· 当前筛选遮住 {{ ctl.todoStats.hidden }} 条</span>
+      <span v-if="ctl.todoStats.hidden" class="todos-hidden">· 当前筛选隐藏 {{ ctl.todoStats.hidden }} 条</span>
       <Button v-if="ctl.todoStats.hidden" class="todos-clear" variant="ghost" size="sm" @click="ctl.clearTodoFilters()">清除筛选</Button>
     </div>
     <div v-if="ctl.todoHealthIssue" class="todos-health">
@@ -40,9 +40,9 @@
 
     <div class="todos-list" :class="{ 'as-grid': ctl.todoView === 'grid', batching: ctl.todoBatchMode }">
       <EmptyState v-if="!ctl.filteredTodos.length" class="empty-state">
-        <template #title><span class="empty-text">{{ ctl.todos.length ? '没有符合当前筛选的待办' : '暂无待办' }}</span></template>
-        {{ ctl.todos.length ? '当前筛选把待办遮住了 —— 点“清除筛选”恢复完整列表。' : '点“＋ 新建待办”记下第一条；也可以把 txt / md 文件拖进来。' }}
-        <template v-if="ctl.todos.length" #actions>
+        <template #title><span class="empty-text">{{ ctl.todos.length > ctl.convertedTodosCount ? '没有符合当前筛选的待办' : '暂无待办' }}</span></template>
+        {{ ctl.todos.length > ctl.convertedTodosCount ? '当前筛选隐藏了这些待办 —— 点“清除筛选”显示全部。' : '点“新建待办”记下第一条；也可以把 txt / md 文件拖进来。' }}
+        <template v-if="ctl.todos.length > ctl.convertedTodosCount" #actions>
           <Button class="todos-clear" variant="ghost" size="sm" @click="ctl.clearTodoFilters()">清除筛选</Button>
         </template>
       </EmptyState>
@@ -52,13 +52,19 @@
       <TodoRow v-for="todo in ctl.filteredTodos" :key="todo.id" :ctl="ctl" :todo="todo" />
     </div>
 
-    <!-- 已转出折叠入口：默认把重复源藏起来（不是删除），一键展开/收起 -->
+    <!-- 已转出区（2026-12-19 返工）：默认收起；展开后在页面底部单独成区，不再混进主列表 -->
     <div v-if="ctl.convertedTodosCount" class="todos-converted-fold">
       <Button variant="ghost" size="tool" @click="ctl.showConvertedTodos = !ctl.showConvertedTodos">
         {{ ctl.showConvertedTodos ? '收起已转出' : `已转出 ${ctl.convertedTodosCount} 条 · 展开` }}
       </Button>
-      <span class="hint" v-if="!ctl.showConvertedTodos">转日志时勾了“顺手标已转出”的源折叠在这里 —— 不是删除</span>
+      <span class="hint">若转日志时勾选将源标记为“已转出”，将折叠于此。</span>
     </div>
+    <section v-if="ctl.showConvertedTodos && ctl.convertedTodos.length" class="todos-converted-section" aria-label="已转出的待办">
+      <div class="todos-list todos-converted-list" :class="{ 'as-grid': ctl.todoView === 'grid', batching: ctl.todoBatchMode }">
+        <TodoRow v-for="todo in ctl.convertedTodos" :key="'converted-' + todo.id" :ctl="ctl" :todo="todo" />
+      </div>
+    </section>
+    <div v-else-if="ctl.showConvertedTodos && ctl.convertedTodosCount" class="todos-converted-empty">当前筛选下没有已转出的待办。</div>
   </TodosShell>
 </template>
 

@@ -1840,31 +1840,39 @@
     check('  造出一条长标题待办（网格断言就位）',
       await waitFor(() => $$('main.todos-view .todo-item').some((it) => (it.textContent || '').indexOf('最多三行不截断') >= 0), 5000, '长标题待办'))
 
-    // 行尾那四枚「静音按钮」2026-11-12 **已迁到基座 `bare + sm`**（卡《缺 bare/success/xl》变体一）。
-    // 迁移的判据不是“迁了就行”，而是**一枚都不许变样**：24 高 + 8 圆角 + 透明底 + 无框。
-    // ⚠ 这条同时钉住 `bare` 变体本身：cva 里 size 的 px 后写会赢，所以 bare 的 `px-0`
-    //   必须写在 compoundVariants 里才真归零 —— 写错位置的话，前三枚会变成 24+28 的胖块。
+    // 行尾动作 2026-12-19 返工：从 `bare`（无框透明“静音钮”）改成 `ghost + sm` 的可见按钮。
+    // 用户原话：按钮看起来根本不像按钮，没有边框、没有视觉语言，容易误触、边界不明。
+    // 判据：四枚动作都是 24 高 + 1px 边框 + 实底 + 有文字标签；不再要求“透明底/无框”。
     {
       const h = (el) => (el ? Math.round(el.getBoundingClientRect().height * 10) / 10 : -1)
       const it = $$('main.todos-view .todo-item')[0]
       const acts = it ? [...it.querySelectorAll('.todo-acts button')] : []
-      check('★★ 行尾静音钮（指派/编辑/转日志/删除）迁到 bare 后仍是 24 高 + 透明底 + 无框（一枚都不许变样）',
-        acts.length >= 3 && acts.every((e) => {
+      check('★★ 行尾动作（指派/编辑/转日志/删除）都是可见按钮：24 高 + 1px 边框 + 实底',
+        acts.length >= 4 && acts.every((e) => {
           const cs = getComputedStyle(e)
           return Math.abs(h(e) - 24) < 0.6
-            && cs.backgroundColor === 'rgba(0, 0, 0, 0)'
-            && parseFloat(cs.borderTopWidth) === 0
+            && parseFloat(cs.borderTopWidth) === 1
+            && cs.backgroundColor !== 'rgba(0, 0, 0, 0)'
+            && parseFloat(cs.paddingLeft) >= 8
         }),
         JSON.stringify({
           个数: acts.length, 高度: acts.map(h),
           底: acts.map((e) => getComputedStyle(e).backgroundColor),
           框宽: acts.map((e) => getComputedStyle(e).borderTopWidth),
         }))
-      // `bare` 的内距必须真归零（只有 todo-conv / todo-edit 这两枚带字，按各自规则给 0 6 / 0 9）
-      const padOf = (sel) => { const e = $('main.todos-view ' + sel); return e ? getComputedStyle(e).paddingLeft : '' }
-      check('★ bare 变体的内距归零生效（图标钮 padding-left=0）',
-        padOf('.todo-assign') === '0px' && padOf('.todo-del') === '0px',
-        JSON.stringify({ assign: padOf('.todo-assign'), del: padOf('.todo-del') }))
+      const labelOf = (sel) => {
+        const e = $('main.todos-view ' + sel)
+        return e ? ((e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '')).trim() : ''
+      }
+      check('★ 行尾按钮都有可读文字或 aria-label（不再只剩看不见含义的裸图标）',
+        /到期|指派/.test(labelOf('.todo-assign'))
+          && /编辑/.test(labelOf('.todo-edit'))
+          && /日志/.test(labelOf('.todo-conv'))
+          && /删除/.test(labelOf('.todo-del')),
+        JSON.stringify({
+          assign: labelOf('.todo-assign'), edit: labelOf('.todo-edit'),
+          conv: labelOf('.todo-conv'), del: labelOf('.todo-del'),
+        }))
     }
 
     // ══ 待办的“📅 指派到期日”→ 真打开指派弹窗（2026-10-23 补）══════════════════
@@ -2005,6 +2013,7 @@
         editH: cs ? Math.round(parseFloat(cs.height)) : 0,
         editR: cs ? cs.borderRadius : '',
         editBg: cs ? cs.backgroundColor : '',
+        editBw: cs ? cs.borderTopWidth : '',
         actsHasAll: !!acts && !!edit && !!del && !!assign
           && acts.contains(edit) && acts.contains(del) && acts.contains(assign),
       }
@@ -2020,9 +2029,9 @@
     check('  标题占满整行（不再和一堆按钮抢宽度 —— 这正是"两行卡"的动因）',
       !row2.err && availW > row2.card.w * 0.7 && row2.ttl.w <= availW + 1,
       JSON.stringify({ ttl: row2.ttl, acts: row2.acts, card: row2.card, availW: Math.round(availW) }))
-    check('★ 行尾三枚按钮收进一个动作区，且按 027 的按钮规范（24 高 / 8 圆角 / 透明底）',
+    check('★ 行尾按钮收进一个动作区，且是可见按钮（24 高 / 8 圆角 / 1px 边框 / 有底色）',
       !row2.err && row2.actsHasAll && row2.editH === 24 && row2.editR === '8px'
-      && row2.editBg === 'rgba(0, 0, 0, 0)', JSON.stringify(row2))
+      && row2.editBg !== 'rgba(0, 0, 0, 0)' && parseFloat(row2.editBw) === 1, JSON.stringify(row2))
     // ⚠ 这条是**实测踩出来的**：第二行原先叫 `.meta`，撞上样式表里那条全局 `.meta`
     //   （详情弹窗的字段组，flex-direction:column）→ 优先级被 align-items:center
     //   顶到行的正中，看着像"两行卡没做出来"。所以这里钉死"横排 + 贴左 + 无下边距"。
@@ -2082,6 +2091,7 @@
     check('★ 网格里点标题进编辑（卡面不放操作按钮 ≠ 不能改）',
       await waitFor(() => !!$('#todo-edit-modal'), 5000, '待办编辑弹窗'))
     // ── 族1（2026-10-03 卡 task-20261003-004）：改过内容点取消必须被拦（快照口径）──
+    // 2026-12-19 返工：拦下后不再弹原生 window.confirm，而是页面自己的应用内确认框。
     const _origConfirm = window.confirm
     const _confirmLog = []
     window.confirm = (msg) => { _confirmLog.push(String(msg)); return false }
@@ -2094,18 +2104,31 @@
       const b = $$('#todo-edit-modal button').find((x) => x.textContent.trim() === '取消')
       if (b) b.click()
     })()
+    const confirmShown = await waitFor(() => !!$('#todo-confirm-modal'), 3000, '放弃修改确认框')
+    check('★★ 族1：待办改过内容点“取消”不静默关（应用内确认框拦下，弹窗仍在，不走原生 confirm）',
+      !!$('#todo-edit-modal') && confirmShown && _confirmLog.length === 0
+        && (($('#todo-confirm-modal') || {}).textContent || '').indexOf('未保存') >= 0,
+      'modal=' + !!$('#todo-edit-modal') + ' confirmBox=' + !!$('#todo-confirm-modal')
+        + ' native=' + JSON.stringify(_confirmLog))
+    ;(() => {
+      const b = $$('#todo-confirm-modal button').find((x) => x.textContent.trim() === '取消')
+      if (b) b.click()
+    })()
     await sleep(250)
-    check('★★ 族1：待办改过内容点“取消”不静默关（confirm 拦下，弹窗仍在）',
-      !!$('#todo-edit-modal') && _confirmLog.length >= 1,
-      'modal=' + !!$('#todo-edit-modal') + ' confirms=' + JSON.stringify(_confirmLog))
-    window.confirm = () => true
+    check('  确认框点“取消”回到编辑（弹窗还在，未保存内容没丢）',
+      !$('#todo-confirm-modal') && !!$('#todo-edit-modal'))
     ;(() => {
       const b = $$('#todo-edit-modal button').find((x) => x.textContent.trim() === '取消')
       if (b) b.click()
     })()
+    await waitFor(() => !!$('#todo-confirm-modal'), 3000, '放弃修改确认框重开')
+    ;(() => {
+      const b = $$('#todo-confirm-modal button').find((x) => x.textContent.trim() === '丢弃并关闭')
+      if (b) b.click()
+    })()
     await sleep(250)
-    check('★ 族1：confirm 放行才关（唯一丢弃入口），未保存内容不落库',
-      !$('#todo-edit-modal') &&
+    check('★ 族1：确认框点“丢弃并关闭”才关（唯一丢弃入口），未保存内容不落库',
+      !$('#todo-edit-modal') && !$('#todo-confirm-modal') &&
       !(typeof window.__fcTest.todos === 'function'
         ? window.__fcTest.todos().some(t => t.title === '改了但不保存') : false),
       JSON.stringify(typeof window.__fcTest.todos === 'function'
@@ -2185,10 +2208,27 @@
         /共 3 条/.test(stats()) && /未完成 2/.test(stats()) && /已完成 1/.test(stats()), stats())
       check('★★ 逾期单独算（只有那条 due 在前天且未完成 → 逾期 1）',
         /逾期 1/.test(stats()), stats())
+      const optTexts = () => $$('main.todos-view select.todo-filter')
+        .map((s) => Array.from(s.options).map((o) => (o.textContent || '').trim()).join('|'))
+      check('★★ 筛选下拉写清“全部”指什么（全部状态 / 全部优先级，不再含糊写“全部”）',
+        optTexts().some((t) => t.indexOf('全部状态') >= 0)
+          && optTexts().some((t) => t.indexOf('全部优先级') >= 0),
+        JSON.stringify(optTexts()))
       const selOf = (val) => $$('main.todos-view select.todo-filter')
         .find((x) => Array.prototype.slice.call(x.options).some((o) => o.value === val))
+      const prioSelEl = () => $$('main.todos-view select.todo-filter')
+        .find((x) => Array.prototype.slice.call(x.options).some((o) => o.value === '高')
+          && Array.prototype.slice.call(x.options).some((o) => o.value === '低'))
       const pick = async (val, idx) => {
         const el = selOf(val)
+        if (!el) return false
+        el.value = val
+        el.dispatchEvent(new Event('change', { bubbles: true }))
+        await sleep(350)
+        return true
+      }
+      const pickPrio = async (val) => {
+        const el = prioSelEl()
         if (!el) return false
         el.value = val
         el.dispatchEvent(new Event('change', { bubbles: true }))
@@ -2202,14 +2242,32 @@
       check('★★ 筛选“未完成”→ 只剩 2 张（已完成那张被筛掉）',
         await waitFor(() => titles().length === 2, 3000, '未完成 2'),
         JSON.stringify(titles()))
-      check('★ 遮住的条数明说（当前筛选遮住 1 条）+ 给“清除筛选”',
-        /遮住 1 条/.test(stats()) && !!$('main.todos-view .todos-clear'), stats())
+      check('★ 隐藏的条数明说（当前筛选隐藏 1 条）+ 给“清除筛选”',
+        /隐藏 1 条/.test(stats()) && !!$('main.todos-view .todos-clear'), stats())
       await pick('done')
       check('★★ 筛选“已完成”→ 只剩 1 张', await waitFor(() => titles().length === 1, 3000, '已完成 1'),
         JSON.stringify(titles()))
       await pick('all')
-      check('  切回“全部”→ 3 张都回来', await waitFor(() => titles().length === 3, 3000, '全部 3'),
+      check('  切回“全部状态”→ 3 张都回来', await waitFor(() => titles().length === 3, 3000, '全部 3'),
         JSON.stringify(titles()))
+      // 2026-12-19 返工（用户：“不能单独选某个优先级，只有未完成/已完成”）：补优先级筛选
+      await pickPrio('高')
+      check('★★ 能单独按优先级筛选：选“高”→ 只剩 2 张高优先级',
+        await waitFor(() => titles().length === 2
+          && titles().every((t) => t.indexOf('夹具·') >= 0 && t.indexOf('高') >= 0), 3000, '高优先级 2'),
+        JSON.stringify(titles()))
+      await pickPrio('低')
+      check('★★ 能单独按优先级筛选：选“低”→ 只剩 1 张“已完成的低”',
+        await waitFor(() => titles().length === 1 && (titles()[0] || '').indexOf('已完成的低') >= 0, 3000, '低优先级 1'),
+        JSON.stringify(titles()))
+      await pickPrio('中')
+      check('★★ 优先级筛选与空态：选“中”→ 0 张，空态有文案 + 隐藏条数说清',
+        await waitFor(() => titles().length === 0, 3000, '中优先级 0')
+          && /隐藏 3 条/.test(stats()) && !!$('main.todos-view .empty-state .empty-text'),
+        stats() + ' | empty=' + (($('main.todos-view .empty-state .empty-text') || {}).textContent || '(没有)'))
+      await pickPrio('all')
+      check('  优先级切回“全部优先级”→ 3 张都回来',
+        await waitFor(() => titles().length === 3, 3000, '全部优先级 3'), JSON.stringify(titles()))
       // 排序：优先级从高到低（前两张都是“高”，第三张是“低”）
       await pick('priority')
       await sleep(250)
@@ -6201,7 +6259,7 @@
     check('★★ 点“转待办”先开转换确认框：源怎么办说得清（2026-10-09 用户第 1 条）', await (async () => {
       if (!(await waitFor(() => !!$('#conv-modal'), 3000, 'conv 框'))) return false
       const txt = (($('#conv-modal') || {}).textContent || '')
-      return txt.indexOf('日志 → 待办') >= 0 && txt.indexOf('不勾 = 源原样保留') >= 0
+      return txt.indexOf('日志 → 待办') >= 0 && txt.indexOf('不勾选时，源保持不变') >= 0
     })())
     check('★ 归档源勾选项**默认不勾**（卡 004“源保留”铁律 —— 反向判据：默认不动源）', (() => {
       const c = $('#conv-modal .conv-opt input')
@@ -6262,10 +6320,10 @@
     check('★★ 待办行上有“⤴ 转日志”入口（.todo-conv）', !!convTodoBtn,
       'acts=' + $$('.todo-acts').length + ' conv=' + $$('.todo-acts .todo-conv').length)
     if (convTodoBtn) convTodoBtn.click()
-    check('  待办侧同一套确认框（标题=待办 → 日志，勾选项说“标已转出”）', await (async () => {
+    check('  待办侧同一套确认框（标题=待办 → 日志，勾选项说“标记为‘已转出’”）', await (async () => {
       if (!(await waitFor(() => !!$('#conv-modal'), 3000, 'conv todo2log'))) return false
       const txt = (($('#conv-modal') || {}).textContent || '')
-      return txt.indexOf('待办 → 日志') >= 0 && txt.indexOf('标“已转出”') >= 0
+      return txt.indexOf('待办 → 日志') >= 0 && txt.indexOf('标记为“已转出”') >= 0
     })())
     const convGo2 = $$('#conv-modal .acts button').find(x => (x.textContent || '').trim() === '转换')
     if (convGo2) convGo2.click()
@@ -6374,6 +6432,16 @@
         return !!it && (it.textContent || '').indexOf('已转出') >= 0
       }, 3000, '展开可见')
     })())
+    check('★★ 展开区在底部单独成区：源待办出现在 .todos-converted-section，主列表里没有它（不再混在一堆待办里）',
+      (() => {
+        const sec = $('.todos-view .todos-converted-section')
+        const inSection = sec
+          ? Array.from(sec.querySelectorAll('.todo-item')).some(x => (x.textContent || '').indexOf('折叠源待办') >= 0)
+          : false
+        const inMain = $$('.todos-view .todos-list:not(.todos-converted-list) .todo-item')
+          .some(x => (x.textContent || '').indexOf('折叠源待办') >= 0)
+        return inSection && !inMain
+      })())
     let undoDiag = ''
     check('★★ 一键撤销：↩ 清掉 converted、源回常规列表（折叠完全可逆 —— 不是删除）', await (async () => {
       const it = $$('.todos-view .todo-item')
@@ -6395,6 +6463,34 @@
       return got && cleared
         && $$('.todos-view .todo-item').some(x => (x.textContent || '').indexOf('折叠源待办') >= 0)
     })(), undoDiag)
+
+    // 单条删除：应用内确认框（2026-12-19 返工，替代原生 window.confirm）
+    {
+      let nativeDelCalls = 0
+      const origConfirmDel = window.confirm
+      window.confirm = () => { nativeDelCalls++; return false }
+      const delBefore = window.__fcTest.callCount('todosDelete')
+      const rowDel = $('.todos-view .todo-item .todo-del')
+      if (rowDel) rowDel.click()
+      check('★★ 行尾 × 先开应用内确认框（不是原生 confirm 弹窗）',
+        await waitFor(() => !!$('#todo-confirm-modal'), 3000, '单条删除确认框') && nativeDelCalls === 0,
+        'modal=' + !!$('#todo-confirm-modal') + ' native=' + nativeDelCalls)
+      const cancelDel = $$('#todo-confirm-modal button').find(b => (b.textContent || '').trim() === '取消')
+      if (cancelDel) cancelDel.click()
+      await sleep(200)
+      check('  点“取消”不删（确认框关了，待办还在）',
+        !$('#todo-confirm-modal') && $$('.todos-view .todo-item').some(x => (x.textContent || '').indexOf('折叠源待办') >= 0))
+      const rowDel2 = $('.todos-view .todo-item .todo-del')
+      if (rowDel2) rowDel2.click()
+      await waitFor(() => !!$('#todo-confirm-modal'), 3000, '单条删除确认框重开')
+      const confirmDelOne = $$('#todo-confirm-modal button').find(b => (b.textContent || '').trim() === '删除')
+      if (confirmDelOne) confirmDelOne.click()
+      check('★★ 应用内确认后真删（todosDelete 调到 + 行消失）',
+        await waitFor(() => window.__fcTest.callCount('todosDelete') > delBefore
+          && !$$('.todos-view .todo-item').some(x => (x.textContent || '').indexOf('折叠源待办') >= 0), 4000, '单条删除生效'),
+        'calls=' + (window.__fcTest.callCount('todosDelete') - delBefore) + ' items=' + $$('.todos-view .todo-item').length)
+      window.confirm = origConfirmDel
+    }
 
     // ══ 待办 · 多选（2026-09-30 用户补充：“待办和回收站也加入多选”）══════
     await sleep(300)
@@ -6441,22 +6537,31 @@
     check('★★ 批量完成后：全部标为已完成（列表刷新）+ 自动退出多选',
       await waitFor(() => $$('.todos-view .todo-item.done').length === 3 && $$('.todos-view .batch-bar').length === 0, 4000, 'done+exit'),
       'done=' + $$('.todos-view .todo-item.done').length + ' bar=' + $$('.todos-view .batch-bar').length)
-    // 批量删除（confirm 需 stub —— 无头浏览器里原生 confirm 恒 false）
+    // 批量删除（2026-12-19 返工：应用内确认框，不再 window.confirm）
     if (todoBatchBtn()) todoBatchBtn().click()
     await sleep(250)
     const selAll2 = $$('.todos-view .batch-bar button').find(b => (b.textContent || '').trim() === '全选')
     if (selAll2) selAll2.click()
     await sleep(250)
+    let nativeBatchCalls = 0
     const origConfirm = window.confirm
-    window.confirm = () => true
+    window.confirm = () => { nativeBatchCalls++; return false }
+    const delBatchBefore = window.__fcTest.callCount('todosDelete')
     const delBtn = $$('.todos-view .batch-bar button').find(b => (b.textContent || '').trim() === '批量删除')
     if (delBtn) delBtn.click()
+    check('★★ 点“批量删除”先开应用内确认框（不走原生 confirm）',
+      await waitFor(() => !!$('#todo-confirm-modal'), 3000, '批量删除确认框') && nativeBatchCalls === 0,
+      'modal=' + !!$('#todo-confirm-modal') + ' native=' + nativeBatchCalls)
+    const confirmBatchBtn = $$('#todo-confirm-modal button').find(b => (b.textContent || '').trim() === '删除 3 条')
+    check('  确认框写明将删几条（按钮“删除 3 条”）', !!confirmBatchBtn,
+      $$('#todo-confirm-modal button').map(b => (b.textContent || '').trim()).join('|'))
+    if (confirmBatchBtn) confirmBatchBtn.click()
     check('★★ 批量删除（已确认）：todosDelete × 3、列表清空、退出多选',
       await waitFor(() => {
-        const d = window.__fcTest.calls().filter(c => c.name === 'todosDelete').length
+        const d = window.__fcTest.callCount('todosDelete') - delBatchBefore
         return d >= 3 && $$('.todos-view .todo-item').length === 0 && $$('.todos-view .batch-bar').length === 0
       }, 4000, 'todosDelete×3'),
-      'del=' + window.__fcTest.calls().filter(c => c.name === 'todosDelete').length +
+      'del=' + (window.__fcTest.callCount('todosDelete') - delBatchBefore) +
       ' items=' + $$('.todos-view .todo-item').length)
     window.confirm = origConfirm
 

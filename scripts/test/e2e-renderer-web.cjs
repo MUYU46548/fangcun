@@ -567,6 +567,9 @@ function main() {
       ['日志', '', 'logs-relay', 'relay'],
       // 2026-09-30 用户补充：待办 / 回收站 多选 —— 各留一张批量栏 + 选中态证据
       ['待办', '', 'todo-batch', 'todobatch'],
+      // 2026-12-19 返工：已转出不再是“混在列表里的假展开”，展开后底部单独成区；删除走应用内确认框
+      ['待办', '', 'todo-converted', 'todoconv'],
+      ['待办', '', 'todo-confirm', 'todoconfirm'],
       ['回收站', '', 'trash-batch', 'trashbatch'],
       // 2026-10-12 决策卡（AI 规划包第 3 件）：三态渲染 + 记一条/改状态交互
       ['决策', '', 'decisions'],
@@ -944,6 +947,25 @@ const SHOT_PRIOR = {
   ${extra === 'todobatch'
     ? `const its = all('.todos-view .todo-item'); if (its[0]) its[0].click(); await sleep(200); if (its[1]) its[1].click()`
     : `const its = all('.trash-view .trash-main'); if (its[0]) its[0].click(); await sleep(200); if (its[1]) its[1].click()`}
+  await sleep(500)` : ''}
+  ${extra === 'todoconv' ? `
+  // 2026-12-19 返工：已转出源待办展开后在页面底部单独成区，不混进主列表
+  window.__fcTest.setTodos([
+    { id: 'tc-1', title: '已转出的源待办：折叠在下方单独区域', done: false, priority: '中', converted: 'log_demo_conv', createdAt: '2026-12-19T01:00:00.000Z', updatedAt: '2026-12-19T01:00:00.000Z' },
+    { id: 'tc-2', title: '普通待办：主列表里保留这一条', done: false, priority: '高', createdAt: '2026-12-19T01:00:00.000Z', updatedAt: '2026-12-19T01:00:00.000Z' },
+  ])
+  clickText('看板'); await sleep(450); clickText('待办'); await sleep(700)
+  const tfb = all('.todos-converted-fold button').find(x => (x.textContent || '').indexOf('已转出') >= 0)
+  if (tfb) tfb.click()
+  await sleep(500)` : ''}
+  ${extra === 'todoconfirm' ? `
+  // 2026-12-19 返工：删除先开应用内确认框（不是原生 window.confirm）
+  window.__fcTest.setTodos([
+    { id: 'tdc-1', title: '待删除的待办：应用内确认框', done: false, priority: '中', createdAt: '2026-12-19T01:00:00.000Z', updatedAt: '2026-12-19T01:00:00.000Z' },
+  ])
+  clickText('看板'); await sleep(450); clickText('待办'); await sleep(700)
+  const tdb = document.querySelector('.todos-view .todo-del')
+  if (tdb) tdb.click()
   await sleep(500)` : ''}
   ${extra === 'decshadow' ? `
   // 外观“阴影”档（2026-10-31）：决策页的 Card/Button 此前读 Tailwind shadow-[var(...)]，

@@ -3837,11 +3837,9 @@ button[data-cost]::after {
 /* 卡 004：由日志转来的待办 —— 来源徽章（与日志侧 .log-from 成对，prev 范式） */
 .todo-from { font-size: 12px; color: var(--accent); background: var(--tint); border: 1px solid var(--accent-soft);
   padding: 1px 6px; border-radius: 8px; white-space: nowrap; font-weight: 600; }
-/* 卡 004：待办 → 日志 的入口按钮。2026-10-31（暮雨第 6 条）从 24×24 图标钮改成带字按钮 ——
-   只有一个“⤴”时没人知道那是"转日志"，中转链就断在这。宽度自适应，高度仍与邻居对齐。
-   2026-11-12：高度/透明底/无框由基座 `bare + sm` 给；这条只补**带文字才需要的内距**。 */
-.todo-conv { padding: 0 6px; white-space: nowrap; font-size: 12px; }
-.todo-conv:hover { color: var(--accent); background: var(--tint); border-color: var(--accent-soft); }
+/* 卡 004：待办 → 日志 的入口按钮。2026-12-19 返工：行尾动作统一用基座 ghost + sm，
+   有边框、有底色、有明确的按钮边界；这条只保留不许折行的约束。 */
+.todo-conv { white-space: nowrap; }
 .todos-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .todos-header h3 { font-size: 16px; font-weight: 700; }
 .todos-ctrls { display: flex; gap: 8px; align-items: center; }
@@ -4306,11 +4304,14 @@ button[data-cost]::after {
 #conv-modal .conv-default { margin-top: 6px; }
 #conv-modal .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
-/* 已转出折叠（2026-10-09）：折叠不是删除 —— 入口常驻、展开可撤销 */
-.todos-converted-fold { display: flex; align-items: center; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+/* 已转出区（2026-12-19 返工）：不再是“混进主列表的假展开”——
+   收起时只留入口；展开后在页面底部单独成区列出源待办，可查看、可撤销。 */
+.todos-converted-fold { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; flex-wrap: wrap; }
+.todos-converted-section {
+  margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border);
+}
+.todos-converted-empty { margin-top: 8px; font-size: 12px; color: var(--muted); }
 .todo-converted { font-size: 12px; color: var(--muted); background: var(--tint); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
-.todo-conv-undo { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 4px; line-height: 1; }
-.todo-conv-undo:hover { color: var(--accent); }
 
 /* 待办编辑弹窗（2026-09-25 第 12、14 条）：**大框**，写长内容不憋屈 */
 #todo-edit-modal { background: var(--card); border-radius: 16px; padding: 18px 20px; width: 640px; max-width: calc(100vw - 48px); max-height: 88vh; overflow-y: auto; box-shadow: var(--shadow); border: 1px solid var(--border); }
@@ -4335,17 +4336,9 @@ button[data-cost]::after {
 .te-time-clear:hover { color: var(--danger-text); border-color: var(--danger-line); }
 #todo-edit-modal .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 #todo-edit-modal .todo-edit-donehint { color: var(--muted); font-size: 12px; margin-top: 8px; }
-/* “改”字按钮 —— 2026-09-29 卡 027 的**真凶**：这里此前只有 opacity + font-size，
-   border / background / padding 一条都没写 → 它吃的是**浏览器默认按钮长相**
-   （灰底方框 + 黑字），和旁边两个裸文字按钮凑成"三种字号三种圆角"。
-   现在收进规范：24px 安静按钮。处理“平时压暗、悬停才亮”的规矩保留 —— 那是降噪不是风格。 */
-/* 2026-11-12：几何交给基座 `bare + sm`；这条留两件基座不该替它决定的东西：
-   ① **内距 0 9** —— 它是带字的（“✏️”在部分系统上会渲染成文字宽度），padding 归零会把它压扁；
-   ② **平时压暗、悬停才亮** —— 压暗是降噪不是风格（卡 027 原话），必须留在元素上。 */
-.todo-edit { padding: 0 9px; opacity: .55; transition: opacity .15s, background .15s, color .15s, border-color .15s; }
-.todo-item:hover .todo-edit { opacity: 1; }
-.todo-edit:hover { background: var(--tint); color: var(--ink); border-color: var(--accent-soft); opacity: 1; }
-.todo-new { flex-shrink: 0; white-space: nowrap; font-size: 12px; }
+/* 2026-12-19 返工：行尾动作不再是“平时压暗、悬停才亮”的裸字 —— 全换成 ghost + sm 的可见按钮，
+   露脸就是边界清晰的一组动作；不要再用 opacity 把它们压回“看不见的按钮”。 */
+.todo-new { flex-shrink: 0; }
 
 /* 日志页“按状态分区”的分区头（2026-09-28 用户第 2/5 条）——
    取代旧的单个“已归档”分隔条：状态从此由分区表达，而不是由一个下拉去筛。 */

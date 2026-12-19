@@ -43,7 +43,7 @@ export function useLogConvert(deps: Deps) {
   async function undoConverted(todo: any): Promise<void> {
     try {
       const r: any = await window.tegula.todosUpdate(todo.id, { converted: '' })
-      if (r?.ok) { showToast('已撤销“已转出”标记', 'success'); await loadTodos() }
+      if (r?.ok) { showToast('已撤销“已转出”标记，恢复为普通待办', 'success'); await loadTodos() }
       else showToast(`撤销失败：${r?.error || '未知原因'}`, 'error')
     } catch (e: any) {
       showToast(`撤销异常：${e?.message || e}`, 'error')
@@ -80,7 +80,7 @@ export function useLogConvert(deps: Deps) {
       if (archiveSource) {
         const logId = r.data?.id || ''
         const ur: any = logId ? await window.tegula.todosUpdate(todo.id, { converted: logId }) : null
-        if (ur?.ok) convNote = '源待办已标“已转出”（默认折叠，展开可撤销）'
+        if (ur?.ok) convNote = '源待办已标记为“已转出”，收在页面下方，可展开查看或撤销'
       }
       showToast(`已转成日志 ${r.data?.id || ''} —— ${convNote}`, 'success')
       await loadLogs()

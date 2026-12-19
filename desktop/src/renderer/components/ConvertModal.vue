@@ -6,29 +6,31 @@
 -->
 <template>
   <div v-if="ctl.convAsk_" class="overlay" @mousedown.self="ctl.convAsk_ = null">
-    <div id="conv-modal">
+    <div id="conv-modal" role="dialog" aria-modal="true" :aria-label="ctl.convAsk_.kind === 'log2todo' ? '日志 → 待办' : '待办 → 日志'">
       <h3>{{ ctl.convAsk_.kind === 'log2todo' ? '日志 → 待办' : '待办 → 日志' }}</h3>
       <div class="conv-src">源：{{ ctl.convAsk_.kind === 'log2todo' ? '日志' : '待办' }}“{{ ctl.convAsk_.src.title || ctl.convAsk_.src.id }}”</div>
       <div class="hint">会新建一条{{ ctl.convAsk_.kind === 'log2todo'
-        ? '待办（首行取“下一步”首条 —— 是（待填写）这类占位就改用日志标题；日志正文与下一步会一起带过去，项目/优先级跟着走）'
-        : '日志（标题/项目/优先级带过去，到期压进正文首行）' }}；同一条只转一次。</div>
+        ? '待办：标题取日志“下一步”的第一条（没有时改用日志标题），正文和下一步一起带过去，项目与优先级沿用源日志。同一条日志限转一次。'
+        : '日志，保留标题、项目、优先级等字段，到期日期写入正文首行。同一条待办限转一次。' }}</div>
       <label class="conv-opt">
         <input type="checkbox" v-model="ctl.convAsk_.archive" />
-        <span>顺手把源{{ ctl.convAsk_.kind === 'log2todo' ? '归档' : '标“已转出”' }}
+        <span>{{ ctl.convAsk_.kind === 'log2todo' ? '将源日志归档' : '将源标记为“已转出”' }}
           <i>{{ ctl.convAsk_.kind === 'log2todo'
-            ? '源日志移入“已归档”分区（列表不再重复，随时可找回）'
-            : '源待办折叠进“已转出”（不是删除，展开可看可撤销）' }}</i></span>
+            ? '源日志会移到“已归档”分区，不再重复显示在列表里，随时可以找回。'
+            : '源待办会移到页面底部的“已转出”区域，随时可以展开查看或撤销。' }}</i></span>
       </label>
-      <div class="hint conv-default">不勾 = 源原样保留，两边都看得见。</div>
+      <div class="hint conv-default">不勾选时，源保持不变，两边都能看到。</div>
       <div class="acts">
-        <button class="ghost" @click="ctl.convAsk_ = null">取消</button>
-        <button class="pri" @click="ctl.runConvert">转换</button>
+        <Button variant="ghost" size="md" @click="ctl.convAsk_ = null">取消</Button>
+        <Button variant="primary" size="md" @click="ctl.runConvert">转换</Button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import Button from './ui/Button.vue'
+
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
 /** 拆分守卫反查锚点：convertCtl 的键必须与 App.vue 里同名控制器一致 */

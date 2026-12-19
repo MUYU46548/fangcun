@@ -139,7 +139,7 @@ const CLICK_BY_TEXT = (text) => `
 `
 
 /** 2026-09-29 用户第 1 条：小框（+ 添加）已移除 —— 造待办一律走唯一入口“＋ 新建待办”大框 */
-const ADD_TODO_BTN = '＋ 新建待办'
+const ADD_TODO_BTN = '新建待办'
 async function addTodoViaModal(title, opts = {}) {
   await js(CLICK_BY_TEXT(ADD_TODO_BTN))
   if (!(await waitFor(`!!document.querySelector('#todo-edit-modal')`, 4000, '新建弹窗'))) return false
@@ -447,9 +447,9 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   check('快速小框已移除（不再有长得像搜索框的输入框，也没有第二个入口）',
     await js(`!document.querySelector('input.todo-input') &&
               ![...document.querySelectorAll('.todos-ctrls button')].some(b => b.textContent.includes('添加'))`))
-  check('唯一入口“＋ 新建待办”存在',
+  check('唯一入口“新建待办”存在',
     await js(`!!document.querySelector('.todos-ctrls .todo-new') &&
-              document.querySelector('.todos-ctrls .todo-new').textContent.trim() === ${JSON.stringify('＋ 新建待办')}`))
+              document.querySelector('.todos-ctrls .todo-new').textContent.trim() === ${JSON.stringify('新建待办')}`))
 
   // 按钮必须真的适配了样式（用户第 1 条后半：样式仍为默认）
   const btnStyle = await js(`
@@ -465,7 +465,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     JSON.stringify(btnStyle))
 
   // ── 2. 空内容保存 → 必须有反馈（此前是静默 return）────────────────
-  await js(CLICK_BY_TEXT('＋ 新建待办'))
+  await js(CLICK_BY_TEXT('新建待办'))
   await waitFor(`!!document.querySelector('#todo-edit-modal')`, 4000, '新建弹窗')
   await js(`(() => { const b = [...document.querySelectorAll('#todo-edit-modal button')].find(x => x.textContent.trim() === '保存'); if (b) b.click(); return !!b })()`)
   await sleep(250)
@@ -2077,7 +2077,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     await js(`[...document.querySelectorAll('.todo-prio')].some(e => e.textContent.trim() === '低')`))
 
   // 18c. 逾期标注：造一条 2020 年到期的未完成待办
-  await js(CLICK_BY_TEXT('＋ 新建待办'))
+  await js(CLICK_BY_TEXT('新建待办'))
   check('★ “＋ 新建待办”打开弹窗', await waitFor(`!!document.querySelector('#todo-edit-modal')`, 4000, '新建弹窗'))
   await js(`(() => {
     const m = document.querySelector('#todo-edit-modal')
@@ -2131,7 +2131,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
               document.querySelector('main.todos-view .empty-text').textContent.includes('没有符合当前筛选')`),
     String(await js(`((document.querySelector('main.todos-view .empty-text')||{}).textContent||'').trim()`)))
   check('统计行说明遮住多少条 + 提供一键清除筛选',
-    await js(`(((document.querySelector('.todos-stats')||{}).textContent)||'').includes('当前筛选遮住') &&
+    await js(`(((document.querySelector('.todos-stats')||{}).textContent)||'').includes('当前筛选隐藏') &&
               !!document.querySelector('.todos-clear')`))
   await js(`(() => { const b = document.querySelector('.todos-clear'); if (b) b.click(); return !!b })()`)
   await sleep(300)
@@ -2173,7 +2173,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   // 同时开两个：先设置（DOM 更靠后 = 更上层），再待办编辑
   await js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '⚙'); if (b) b.click(); return !!b })()`)
   await waitFor(`!!document.querySelector('#soverlay')`, 4000, '设置弹窗开')
-  await js(CLICK_BY_TEXT('＋ 新建待办'))
+  await js(CLICK_BY_TEXT('新建待办'))
   await waitFor(`!!document.querySelector('#todo-edit-modal')`, 4000, '弹窗再开')
 
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
@@ -2322,7 +2322,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   ])`)
   await js(`(() => { const b = [...document.querySelectorAll('nav#views .vbtn')].find(x => x.textContent.trim() === '待办'); if (b) b.click(); return !!b })()`)
   await sleep(400)
-  await js(CLICK_BY_TEXT('＋ 新建待办'))
+  await js(CLICK_BY_TEXT('新建待办'))
   await waitFor(`!!document.querySelector('#todo-edit-modal')`, 4000, '待办弹窗')
   await js(`(() => { const b = [...document.querySelectorAll('nav#views .vbtn')].find(x => x.textContent.trim() === '日志'); if (b) b.click(); return !!b })()`)
   // ★ 防退化（2026-10-14 真点击 e2e 解锁当天抓到的**真机 bug**）：

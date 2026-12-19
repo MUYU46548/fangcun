@@ -56,6 +56,31 @@ interface Todo {
 }
 const todos = ref<Todo[]>([])
 const todoFilter = ref('all')
+/** 优先级筛选（2026-12-19 返工）：状态筛选只解决完成与否，优先级要能单独筛 */
+const todoPriorityFilter = ref<string>('all')
+
+/**
+ * 待办页自带的确认框（2026-12-19 返工）：
+ * 原先删除、批量删除、关闭未保存编辑、重复导入都走原生 window.confirm —— 弹出来像另一个软件，
+ * 与全站 `.overlay` 弹窗不是一套。统一收进一个应用内确认框，由 TodoConfirmDialog 渲染。
+ */
+interface TodoConfirm {
+  title: string
+  message: string
+  confirmText: string
+  cancelText?: string
+  tone?: 'danger' | 'primary'
+  action: () => void | Promise<void>
+}
+const todoConfirm_ = ref<TodoConfirm | null>(null)
+function askTodoConfirm(opts: TodoConfirm): void {
+  todoConfirm_.value = opts
+}
+async function resolveTodoConfirm(ok: boolean): Promise<void> {
+  const cur = todoConfirm_.value
+  todoConfirm_.value = null
+  if (ok && cur) await cur.action()
+}
 
 // 多选（2026-09-30 用户补充：“待办和回收站也加入多选，这些也是常用场景”）
 // —— 复用看板/日志同一套交互：工具条开关 + 卡片点选 + 悬浮批量栏。
@@ -98,18 +123,27 @@ function prioClass(p: string): string {
   return v === '高' ? 'high' : v === '低' ? 'low' : 'mid'
 }
 
-/** 已转出源的折叠（2026-10-09 用户第 1 条）：折叠不是删除 —— 展开可见、可撤销 */
+/** 已转出源的展示区（2026-10-09 用户第 1 条）：折叠不是删除 —— 展开可见、可撤销 */
 const showConvertedTodos = ref(false)
 const convertedTodosCount = computed(() => todos.value.filter(t => t.converted).length)
 
+/** 状态 / 项目 / 优先级三类筛选共用到主列表与已转出区，保证两边看到的是同一批数据的两个分区 */
+function filteredByFacets(list: any[]): any[] {
+  let out = list
+  if (todoFilter.value === 'active') out = out.filter(t => !t.done)
+  if (todoFilter.value === 'done') out = out.filter(t => t.done)
+  if (todoProjectFilter.value === '__none__') out = out.filter(t => !t.project)
+  else if (todoProjectFilter.value !== '__all__') out = out.filter(t => t.project === todoProjectFilter.value)
+  if (todoPriorityFilter.value !== 'all') out = out.filter(t => localPriority(t?.priority) === todoPriorityFilter.value)
+  return out
+}
+
+/** 已转出的源单独成区（2026-12-19 返工）：默认不渲染，展开后在页面底部列出，绝不混进主列表 */
+const convertedTodos = computed(() => filteredByFacets(todos.value.filter(t => t.converted)))
+
 const filteredTodos = computed(() => {
-  let list = todos.value
-  if (todoFilter.value === 'active') list = list.filter(t => !t.done)
-  if (todoFilter.value === 'done') list = list.filter(t => t.done)
-  if (todoProjectFilter.value === '__none__') list = list.filter(t => !t.project)
-  else if (todoProjectFilter.value !== '__all__') list = list.filter(t => t.project === todoProjectFilter.value)
-  // 已转出（转换时勾了“顺手标已转出”）默认折叠 —— 这是**折叠不是删除**，展开按钮在列表末尾
-  if (!showConvertedTodos.value) list = list.filter(t => !t.converted)
+  // 主列表永远不放已转出的源 —— 它们是折叠起来的历史，不是还能随手处理的待办
+  let list = filteredByFacets(todos.value.filter(t => !t.converted))
 
   const arr = list.slice()
   // 置顶先于“完成状态 / 优先级 / 时间”那一套排序（与 service 的 listTodos 同口径）。
@@ -172,9 +206,9 @@ const todoStats = computed(() => {
   return {
     active: todos.value.filter(t => !t.done).length,
     overdue: todos.value.filter(t => isOverdue(t)).length,
-    // hidden 只统计**筛选**遮住的：折叠掉的“已转出”有自己的展开入口，不算进“清除筛选”
+    // hidden 只统计**筛选**遮住的：收起来的“已转出”有自己的展开入口，不算进“清除筛选”
     hidden: total - filteredTodos.value.length
-      - (showConvertedTodos.value ? 0 : convertedTodosCount.value),
+      - convertedTodosCount.value,
   }
 })
 
@@ -193,6 +227,7 @@ function todoProjectFilterProject(): string | undefined {
 function clearTodoFilters(): void {
   todoFilter.value = 'all'
   todoProjectFilter.value = '__all__'
+  todoPriorityFilter.value = 'all'
 }
 
 const todoHealthIssue = ref<any>(null)
@@ -240,20 +275,26 @@ async function importTextLinesAsTodos(files: File[]): Promise<void> {
     opts.toast(dupTotal ? `全部 ${dupTotal} 条都是已存在的同名待办，未新增` : '没有可导入的行', 'info')
     return
   }
+  const runImport = async (): Promise<void> => {
+    let added = 0
+    for (const title of unique) {
+      const r = await window.tegula.todosCreate(title, '中', undefined, project)
+      if (r.ok) added++
+    }
+    opts.toast(`已导入 ${added} 条待办${dupTotal ? `，跳过 ${dupTotal} 条重复` : ''}`, added ? 'success' : 'error')
+    loadTodos()
+  }
   if (dupTotal) {
     const sample = dupInBatch.slice(0, 3).join('、')
-    if (!confirm(`有 ${dupTotal} 条与现有待办重复，将被跳过：\n${sample}${dupTotal > 3 ? ' …' : ''}\n\n继续导入剩余 ${unique.length} 条？`)) {
-      opts.toast('已取消导入', 'info')
-      return
-    }
+    askTodoConfirm({
+      title: `跳过 ${dupTotal} 条重复待办？`,
+      message: `这些和现有待办同名，将被跳过：\n${sample}${dupTotal > 3 ? ' …' : ''}\n\n继续导入剩余 ${unique.length} 条。`,
+      confirmText: `导入 ${unique.length} 条`,
+      action: runImport,
+    })
+    return
   }
-  let added = 0
-  for (const title of unique) {
-    const r = await window.tegula.todosCreate(title, '中', undefined, project)
-    if (r.ok) added++
-  }
-  opts.toast(`已导入 ${added} 条待办${dupTotal ? `，跳过 ${dupTotal} 条重复` : ''}`, added ? 'success' : 'error')
-  loadTodos()
+  await runImport()
 }
 
 async function toggleTodo(id: string) {
@@ -278,11 +319,25 @@ async function toggleTodo(id: string) {
   }
 }
 
-async function deleteTodo(id: string) {
-  if (!confirm('确定删除此待办？')) return
+async function doDeleteTodo(id: string): Promise<void> {
   await window.tegula.todosDelete(id)
   opts.toast('已删除', 'success')
   loadTodos()
+}
+
+/**
+ * 单条删除先开应用内确认框（2026-12-19 返工）。
+ * 行尾 × 与右键菜单都走这里 —— 顺手修掉旧路径“菜单先 confirm 一次、deleteTodo 再 confirm 一次”的双弹。
+ */
+function askDeleteTodo(todo: any): void {
+  const title = String(todo?.title || '').trim()
+  askTodoConfirm({
+    title: '删除这条待办？',
+    message: `“${title || '无标题待办'}”删除后无法恢复，待办不会进入回收站。`,
+    confirmText: '删除',
+    tone: 'danger',
+    action: () => doDeleteTodo(todo.id),
+  })
 }
 
 // ── 待办多选（2026-09-30 用户补充：“待办和回收站也加入多选，这些也是常用场景”）──
@@ -328,17 +383,24 @@ async function executeBatchTodoDone(done: boolean) {
 async function executeBatchTodoDelete() {
   const ids = [...selectedTodoBatch.value]
   if (!ids.length) return
-  if (!confirm(`批量删除 ${ids.length} 条待办？\n\n不可恢复（待办不进回收站）。`)) return
-  let ok = 0
-  for (const id of ids) {
-    try {
-      await window.tegula.todosDelete(id)
-      ok++
-    } catch { /* skip */ }
-  }
-  opts.toast(`已删除 ${ok}/${ids.length} 条待办`, ok ? 'success' : 'error')
-  exitTodoBatch()
-  loadTodos()
+  askTodoConfirm({
+    title: `删除选中的 ${ids.length} 条待办？`,
+    message: '删除后无法恢复，待办不会进入回收站。',
+    confirmText: `删除 ${ids.length} 条`,
+    tone: 'danger',
+    action: async () => {
+      let ok = 0
+      for (const id of ids) {
+        try {
+          await window.tegula.todosDelete(id)
+          ok++
+        } catch { /* skip */ }
+      }
+      opts.toast(`已删除 ${ok}/${ids.length} 条待办`, ok ? 'success' : 'error')
+      exitTodoBatch()
+      loadTodos()
+    },
+  })
 }
 
 // ── 待办编辑弹窗（2026-09-25 用户第 12、14 条）───────────────────────
@@ -365,7 +427,19 @@ function openTodoEditor(todo: any) {
 
 function closeTodoEditor() {
   // 族1（卡004）：此前裸置 null = 改了点取消/遮罩就静默丢
-  if (todoGuard.dirty(todoEdit_.value) && !confirm('待办内容尚未保存，确定关闭并丢弃吗？')) return
+  if (todoGuard.dirty(todoEdit_.value)) {
+    askTodoConfirm({
+      title: '放弃未保存的修改？',
+      message: '这条待办改过但还没保存，关闭后修改会丢失。',
+      confirmText: '丢弃并关闭',
+      tone: 'danger',
+      action: () => {
+        todoEdit_.value = null
+        todoGuard.clear()
+      },
+    })
+    return
+  }
   todoEdit_.value = null
   todoGuard.clear()
 }
@@ -422,10 +496,11 @@ async function saveTodoEdit() {
 }
 
   return {
-    todos, todoFilter, todoProjectFilter, todoSort, showConvertedTodos,
-    convertedTodosCount, filteredTodos, todoStats, todoHealthIssue,
+    todos, todoFilter, todoPriorityFilter, todoProjectFilter, todoSort, showConvertedTodos,
+    convertedTodos, convertedTodosCount, filteredTodos, todoStats, todoHealthIssue,
+    todoConfirm_, askTodoConfirm, resolveTodoConfirm,
     todoProjectFilterProject, clearTodoFilters, overdueDays, overdueLabel, prioClass, loadTodos,
-    importTextLinesAsTodos, toggleTodo, deleteTodo,
+    importTextLinesAsTodos, toggleTodo, askDeleteTodo,
     todoBatchMode, selectedTodoBatch, toggleTodoBatchMode, toggleTodoBatchSelect,
     onTodoItemClick, toggleSelectAllTodos, exitTodoBatch,
     executeBatchTodoDone, executeBatchTodoDelete,
