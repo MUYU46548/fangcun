@@ -2217,6 +2217,40 @@
       check('★★ 排序“优先级从高到低”：最后一张一定是“低”那条（排序真生效，不是摆设）',
         t3.length === 3 && (t3[2].textContent || '').indexOf('已完成的低') >= 0,
         JSON.stringify(t3.map((x) => (x.textContent || '').slice(0, 14))))
+
+      // 2026-12-19（待办页 UI 基座重做·三个正确性小修）：
+      //   ① 换任何排序，置顶都还在最前（不是只有默认排序才置顶）；
+      //   ② 同一天到期按 dueTime 排，不被创建时间偷换；
+      //   ③ 不到一天的逾期说分钟/小时，不印“逾期 0 天”。
+      const pinnedFix = [
+        { id: 'fs-1', title: '夹具·未置顶的高', done: false, priority: '高', due: '2099-01-01', dueTime: '18:00', createdAt: ago(4), updatedAt: ago(4) },
+        { id: 'fs-2', title: '夹具·置顶的低', done: false, priority: '低', pinned: true, createdAt: ago(9), updatedAt: ago(9) },
+        { id: 'fs-3', title: '夹具·早到期', done: false, priority: '中', due: '2099-01-01', dueTime: '09:00', createdAt: ago(3), updatedAt: ago(3) },
+        { id: 'fs-4', title: '夹具·今天到点', done: false, priority: '中', due: dstr(0), dueTime: '00:00', createdAt: ago(5), updatedAt: ago(5) },
+      ]
+      window.__fcTest.setTodos(pinnedFix)
+      clickText('看板'); await sleep(300); clickText('待办'); await sleep(600)
+      for (const sortMode of ['due', 'created', 'priority', 'updated']) {
+        await pick(sortMode)
+        const first = $$('main.todos-view .todo-item')[0]
+        check(`★★ 排序“${sortMode}”下置顶仍在最前`,
+          !!first && (first.textContent || '').indexOf('夹具·置顶的低') >= 0,
+          JSON.stringify($$('main.todos-view .todo-item').map((x) => (x.textContent || '').slice(0, 14))))
+      }
+      await pick('due')
+      const orderedTitles = $$('main.todos-view .todo-item').map((x) => (x.textContent || ''))
+      const earlyAt = orderedTitles.findIndex((x) => x.indexOf('夹具·早到期') >= 0)
+      const lateAt = orderedTitles.findIndex((x) => x.indexOf('夹具·未置顶的高') >= 0)
+      check('★★ 同一天到期按 dueTime 排（09:00 在 18:00 前，不看创建时间）',
+        earlyAt >= 0 && lateAt >= 0 && earlyAt < lateAt,
+        JSON.stringify({ earlyAt, lateAt, titles: orderedTitles.map((x) => x.slice(0, 18)) }))
+      const dueAtToday = $$('main.todos-view .todo-item')
+        .filter((x) => (x.textContent || '').indexOf('夹具·今天到点') >= 0)[0]
+      const overdueEl = dueAtToday ? dueAtToday.querySelector('.todo-due.overdue') : null
+      check('★★ 不足一天的逾期不再显示“逾期 0 天”',
+        !!overdueEl && !/逾期 0 天/.test(overdueEl.textContent || '')
+          && /逾期/.test(overdueEl.textContent || ''),
+        'due=' + ((overdueEl || {}).textContent || '(没有 .todo-due.overdue)'))
       await pick('default')
       // 收尾：还原成进来时的样子，再回看板（后面那批待办断言接着用）
       window.__fcTest.setTodos(todosBackup)

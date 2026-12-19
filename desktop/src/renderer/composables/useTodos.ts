@@ -17,7 +17,7 @@ import { computed, ref, watch } from 'vue'
 import { readUiPref, saveUiPref } from '../prefs'
 import { makeDirtyGuard } from '../dirtyGuard'
 import { localPriority } from '../../shared/priority'
-import { formatDueTime, parseTime, daysSinceDue, isOverdue } from '../../shared/time'
+import { formatDueTime, parseDueAt, daysSinceDue, isOverdue } from '../../shared/time'
 
 /** 待办（主进程 todos/index.json 的形状） */
 interface Todo {
@@ -80,6 +80,19 @@ function overdueDays(t: any): number {
   const d = daysSinceDue(t?.due, t?.dueTime)
   return Number.isFinite(d) ? Math.floor(d) : 0
 }
+/** 行内这句“逾期 …”的文案。按分钟/小时/天说清楚，不再把不足一天印成“逾期 0 天”。 */
+function overdueLabel(t: any): string {
+  if (!isOverdue(t)) return ''
+  if (t?.dueTime) {
+    const at = parseDueAt(t.due, t.dueTime)
+    if (Number.isFinite(at)) {
+      const mins = Math.max(0, Math.floor((Date.now() - at) / 60000))
+      if (mins < 60) return `逾期 ${mins} 分钟`
+      if (mins < 1440) return `逾期 ${Math.floor(mins / 60)} 小时`
+    }
+  }
+  return `逾期 ${overdueDays(t)} 天`
+}
 function prioClass(p: string): string {
   const v = localPriority(p)
   return v === '高' ? 'high' : v === '低' ? 'low' : 'mid'
@@ -99,12 +112,22 @@ const filteredTodos = computed(() => {
   if (!showConvertedTodos.value) list = list.filter(t => !t.converted)
 
   const arr = list.slice()
+  // 置顶先于“完成状态 / 优先级 / 时间”那一套排序（与 service 的 listTodos 同口径）。
+  // 不先判它的话，用户一换排序，置顶就悄悄失效。
+  const byPinned = (a: any, b: any): number => {
+    const pa = !!a.pinned
+    const pb = !!b.pinned
+    return pa === pb ? 0 : (pa ? -1 : 1)
+  }
   if (todoSort.value === 'due') {
     arr.sort((a: any, b: any) => {
+      const pin = byPinned(a, b)
+      if (pin) return pin
       if (a.done !== b.done) return a.done ? 1 : -1
       // 没有到期日的排最后 —— 不假装它们是"最近的"
-      const ta = a.due ? Number(parseTime(a.due)) : Number.POSITIVE_INFINITY
-      const tb = b.due ? Number(parseTime(b.due)) : Number.POSITIVE_INFINITY
+      // 同一日期下有 dueTime 时按分钟级时间排，不再退化成创建时间。
+      const ta = a.due ? Number(parseDueAt(a.due, a.dueTime)) : Number.POSITIVE_INFINITY
+      const tb = b.due ? Number(parseDueAt(b.due, b.dueTime)) : Number.POSITIVE_INFINITY
       const va = Number.isFinite(ta) ? ta : Number.POSITIVE_INFINITY
       const vb = Number.isFinite(tb) ? tb : Number.POSITIVE_INFINITY
       if (va !== vb) return va - vb
@@ -112,6 +135,8 @@ const filteredTodos = computed(() => {
     })
   } else if (todoSort.value === 'created') {
     arr.sort((a: any, b: any) => {
+      const pin = byPinned(a, b)
+      if (pin) return pin
       if (a.done !== b.done) return a.done ? 1 : -1
       return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
     })
@@ -122,6 +147,8 @@ const filteredTodos = computed(() => {
       return p === '高' ? 0 : p === '低' ? 2 : 1
     }
     arr.sort((a: any, b: any) => {
+      const pin = byPinned(a, b)
+      if (pin) return pin
       if (a.done !== b.done) return a.done ? 1 : -1
       const d = rank(a) - rank(b)
       if (d) return d
@@ -129,6 +156,8 @@ const filteredTodos = computed(() => {
     })
   } else if (todoSort.value === 'updated') {
     arr.sort((a: any, b: any) => {
+      const pin = byPinned(a, b)
+      if (pin) return pin
       if (a.done !== b.done) return a.done ? 1 : -1
       const ta = new Date(a.updatedAt || a.createdAt || 0).getTime()
       const tb = new Date(b.updatedAt || b.createdAt || 0).getTime()
@@ -170,7 +199,11 @@ const todoHealthIssue = ref<any>(null)
 
 async function loadTodos() {
   try {
-    todos.value = await window.tegula.todosList()
+    // 重新拉回来的每条都换成新对象：子组件（TodoRow）按 prop 身份更新，
+    // 假后端 / 真后端都可能把“同一条被改过”的旧对象原样返回；不换身份，
+    // 子组件会因 prop 引用没变而跳过重绘（清空 dueTime 后列表还挂着旧时分）。
+    const list = await window.tegula.todosList()
+    todos.value = Array.isArray(list) ? list.map((t: any) => ({ ...t })) : []
   } catch {
     todos.value = []
   }
@@ -391,7 +424,7 @@ async function saveTodoEdit() {
   return {
     todos, todoFilter, todoProjectFilter, todoSort, showConvertedTodos,
     convertedTodosCount, filteredTodos, todoStats, todoHealthIssue,
-    todoProjectFilterProject, clearTodoFilters, overdueDays, prioClass, loadTodos,
+    todoProjectFilterProject, clearTodoFilters, overdueDays, overdueLabel, prioClass, loadTodos,
     importTextLinesAsTodos, toggleTodo, deleteTodo,
     todoBatchMode, selectedTodoBatch, toggleTodoBatchMode, toggleTodoBatchSelect,
     onTodoItemClick, toggleSelectAllTodos, exitTodoBatch,
