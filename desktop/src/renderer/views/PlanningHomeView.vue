@@ -40,6 +40,7 @@
         :project-info="selectedInfo"
         headless
         :hide-next="controlActive"
+        :legacy-read-only="controlActive"
         @dispatch-plan="$emit('dispatch-plan', $event)"
         @dispatch-decision="$emit('dispatch-decision', $event)"
         @open-questions="$emit('open-questions', $event)"

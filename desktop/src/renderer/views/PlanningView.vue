@@ -31,7 +31,7 @@
             <span v-if="infoNote" class="plp-project-note">{{ infoNote }}</span>
           </div>
           <div class="plp-actions">
-            <Button size="tool" variant="primary" :disabled="!project || dispatching" @click="askDsh">
+            <Button v-if="!legacyReadOnly" size="tool" variant="primary" :disabled="!project || dispatching" @click="askDsh">
               {{ dispatching ? '打开中…' : '让 DSH 做规划…' }}
             </Button>
             <Button size="tool" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
@@ -260,6 +260,9 @@
       </div>
 
       <div v-show="tab === 'plan'" class="plp-panel">
+        <Callout v-if="legacyReadOnly" class="plp-legacy-note" tone="info" eyebrow="旧规划（只读 / 归档）" data-planning-legacy-readonly>
+          旧规划产物只读保留，不再作为活简报真源；新规划的下一步在上面“规划控制台”。这里不再批准 / 编辑 / 否决旧产物。
+        </Callout>
         <Card class="plp-plan" data-planning-plan>
           <div class="plp-plan-head">
             <div>
@@ -276,7 +279,7 @@
             </span>
           </div>
           <div v-if="overview.plan.exists && overview.plan.excerpt" class="plp-plan-excerpt">{{ overview.plan.excerpt }}</div>
-          <div class="plp-plan-actions">
+          <div v-if="!legacyReadOnly" class="plp-plan-actions">
             <Button v-if="overview.plan.exists" size="tool"
               :variant="overview.plan.rejected ? 'outline' : 'primary'"
               :disabled="planReaderLoading" @click="openPlanReader">
@@ -296,7 +299,7 @@
             class="plp-note plp-err" data-plan-approve-blocked>{{ planApproveBlocked }}</div>
           <div v-if="overview.plan.exists && overview.plan.approved && planWithdrawBlocked"
             class="plp-note" data-plan-withdraw-blocked>{{ planWithdrawBlocked }}</div>
-          <div v-if="overview.plan.exists && overview.plan.approved && planWithdrawAsk" class="plp-plan-actions"
+          <div v-if="!legacyReadOnly && overview.plan.exists && overview.plan.approved && planWithdrawAsk" class="plp-plan-actions"
             data-plan-withdraw-ask>
             <span class="plp-note">确认撤回批准？撤回后回到“待批准”，建当前施工卡会重新被挡住。</span>
             <Button size="tool" variant="primary" :disabled="withdrawing" data-plan-withdraw-confirm
@@ -305,7 +308,7 @@
           </div>
           <div v-if="planApproveErr && !planReaderOpen" class="plp-note plp-err" data-plan-action-err>{{ planApproveErr }}</div>
           <!-- 2026-12-16（用户：规划产物没有否决、不能改，只能批准）：规划是用户的项目文档，不是 agent 的只读输出。 -->
-          <div v-if="planRejecting" class="plp-plan-reject" data-planning-plan-reject>
+          <div v-if="!legacyReadOnly && planRejecting" class="plp-plan-reject" data-planning-plan-reject>
             <label class="plp-field">否决理由（必填，会随重做任务书交给 DSH）
               <textarea v-model="planRejectReason" rows="2" class="plp-ta" data-plan-reject-reason
                 placeholder="哪里不行：不是我要的东西 / 切片不对 / 风险没讲清…"></textarea>
@@ -321,9 +324,9 @@
           </div>
           <div v-if="overview.plan.rejected && !planRejecting" class="plp-plan-rejected" data-planning-plan-reject-note>
             <div class="plp-note plp-err">已被否决：{{ overview.plan.rejectReason || '（没写理由）' }}</div>
-            <Button size="tool" variant="primary" @click="dispatchReplan">让 DSH 按否决理由重做</Button>
+            <Button v-if="!legacyReadOnly" size="tool" variant="primary" @click="dispatchReplan">让 DSH 按否决理由重做</Button>
           </div>
-          <div v-if="planEditing" class="plp-plan-edit" data-planning-plan-edit>
+          <div v-if="!legacyReadOnly && planEditing" class="plp-plan-edit" data-planning-plan-edit>
             <div class="plp-note">直接改 Markdown。保存会去掉批准 / 否决标记，回到“待批准”，需要重新批准。</div>
             <textarea v-model="planEditText" rows="18" class="plp-ta plp-plan-edit-ta" data-plan-edit-text
               :disabled="planSaving"></textarea>
@@ -374,7 +377,7 @@
             <div v-for="(d, i) in overview.deviations" :key="i" class="plp-note plp-err">
               {{ d.sliceId }} · {{ d.reason }}
             </div>
-            <Button size="tool" variant="primary" @click="dispatchReplan">让 DSH 提议重排</Button>
+            <Button v-if="!legacyReadOnly" size="tool" variant="primary" @click="dispatchReplan">让 DSH 提议重排</Button>
             <span class="plp-muted">只生成新的规划产物，仍要你批准；不会直接改任务卡或依赖。</span>
           </div>
 
@@ -391,7 +394,7 @@
               <span class="plp-muted">{{ overview.current.status }} · {{ shortDate(overview.current.updated) }}</span>
               <Button size="tool" variant="ghost" @click="emit('open-task', overview.current.id)">打开 →</Button>
             </div>
-            <div v-else-if="overview.plan.approved" class="plp-run-actions">
+            <div v-else-if="overview.plan.approved && !legacyReadOnly" class="plp-run-actions">
               <Button size="tool" variant="primary" :disabled="creatingCurrent || !overview.plan.slices.length" @click="createCurrent">
                 {{ creatingCurrent ? '建卡中…' : '建当前施工卡' }}
               </Button>
@@ -414,7 +417,8 @@
             <div class="plp-skel-grid">
               <div v-for="s in planSkeleton" :key="s" class="plp-skel"><b>{{ s }}</b><span>未生成</span></div>
             </div>
-            <p class="plp-note">生成入口在“下一步”或页头“让 DSH 做规划…”里选“生成规划文档”。它读需求 / 现状包 / 决定 / 已排除后写 <code>task-data/规划/{{ project }}.md</code>；批准后才允许执行。</p>
+            <p v-if="!legacyReadOnly" class="plp-note">生成入口在“下一步”或页头“让 DSH 做规划…”里选“生成规划文档”。它读需求 / 现状包 / 决定 / 已排除后写 <code>task-data/规划/{{ project }}.md</code>；批准后才允许执行。</p>
+            <p v-else class="plp-note">旧规划产物没有生成；新规划请用顶部“规划控制台”。</p>
             <p v-if="roundQaBlocked" class="plp-note plp-err" data-planning-round-gate>{{ roundQaBlocked }}</p>
           </div>
 
@@ -428,7 +432,7 @@
               · 还没并进问卷{{ overview.soft.mergedMissing ? '（旧文件缺 merged 标记，按未并入算）' : '' }}
             </span>
             <Button v-if="!overview.soft.reviewed" size="tool" variant="outline" @click="openFile(overview.soft.path)">看模型题</Button>
-            <Button v-if="!overview.soft.reviewed" size="tool" variant="primary" :disabled="approvingSoft" @click="approveSoft">
+            <Button v-if="!overview.soft.reviewed && !legacyReadOnly" size="tool" variant="primary" :disabled="approvingSoft" @click="approveSoft">
               {{ approvingSoft ? '复核中…' : '标记模型题已复核' }}
             </Button>
           </div>
@@ -1045,6 +1049,7 @@ const props = defineProps<{
   projectName?: string
   headless?: boolean
   hideNext?: boolean
+  legacyReadOnly?: boolean
   projectInfo?: {
     repo?: string; note?: string; statusNow?: string; roadmap?: string
     taskCount?: number; activeTasks?: number; completedTasks?: number
@@ -2584,6 +2589,7 @@ watch(deckBrief, (b) => {
 .plp-empty { padding: 24px 4px; font-size: 13px; color: var(--ui-muted-foreground); }
 .plp-err { color: var(--ui-destructive); }
 .plp-plan { margin-bottom: 12px; padding: 16px; }
+.plp-legacy-note { margin-bottom: 12px; }
 .plp-plan-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .plp-plan-state { flex: none; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
 .plp-plan-state.is-approved { background: var(--ui-success); color: var(--ui-success-foreground); }
