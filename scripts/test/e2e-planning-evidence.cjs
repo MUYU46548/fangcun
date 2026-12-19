@@ -180,8 +180,11 @@ try {
   })
   check('⑩ 混合回合被接受（有可核新证据）', SUBMIT1.json && SUBMIT1.json.accepted === true,
     SUBMIT1.raw.slice(0, 500))
-  check('⑩b 有红行时 canConfirm=false、nextAction 回 plan_round',
-    SUBMIT1.json && SUBMIT1.json.canConfirm === false && SUBMIT1.json.nextAction === 'plan_round',
+  const gates1 = (SUBMIT1.json && SUBMIT1.json.session && SUBMIT1.json.session.gates) || []
+  check('⑩b 有红行时 canConfirm=false、自动生成 row 门禁题并转 gate_round',
+    SUBMIT1.json && SUBMIT1.json.canConfirm === false && SUBMIT1.json.nextAction === 'gate_round'
+      && gates1.length === 3
+      && ['bad-file', 'bad-card', 'bad-hash'].every((id) => gates1.some((g) => g.node === 'row' && g.rowId === id && g.status === 'open')),
     SUBMIT1.raw.slice(0, 400))
   const state1 = call(tools, 'planning_session_get', { project: 'ev' })
   const rows1 = state1.json && state1.json.session && state1.json.session.brief.rows || []
@@ -211,28 +214,31 @@ try {
       && /不能确认/.test(String((CONFIRM_EARLY.json.errors || []).join(' '))),
     CONFIRM_EARLY.raw.slice(0, 300))
 
-  // ── 第二轮只补可核证据（不改解读）→ 红行解除 → 可确认 Successful ───────
+  // ── 第二轮：先按自动 gate 回合只补可核证据（不改解读）→ 红行解除 → 可确认 ───────
+  const gateForRow = (id) => gates1.find((g) => g.node === 'row' && g.rowId === id)
   const OPEN2 = call(tools, 'planning_round_open', { project: 'ev', focus: '补证据' })
-  check('⑫ 红行阻断后下一步仍可开 plan 回合补证', OPEN2.json && OPEN2.json.opened === true
-    && OPEN2.json.round && OPEN2.json.round.baseRevision === 2, OPEN2.raw.slice(0, 300))
+  check('⑫ 红行阻断后下一步开 gate 回合补证', OPEN2.json && OPEN2.json.opened === true
+    && OPEN2.json.round && OPEN2.json.round.baseRevision === 2 && OPEN2.json.round.kind === 'gate',
+    OPEN2.raw.slice(0, 300))
   const round2 = OPEN2.json && OPEN2.json.round
   const SUBMIT2 = call(tools, 'planning_round_submit', {
     project: 'ev',
     round_id: round2 && round2.id,
-    kind: 'plan',
+    kind: 'gate',
     base_revision: 2,
     status: 'ok',
-    ops: [
-      { id: 'bad-file', evidence: ['file:evidence.txt#L1'] },
-      { id: 'bad-card', evidence: ['card:card-1'] },
-      { id: 'bad-hash', evidence: ['file:evidence.txt#sha256=' + goodHash] },
+    gate_answers: [
+      { demandId: gateForRow('bad-file') && gateForRow('bad-file').id, answer: '补文件第 1 行证据', evidence: ['file:evidence.txt#L1'] },
+      { demandId: gateForRow('bad-card') && gateForRow('bad-card').id, answer: '补已有卡证据', evidence: ['card:card-1'] },
+      { demandId: gateForRow('bad-hash') && gateForRow('bad-hash').id, answer: '补当前哈希', evidence: ['file:evidence.txt#sha256=' + goodHash] },
     ],
-    summary: '只补可核证据',
+    summary: 'gate 回合只补可核证据',
     at: '2026-12-19T10:02:00.000Z',
   })
-  check('⑬ 只补可核证据的回合被接受，红行解除并可确认',
+  check('⑬ gate 回答只补可核证据被接受，红行解除并可确认',
     SUBMIT2.json && SUBMIT2.json.accepted === true && SUBMIT2.json.canConfirm === true
-      && SUBMIT2.json.nextAction === 'await_confirm', SUBMIT2.raw.slice(0, 500))
+      && SUBMIT2.json.nextAction === 'await_confirm'
+      && (SUBMIT2.json.session.gates || []).every((g) => g.status === 'answered'), SUBMIT2.raw.slice(0, 500))
   const CONFIRM_OK = call(tools, 'planning_user_confirm', { project: 'ev', at: '2026-12-19T10:03:00.000Z' })
   check('⑬b 红行清掉后用户确认成功写 commit', CONFIRM_OK.json && CONFIRM_OK.json.ok === true
     && CONFIRM_OK.json.session && CONFIRM_OK.json.session.state === 'committed'
@@ -257,6 +263,27 @@ try {
     const disk = JSON.parse(fs.readFileSync(path.join(SESSION_DIR, 'ev2.json'), 'utf8'))
     return disk.brief.revision === 1 && !disk.brief.rows.some((row) => row.id === 'only-bad')
   })())
+
+  // ── intake 门：现状包文件变了（digest 不匹配）→ refresh_pack，不能当当前包继续 ─────
+  fs.writeFileSync(path.join(PACK_DIR, 'ev2.md'), '# 现状包 · ev2\n\n> 生成于 2026-12-19 11:30\n\n- 刷新后的现状\n', 'utf8')
+  const stale = call(tools, 'planning_session_get', { project: 'ev2' })
+  check('⑯ 现状包变了 → intake 门让 nextAction 回 refresh_pack',
+    stale.json && stale.json.nextAction === 'refresh_pack', stale.raw.slice(0, 300))
+  const OPENP = call(tools, 'planning_round_open', { project: 'ev2' })
+  check('⑯b 过期现状包下 open 开 pack 回合（不是 plan）',
+    OPENP.json && OPENP.json.opened === true && OPENP.json.round && OPENP.json.round.kind === 'pack',
+    OPENP.raw.slice(0, 300))
+  const PSUBMIT = call(tools, 'planning_round_submit', {
+    project: 'ev2',
+    round_id: OPENP.json && OPENP.json.round && OPENP.json.round.id,
+    kind: 'pack',
+    base_revision: 1,
+    status: 'ok',
+    summary: '刷新现状包',
+  })
+  check('⑯c pack 提交后 intake 通过 → nextAction 回 plan_round',
+    PSUBMIT.json && PSUBMIT.json.accepted === true && PSUBMIT.json.nextAction === 'plan_round',
+    PSUBMIT.raw.slice(0, 400))
 } catch (error) {
   fail++
   failures.push('exception: ' + (error && error.stack || error))

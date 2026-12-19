@@ -581,6 +581,47 @@ export function addGateDemand(
 }
 
 /**
+ * 自动产生 row 门禁题（2026-12-19）：已走过一次已接受的 plan 回合后，
+ * 账本里仍为“阻断红 / 猜”的行，各生一道给模型补证的门禁题。
+ *
+ * - 只为还没有 row 门禁题的行生成（每行最多一道，答案回来后再有缺口走下一 plan 回合）；
+ * - 待答想要（open）不生成（先走用户问题）；waiting 行不单独生成（根因行会被生成）；
+ * - 题目绑行、要求证据口；答案必须由方寸核过才算回答（状态机 gate 回合已有硬校验）。
+ */
+export function autoRowGateRequests(
+  session: PlanningSession,
+  context: PlanningEvaluationContext = {},
+): PlanningGateRequest[] {
+  if (session.state !== 'active') return []
+  if (!hasAcceptedPlanRound(session)) return []
+  const gates = gatesOf(session)
+  const covered = new Set(
+    gates.filter((gate) => gate && gate.node === 'row' && gate.rowId).map((gate) => String(gate.rowId)),
+  )
+  const evaluation = evaluatePlanningBrief(session, context)
+  const out: PlanningGateRequest[] = []
+  for (const item of evaluation.rows) {
+    const row = item.row
+    if (item.isOpenWant) continue
+    if (item.state !== 'red' && item.state !== 'guess') continue
+    if (covered.has(String(row.id))) continue
+    const why = item.reasons.length ? item.reasons.join('；') : (item.state === 'red' ? '证据口核不到' : '没有证据')
+    const stateText = item.state === 'red' ? '阻断红' : '猜'
+    out.push({
+      id: 'row-gate:' + String(row.id),
+      node: 'row',
+      rowId: String(row.id),
+      question: `行 ${row.id}（${row.kind}）状态是${stateText}：${why}。请给出一到多个方寸能核到的证据口`
+        + '（file:相对路径#L行 / card:卡id / decision:决策id / quote:用户原话片段 / commit:sha / run:回执id / criteria:file|str|num 判据），'
+        + '并在 gate 回合里用 evidence 回答。',
+      expected: 'file / card / decision / quote / commit / run / criteria',
+    })
+    covered.add(String(row.id))
+  }
+  return out
+}
+
+/**
  * 执行回执到达方寸：只挂在已确认会话上，下一次 nextAction 变成 delivery。
  * 一张待处理回执只能有一个；processedAt 由 delivery 回合写入。
  */
@@ -1024,10 +1065,13 @@ function submitGateRound(
     if (gate.rowId) {
       const row = rows.find((item) => item.id === gate.rowId)
       if (row) {
-        const before = new Set(row.evidence)
-        const added = hit.evidence.filter((key) => !before.has(key))
-        if (added.length > 0) {
-          row.evidence = normalizeList([...row.evidence, ...hit.evidence])
+        // 门禁答案绑行：保留本来就核得到的旧证据；把原来看不见/核不到的旧证据换成这次核到的证据。
+        // （之前的旧证据若仍留成不可核 key，行会永远红，gate 回合就白答了。）
+        const before = row.evidence.join('\n')
+        const kept = row.evidence.filter((key) => isKnown(key, known))
+        const merged = normalizeList([...kept, ...hit.evidence])
+        if (merged.join('\n') !== before) {
+          row.evidence = merged
           row.updatedAt = at
           row.revision = (row.revision || 0) + 1
           briefChanged = true

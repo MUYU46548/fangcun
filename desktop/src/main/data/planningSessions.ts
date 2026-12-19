@@ -20,12 +20,14 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { createHash } from 'crypto'
-import { atomicWrite, getTaskDir, loadAllTasksRaw } from './index'
+import { execFileSync } from 'child_process'
+import { atomicWrite, getDataDir, getTaskDir, loadAllTasksRaw, parseRegistry } from './index'
 import { collectPlanningKnownEvidence } from './planningEvidence'
 import { addTaskStatusHook, createTask } from './tasks'
 import {
   addGateDemand,
   answerOpenWant,
+  autoRowGateRequests,
   attachPlanningReceipt,
   applyUserBriefEdit,
   confirmPlanningSession,
@@ -81,14 +83,54 @@ function currentPack(project: string): PlanningPack | null {
     if (!fs.existsSync(file)) return null
     const text = fs.readFileSync(file, 'utf8')
     const m = />\s*生成于\s*([0-9-]{10}\s+[0-9:]+)/.exec(text)
+    // 现状包里的“代码事实”首行是生成时的仓库 HEAD（短 sha）；intake 门据此判断包是否过期。
+    const headMatch = /最近\s*20\s*条提交[：:]\s*\n\s*-\s*([0-9a-fA-F]{7,40})/.exec(text)
     return {
       digest: `sha256:${sha256(text)}`,
       path: `task-data/${PACK_DIR}/${safePart(project)}.md`,
       ...(m ? { generatedAt: m[1].trim() } : {}),
+      ...(headMatch ? { repoHead: headMatch[1].toLowerCase() } : {}),
     }
   } catch {
     return null
   }
+}
+
+function projectRepoRoot(project: string): string {
+  try {
+    const row = parseRegistry().find((item: any) => String((item && item.id) || '') === String(project || ''))
+    const raw = String((row && row.repo) || '').trim()
+    if (!raw) return ''
+    return path.resolve(getDataDir(), raw)
+  } catch {
+    return ''
+  }
+}
+
+function projectHead(project: string): string {
+  const repo = projectRepoRoot(project)
+  if (!repo) return ''
+  try {
+    return String(execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+      windowsHide: true,
+    }) || '').trim().toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+/** intake 门：会话里的现状包 digest 与盘上一致，且包里记的仓库 HEAD 没被新提交甩开。 */
+function packCurrentOf(project: string, session: PlanningSession | null | undefined): boolean {
+  const pack = currentPack(project)
+  if (!session || !session.pack || !pack) return false
+  if (String(session.pack.digest || '') !== String(pack.digest || '')) return false
+  if (pack.repoHead) {
+    const head = projectHead(project)
+    if (head && !head.startsWith(String(pack.repoHead).toLowerCase())) return false
+  }
+  return true
 }
 
 export interface PlanningSessionLoadResult {
@@ -226,7 +268,26 @@ function evidenceContextFor(
   if (provided && provided.knownEvidence !== undefined) {
     for (const key of provided.knownEvidence) auto.add(String(key))
   }
-  return { ...(provided || {}), knownEvidence: auto }
+  const packCurrent = provided && provided.packCurrent !== undefined
+    ? provided.packCurrent
+    : packCurrentOf(project, session)
+  return { ...(provided || {}), knownEvidence: auto, packCurrent }
+}
+
+/** 自动给阻断红 / 猜行补 row 门禁题：只加缺失的，不重复生成；调用方负责落盘。 */
+function applyAutoRowGates(
+  session: PlanningSession,
+  evalContext: PlanningEvaluationContext,
+  at?: string,
+): PlanningSession {
+  const requests = autoRowGateRequests(session, evalContext)
+  if (!requests.length) return session
+  let current = session
+  for (const request of requests) {
+    const outcome = addGateDemand(current, { ...request, ...(at ? { at } : {}) }, evalContext)
+    if (outcome.ok) current = outcome.session
+  }
+  return current
 }
 
 function stateOf(
@@ -313,14 +374,28 @@ export function openNextPlanningRound(
   if (!ensured.ok || !ensured.session) {
     return { ok: false, opened: false, project: pid, file: ensured.file || '', error: ensured.error || '建不了规划会话' }
   }
-  const session = ensured.session
-  const evalContext = evidenceContextFor(pid, session, [], context)
+  let session = ensured.session
+  let evalContext = evidenceContextFor(pid, session, [], context)
+  let file = ensured.file
+  const gated = applyAutoRowGates(session, evalContext, opts.at ? String(opts.at) : undefined)
+  if (gated !== session) {
+    session = gated
+    evalContext = evidenceContextFor(pid, session, [], context)
+    try {
+      file = writePlanningControlSession(pid, session)
+    } catch (e: any) {
+      return {
+        ok: false, opened: false, project: pid, file: ensured.file,
+        error: '自动门禁题落盘失败：' + String((e && e.message) || e),
+      }
+    }
+  }
   const action = nextPlanningAction(session, evalContext)
   const common: OpenPlanningRoundResult = {
     ok: true,
     opened: false,
     project: pid,
-    file: ensured.file,
+    file,
     nextAction: action,
     round: session.round,
     selectedQuestion: selectUserQuestion(session, evalContext),
@@ -350,11 +425,11 @@ export function openNextPlanningRound(
   if (!outcome.ok) {
     return { ...common, ok: false, opened: false, nextAction: outcome.nextAction, error: outcome.errors.join('；') }
   }
-  const file = writePlanningControlSession(pid, outcome.session)
+  const outFile = writePlanningControlSession(pid, outcome.session)
   return {
     ...common,
     opened: true,
-    file,
+    file: outFile,
     round: outcome.session.round,
     nextAction: outcome.nextAction,
     session: outcome.session,
@@ -396,12 +471,19 @@ export function submitPlanningControlRound(
   const evalContext = evidenceContextFor(pid, before, evidenceKeysOfSubmission(effective), context)
   const outcome = submitPlanningRound(before, effective, evalContext)
   let finalSession = outcome.session
+  let finalEvalContext = evalContext
   if (finalSession !== before) {
     finalSession = promoteQueuedReceipts(pid, finalSession, evalContext)
+    finalSession = applyAutoRowGates(
+      finalSession,
+      evalContext,
+      submission && submission.at ? String(submission.at) : undefined,
+    )
+    finalEvalContext = evidenceContextFor(pid, finalSession, evidenceKeysOfSubmission(effective), context)
   }
   const finalNextAction = finalSession === before
     ? outcome.nextAction
-    : nextPlanningAction(finalSession, evalContext)
+    : nextPlanningAction(finalSession, finalEvalContext)
   let file = loaded.file
   if (finalSession !== before) {
     try {
@@ -417,14 +499,14 @@ export function submitPlanningControlRound(
       }
     }
   }
-  const evaluation = evaluatePlanningBrief(finalSession, evalContext)
+  const evaluation = evaluatePlanningBrief(finalSession, finalEvalContext)
   return {
     ...outcome,
     session: finalSession,
     nextAction: finalNextAction,
     project: pid,
     file,
-    selectedQuestion: selectUserQuestion(finalSession, evalContext),
+    selectedQuestion: selectUserQuestion(finalSession, finalEvalContext),
     canConfirm: evaluation.canConfirm,
   }
 }
@@ -759,9 +841,13 @@ export function answerPlanningWant(
     String(answer === undefined || answer === null ? '' : answer),
     opts.at,
   )
+  const finalSession = outcome.ok
+    ? applyAutoRowGates(outcome.session, evalContext, opts.at ? String(opts.at) : undefined)
+    : outcome.session
   return persistPlanningControlOutcome(pid, loaded, {
     ...outcome,
-    nextAction: nextPlanningAction(outcome.session, evalContext),
+    session: finalSession,
+    nextAction: nextPlanningAction(finalSession, evalContext),
   })
 }
 
@@ -819,9 +905,13 @@ export function resumePlanningControlSession(
   }
   const evalContext = evidenceContextFor(pid, loaded.session, [])
   const outcome = resumePlanningSession(loaded.session, opts.at)
+  const finalSession = outcome.ok
+    ? applyAutoRowGates(outcome.session, evalContext, opts.at ? String(opts.at) : undefined)
+    : outcome.session
   return persistPlanningControlOutcome(pid, loaded, {
     ...outcome,
-    nextAction: nextPlanningAction(outcome.session, evalContext),
+    session: finalSession,
+    nextAction: nextPlanningAction(finalSession, evalContext),
   })
 }
 
