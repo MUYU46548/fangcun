@@ -2762,6 +2762,37 @@
     //   ② CAP 同步读 window.__fcTest.calCellCap()，与 App.vue 用同一个常量，不各写一份。
     check('能切到“日历”页签', clickText('日历'))
     await sleep(700)
+
+    // 2026-12-19（用户：左上角“XXXX 年 XX 月”统一用大字 + 可自选年月）
+    {
+      const nowD = new Date()
+      const curY = nowD.getFullYear()
+      const curM = nowD.getMonth() + 1
+      const calTitle = () => (($('main.calendar-view .calhead .m') || {}).textContent || '').replace(/\s+/g, ' ').trim()
+      const pickBtn = $('main.calendar-view .calhead [data-cal-pick]')
+      const pickFs = pickBtn ? parseFloat(getComputedStyle(pickBtn).fontSize) : 0
+      check('★ 年月标题是一整串大字（XXXX 年 XX 月同号 20px，不再年份小一号），且可点开自选',
+        !!pickBtn && calTitle().indexOf(curY + ' 年 ' + curM + ' 月') >= 0 && pickFs >= 19,
+        JSON.stringify({ title: calTitle(), pick: !!pickBtn, fontSize: pickFs }))
+      if (pickBtn) { pickBtn.click(); await sleep(250) }
+      const picker = $('main.calendar-view [data-cal-picker]')
+      const monthBtns = $$('main.calendar-view [data-cal-picker] [data-cal-month]')
+      check('★ 点标题打开年月选择器（年份步进 + 12 个月按钮）',
+        !!picker && monthBtns.length === 12 && !!$('main.calendar-view [data-cal-picker] [data-cal-year-next]'),
+        JSON.stringify({ picker: !!picker, months: monthBtns.length }))
+      const nextY = $('main.calendar-view [data-cal-picker] [data-cal-year-next]')
+      if (nextY) { nextY.click(); await sleep(150) }
+      const janBtn = $('main.calendar-view [data-cal-picker] [data-cal-month="1"]')
+      if (janBtn) { janBtn.click(); await sleep(700) }
+      check('★★ 自选“下一年 + 1 月”后月历真跳到那一月（标题同步、选择器收起）',
+        calTitle().indexOf((curY + 1) + ' 年 1 月') >= 0 && !$('main.calendar-view [data-cal-picker]'),
+        JSON.stringify({ title: calTitle(), pickerStillOpen: !!$('main.calendar-view [data-cal-picker]') }))
+      // 后面的断言还按当月走：回到本月复原
+      const backBtn = $$('main.calendar-view .calhead button').find((b) => (b.textContent || '').trim() === '回到本月')
+      if (backBtn) { backBtn.click(); await sleep(700) }
+      check('  选完年后“回到本月”回到当前年月', calTitle().indexOf(curY + ' 年 ' + curM + ' 月') >= 0, calTitle())
+    }
+
     const CAL_CAP = Number((window.__fcTest && window.__fcTest.calCellCap && window.__fcTest.calCellCap()) || 2)
     const CAL_TODAY_N = Number((window.__fcTest && window.__fcTest.fixTodayCount && window.__fcTest.fixTodayCount()) || 0)
     // 夹具没暴露这两个数就退回老期望（4 条 / 2 条上限），至少不会静默跳过
