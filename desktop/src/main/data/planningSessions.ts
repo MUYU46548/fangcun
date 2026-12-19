@@ -232,8 +232,9 @@ export interface OpenPlanningRoundOptions {
 
 /**
  * 按方寸算出的 nextAction 开下一个回合。
- * 按 nextAction 开 plan / gate / delivery 回合；没有现状包、需要用户回答、
- * 可以确认、blocked、已确认待导出等都不开。
+ * 按 nextAction 开 plan / gate / delivery / pack 回合；没有现状包时开 pack 回合
+ * 让 DSH 刷新包（方寸只读盘核对 digest），不在这里替 DSH 跑刷新脚本；
+ * 需要用户回答、可以确认、blocked、已确认待导出等都不开。
  * 不代替用户回答、不代替用户确认，也不在方寸里偷偷跑模型。
  */
 export function openNextPlanningRound(
@@ -262,10 +263,10 @@ export function openNextPlanningRound(
   const openKind = action === 'plan_round' ? 'plan'
     : action === 'gate_round' ? 'gate'
       : action === 'delivery' ? 'delivery'
-        : null
+        : action === 'refresh_pack' ? 'pack'
+          : null
   if (!openKind) {
-    if (action === 'refresh_pack') common.error = '现状包不存在：先刷新现状包，再开规划回合'
-    else if (action === 'ask_user') common.error = '有用户问题要先回答，才开下一回合'
+    if (action === 'ask_user') common.error = '有用户问题要先回答，才开下一回合'
     else if (action === 'await_confirm') common.error = '已经到“确认”这一步，不再开模型回合'
     else if (action === 'await_round') common.error = '已有一个没关闭的回合'
     else if (action === 'export') common.error = '已经确认，进入导出，不再开模型回合'
@@ -318,7 +319,15 @@ export function submitPlanningControlRound(
     }
   }
   const before = loaded.session
-  const outcome = submitPlanningRound(before, submission, context)
+  // pack 回合的 digest 由方寸读盘算，不信调用方/模型自己报的 pack（模型不能伪造“包已刷新”）。
+  let effective = submission
+  if (submission && submission.kind === 'pack') {
+    effective = { ...submission }
+    const pack = currentPack(pid)
+    if (pack) effective.pack = pack
+    else delete effective.pack
+  }
+  const outcome = submitPlanningRound(before, effective, context)
   let file = loaded.file
   if (outcome.session !== before) {
     try {

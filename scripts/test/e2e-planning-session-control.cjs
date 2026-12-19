@@ -3,8 +3,8 @@
  * 规划控制面 v0.2 · A-1：会话持久层 + MCP 读写口（2026-12-18 · 卡 8fbab8ac）
  *
  * 改这层必须证明：
- *   · 没有会话时 get 不编状态；open 才按方寸的 nextAction 建会话、开 plan 回合；
- *   · open 只开 plan 回合，不绕过“没 pack / 等用户 / 待确认 / blocked”；
+ *   · 没有会话时 get 不编状态；open 才按方寸的 nextAction 建会话、开对应回合；
+ *   · open 按 nextAction 开 plan / gate / delivery / pack 回合，不绕过“等用户 / 待确认 / blocked”；
  *   · 以 MCP 口提交的回合事务按第一刀状态机校验并落盘；错误基准拒绝、不改账本；
  *   · 回合可以新增 open 的 wanted，方寸选出一个用户问题，下一次 open 被挡住；
  *   · 会话文件真的落在 task-data/规划会话/<project>.json，重启读得回来。
@@ -14,6 +14,7 @@
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
+const { createHash } = require('crypto')
 const Module = require('module')
 
 const REPO = path.resolve(__dirname, '../..')
@@ -104,11 +105,48 @@ try {
   check('⑥ await_confirm 时 open 不再开模型回合', r.json && r.json.ok === true && r.json.opened === false
     && r.json.nextAction === 'await_confirm', r.raw.slice(0, 300))
 
-  // 错 baseRevision：拒绝，不改账本
+  // 没现状包：open 开 pack 回合（DSH 去刷新包），不再把 refresh_pack 挡成 error
   const noPack = call(tools, 'planning_round_open', { project: 'nopack' })
-  check('⑦ 没现状包时 open 停在 refresh_pack，不开回合', noPack.json && noPack.json.ok === true
-    && noPack.json.opened === false && noPack.json.nextAction === 'refresh_pack'
-    && /现状包/.test(String(noPack.json.error || '')), noPack.raw.slice(0, 300))
+  check('⑦ 没现状包时 open 开 pack 回合，停在等提交', noPack.json && noPack.json.ok === true
+    && noPack.json.opened === true && noPack.json.nextAction === 'await_round'
+    && noPack.json.round && noPack.json.round.kind === 'pack', noPack.raw.slice(0, 300))
+  const packRound = noPack.json && noPack.json.round
+  const packMissing = call(tools, 'planning_round_submit', {
+    project: 'nopack',
+    round_id: packRound && packRound.id,
+    kind: 'pack',
+    base_revision: 1,
+    status: 'ok',
+    summary: '还没刷新包就提交',
+  })
+  check('⑦b pack 回合没有现状包时拒收（方寸读盘，不接受空 digest）',
+    packMissing.json && packMissing.json.accepted === false
+      && /现状包|digest/.test(String((packMissing.json.errors || []).join(' ')))
+      && packMissing.json.nextAction === 'refresh_pack', packMissing.raw.slice(0, 300))
+  const packFile = path.join(PACK_DIR, 'nopack.md')
+  fs.writeFileSync(packFile, '# 现状包 · nopack\n\n> 生成于 2026-12-19 10:00\n\n- 刷新后的当前状态\n', 'utf8')
+  const reopened = call(tools, 'planning_round_open', { project: 'nopack' })
+  const packRound2 = reopened.json && reopened.json.round
+  check('⑦c 刷新后能再次开 pack 回合', reopened.json && reopened.json.opened === true
+    && packRound2 && packRound2.kind === 'pack', reopened.raw.slice(0, 300))
+  const packSubmit = call(tools, 'planning_round_submit', {
+    project: 'nopack',
+    round_id: packRound2 && packRound2.id,
+    kind: 'pack',
+    base_revision: 1,
+    status: 'ok',
+    pack: { digest: 'sha256:forged' },
+    summary: '现状包已刷新',
+  })
+  const expectedDigest = 'sha256:' + createHash('sha256').update(fs.readFileSync(packFile, 'utf8'), 'utf8').digest('hex')
+  check('⑦d pack 提交由方寸读盘填 digest（伪造 pack 不采信），接受后下一步 plan_round',
+    packSubmit.json && packSubmit.json.accepted === true
+      && packSubmit.json.session && packSubmit.json.session.pack
+      && packSubmit.json.session.pack.digest === expectedDigest
+      && packSubmit.json.nextAction === 'plan_round', packSubmit.raw.slice(0, 400))
+  const nextPlan = call(tools, 'planning_round_open', { project: 'nopack' })
+  check('⑦e pack 接受后能开 plan 回合', nextPlan.json && nextPlan.json.opened === true
+    && nextPlan.json.round && nextPlan.json.round.kind === 'plan', nextPlan.raw.slice(0, 300))
 
   // 开一个带用户问题的项目：回合里新增 open 的 want，方寸选出一个问题；下一次 open 被挡
   const qOpen = call(tools, 'planning_round_open', { project: 'question' })
