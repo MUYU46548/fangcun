@@ -21,6 +21,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { createHash } from 'crypto'
 import { atomicWrite, getTaskDir } from './index'
+import { collectPlanningKnownEvidence } from './planningEvidence'
 import {
   addGateDemand,
   answerOpenWant,
@@ -176,20 +177,70 @@ export interface PlanningControlState {
   error?: string
 }
 
+function evidenceKeysOfSession(session: PlanningSession | null | undefined): string[] {
+  if (!session) return []
+  const keys: string[] = []
+  for (const row of session.brief.rows || []) {
+    if (Array.isArray(row.evidence)) keys.push(...row.evidence.map(String))
+  }
+  for (const gate of session.gates || []) {
+    if (Array.isArray(gate.evidence)) keys.push(...gate.evidence.map(String))
+  }
+  if (session.lastReceipt) {
+    if (Array.isArray(session.lastReceipt.evidence)) keys.push(...session.lastReceipt.evidence.map(String))
+    if (session.lastReceipt.id) keys.push(`receipt:${session.lastReceipt.id}`)
+  }
+  return keys
+}
+
+function evidenceKeysOfSubmission(submission: PlanningRoundSubmission | null | undefined): string[] {
+  if (!submission) return []
+  const keys: string[] = []
+  for (const op of submission.ops || []) {
+    if (Array.isArray(op.evidence)) keys.push(...op.evidence.map(String))
+  }
+  for (const answer of submission.gateAnswers || []) {
+    if (Array.isArray(answer.evidence)) keys.push(...answer.evidence.map(String))
+  }
+  for (const item of submission.learnedCandidates || []) {
+    if (Array.isArray(item.evidence)) keys.push(...item.evidence.map(String))
+  }
+  return keys
+}
+
+/**
+ * 方寸每次算 nextAction / 过门时，把当前能核到的证据口算成 knownEvidence。
+ * 调用方若显式传了 knownEvidence（测试 / 受控调用），与自动核到的并集，不丢外部真源。
+ */
+function evidenceContextFor(
+  project: string,
+  session: PlanningSession | null | undefined,
+  extraKeys: string[] = [],
+  provided?: PlanningEvaluationContext,
+): PlanningEvaluationContext {
+  const keys = [...evidenceKeysOfSession(session), ...extraKeys]
+  const auto = collectPlanningKnownEvidence(project, keys, { session: session || null })
+  if (provided && provided.knownEvidence !== undefined) {
+    for (const key of provided.knownEvidence) auto.add(String(key))
+  }
+  return { ...(provided || {}), knownEvidence: auto }
+}
+
 function stateOf(
   session: PlanningSession,
   project: string,
   file: string,
   context: PlanningEvaluationContext = {},
 ): PlanningControlState {
-  const evaluation = evaluatePlanningBrief(session, context)
+  const evalContext = evidenceContextFor(project, session, [], context)
+  const evaluation = evaluatePlanningBrief(session, evalContext)
   return {
     ok: true,
     exists: true,
     project,
     file,
     sessionState: session.state,
-    nextAction: nextPlanningAction(session, context),
+    nextAction: nextPlanningAction(session, evalContext),
     round: session.round,
     briefRevision: session.brief.revision,
     canConfirm: evaluation.canConfirm,
@@ -197,7 +248,7 @@ function stateOf(
     openGates: Array.isArray(session.gates) ? session.gates.filter((gate) => gate.status === 'open').length : 0,
     pendingReceipt: !!(session.lastReceipt && !String(session.lastReceipt.processedAt || '').trim()),
     blocking: evaluation.blocking.length,
-    selectedQuestion: selectUserQuestion(session, context),
+    selectedQuestion: selectUserQuestion(session, evalContext),
     session,
   }
 }
@@ -254,7 +305,8 @@ export function openNextPlanningRound(
     return { ok: false, opened: false, project: pid, file: ensured.file || '', error: ensured.error || '建不了规划会话' }
   }
   const session = ensured.session
-  const action = nextPlanningAction(session, context)
+  const evalContext = evidenceContextFor(pid, session, [], context)
+  const action = nextPlanningAction(session, evalContext)
   const common: OpenPlanningRoundResult = {
     ok: true,
     opened: false,
@@ -262,7 +314,7 @@ export function openNextPlanningRound(
     file: ensured.file,
     nextAction: action,
     round: session.round,
-    selectedQuestion: selectUserQuestion(session, context),
+    selectedQuestion: selectUserQuestion(session, evalContext),
     session,
   }
   const openKind = action === 'plan_round' ? 'plan'
@@ -285,7 +337,7 @@ export function openNextPlanningRound(
     kind: openKind,
     ...(opts.focus ? { focus: String(opts.focus) } : {}),
     ...(opts.at ? { at: String(opts.at) } : {}),
-  }, context)
+  }, evalContext)
   if (!outcome.ok) {
     return { ...common, ok: false, opened: false, nextAction: outcome.nextAction, error: outcome.errors.join('；') }
   }
@@ -332,7 +384,8 @@ export function submitPlanningControlRound(
     if (pack) effective.pack = pack
     else delete effective.pack
   }
-  const outcome = submitPlanningRound(before, effective, context)
+  const evalContext = evidenceContextFor(pid, before, evidenceKeysOfSubmission(effective), context)
+  const outcome = submitPlanningRound(before, effective, evalContext)
   let file = loaded.file
   if (outcome.session !== before) {
     try {
@@ -348,12 +401,12 @@ export function submitPlanningControlRound(
       }
     }
   }
-  const evaluation = evaluatePlanningBrief(outcome.session, context)
+  const evaluation = evaluatePlanningBrief(outcome.session, evalContext)
   return {
     ...outcome,
     project: pid,
     file,
-    selectedQuestion: selectUserQuestion(outcome.session, context),
+    selectedQuestion: selectUserQuestion(outcome.session, evalContext),
     canConfirm: evaluation.canConfirm,
   }
 }
@@ -425,7 +478,8 @@ export function requestPlanningGate(
   if (!loaded.ok || !loaded.exists || !loaded.session) {
     return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
   }
-  const outcome = addGateDemand(loaded.session, request, context)
+  const evalContext = evidenceContextFor(pid, loaded.session, [], context)
+  const outcome = addGateDemand(loaded.session, request, evalContext)
   if (!outcome.ok) {
     return {
       ok: false,
@@ -470,7 +524,13 @@ export function recordPlanningReceipt(
   if (!loaded.ok || !loaded.exists || !loaded.session) {
     return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
   }
-  const outcome = attachPlanningReceipt(loaded.session, receipt, context)
+  const evalContext = evidenceContextFor(
+    pid,
+    loaded.session,
+    Array.isArray(receipt.evidence) ? receipt.evidence.map(String) : [],
+    context,
+  )
+  const outcome = attachPlanningReceipt(loaded.session, receipt, evalContext)
   if (!outcome.ok) {
     return {
       ok: false,
@@ -523,13 +583,17 @@ export function answerPlanningWant(
   if (!loaded.ok || !loaded.exists || !loaded.session) {
     return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
   }
+  const evalContext = evidenceContextFor(pid, loaded.session, [])
   const outcome = answerOpenWant(
     loaded.session,
     String(rowId || ''),
     String(answer === undefined || answer === null ? '' : answer),
     opts.at,
   )
-  return persistPlanningControlOutcome(pid, loaded, outcome)
+  return persistPlanningControlOutcome(pid, loaded, {
+    ...outcome,
+    nextAction: nextPlanningAction(outcome.session, evalContext),
+  })
 }
 
 /** 用户动作：直接改账本一行（用户优先；不要求模型改口的新证据规则）。 */
@@ -544,8 +608,13 @@ export function editPlanningBriefRow(
   if (!loaded.ok || !loaded.exists || !loaded.session) {
     return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
   }
+  const extraKeys = op && Array.isArray(op.evidence) ? op.evidence.map(String) : []
+  const evalContext = evidenceContextFor(pid, loaded.session, extraKeys)
   const outcome = applyUserBriefEdit(loaded.session, (op || {}) as BriefOp, opts.at)
-  return persistPlanningControlOutcome(pid, loaded, outcome)
+  return persistPlanningControlOutcome(pid, loaded, {
+    ...outcome,
+    nextAction: nextPlanningAction(outcome.session, evalContext),
+  })
 }
 
 export interface PlanningConfirmOptions extends PlanningUserActionOptions {
@@ -563,7 +632,8 @@ export function confirmPlanningControlSession(
   if (!loaded.ok || !loaded.exists || !loaded.session) {
     return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
   }
-  const outcome = confirmPlanningSession(loaded.session, opts.context || {}, opts.at)
+  const evalContext = evidenceContextFor(pid, loaded.session, [], opts.context)
+  const outcome = confirmPlanningSession(loaded.session, evalContext, opts.at)
   return persistPlanningControlOutcome(pid, loaded, outcome)
 }
 
@@ -578,8 +648,12 @@ export function resumePlanningControlSession(
   if (!loaded.ok || !loaded.exists || !loaded.session) {
     return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
   }
+  const evalContext = evidenceContextFor(pid, loaded.session, [])
   const outcome = resumePlanningSession(loaded.session, opts.at)
-  return persistPlanningControlOutcome(pid, loaded, outcome)
+  return persistPlanningControlOutcome(pid, loaded, {
+    ...outcome,
+    nextAction: nextPlanningAction(outcome.session, evalContext),
+  })
 }
 
 /** 给调试/测试读：当前已持久化的回合整体（null 表示没有会话）。 */
@@ -597,5 +671,6 @@ export function readStoredBriefRows(project: string): BriefRow[] {
 export function readStoredNextAction(project: string, context: PlanningEvaluationContext = {}): PlanningNextAction | null {
   const loaded = readPlanningControlSession(project)
   if (!loaded.ok || !loaded.exists || !loaded.session) return null
-  return nextPlanningAction(loaded.session, context)
+  const evalContext = evidenceContextFor(project, loaded.session, [], context)
+  return nextPlanningAction(loaded.session, evalContext)
 }

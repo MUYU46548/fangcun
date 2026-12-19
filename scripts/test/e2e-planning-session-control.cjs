@@ -44,6 +44,10 @@ fs.writeFileSync(path.join(PACK_DIR, 'demo.md'), '# 现状包 · demo\n\n> 生�
 fs.writeFileSync(path.join(PACK_DIR, 'question.md'), '# 现状包 · question\n\n> 生成于 2026-12-18 14:00\n\n- 还有一个想要没答\n', 'utf8')
 fs.writeFileSync(path.join(PACK_DIR, 'mismatch.md'), '# 现状包 · mismatch\n\n> 生成于 2026-12-18 14:00\n\n- 用来验基准版本过期\n', 'utf8')
 fs.writeFileSync(path.join(PACK_DIR, 'resume.md'), '# 现状包 · resume\n\n> 生成于 2026-12-18 14:00\n\n- 用来验 blocked 恢复\n', 'utf8')
+// 证据口真核验（卡 e4b89f30）：这些相对路径必须真的存在
+for (const name of ['demo', 'question', 'mismatch', 'resume']) {
+  fs.writeFileSync(path.join(TMP, name + '.md'), '# ' + name + '\n\nline one\nline two\n', 'utf8')
+}
 
 function call(tools, name, args) {
   const out = tools.handleMCPToolCall(name, args)
