@@ -63,7 +63,9 @@ function jumpMonth(g: any): void {
           </span>
         </div>
         <div v-else class="cal-empty py-4 text-[13px] text-[var(--ui-muted-foreground)]">没搜到 —— 换个词</div>
-        <div class="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-[color:var(--ui-border)] pt-2 text-[12px] text-[var(--ui-muted-foreground)]">
+        <!-- 2026-12-19 用户反馈：结果下方那条虚线框看着像旧决策页签的拖放区、和提示文字不搭
+             → 不再画分隔框（preflight 关着时 border-dashed 会把四边都变虚线），只留一行安静的 12px 说明。 -->
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-3 text-[12px] leading-[1.5] text-[var(--ui-muted-foreground)]">
           <span v-if="ctl.unschedMatches.length > ctl.searchLimit">只显示前 {{ ctl.searchLimit }} 条；继续输入缩小范围</span>
           <span v-else>拖到日期格上排期，或点它指派时间</span>
           <span v-if="ctl.otherMonths.length" class="flex flex-wrap items-center gap-2">其它月份 <b>{{ ctl.otherTotal }}</b> 个

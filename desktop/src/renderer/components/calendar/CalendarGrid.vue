@@ -19,7 +19,8 @@ const ctl = props.ctl
 
 <template>
   <div class="calgrid">
-    <div class="caldow-row grid grid-cols-7 border-b border-solid border-[color:var(--ui-border)] bg-[var(--ui-muted)]">
+    <!-- ⚠ preflight 关着：只设 border-b + border-solid 会让上/左/右三边回落成 medium 实线 -> 四边宽度显式钉死 -->
+    <div class="caldow-row grid grid-cols-7 border-x-0 border-t-0 border-b border-solid border-[color:var(--ui-border)] bg-[var(--ui-muted)]">
       <div v-for="d in ctl.dows" :key="d" class="caldow flex h-9 items-center justify-center py-0 text-[12px] font-semibold leading-none text-[var(--ui-muted-foreground)]">{{ d }}</div>
     </div>
     <div class="calcells grid grid-cols-7 gap-px bg-[var(--ui-border)]">
