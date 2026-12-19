@@ -789,6 +789,22 @@ export const MCP_TOOLS: MCPTool[] = [
     },
   },
   {
+    name: 'planning_export',
+    description: 'CONTROL-PLANE EXPORT (not for agents): turn a user-confirmed planning session into construction '
+      + 'task cards (one per slice row), then record lastExport. Only works when the session is committed and its '
+      + 'nextAction is export; writes task-data task cards via the normal create path and never creates duplicates '
+      + 'on repeated calls. The fangcun control console / DSH plugin calls this after the user confirms; the model '
+      + 'must not export or confirm on the user\'s behalf.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id' },
+        at: { type: 'string', description: 'Optional ISO timestamp (tests)' },
+      },
+      required: ['project'],
+    },
+  },
+  {
     name: 'plan_list',
     description: 'List all plans',
     inputSchema: { type: 'object', properties: {} },
@@ -2414,6 +2430,14 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
 
     case 'planning_user_resume': {
       const result = planningSessions.resumePlanningControlSession(
+        String((args && args.project) || ''),
+        args && args.at ? { at: String(args.at) } : {},
+      )
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+    }
+
+    case 'planning_export': {
+      const result = planningSessions.exportPlanningControlSession(
         String((args && args.project) || ''),
         args && args.at ? { at: String(args.at) } : {},
       )

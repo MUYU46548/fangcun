@@ -103,6 +103,14 @@ export interface PlanningDeliveryRecord {
   reviewGaps: string[]
 }
 
+/** 已确认规划的导出台账：同一份已确认快照重复导出时原样返回，不重复建任务卡。 */
+export interface PlanningExportRecord {
+  at: string
+  briefRevision: number
+  taskIds: string[]
+  rowIds: string[]
+}
+
 export interface PlanningPack {
   digest: string
   repoHead?: string
@@ -183,6 +191,8 @@ export interface PlanningSession {
   lastReceipt: PlanningReceipt | null
   /** 最近一次 delivery 回合的落账结果（学习行 + 审查漏项） */
   lastDelivery: PlanningDeliveryRecord | null
+  /** 已确认规划的导出台账（可选；旧会话没有这一格） */
+  lastExport?: PlanningExportRecord | null
   noProgressStreak: number
   blockedReason: string
   commit: PlanningCommit | null

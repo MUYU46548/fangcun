@@ -22,6 +22,7 @@ import * as path from 'path'
 import { createHash } from 'crypto'
 import { atomicWrite, getTaskDir } from './index'
 import { collectPlanningKnownEvidence } from './planningEvidence'
+import { createTask } from './tasks'
 import {
   addGateDemand,
   answerOpenWant,
@@ -654,6 +655,197 @@ export function resumePlanningControlSession(
     ...outcome,
     nextAction: nextPlanningAction(outcome.session, evalContext),
   })
+}
+
+export interface PlanningExportOptions {
+  at?: string
+  context?: PlanningEvaluationContext
+}
+
+export interface PlanningExportResult {
+  ok: boolean
+  errors: string[]
+  project: string
+  file: string
+  nextAction?: PlanningNextAction
+  session?: PlanningSession
+  taskIds?: string[]
+  rowIds?: string[]
+  titles?: string[]
+  existed?: boolean
+}
+
+/**
+ * 导出器（2026-12-19 · 第一版）：把已确认 PlanningSession 的 slice 行转成施工任务卡。
+ *
+ * 边界：只有 state=committed 且有 commit 才导出；有待处理回执（该走 delivery）不导出；
+ * 没有任何 slice 行不导出空结果；重复调用返回 lastExport（幂等，不重复建卡）。
+ * 建卡走 tasks.createTask，不另开建卡口；不写回旧规划文档、不改 decision / memory。
+ */
+export function exportPlanningControlSession(
+  project: string,
+  opts: PlanningExportOptions = {},
+): PlanningExportResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, errors: ['project 必填（方寸项目 id）'], project: '', file: '' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok || !loaded.exists || !loaded.session) {
+    return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
+  }
+  const session = loaded.session
+  const evalContext = evidenceContextFor(pid, session, [], opts.context)
+  const action = nextPlanningAction(session, evalContext)
+  if (session.state !== 'committed' || !session.commit) {
+    return {
+      ok: false,
+      errors: ['还没确认（commit）不能导出；先由用户点确认'],
+      project: pid,
+      file: loaded.file,
+      nextAction: action,
+      session,
+    }
+  }
+  if (session.lastReceipt && !String(session.lastReceipt.processedAt || '').trim()) {
+    return {
+      ok: false,
+      errors: ['已有执行回执待处理（delivery 回合），先把 delivery 处理完'],
+      project: pid,
+      file: loaded.file,
+      nextAction: action,
+      session,
+    }
+  }
+  if (action !== 'export') {
+    return {
+      ok: false,
+      errors: ['当前下一步是 ' + action + '，不是 export，不能导出'],
+      project: pid,
+      file: loaded.file,
+      nextAction: action,
+      session,
+    }
+  }
+  const existing = session.lastExport
+  if (existing && Array.isArray(existing.taskIds) && existing.taskIds.length) {
+    return {
+      ok: true,
+      errors: [],
+      project: pid,
+      file: loaded.file,
+      nextAction: action,
+      session,
+      taskIds: [...existing.taskIds],
+      rowIds: Array.isArray(existing.rowIds) ? [...existing.rowIds] : [],
+      existed: true,
+    }
+  }
+  const slices = session.brief.rows.filter((row) => String(row.kind || '') === 'slice')
+  if (!slices.length) {
+    return {
+      ok: false,
+      errors: ['规划账本没有 slice 行，不能导出为空；先在账本里落至少一条切片'],
+      project: pid,
+      file: loaded.file,
+      nextAction: action,
+      session,
+    }
+  }
+  const at = String(opts.at || new Date().toISOString())
+  const created: Array<{ rowId: string; taskId: string; title: string }> = []
+  try {
+    for (const slice of slices) {
+      const rawTitle = String(slice.text || slice.question || slice.id || '').trim().replace(/\s+/g, ' ')
+      const title = ('施工：' + rawTitle).slice(0, 60)
+      const lines: string[] = [
+        '# ' + title,
+        '',
+        '> 来源：规划会话 `task-data/规划会话/' + safePart(pid) + '.json`（已确认 ' + session.commit.at
+          + '，briefRevision ' + session.commit.revision + '）',
+        '> [规划会话:' + pid + ']',
+        '> [规划行:' + slice.id + ']',
+        '',
+        '## 这一刀只做什么',
+        '',
+        '- ' + (slice.text || ''),
+      ]
+      if (slice.question) lines.push('- 问题：' + slice.question)
+      if (slice.answer) lines.push('- 用户回答：' + slice.answer)
+      if (Array.isArray(slice.evidence) && slice.evidence.length) {
+        lines.push('', '### 证据口', '', ...slice.evidence.map((key) => '- ' + key))
+      }
+      if (Array.isArray(slice.dependsOn) && slice.dependsOn.length) {
+        lines.push('', '### 依赖行', '', ...slice.dependsOn.map((id) => '- ' + id))
+      }
+      lines.push(
+        '',
+        '## 开工先做',
+        '',
+        '- 先读上面的证据口；只做这一片，不做别的',
+        '- 做完把命令输出 / 文件路径 / 截图写回本卡；推进到待验收就停手',
+        '',
+        '## 判据',
+        '',
+        '- 待补：来自规划账本行的证据口；导出不编判据',
+        '',
+        '## 不做什么',
+        '',
+        '- 不在本卡里改别的切片；不自动批准决定 / 记忆',
+      )
+      const task = createTask({
+        title,
+        project: pid,
+        status: '待办',
+        priority: '高',
+        tags: ['施工', '规划会话'],
+        body: lines.join('\n'),
+      })
+      created.push({ rowId: String(slice.id), taskId: String(task.id), title })
+    }
+  } catch (e: any) {
+    return {
+      ok: false,
+      errors: ['建施工卡失败：' + String((e && e.message) || e)],
+      project: pid,
+      file: loaded.file,
+      nextAction: action,
+      session,
+      ...(created.length ? { taskIds: created.map((item) => item.taskId), rowIds: created.map((item) => item.rowId) } : {}),
+    }
+  }
+  const lastExport = {
+    at,
+    briefRevision: session.brief.revision,
+    taskIds: created.map((item) => item.taskId),
+    rowIds: created.map((item) => item.rowId),
+  }
+  const nextSession: PlanningSession = { ...session, lastExport, updatedAt: at }
+  try {
+    const file = writePlanningControlSession(pid, nextSession)
+    return {
+      ok: true,
+      errors: [],
+      project: pid,
+      file,
+      nextAction: action,
+      session: nextSession,
+      taskIds: lastExport.taskIds,
+      rowIds: lastExport.rowIds,
+      titles: created.map((item) => item.title),
+      existed: false,
+    }
+  } catch (e: any) {
+    return {
+      ok: false,
+      errors: ['施工卡已建但导出台账落盘失败：' + String((e && e.message) || e)],
+      project: pid,
+      file: loaded.file,
+      nextAction: action,
+      session,
+      taskIds: lastExport.taskIds,
+      rowIds: lastExport.rowIds,
+      titles: created.map((item) => item.title),
+    }
+  }
 }
 
 /** 给调试/测试读：当前已持久化的回合整体（null 表示没有会话）。 */
