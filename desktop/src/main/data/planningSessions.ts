@@ -23,15 +23,20 @@ import { createHash } from 'crypto'
 import { atomicWrite, getTaskDir } from './index'
 import {
   addGateDemand,
+  answerOpenWant,
   attachPlanningReceipt,
+  applyUserBriefEdit,
+  confirmPlanningSession,
   createPlanningSession,
   evaluatePlanningBrief,
   nextPlanningAction,
   openPlanningRound,
+  resumePlanningSession,
   selectUserQuestion,
   submitPlanningRound,
 } from '../../shared/planningControl'
 import type {
+  BriefOp,
   PlanningEvaluationContext,
   PlanningGateRequest,
   PlanningNextAction,
@@ -363,6 +368,51 @@ export interface PlanningControlActionResult {
   error?: string
 }
 
+interface PlanningControlOutcomeLike {
+  ok: boolean
+  errors: string[]
+  session: PlanningSession
+  nextAction: PlanningNextAction
+}
+
+/** 用户动作 / 控制面动作共用的落盘出口：拒绝不动文件，只有状态机接受才原子写。 */
+function persistPlanningControlOutcome(
+  pid: string,
+  loaded: PlanningSessionLoadResult,
+  outcome: PlanningControlOutcomeLike,
+): PlanningControlActionResult {
+  if (!outcome.ok) {
+    return {
+      ok: false,
+      errors: outcome.errors.length ? outcome.errors : ['操作被拒绝'],
+      project: pid,
+      file: loaded.file,
+      nextAction: outcome.nextAction,
+      session: outcome.session,
+    }
+  }
+  try {
+    const file = writePlanningControlSession(pid, outcome.session)
+    return {
+      ok: true,
+      errors: [],
+      project: pid,
+      file,
+      nextAction: outcome.nextAction,
+      session: outcome.session,
+    }
+  } catch (e: any) {
+    return {
+      ok: false,
+      errors: ['落盘失败：' + String((e && e.message) || e)],
+      project: pid,
+      file: loaded.file,
+      nextAction: outcome.nextAction,
+      session: loaded.session,
+    }
+  }
+}
+
 /** 控制面加一道门禁题（不是模型工具）；有开放门禁题后 nextAction 变为 gate_round。 */
 export function requestPlanningGate(
   project: string,
@@ -451,6 +501,85 @@ export function recordPlanningReceipt(
       session: loaded.session,
     }
   }
+}
+
+export interface PlanningUserActionOptions {
+  at?: string
+}
+
+/**
+ * 用户动作：回答一个待答的“想要”（`ask_user` 停止点）。
+ * 用户动作走用户优先，不吃模型“必须带新证据”的规则；由方寸 UI / DSH 插件在用户明确回答时调用。
+ */
+export function answerPlanningWant(
+  project: string,
+  rowId: string,
+  answer: string,
+  opts: PlanningUserActionOptions = {},
+): PlanningControlActionResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, errors: ['project 必填（方寸项目 id）'], project: '', file: '' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok || !loaded.exists || !loaded.session) {
+    return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
+  }
+  const outcome = answerOpenWant(
+    loaded.session,
+    String(rowId || ''),
+    String(answer === undefined || answer === null ? '' : answer),
+    opts.at,
+  )
+  return persistPlanningControlOutcome(pid, loaded, outcome)
+}
+
+/** 用户动作：直接改账本一行（用户优先；不要求模型改口的新证据规则）。 */
+export function editPlanningBriefRow(
+  project: string,
+  op: BriefOp,
+  opts: PlanningUserActionOptions = {},
+): PlanningControlActionResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, errors: ['project 必填（方寸项目 id）'], project: '', file: '' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok || !loaded.exists || !loaded.session) {
+    return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
+  }
+  const outcome = applyUserBriefEdit(loaded.session, (op || {}) as BriefOp, opts.at)
+  return persistPlanningControlOutcome(pid, loaded, outcome)
+}
+
+export interface PlanningConfirmOptions extends PlanningUserActionOptions {
+  context?: PlanningEvaluationContext
+}
+
+/** 用户动作：点“确认”。这是唯一能写 commit 的入口；模型不能调。 */
+export function confirmPlanningControlSession(
+  project: string,
+  opts: PlanningConfirmOptions = {},
+): PlanningControlActionResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, errors: ['project 必填（方寸项目 id）'], project: '', file: '' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok || !loaded.exists || !loaded.session) {
+    return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
+  }
+  const outcome = confirmPlanningSession(loaded.session, opts.context || {}, opts.at)
+  return persistPlanningControlOutcome(pid, loaded, outcome)
+}
+
+/** 用户动作：把 blocked 会话恢复为 active。 */
+export function resumePlanningControlSession(
+  project: string,
+  opts: PlanningUserActionOptions = {},
+): PlanningControlActionResult {
+  const pid = String(project || '').trim()
+  if (!pid) return { ok: false, errors: ['project 必填（方寸项目 id）'], project: '', file: '' }
+  const loaded = readPlanningControlSession(pid)
+  if (!loaded.ok || !loaded.exists || !loaded.session) {
+    return { ok: false, errors: [loaded.error || '还没有这个项目的规划会话'], project: pid, file: loaded.file }
+  }
+  const outcome = resumePlanningSession(loaded.session, opts.at)
+  return persistPlanningControlOutcome(pid, loaded, outcome)
 }
 
 /** 给调试/测试读：当前已持久化的回合整体（null 表示没有会话）。 */

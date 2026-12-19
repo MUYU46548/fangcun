@@ -717,6 +717,78 @@ export const MCP_TOOLS: MCPTool[] = [
     },
   },
   {
+    name: 'planning_user_answer',
+    description: 'USER ACTION (not for agents): answer the single open want row selected by the planning control '
+      + 'plane (nextAction=ask_user). The fangcun UI / DSH plugin calls this only after the user explicitly answers; '
+      + 'the model must never decide or invent an answer on the user\'s behalf. Writes the PlanningSession file and '
+      + 'returns the new nextAction; it does not open the next round and does not confirm.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id' },
+        row_id: { type: 'string', description: 'Row id of the open want selected by the control plane' },
+        answer: { type: 'string', description: 'The user\'s answer, verbatim' },
+        at: { type: 'string', description: 'Optional ISO timestamp (tests)' },
+      },
+      required: ['project', 'row_id', 'answer'],
+    },
+  },
+  {
+    name: 'planning_user_edit',
+    description: 'USER ACTION (not for agents): directly edit one brief row on the user\'s behalf. User edits take '
+      + 'priority over an in-flight round and do not need the model\'s "new evidence" rule. Only the user\'s explicit '
+      + 'UI/plugin action may call this; the model must not edit the user\'s ledger on its own.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id' },
+        op: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            id: { type: 'string' },
+            kind: { type: 'string' },
+            text: { type: 'string' },
+            question: { type: 'string' },
+            answer: { type: 'string' },
+            evidence: { type: 'array', items: { type: 'string' } },
+            dependsOn: { type: 'array', items: { type: 'string' } },
+            reason: { type: 'string' },
+          },
+        },
+        at: { type: 'string', description: 'Optional ISO timestamp (tests)' },
+      },
+      required: ['project', 'op'],
+    },
+  },
+  {
+    name: 'planning_user_confirm',
+    description: 'USER ACTION (not for agents): the user\'s explicit "confirm" of a planning session. This is the only '
+      + 'path that writes a commit snapshot; the control plane refuses unless nextAction is await_confirm. The model '
+      + 'must never confirm for the user.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id' },
+        at: { type: 'string', description: 'Optional ISO timestamp (tests)' },
+      },
+      required: ['project'],
+    },
+  },
+  {
+    name: 'planning_user_resume',
+    description: 'USER ACTION (not for agents): resume a blocked planning session back to active on the user\'s '
+      + 'explicit request. Does not confirm, export, or open a round by itself.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id' },
+        at: { type: 'string', description: 'Optional ISO timestamp (tests)' },
+      },
+      required: ['project'],
+    },
+  },
+  {
     name: 'plan_list',
     description: 'List all plans',
     inputSchema: { type: 'object', properties: {} },
@@ -2307,6 +2379,44 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       if (args && args.summary !== undefined) submission.summary = String(args.summary)
       if (args && args.at !== undefined) submission.at = String(args.at)
       const result = planningSessions.submitPlanningControlRound(String((args && args.project) || ''), submission)
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+    }
+
+    // ── 规划用户动作口（2026-12-19）─────────────────────────────────────
+    // 这四口是 USER ACTION：方寸 UI / DSH 插件只在用户明确回答、改行、确认、恢复时调；
+    // 模型不能自己决定用户答案或替用户确认（DSH 插件把四个口登记在内部名单，模型直接调会被拒）。
+    case 'planning_user_answer': {
+      const result = planningSessions.answerPlanningWant(
+        String((args && args.project) || ''),
+        String((args && args.row_id) || ''),
+        String((args && args.answer) || ''),
+        args && args.at ? { at: String(args.at) } : {},
+      )
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+    }
+
+    case 'planning_user_edit': {
+      const result = planningSessions.editPlanningBriefRow(
+        String((args && args.project) || ''),
+        (args && args.op && typeof args.op === 'object') ? args.op : {},
+        args && args.at ? { at: String(args.at) } : {},
+      )
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+    }
+
+    case 'planning_user_confirm': {
+      const result = planningSessions.confirmPlanningControlSession(
+        String((args && args.project) || ''),
+        args && args.at ? { at: String(args.at) } : {},
+      )
+      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+    }
+
+    case 'planning_user_resume': {
+      const result = planningSessions.resumePlanningControlSession(
+        String((args && args.project) || ''),
+        args && args.at ? { at: String(args.at) } : {},
+      )
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
     }
 

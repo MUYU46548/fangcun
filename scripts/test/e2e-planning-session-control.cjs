@@ -7,6 +7,7 @@
  *   · open 按 nextAction 开 plan / gate / delivery / pack 回合，不绕过“等用户 / 待确认 / blocked”；
  *   · 以 MCP 口提交的回合事务按第一刀状态机校验并落盘；错误基准拒绝、不改账本；
  *   · 回合可以新增 open 的 wanted，方寸选出一个用户问题，下一次 open 被挡住；
+ *   · 用户动作口（answer / edit / confirm / resume）真落盘：回答转 await_confirm、确认写 commit、重复确认被拒；
  *   · 会话文件真的落在 task-data/规划会话/<project>.json，重启读得回来。
  *
  * 运行（仓库根）：cd desktop && npm run build 后 node scripts/test/e2e-planning-session-control.cjs
@@ -42,6 +43,7 @@ fs.mkdirSync(PACK_DIR, { recursive: true })
 fs.writeFileSync(path.join(PACK_DIR, 'demo.md'), '# 现状包 · demo\n\n> 生成于 2026-12-18 14:00\n\n- 当前状态：控制面做 A\n', 'utf8')
 fs.writeFileSync(path.join(PACK_DIR, 'question.md'), '# 现状包 · question\n\n> 生成于 2026-12-18 14:00\n\n- 还有一个想要没答\n', 'utf8')
 fs.writeFileSync(path.join(PACK_DIR, 'mismatch.md'), '# 现状包 · mismatch\n\n> 生成于 2026-12-18 14:00\n\n- 用来验基准版本过期\n', 'utf8')
+fs.writeFileSync(path.join(PACK_DIR, 'resume.md'), '# 现状包 · resume\n\n> 生成于 2026-12-18 14:00\n\n- 用来验 blocked 恢复\n', 'utf8')
 
 function call(tools, name, args) {
   const out = tools.handleMCPToolCall(name, args)
@@ -61,6 +63,12 @@ try {
     .every((name) => tools.MCP_TOOLS.some((tool) => tool.name === name)))
   check('①b get 是只读档，open/submit 是写档', wg.tierOf('planning_session_get') === 'read'
     && wg.tierOf('planning_round_open') === 'write' && wg.tierOf('planning_round_submit') === 'write')
+  check('①c 用户动作 MCP 口都登记了',
+    ['planning_user_answer', 'planning_user_edit', 'planning_user_confirm', 'planning_user_resume']
+      .every((name) => tools.MCP_TOOLS.some((tool) => tool.name === name)))
+  check('①d 用户动作口是写档（不是只读）',
+    ['planning_user_answer', 'planning_user_edit', 'planning_user_confirm', 'planning_user_resume']
+      .every((name) => wg.tierOf(name) === 'write'))
 
   let r = call(tools, 'planning_session_get', { project: 'demo' })
   check('② 没有会话时 get 说 exists=false，不编状态', r.json && r.json.ok === true && r.json.exists === false)
@@ -104,6 +112,22 @@ try {
   r = call(tools, 'planning_round_open', { project: 'demo' })
   check('⑥ await_confirm 时 open 不再开模型回合', r.json && r.json.ok === true && r.json.opened === false
     && r.json.nextAction === 'await_confirm', r.raw.slice(0, 300))
+
+  // 用户直接改行：不吃模型“必须带新证据”规则，briefRevision +1，旧行 revision 递增
+  const edited = call(tools, 'planning_user_edit', {
+    project: 'demo',
+    op: { id: 'f-1', text: '控制面先落 A-1（用户改）' },
+    at: '2026-12-18T15:02:00.000Z',
+  })
+  const editedRow = edited.json && edited.json.session && edited.json.session.brief.rows.find((row) => row.id === 'f-1')
+  check('⑥b 用户改行不要求新证据、落盘成功',
+    edited.json && edited.json.ok === true && edited.json.session.brief.revision === 3
+      && editedRow && editedRow.text === '控制面先落 A-1（用户改）' && editedRow.revision === 2,
+    edited.raw.slice(0, 400))
+  check('⑥c 用户改行后 nextAction 仍可确认', edited.json && edited.json.nextAction === 'await_confirm')
+  const editedDisk = JSON.parse(fs.readFileSync(sessionFile, 'utf8'))
+  check('⑥d 用户改行真落盘', editedDisk.brief.revision === 3
+    && editedDisk.brief.rows.some((row) => row.id === 'f-1' && row.text === '控制面先落 A-1（用户改）'))
 
   // 没现状包：open 开 pack 回合（DSH 去刷新包），不再把 refresh_pack 挡成 error
   const noPack = call(tools, 'planning_round_open', { project: 'nopack' })
@@ -169,6 +193,24 @@ try {
   const qAgain = call(tools, 'planning_round_open', { project: 'question' })
   check('⑧b ask_user 时 open 被挡，不给模型再开一回合', qAgain.json && qAgain.json.opened === false
     && qAgain.json.nextAction === 'ask_user' && /用户问题/.test(String(qAgain.json.error || '')), qAgain.raw.slice(0, 300))
+  const answered = call(tools, 'planning_user_answer', {
+    project: 'question', row_id: 'w-1', answer: '先做控制面', at: '2026-12-18T15:03:00.000Z',
+  })
+  const wantRow = answered.json && answered.json.session && answered.json.session.brief.rows.find((row) => row.id === 'w-1')
+  check('⑧c 用户回答待答想要：answer 落盘、nextAction 转 await_confirm',
+    answered.json && answered.json.ok === true && answered.json.nextAction === 'await_confirm'
+      && wantRow && wantRow.answer === '先做控制面', answered.raw.slice(0, 400))
+  const confirmed = call(tools, 'planning_user_confirm', {
+    project: 'question', at: '2026-12-18T15:04:00.000Z',
+  })
+  check('⑧d 用户确认写 commit（只有用户能确认）',
+    confirmed.json && confirmed.json.ok === true
+      && confirmed.json.session.state === 'committed'
+      && confirmed.json.session.commit && confirmed.json.session.commit.by === 'user'
+      && confirmed.json.nextAction === 'export', confirmed.raw.slice(0, 400))
+  const confirmAgain = call(tools, 'planning_user_confirm', { project: 'question' })
+  check('⑧e 重复确认被拒', confirmAgain.json && confirmAgain.json.ok === false
+    && /已经确认/.test(String((confirmAgain.json.errors || []).join(' '))), confirmAgain.raw.slice(0, 300))
 
   // 错 baseRevision 的回合事务：拒绝并关闭，已有账本不动
   const mOpen = call(tools, 'planning_round_open', { project: 'mismatch' })
@@ -187,6 +229,23 @@ try {
   const mDisk = JSON.parse(fs.readFileSync(path.join(SESSION_DIR, 'mismatch.json'), 'utf8'))
   check('⑨b 错 base_revision 没有把那段 op 写进账本', mDisk.brief.revision === 1
     && !mDisk.brief.rows.some((row) => row.id === 'f-bad'))
+
+  // 连续两轮 failed 进 blocked；用户可以 resume 回 active
+  const br1 = call(tools, 'planning_round_open', { project: 'resume' })
+  const bf1 = call(tools, 'planning_round_submit', {
+    project: 'resume', round_id: br1.json && br1.json.round && br1.json.round.id,
+    kind: 'plan', base_revision: 1, status: 'failed', summary: 'worker failed',
+  })
+  const br2 = call(tools, 'planning_round_open', { project: 'resume' })
+  const bf2 = call(tools, 'planning_round_submit', {
+    project: 'resume', round_id: br2.json && br2.json.round && br2.json.round.id,
+    kind: 'plan', base_revision: 1, status: 'failed', summary: 'worker failed again',
+  })
+  check('⑨c 连续两轮失败进 blocked', bf2.json && bf2.json.session && bf2.json.session.state === 'blocked'
+    && bf2.json.nextAction === 'blocked', bf2.raw.slice(0, 300))
+  const resumed = call(tools, 'planning_user_resume', { project: 'resume', at: '2026-12-18T15:05:00.000Z' })
+  check('⑨d 用户恢复 blocked 会话回 active', resumed.json && resumed.json.ok === true
+    && resumed.json.session.state === 'active' && resumed.json.nextAction === 'plan_round', resumed.raw.slice(0, 300))
 
   // 已关闭回合再提交：拒绝，不会复活旧回合
   const stale = call(tools, 'planning_round_submit', {
