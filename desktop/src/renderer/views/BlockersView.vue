@@ -192,6 +192,7 @@ import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { statusClass } from '../../shared/status'
 import { classifyBlockerTarget } from '../../shared/blockerBrief'
+import { daysSince } from '../../shared/time'
 
 /** 旧输入：主进程 getBlockerChains 给的阻塞链，只用于折叠证据 */
 const props = defineProps<{ chains: any[] }>()
@@ -348,9 +349,8 @@ function weeklyOf(id: string): string {
   return String(w?.text || '') || '本周未更新'
 }
 function sinceDays(iso: string): number {
-  const t = Date.parse(String(iso || ''))
-  if (!Number.isFinite(t)) return 0
-  return Math.max(0, Math.floor((Date.now() - t) / 86400000))
+  const d = daysSince(iso)
+  return Number.isFinite(d) ? Math.max(0, Math.floor(d)) : 0
 }
 
 /** 卡的项目可能是数组（真 frontmatter 是数组） */

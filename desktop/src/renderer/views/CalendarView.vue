@@ -1,128 +1,46 @@
 <!--
-  日历视图（2026-10-23 · 拆分第 1 批第 4 块：模板搬成组件）
-
-  **为什么这时候才搬**：第 3 块先把状态与算法抽进了 `composables/useCalendar.ts`，
-  这一步只搬模板 —— 两步分开，红了能一眼分清是"状态搬坏了"还是"模板搬坏了"。
+  日历视图（2026-10-23 拆分第 1 批第 4 块；2026-12-19 UI 重做 · 卡 日历页-ui-重做--同类产品参考与日历-6e59f45b）
 
   **组件边界**：组件只负责“显示 + 收集意图”，**所有副作用上抛**给 App.vue：
     · assign-task  —— 要开“指派时间”弹窗（弹窗状态在父组件）
     · assign-todo  —— 同上，但入口是待办（父组件用 id 去找 due）
-    · reschedule   —— 拖拽改期：组件算出"改到哪天"，落盘（IPC + toast + 重新加载）留给父组件
+    · reschedule   —— 拖拽改期：组件算出"改到哪天"，落盘（IPC + toast + 重新加载 + 撤销条）留给父组件
     · open-card    —— 点任务条目 → 打开任务详情
     · open-log     —— 点日志条目 → 打开日志编辑
 
-  ⚠ `<main id="board" class="calendar-view">` 这层壳必须留着：视图互斥与几何断言
-    （`#board.calendar-view`）都按它选，换成 div 就得同步改一堆断言。
+  ⚠ `<main id="board" class="calendar-view">` 由 CalendarShell 渲染：视图互斥与几何断言
+    （`#board.calendar-view`）都按它选。
+  ⚠ 这里（views/）不写 Tailwind utilities：content 只扫 components/，写了也不生成。
+    所有样式都在 `components/calendar/*`（CalendarShell 覆盖旧 .cal* 规则）。
+
+  2026-12-19 重做要点（用户看过 v1/v2 小样后的拍板）：
+    · 月历一张纸 / 今天一处实心主色 / 过去不铺红 / 事件 28px 浅底药丸 + 彩点 / 大月份标题；
+    · 未排期改成“搜索即排期”：底栏只有摘要 + 搜索框，输入才出前 8 条结果（不把 300+ 欠账铺出来）；
+    · 冻结（保留卡不做）与待审批 / 草稿卡不进日历、不进未排期（沿用 isFrozenTask 口径）；
+    · 改期必须能撤回：由 App.vue 的 doCalReschedule 挂全站撤销条（这里只负责 emit reschedule）。
 -->
 <template>
-  <main id="board" class="calendar-view">
-    <div class="calhead">
-      <Button variant="ghost" size="tool" @click="calMove(-1)">&#9664; 上月</Button>
-      <span class="m">{{ calYear }} 年 {{ calMonth + 1 }} 月</span>
-      <Button variant="ghost" size="tool" @click="calMove(1)">下月 &#9654;</Button>
-      <Button variant="ghost" size="tool" @click="calToday">回到本月</Button>
-      <label class="chk cal-chk"><input type="checkbox" :checked="calShowTodos" @change="calToggleTodos" /> 显示待办</label>
-      <!-- 2026-09-23（用户第 3 条）：日志上日历 -->
-      <label class="chk cal-chk"><input type="checkbox" :checked="calShowLogs" @change="calToggleLogs" /> 显示日志</label>
-      <span class="cal-hint">拖动条目可改期；点条目可指派时间；时间段任务会横跨多天</span>
-    </div>
-    <!-- 2026-10-31（暮雨第 7 条）：日历服务的是“这周怎么排？”——
-         月历回答"哪天有什么"，这一条回答"这周挤不挤、今天几件、还有几件没排"。
-         数字全来自 shared 的 buildWeekPlan（纯函数，e2e-calendar 直接断言）。 -->
-    <div class="cal-weekbar">
-      <span class="cw-ico">🗓</span>
-      <span class="cw-txt">{{ week.text }}</span>
-      <span v-if="week.busiest" class="cw-busy">最挤：{{ week.busiest.dow }}（{{ week.busiest.count }} 件）</span>
-      <Button v-if="week.unscheduled" class="cw-go" variant="ghost" size="tool" @click="calBottomOpen = true">
-        去排没排期的 {{ week.unscheduled }} 件 →
-      </Button>
-    </div>
-    <div class="calgrid">
-      <div v-for="d in CAL_DOW" :key="d" class="caldow">{{ d }}</div>
-      <div v-for="(cell, i) in calCells" :key="i" class="calcell"
-        :class="{ blank: !cell, today: cell && cell.isToday, past: cell && cell.isPast, dragover: cell && cell.day === calDragOverDay }"
-        @dragover.prevent="cell && (calDragOverDay = cell.day)"
-        @dragleave="calDragOverDay = null"
-        @drop="onCalDrop($event, cell)"
-      >
-        <template v-if="cell">
-          <div class="dnum">{{ cell.day }}</div>
-          <!-- 2026-09-29 用户选“改法 A”（035 卡）：格子里最多 2 条 + “+N 条”。
-               时间段任务不折（见 calCellShown），所以连续色带不会断头。 -->
-          <div v-for="ev in calCellShown(cell)" :key="ev.kind + ev.id + '-' + cell.day"
-            class="cev" :class="['span-' + ev.span, ev.kind === 'todo' ? 'cev-todo' : ev.kind === 'log' ? 'cev-log' : 'cev-task']"
-            draggable="true"
-            :title="(ev.kind === 'todo' ? '待办：' : ev.kind === 'log' ? '日志：' : '任务：') + ev.title + (ev.rangeDays > 1 ? `（共 ${ev.rangeDays} 天）` : '')"
-            @dragstart="onCalDragStart($event, ev.id, ev.kind)"
-            @click="onCalEventClick(ev)"
-          >
-            <span class="pd" :style="{ background: ev.kind === 'todo' ? '#5b8dd6' : ev.kind === 'log' ? '#8b7fb8' : prioColor(ev.priority) }"></span>
-            <span class="t">{{ ev.title }}</span>
-          </div>
-          <button v-if="calCellMore(cell)" class="cal-cell-more" :title="`还有 ${calCellMore(cell)} 条，点开就地铺满这一天`"
-            @click.stop="toggleCalCell(cell)">+{{ calCellMore(cell) }} 条</button>
-          <button v-else-if="calCellExpanded(cell)" class="cal-cell-more less" title="收回前面几条，只留 2 条"
-            @click.stop="toggleCalCell(cell)">收起</button>
-        </template>
-      </div>
-    </div>
-    <div class="calunsched">
-      <!-- 2026-09-25（用户第 10 条）：底部这两排 chip 一旦多起来就是一片“横条墙”，
-           视觉压迫感极强。改成默认收起的一行摘要，点开才铺开。 -->
-      <button class="cal-more" :aria-expanded="calBottomOpen" @click="calBottomOpen = !calBottomOpen">
-        <span class="caret" :class="{ open: calBottomOpen }">▸</span>
-        未排期 <b>{{ calUnscheduled.length }}</b> 项
-        <template v-if="calOtherMonths.length">· 其它月份 <b>{{ calOtherMonths.length }}</b> 个</template>
-        <span class="cal-more-hint">{{ calBottomOpen ? '收起' : '展开' }}</span>
-      </button>
-      <div v-show="calBottomOpen" class="cal-more-body">
-        <h4>
-          未安排 · 无时间（{{ calUnscheduled.length }} 个）
-          <span class="cal-hint-inline" v-if="calUnscheduled.length">拖动到日期格即改期，点击可直接指派时间</span>
-        </h4>
-        <!-- 2026-10-31 第二轮（暮雨：“日历底下的排期也没筛选，看起来一团乱”）：
-             112 个 chip 铺开等于没有列表。加一个搜索框，标题 / ID 都认，回车不用按。 -->
-        <div class="cal-unsched-filter" v-if="calUnscheduled.length > 6">
-          <input class="cal-unsched-q" v-model="unschedQuery" spellcheck="false"
-            placeholder="在 {{ calUnscheduled.length }} 项里搜标题或 ID…" />
-          <span class="cal-unsched-n" v-if="unschedQuery.trim()">
-            命中 {{ unschedList.length }} / {{ calUnscheduled.length }}
-          </span>
-          <Button class="cal-unsched-reset" variant="ghost" size="tool" v-if="unschedQuery.trim()" @click="unschedQuery = ''">清空</Button>
-        </div>
-        <div class="items">
-        <span v-for="t in unschedList" :key="t.id" class="cev chip" draggable="true"
-          :title="'拖动或点击指派时间：' + (t.title || t.id)"
-          @dragstart="onCalDragStart($event, t.id, 'task')"
-          @click="emit('assign-task', t)">
-          <span class="pd" :style="{ background: prioColor(t.priority) }"></span>
-          <span class="t">{{ t.title || t.id }}</span>
-        </span>
-        <span v-if="!unschedList.length" class="cal-empty">
-          {{ calUnscheduled.length ? '没搜到 —— 换个词' : '本月任务都已安排时间' }}
-        </span>
-      </div>
-      <template v-if="calOtherMonths.length">
-        <h4 class="cal-other-head">其它月份（{{ calOtherTotal }} 个）—— 点一下跳过去</h4>
-        <div class="items">
-          <span v-for="g in calOtherMonths" :key="g.key" class="cev chip other" role="button" tabindex="0" @click="calGoto(g.year, g.month)" @keydown.enter.prevent="calGoto(g.year, g.month)" @keydown.space.prevent="calGoto(g.year, g.month)">
-            {{ g.label }} · {{ g.count }} 个 →
-          </span>
-        </div>
-      </template>
-      </div>
-    </div>
-  </main>
+  <CalendarShell>
+    <CalendarHeader :ctl="ctl" />
+    <CalendarWeekBar :ctl="ctl" />
+    <CalendarGrid :ctl="ctl" />
+    <CalendarBacklog :ctl="ctl" />
+  </CalendarShell>
 </template>
 
 <script setup lang="ts">
-import Button from '../components/ui/Button.vue'
+import { computed, reactive, ref } from 'vue'
+import CalendarShell from '../components/calendar/CalendarShell.vue'
+import CalendarHeader from '../components/calendar/CalendarHeader.vue'
+import CalendarWeekBar from '../components/calendar/CalendarWeekBar.vue'
+import CalendarGrid from '../components/calendar/CalendarGrid.vue'
+import CalendarBacklog from '../components/calendar/CalendarBacklog.vue'
 import { useCalendar } from '../composables/useCalendar'
 import { localPriority } from '../../shared/priority'
+import { isFrozenTask } from '../../shared/frozen'
 // 挑卡的检索只有一个真源（2026-11-13 卡 2b1e3d59）
 import { taskPick } from '../../shared/taskPick'
 import { buildWeekPlan } from '../calendar'
-import { computed, ref } from 'vue'
 
 const props = defineProps<{
   /** 顶栏筛选后的任务（日历跟着筛选走，这是既有行为） */
@@ -141,42 +59,83 @@ const emit = defineEmits<{
 
 /** 星期表头（只有这一处用，不必往 shared 挪） */
 const CAL_DOW = ['一', '二', '三', '四', '五', '六', '日']
+/** 未排期搜索最多列前 8 条（小样与卡 6e59f45b 的口径） */
+const SEARCH_LIMIT = 8
+
+/**
+ * 日历只收“可排期的活”：冻结（保留卡、不派单、不计可执行未结）与待审批 / 草稿
+ * （尚未批准）既不上月历，也不进未排期。用 shared/frozen 的同一口径，不另写标签判断。
+ */
+const calTasks = computed(() => (props.tasks || []).filter((t: any) => {
+  if (isFrozenTask(t)) return false
+  const s = String(t.status || t.fm?.status || '')
+  return s !== '待审批' && s !== '草稿'
+}))
 
 const {
   calYear, calMonth, calDragOverDay, calShowTodos, calShowLogs,
   calCellExpanded, calCellShown, calCellMore, toggleCalCell,
   calMove, calToday, calGoto, calToggleTodos, calToggleLogs,
-  calActiveTasks, calCells, calUnscheduled, calOtherMonths, calOtherTotal, calBottomOpen,
+  calActiveTasks, calCells, calUnscheduled, calOtherMonths, calOtherTotal,
   prioColor, onCalDragStart, takeDrag, calISO,
 } = useCalendar({
-  activeTasks: () => props.tasks,
+  activeTasks: () => calTasks.value,
   todos: () => props.todos,
   logs: () => props.logs,
   priority: localPriority,
 })
 
-/** 本周体检（周一起）：今天几件 / 本周几件 / 逾期 / 没排期 / 最挤的那天 —— 纯函数在 calendar.ts */
-const week = computed(() => buildWeekPlan(props.tasks || [], props.todos || []))
-
-/** 未排期列表的搜索词（2026-10-31：一百多项铺开一团乱，先能搜再谈排期） */
-const unschedQuery = ref('')
-/**
- * 2026-11-13（卡 2b1e3d59）：匹配换成 `shared/taskPick`。
- * 这里原来自己写了一份多词 AND（行为是对的），但日志关联任务那边没抄它、另写了一套更弱的
- * （整串子串比）。三处各写一份 = "抄都抄不好"。现在挑卡只有一个真源。
- */
-const unschedList = computed(() => {
-  const q = unschedQuery.value.trim()
-  const list = calUnscheduled.value as any[]
-  if (!q) return list
-  return taskPick(list, { query: q, status: 'all' }).map(r => r.task)
+/** 本周体检（周一起）：今天几件 / 本周几件 / 逾期 / 最挤的那天 —— 纯函数在 calendar.ts */
+const week = computed(() => buildWeekPlan(calTasks.value, props.todos || []))
+/** 体检条只说本周负荷；未排期不在顶部催人（用户 2026-12-19 看过小样） */
+const weekSummary = computed(() => {
+  const w = week.value
+  const parts: string[] = [`本周排了 ${w.weekCount} 件`, `今天 ${w.todayCount} 件`]
+  if (w.overdue.length) parts.push(`${w.overdue.length} 张已逾期`)
+  if (w.heavyDays.length) parts.push(`${w.heavyDays.map((d) => d.dow).join('、')} 挤了 3 件以上`)
+  return parts.join(' · ')
 })
+
+const monthNumber = computed(() => calMonth.value + 1)
+
+/** 显示层把月格补满 7 的倍数（只为让“一张纸”完整；不改 calendar.ts 的月逻辑） */
+const displayCells = computed(() => {
+  const arr = [...calCells.value]
+  while (arr.length % 7 !== 0) arr.push(null)
+  return arr
+})
+
+/** 未排期的搜索词（v2 搜索即排期：空查询不出结果，输入才查 shared/taskPick） */
+const unschedQuery = ref('')
+const unschedMatches = computed(() => {
+  const q = unschedQuery.value.trim()
+  if (!q) return [] as any[]
+  return taskPick(calUnscheduled.value as any[], { query: q, status: 'all' }).map((r: any) => r.task)
+})
+const unschedList = computed(() => unschedMatches.value.slice(0, SEARCH_LIMIT))
+
+/** 优先级 → 药丸色调 class（只做展示分组，不判断数据；空优先级沿用 localPriority 的“中”） */
+function prioTone(p: any): string {
+  const s = localPriority(p)
+  return s === '高' ? 'prio-high' : s === '中' ? 'prio-mid' : s === '低' ? 'prio-low' : ''
+}
+
+function onEventDragStart(e: DragEvent, ev: any): void {
+  onCalDragStart(e, ev.id, ev.kind)
+}
+function onBacklogDragStart(e: DragEvent, id: string): void {
+  onCalDragStart(e, id, 'task')
+}
+function setDragOver(day: number | null): void {
+  calDragOverDay.value = day
+}
 
 /**
  * 点条目：按 kind 分三种去向。
  * 任务要传整个对象（父组件的 openCalAssignTask 要读 start/deadline），
  * 待办只传 id（父组件自己去 todos 里找 due）—— 这是两边函数签名的差异，不是我随手定的。
- */function onCalEventClick(ev: any): void {
+ */
+function onCalEventClick(ev: any): void {
   if (ev.kind === 'todo') { emit('assign-todo', ev.id); return }
   if (ev.kind === 'log') { emit('open-log', ev.id); return }
   const t = calActiveTasks.value.find((x: any) => x.id === ev.id)
@@ -197,4 +156,44 @@ function onCalDrop(e: DragEvent, cell: { day: number } | null): void {
   if (!id) return
   emit('reschedule', { id, kind, date: calISO(new Date(calYear.value, calMonth.value, cell.day)) })
 }
+
+/**
+ * 子组件唯一控制器（同待办页的单 reactive prop 打法）：useCalendar 的 ref / computed / 函数
+ * + 本视图的未排期搜索状态。reactive 包一层后，子组件里写 ctl.xxx 就是解包后的值。
+ */
+const ctl = reactive({
+  dows: CAL_DOW,
+  year: calYear,
+  month: monthNumber,
+  showTodos: calShowTodos,
+  showLogs: calShowLogs,
+  move: calMove,
+  today: calToday,
+  toggleTodos: calToggleTodos,
+  toggleLogs: calToggleLogs,
+  week,
+  weekSummary,
+  cells: displayCells,
+  dragOverDay: calDragOverDay,
+  setDragOver,
+  cellShown: calCellShown,
+  cellMore: calCellMore,
+  cellExpanded: calCellExpanded,
+  toggleCell: toggleCalCell,
+  onEventDragStart,
+  onEventClick: onCalEventClick,
+  onDrop: onCalDrop,
+  prioColor,
+  prioTone,
+  unscheduledCount: computed(() => calUnscheduled.value.length),
+  otherMonths: calOtherMonths,
+  otherTotal: calOtherTotal,
+  unschedQuery,
+  unschedMatches,
+  unschedList,
+  searchLimit: SEARCH_LIMIT,
+  pickTask: (t: any) => emit('assign-task', t),
+  onBacklogDragStart,
+  gotoMonth: calGoto,
+})
 </script>

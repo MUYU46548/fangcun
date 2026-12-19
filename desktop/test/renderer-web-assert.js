@@ -2825,6 +2825,97 @@
       return got && !!args[0] && !!args[1] && (typeof args[1].deadline === 'string' || typeof args[1].start === 'string')
     })(), JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'editTask').slice(-1).map((c) => c.args)))
 
+    // 2026-12-19 用户：“改期必须要能撤回” —— 拖完改期挂全站撤销条；点撤销把改期前的日期写回。
+    {
+      await sleep(200)
+      const dragCall = window.__fcTest.calls().filter((c) => c.name === 'editTask').pop() || {}
+      const dragId = dragCall.args && dragCall.args[0]
+      const originalDeadline = String(window.__fcTest.fixDeadline || '')
+      const ub = $('#undo-bar')
+      check('★ 改期后当场挂出全站撤销条（说清改了哪张卡）',
+        !!ub && /改期/.test(ub.textContent || '') && /演示任务|日历密度样例/.test(ub.textContent || ''),
+        ub ? (ub.textContent || '').replace(/\s+/g, ' ').slice(0, 90) : '(没有撤销条)')
+      const beforeUndo = window.__fcTest.callCount('editTask')
+      const ubBtn = ub && Array.from(ub.querySelectorAll('button')).find((b) => (b.textContent || '').indexOf('撤销') >= 0)
+      if (ubBtn) ubBtn.click()
+      const undone = await waitFor(() => window.__fcTest.callCount('editTask') > beforeUndo, 4000, '撤销改期写回')
+      const back = window.__fcTest.calls().filter((c) => c.name === 'editTask').pop() || {}
+      const backArgs = back.args || []
+      const restoredTask = (window.__fcTest.tasks() || []).find((t) => t.id === dragId) || {}
+      check('★★ 点“撤销”把改期前的截止日写回（不是只把日历画回去）',
+        undone && backArgs[0] === dragId && !!backArgs[1]
+          && String(backArgs[1].deadline || '') === originalDeadline
+          && String(restoredTask.deadline || '') === originalDeadline,
+        JSON.stringify({ dragId, originalDeadline, backArgs: backArgs.slice(0, 2), store: restoredTask.deadline }))
+    }
+
+    // 未排期 v2（2026-12-19 用户拍板“搜索即排期”）：默认 0 行；输入才出命中；修掉 placeholder 字面量 bug。
+    {
+      const bar = $('.calunsched')
+      const q = $('.calunsched .cal-unsched-q')
+      const qPh = q ? String(q.getAttribute('placeholder') || '') : ''
+      check('★ 未排期不再默认铺列表：底栏只有摘要 + 搜索框（空查询 0 行）',
+        !!bar && !!$('.calunsched .cal-more') && !!q && $$('.calunsched .cev').length === 0
+          && ((bar.textContent || '').indexOf('未排期') >= 0),
+        JSON.stringify({ hasBar: !!bar, hasMore: !!$('.calunsched .cal-more'), hasQ: !!q, rows: $$('.calunsched .cev').length }))
+      check('★ 搜索框不再原样印出模板大括号（placeholder 字面量 bug 修了）',
+        !!q && qPh.length > 0 && qPh.indexOf('{{') < 0 && qPh.indexOf('}}') < 0, qPh)
+      let typedOk = false
+      if (q) {
+        q.value = '幽灵'
+        q.dispatchEvent(new Event('input', { bubbles: true }))
+        typedOk = await waitFor(() => $$('.calunsched .cev').length === 1
+          && ((($('.calunsched .cev') || {}).textContent || '').indexOf('幽灵项目任务') >= 0), 3000, '未排期搜索出结果')
+      }
+      check('★ 输入才出结果（按标题搜；只列命中的那条，不铺全量）', typedOk,
+        JSON.stringify($$('.calunsched .cev').map((x) => (x.textContent || '').trim()).slice(0, 5)))
+      if (q) {
+        q.value = ''
+        q.dispatchEvent(new Event('input', { bubbles: true }))
+        await sleep(200)
+      }
+      check('  清空搜索词后结果收回去（不是把列表留在屏幕上）', $$('.calunsched .cev').length === 0,
+        String($$('.calunsched .cev').length))
+    }
+
+    // 未排期口径与上限：冻结（不做）/ 待审批 / 草稿不进日历未排期；搜索最多列前 8 条。
+    {
+      const savedCalTasks = window.__fcTest.tasks()
+      const mkCal = (id, title, patch) => Object.assign({
+        id, title, status: '待办', priority: '中', project: 'demo', tags: [], body: '',
+        created: '2026-09-01T00:00:00.000Z', updated: '2026-09-01T00:00:00.000Z',
+        fm: { id, title, status: '待办', priority: '中', project: 'demo' },
+        path: 'C:/mock/task-data/' + id + '.md',
+      }, patch || {})
+      const batch = []
+      for (let i = 1; i <= 10; i++) batch.push(mkCal('cal-undated-' + i, '未排期样例' + String(i).padStart(2, '0')))
+      batch.push(mkCal('cal-frozen', '冻结样例', { tags: ['冻结'] }))
+      batch.push(mkCal('cal-pending', '待审样例', { status: '待审批' }))
+      batch.push(mkCal('cal-draft', '草稿样例', { status: '草稿' }))
+      window.__fcTest.setTasks(batch)
+      clickText('看板'); await sleep(300)
+      clickText('日历'); await sleep(700)
+      const q2 = $('.calunsched .cal-unsched-q')
+      const barText = (($('.calunsched') || {}).textContent || '')
+      check('★ 未排期只数可排期的活：冻结 / 待审批 / 草稿不进日历（10 条，不是 13 条）',
+        /未排期\s*10\s*项/.test(barText),
+        'bar=' + barText.replace(/\s+/g, ' ').slice(0, 90))
+      let capOk = false
+      if (q2) {
+        q2.value = '样例'
+        q2.dispatchEvent(new Event('input', { bubbles: true }))
+        capOk = await waitFor(() => $$('.calunsched .cev').length === 8, 3000, '未排期上限 8')
+      }
+      const hitText = (($('.calunsched') || {}).textContent || '')
+      check('★★ 未排期搜索最多列前 8 条（命中 10 项，只渲染 8 行）', capOk,
+        String($$('.calunsched .cev').length))
+      check('★ 冻结 / 待审批 / 草稿的卡在未排期结果里一个都不出现',
+        !/冻结样例/.test(hitText) && !/待审样例/.test(hitText) && !/草稿样例/.test(hitText) && /命中\s*10\s*项/.test(hitText),
+        hitText.replace(/\s+/g, ' ').slice(0, 130))
+      window.__fcTest.setTasks(savedCalTasks)
+      clickText('看板'); await sleep(300)
+    }
+
     // ══ 项目页签 · 两种新摆法（2026-09-29 用户：“两种视图都要，做成可自选切换”）══
     // 003 卡原话“只是个大号看板入口，不是项目管理”。三个摆法（含旧的项目墙）互斥渲染。
     check('能切到“项目”页签', clickText('项目'))

@@ -254,7 +254,10 @@ function isTailwind(c) {
 
 function vueFiles() {
   const out = []
-  for (const d of ['views', 'components']) {
+  // 2026-12-19（日历页重做）：页面组件现在会放进 components/<page>/ 子目录；原先只扫
+  // views/ 与 components/ 顶层，子目录里的手搓按钮会逃过守卫。这里按页面把子目录逐个纳入
+  // （不递归全量：components/settings 等目录还有历史手工类，不在本轮顺手清洗的范围）。
+  for (const d of ['views', 'components', 'components/calendar']) {
     const p = path.join(RENDERER, d)
     if (!fs.existsSync(p)) continue
     for (const f of fs.readdirSync(p)) {

@@ -160,7 +160,7 @@ function main() {
     /UNDO_BAR_MS\s*=\s*5000/.test(vueNoComment) && /undoBarVisible\.value = false/.test(vueNoComment))
   check('D20 收起后撤销入口不消失：固定在顶栏「← 返回」旁边（无动作时置灰）',
     /class="ghost nav-back undo-top"/.test(vueNoComment)
-    && /:disabled="!undoCount"/.test(vueNoComment)
+    && /:disabled="!undoCount(?: && !redoCount)?"/.test(vueNoComment)
     && /v-if="undoBar && undoBarVisible"/.test(vueNoComment))
   check('D21 收起只隐藏横幅、**不清撤销栈**（否则等于 5 秒后就不能撤了）',
     /undoStack\.value = \[\]/.test(vueNoComment) && !/undoBarVisible\.value = false[\s\S]{0,80}undoStack\.value = \[\]/.test(vueNoComment),

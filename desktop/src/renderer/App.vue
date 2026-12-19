@@ -6236,37 +6236,66 @@ async function doCalReschedule(p: { id: string; kind: 'task' | 'todo' | 'log'; d
   if (!id || !target) return
   try {
     if (kind === 'todo') {
+      // 2026-12-19 用户：“改期必须要能撤回”——改期成功后挂全站撤销条，写回改期前的值
+      const prev = (todos.value as any[]).find((x: any) => x.id === id) || null
+      const prevDue = prev ? String(prev.due || '') : ''
       const r: any = await window.tegula.todosUpdate(id, { due: target })
       if (!r || r.ok === false) { showToast('改期失败：' + (r?.error || '未知原因'), 'error'); return }
       showToast(`待办到期日已改为 ${target}`, 'success')
+      offerUndo(`已改期“${(prev && prev.title) || id}”→ ${target}`, async () => {
+        const back: any = await window.tegula.todosUpdate(id, { due: prevDue })
+        if (!back || back.ok === false) throw new Error(back?.error || '写回失败')
+        await loadTodos()
+        showToast('已撤回改期', 'success')
+      })
       await loadTodos()
       return
     }
     // 2026-09-23（用户第 3 条）：日志拖拽改期
     if (kind === 'log') {
+      const prevLog = (logs.value as any[]).find((x: any) => x.id === id) || null
+      const prevDate = prevLog ? String(prevLog.logDate || '') : ''
       const r: any = await window.tegula.logsUpdate(id, { logDate: target })
       if (r && r.ok === false) { showToast('改期失败：' + (r?.error || '未知原因'), 'error'); return }
       showToast(`日志日期已改为 ${target}`, 'success')
+      offerUndo(`已改期日志“${(prevLog && prevLog.title) || id}”→ ${target}`, async () => {
+        const back: any = await window.tegula.logsUpdate(id, { logDate: prevDate })
+        if (back && back.ok === false) throw new Error(back?.error || '写回失败')
+        await loadLogs()
+        showToast('已撤回改期', 'success')
+      })
       await loadLogs()
       return
     }
     const t = filteredTasks.value.find((x: any) => x.id === id)
     const s = t ? taskStart(t) : null
     const ed = t ? taskDue(t) : null
+    // 撤销写回用“改期前的原始字符串”（没有就空串 = 清掉该字段）
+    const prevStart = t ? String(t.start ?? t.fm?.start ?? '') : ''
+    const prevDeadline = t ? String(t.deadline ?? t.fm?.deadline ?? '') : ''
     let patch: Record<string, string>
     let msg: string
+    let label: string
     if (s && ed) {
       // 时间段整体平移：保持长度，把“开始”落到目标日（算术在 calendar.ts，可单测）
       const shifted = shiftRange(calISO(s), calISO(ed), target)
       patch = { start: shifted.start, deadline: shifted.end }
       msg = `时间段已移到 ${shifted.start} → ${shifted.end}`
+      label = `已改期“${(t && t.title) || id}”→ ${shifted.start} → ${shifted.end}`
     } else {
       patch = { deadline: target }
       msg = `截止已改为 ${target}`
+      label = `已改期“${(t && t.title) || id}”→ ${target}`
     }
     const r: any = await window.tegula.editTask(id, patch)
     if (r && r.ok) {
       showToast(msg, 'success')
+      offerUndo(label, async () => {
+        const back: any = await window.tegula.editTask(id, { start: prevStart, deadline: prevDeadline })
+        if (!back?.ok) throw new Error(back?.error || '写回失败')
+        await loadAll()
+        showToast('已撤回改期', 'success')
+      })
       loadAll()
     } else {
       showToast('改期失败：' + (r?.error || '未知原因'), 'error')
