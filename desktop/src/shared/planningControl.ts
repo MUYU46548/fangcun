@@ -193,6 +193,10 @@ export interface PlanningSession {
   lastDelivery: PlanningDeliveryRecord | null
   /** 已确认规划的导出台账（可选；旧会话没有这一格） */
   lastExport?: PlanningExportRecord | null
+  /** 还没轮到 lastReceipt 的执行回执队列（可选；旧会话没有这一格） */
+  receiptQueue?: PlanningReceipt[]
+  /** 已入账或排队过的回执 id，避免同一张任务卡反复发回执（可选；旧会话没有） */
+  handledReceiptIds?: string[]
   noProgressStreak: number
   blockedReason: string
   commit: PlanningCommit | null

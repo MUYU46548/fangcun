@@ -355,6 +355,27 @@ export function setTaskTerminalHook(fn: TaskTerminalHook | null): void {
   taskTerminalHook = fn
 }
 
+export type TaskStatusHook = (task: Task, nextStatus: string, previousStatus: string) => void
+let taskStatusHooks: TaskStatusHook[] = []
+
+/**
+ * 监听任务状态变化（2026-12-19 · 规划 delivery 回执来源）。
+ * 与终态回调分开：这里连 `待验收` 也要通知（执行完成时回执就到规划账本）。
+ * 返回卸载函数；监听器抛错绝不影响任务写盘。
+ */
+export function addTaskStatusHook(fn: TaskStatusHook): () => void {
+  if (!fn) return () => {}
+  taskStatusHooks.push(fn)
+  return () => { taskStatusHooks = taskStatusHooks.filter((hook) => hook !== fn) }
+}
+
+function fireTaskStatus(task: Task, nextStatus: string, previousStatus: string): void {
+  if (String(nextStatus) === String(previousStatus)) return
+  for (const hook of [...taskStatusHooks]) {
+    try { hook(task, nextStatus, previousStatus) } catch { /* 回执来源失败不影响任务写盘 */ }
+  }
+}
+
 /** 触发终态回调。**回调失败绝不能让任务写盘失败**——日志收口是附带动作。 */
 function fireTaskTerminal(task: Task, nextStatus: TaskTerminalStatus, previousStatus: string): void {
   if (!taskTerminalHook) return
@@ -420,6 +441,7 @@ export function updateTask(id: string, rawFields: Partial<TaskFrontmatter> & { b
   if ((nextStatus === '完成' || nextStatus === '驳回') && nextStatus !== prevStatus) {
     fireTaskTerminal(task, nextStatus as TaskTerminalStatus, prevStatus)
   }
+  fireTaskStatus(task, nextStatus, prevStatus)
   return task
 }
 
@@ -603,6 +625,7 @@ export function moveStatus(id: string, newStatus: Status): Task | null {
   if ((newStatus === '完成' || newStatus === '驳回') && newStatus !== prevStatus) {
     fireTaskTerminal(task, newStatus as TaskTerminalStatus, prevStatus)
   }
+  fireTaskStatus(task, String(newStatus), prevStatus)
   return task
 }
 

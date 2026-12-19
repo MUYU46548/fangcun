@@ -20,9 +20,9 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { createHash } from 'crypto'
-import { atomicWrite, getTaskDir } from './index'
+import { atomicWrite, getTaskDir, loadAllTasksRaw } from './index'
 import { collectPlanningKnownEvidence } from './planningEvidence'
-import { createTask } from './tasks'
+import { addTaskStatusHook, createTask } from './tasks'
 import {
   addGateDemand,
   answerOpenWant,
@@ -43,6 +43,7 @@ import type {
   PlanningGateRequest,
   PlanningNextAction,
   PlanningPack,
+  PlanningReceipt,
   PlanningReceiptInput,
   PlanningRound,
   PlanningRoundSubmission,
@@ -394,10 +395,17 @@ export function submitPlanningControlRound(
   }
   const evalContext = evidenceContextFor(pid, before, evidenceKeysOfSubmission(effective), context)
   const outcome = submitPlanningRound(before, effective, evalContext)
+  let finalSession = outcome.session
+  if (finalSession !== before) {
+    finalSession = promoteQueuedReceipts(pid, finalSession, evalContext)
+  }
+  const finalNextAction = finalSession === before
+    ? outcome.nextAction
+    : nextPlanningAction(finalSession, evalContext)
   let file = loaded.file
-  if (outcome.session !== before) {
+  if (finalSession !== before) {
     try {
-      file = writePlanningControlSession(pid, outcome.session)
+      file = writePlanningControlSession(pid, finalSession)
     } catch (e: any) {
       return {
         ...outcome,
@@ -409,12 +417,14 @@ export function submitPlanningControlRound(
       }
     }
   }
-  const evaluation = evaluatePlanningBrief(outcome.session, evalContext)
+  const evaluation = evaluatePlanningBrief(finalSession, evalContext)
   return {
     ...outcome,
+    session: finalSession,
+    nextAction: finalNextAction,
     project: pid,
     file,
-    selectedQuestion: selectUserQuestion(outcome.session, evalContext),
+    selectedQuestion: selectUserQuestion(finalSession, evalContext),
     canConfirm: evaluation.canConfirm,
   }
 }
@@ -569,6 +579,157 @@ export function recordPlanningReceipt(
       session: loaded.session,
     }
   }
+}
+
+export interface PlanningReceiptIngestResult {
+  ok: boolean
+  added: number
+  skipped?: boolean
+  receiptId?: string
+  errors: string[]
+  project: string
+  file: string
+  nextAction?: PlanningNextAction
+  session?: PlanningSession | null
+}
+
+const RECEIPT_TASK_STATUSES = new Set(['待验收', '完成'])
+
+function markerValue(body: string, label: string): string {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = new RegExp('\\[' + escaped + ':([^\\]]+)\\]').exec(String(body || ''))
+  return match ? String(match[1] || '').trim() : ''
+}
+
+function taskStatusOf(task: any): string {
+  return String((task && task.fm && task.fm.status) || (task && task.status) || '').trim()
+}
+
+/**
+ * 导出的施工任务卡走到“待验收 / 完成” → 自动生成执行回执。
+ * 由 tasks 的状态钩子调用（主进程启动时 installPlanningReceiptHook 挂上）；
+ * 若上一张回执还没走 delivery，就先排队（receiptQueue），不丢、不覆盖。
+ */
+export function ingestPlanningReceiptFromTask(
+  task: any,
+  statusOverride?: string,
+  opts: { at?: string } = {},
+): PlanningReceiptIngestResult {
+  const body = String((task && task.body) || '')
+  const project = markerValue(body, '规划会话')
+  const rowId = markerValue(body, '规划行')
+  const taskId = String((task && task.id) || '').trim()
+  if (!project) return { ok: false, added: 0, errors: ['这张任务卡没有 [规划会话:…] 标记'], project: '', file: '' }
+  if (!rowId) return { ok: false, added: 0, errors: ['这张任务卡没有 [规划行:…] 标记'], project, file: '' }
+  if (!taskId) return { ok: false, added: 0, errors: ['任务卡没有 id，不能生成回执'], project, file: '' }
+  const status = String(statusOverride === undefined ? taskStatusOf(task) : statusOverride).trim()
+  if (!RECEIPT_TASK_STATUSES.has(status)) {
+    return { ok: false, added: 0, skipped: true, errors: ['任务状态不是待验收 / 完成：' + status], project, file: '' }
+  }
+  const loaded = readPlanningControlSession(project)
+  if (!loaded.ok || !loaded.exists || !loaded.session) {
+    return { ok: false, added: 0, errors: [loaded.error || '还没有这个项目的规划会话'], project, file: loaded.file }
+  }
+  const session = loaded.session
+  if (session.state !== 'committed' || !session.commit) {
+    return { ok: false, added: 0, skipped: true, errors: ['规划会话还没确认，不收执行回执'], project, file: loaded.file, session }
+  }
+  const receiptId = 'task:' + taskId
+  const handled = Array.isArray(session.handledReceiptIds) ? session.handledReceiptIds.map(String) : []
+  const evalContext = evidenceContextFor(project, session, ['card:' + taskId])
+  if (handled.includes(receiptId) || String(session.lastReceipt?.id || '') === receiptId
+    || String(session.lastDelivery?.receiptId || '') === receiptId) {
+    return {
+      ok: true, added: 0, skipped: true, receiptId, errors: [], project, file: loaded.file,
+      nextAction: nextPlanningAction(session, evalContext), session,
+    }
+  }
+  const at = String(opts.at || new Date().toISOString())
+  const title = String((task && task.fm && task.fm.title) || (task && task.title) || taskId).replace(/\s+/g, ' ').trim()
+  const summary = ('任务卡 ' + taskId + ' 已' + status + '：' + title).slice(0, 200)
+  const receiptInput: PlanningReceiptInput = {
+    id: receiptId,
+    at,
+    source: 'task-card',
+    summary,
+    evidence: ['card:' + taskId],
+  }
+  const queueReceipt: PlanningReceipt = {
+    id: receiptId, at, source: 'task-card', summary, evidence: ['card:' + taskId], receivedAt: at,
+  }
+  let next: PlanningSession = { ...session, handledReceiptIds: [...handled, receiptId] }
+  const pending = !!(next.lastReceipt && !String(next.lastReceipt.processedAt || '').trim())
+  const queue = Array.isArray(next.receiptQueue) ? next.receiptQueue.slice() : []
+  if (pending) {
+    queue.push(queueReceipt)
+    next = { ...next, receiptQueue: queue }
+  } else {
+    const outcome = attachPlanningReceipt(next, receiptInput, evalContext)
+    if (outcome.ok) {
+      next = outcome.session
+    } else {
+      queue.push(queueReceipt)
+      next = { ...next, receiptQueue: queue }
+    }
+  }
+  try {
+    const file = writePlanningControlSession(project, next)
+    const nextEval = evidenceContextFor(project, next)
+    return {
+      ok: true, added: 1, receiptId, errors: [], project, file, session: next,
+      nextAction: nextPlanningAction(next, nextEval),
+    }
+  } catch (e: any) {
+    return {
+      ok: false, added: 0, receiptId, errors: ['落盘失败：' + String((e && e.message) || e)],
+      project, file: loaded.file, nextAction: nextPlanningAction(session, evalContext), session,
+    }
+  }
+}
+
+/**
+ * 主进程启动时挂到任务状态变化上：只有带规划会话标记的导出卡走到
+ * 待验收 / 完成时才生成回执；失败不影响任务写盘（监听器在 tasks 层有 try/catch）。
+ */
+export function installPlanningReceiptHook(): () => void {
+  return addTaskStatusHook((task: any, nextStatus: string, previousStatus: string) => {
+    if (String(nextStatus) === String(previousStatus)) return
+    if (!RECEIPT_TASK_STATUSES.has(String(nextStatus || '').trim())) return
+    ingestPlanningReceiptFromTask(task, String(nextStatus))
+  })
+}
+
+function promoteQueuedReceipts(
+  project: string,
+  session: PlanningSession,
+  context: PlanningEvaluationContext,
+): PlanningSession {
+  let current = session
+  const queue = Array.isArray(current.receiptQueue) ? current.receiptQueue.slice() : []
+  while (queue.length && !(current.lastReceipt && !String(current.lastReceipt.processedAt || '').trim())) {
+    const nextReceipt = queue[0]
+    const attach = attachPlanningReceipt(
+      { ...current, receiptQueue: queue.slice(1) },
+      {
+        id: nextReceipt.id,
+        at: nextReceipt.at,
+        source: nextReceipt.source,
+        summary: nextReceipt.summary,
+        evidence: nextReceipt.evidence,
+      },
+      evidenceContextFor(project, current, nextReceipt.evidence || [], context),
+    )
+    if (!attach.ok) break
+    current = attach.session
+    queue.shift()
+  }
+  if (queue.length) return { ...current, receiptQueue: queue }
+  if (current.receiptQueue) {
+    const dropped = { ...current }
+    delete dropped.receiptQueue
+    return dropped
+  }
+  return current
 }
 
 export interface PlanningUserActionOptions {
