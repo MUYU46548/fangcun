@@ -3840,6 +3840,7 @@ button[data-cost]::after {
 /* 卡 004：待办 → 日志 的入口按钮。2026-12-19 返工：行尾动作统一用基座 ghost + sm，
    有边框、有底色、有明确的按钮边界；这条只保留不许折行的约束。 */
 .todo-conv { white-space: nowrap; }
+.todo-conv-undo { white-space: nowrap; }
 .todos-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .todos-header h3 { font-size: 16px; font-weight: 700; }
 .todos-ctrls { display: flex; gap: 8px; align-items: center; }

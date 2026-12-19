@@ -13,12 +13,17 @@ import { createResourceCalendarSkeleton } from './data/resourceCalendar'
 import { addRequirementQuestion, saveRequirementsSections, setRequirementQuestionStatus } from './data/requirements'
 import { setSliceVerdict } from './data/acceptance'
 import {
+  answerPlanningWant,
   confirmPlanningControlSession,
   editPlanningBriefRow,
   exportPlanningControlSession,
   getPlanningControlState,
   resumePlanningControlSession,
 } from './data/planningSessions'
+import { writePlanningControlWake } from './services/planningControlWake'
+
+/** 下一步是“需要 DSH 在已有规划会话里开下一回合”的动作（与 openNextPlanningRound 同口径） */
+const CONTROL_OPEN_ACTIONS = new Set(['refresh_pack', 'plan_round', 'gate_round', 'delivery'])
 
 export function registerPlanningIpcHandlers(): void {
   guardedHandle('planning:overview', (_event: any, project: string) => {
@@ -98,5 +103,41 @@ export function registerPlanningIpcHandlers(): void {
   })
   guardedHandle('planning:controlExport', (_event: any, project: string) => {
     return exportPlanningControlSession(String(project || ''))
+  })
+  // 2026-12-19（用户：永不敲命令，只点按钮）：控制台自己回答“想要什么”；
+  // 回答后若方寸下一步需要 DSH 再跑一回合，方寸只写一份签名控制信号，插件消费后开下一回合。
+  guardedHandle('planning:controlAnswer', (_event: any, project: string, rowId: string, answer: string) => {
+    const pid = String(project || '').trim()
+    const r = answerPlanningWant(pid, String(rowId || ''), String(answer === undefined || answer === null ? '' : answer))
+    if (!r || r.ok !== true) return r
+    if (r.nextAction && CONTROL_OPEN_ACTIONS.has(String(r.nextAction))) {
+      const w = writePlanningControlWake(pid, { resume: true })
+      return {
+        ...r,
+        wake: w.ok ? { ok: true, at: w.at || '' } : { ok: false, error: w.error || '继续规划信号没写成' },
+      }
+    }
+    return r
+  })
+  // 用户点“继续规划”：不新建会话、不吃派单冷却；只写一份 control-*.md 让插件在当前规划会话里开下一回合。
+  guardedHandle('planning:controlContinue', (_event: any, project: string, opts?: any) => {
+    const pid = String(project || '').trim()
+    const state = getPlanningControlState(pid)
+    if (!state || state.ok !== true) return { ok: false, error: (state && state.error) || '读不到规划控制面' }
+    if (!state.exists) return { ok: false, error: '还没有规划会话，先点“开始规划”' }
+    const action = String(state.nextAction || '')
+    if (!CONTROL_OPEN_ACTIONS.has(action)) {
+      return {
+        ok: false,
+        error: '当前下一步不需要 DSH 开回合（' + (action || '未知') + '）',
+        nextAction: action,
+      }
+    }
+    const w = writePlanningControlWake(pid, {
+      resume: true,
+      focus: opts && opts.focus ? String(opts.focus) : '',
+    })
+    if (!w.ok) return { ok: false, error: w.error || '写继续规划信号失败' }
+    return { ok: true, path: w.path || '', at: w.at || '', nextAction: action }
   })
 }

@@ -479,6 +479,10 @@ function main() {
       // 而它从 2026-12-07 改名「规划」起**一张截图都没有** ——
       // 「没进截图清单就没人看过」（卡 `丑不自知的机制…` 的原话），改了就没人知道长什么样。
       ['规划', '', 'planning-home', 'planhome'],
+      // 2026-12-19（卡 40e612b6 · 用户：永不敲命令，只点按钮）：控制台三种按钮状态
+      ['规划', '', 'planning-control-start', 'planctlstart'],
+      ['规划', '', 'planning-control-answer', 'planctlanswer'],
+      ['规划', '', 'planning-control-continue', 'planctlcontinue'],
       // 2026-12-11：页内答题完成态 —— 两道都选完后，下一步应变成“提交这一卷”。
       ['规划', '', 'planning-answer', 'plananswer'],
       // 2026-12-11：完整规划页的“任务”页签（项目卡表格）。
@@ -768,6 +772,16 @@ const SHOT_PRIOR = {
   const pa2 = document.querySelector('[data-planning-questions] [data-q-id="q2"] [data-q-opt="A"]')
   if (pa2) pa2.click()
   await sleep(800)` : ''}
+  ${extra === 'planctlstart' || extra === 'planctlanswer' || extra === 'planctlcontinue' ? `
+  // 2026-12-19 规划控制台：无会话 → 开始规划；待答 → 输入框 + 提交回答；下一回合 → 继续规划。
+  if (window.__fcTest && window.__fcTest.setPlanningControlMode) {
+    window.__fcTest.setPlanningControlMode(${extra === 'planctlstart' ? `'none'` : extra === 'planctlanswer' ? `'ask_user'` : `'plan_round'`})
+  }
+  const pjOther = all('[data-planning-project]').find((x) => x.getAttribute('data-planning-project') !== 'demo')
+  if (pjOther) { pjOther.click(); await sleep(300) }
+  const pjDemo = document.querySelector('[data-planning-project="demo"]')
+  if (pjDemo) pjDemo.click()
+  await sleep(1200)` : ''}
   ${extra === 'plantasks' ? `
   // 2026-12-11：规划页“任务”页签 —— 项目卡表，不再只有问卷。
   const ptTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf('任务') >= 0)

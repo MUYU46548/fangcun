@@ -52,7 +52,7 @@
         @notify="onNotify"
       >
         <template #console>
-          <PlanningControlConsole :project="selectedId" @notify="onNotify" @active="controlActive = $event" />
+          <PlanningControlConsole :project="selectedId" @notify="onNotify" @active="controlActive = $event" @start="onControlStart" />
         </template>
       </PlanningView>
     </template>
@@ -96,6 +96,7 @@ const emit = defineEmits<{
     focus?: string; decision?: string; better?: string
   }): void
   (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
+  (e: 'control-start', p: { id: string; name?: string; resume?: boolean; focus?: string }): void
   (e: 'open-questions', deck?: string): void
   (e: 'open-legacy-plan', id: string): void
   (e: 'open-task', id: string): void
@@ -154,6 +155,16 @@ function statClass(s: Summary | undefined): string {
 
 function onNotify(msg: string, kind?: 'success' | 'error' | 'info'): void {
   emit('notify', msg, kind)
+}
+
+function onControlStart(payload: { resume?: boolean; focus?: string }): void {
+  if (!selectedId.value) return
+  emit('control-start', {
+    id: selectedId.value,
+    name: selectedName.value,
+    resume: payload?.resume === true,
+    focus: String(payload?.focus || ''),
+  })
 }
 
 async function loadSummaries(): Promise<void> {

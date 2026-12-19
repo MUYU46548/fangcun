@@ -8231,6 +8231,70 @@
         && $$('[data-planning-tabs] button').some((b) => (b.textContent || '').indexOf('验收') >= 0)
       && /计划/.test(($('[data-planning-tabs] button.on') || {}).textContent || ''),
       $$('[data-planning-tabs] button').map((b) => (b.textContent || '').trim()).join(' | '))
+    // 2026-12-19（卡 40e612b6 · 用户：永不敲命令，只点按钮）：规划控制台必须有可见按钮/输入。
+    {
+      const ctl = () => $('[data-planning-control-console]')
+      const switchProjectTo = async (id) => {
+        const btn = $('[data-planning-project="' + id + '"]')
+        if (!btn) return false
+        btn.click()
+        await sleep(350)
+        return true
+      }
+      const forceReloadDemo = async () => {
+        const others = $$('[data-planning-project]')
+          .map((e) => e.getAttribute('data-planning-project') || '')
+          .filter((id) => id && id !== 'demo')
+        if (others.length) await switchProjectTo(others[0])
+        await switchProjectTo('demo')
+      }
+      window.__fcTest.setPlanningControlMode('none')
+      await forceReloadDemo()
+      check('★★ 规划控制台：无会话给“开始规划”按钮（不是让用户去 DSH 敲 /fangcun-plan）',
+        await waitFor(() => !!$('[data-planning-control-start]'), 3000, '开始规划按钮')
+          && !/\/fangcun-plan/.test(String((ctl() || {}).textContent || '')),
+        String((ctl() || {}).textContent || '').slice(0, 140))
+      window.__fcTest.setPlanningControlMode('ask_user')
+      await forceReloadDemo()
+      check('★★ 待答时控制台有输入框 + “提交回答”按钮（不需要记 /fangcun-plan-answer）',
+        await waitFor(() => !!$('[data-planning-control-answer-block] textarea'), 3000, '回答输入框')
+          && !!$('[data-planning-control-answer]')
+          && !/fangcun-plan-answer/.test(String((ctl() || {}).textContent || '')),
+        String((ctl() || {}).textContent || '').slice(0, 180))
+      ;(() => {
+        const ta = $('[data-planning-control-answer-block] textarea')
+        if (!ta) return
+        ta.value = '先做规划页按钮'
+        ta.dispatchEvent(new Event('input', { bubbles: true }))
+      })()
+      await sleep(120)
+      ;(() => {
+        const b = $('[data-planning-control-answer]')
+        if (b) b.click()
+      })()
+      check('★★ 点“提交回答”真调控制面的回答口（不是只改界面）',
+        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planningControlAnswer'
+          && c.args && c.args[1] === 'w-1' && c.args[2] === '先做规划页按钮'), 3000, '回答调用'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planningControlAnswer').pop() || {}))
+      check('★★ 答完控制台出现“确认”按钮（不再让你去敲命令）',
+        await waitFor(() => !!$('[data-planning-control-confirm]'), 4000, '确认按钮'),
+        String((ctl() || {}).textContent || '').slice(0, 180))
+      window.__fcTest.setPlanningControlMode('plan_round')
+      await forceReloadDemo()
+      check('★★ nextAction=plan_round 时给“继续规划”按钮',
+        await waitFor(() => !!$('[data-planning-control-continue]'), 3000, '继续规划按钮'),
+        String((ctl() || {}).textContent || '').slice(0, 180))
+      ;(() => {
+        const b = $('[data-planning-control-continue]')
+        if (b) b.click()
+      })()
+      check('★★ 点“继续规划”真写继续信号（走控制面 IPC，不是让用户敲命令）',
+        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planningControlContinue'
+          && c.args && c.args[0] === 'demo'), 3000, '继续规划调用'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planningControlContinue').pop() || {}))
+      window.__fcTest.setPlanningControlMode('')
+      await forceReloadDemo()
+    }
     // 2026-12-17（卡 25c2efd4 / 5657e326 第一刀）：概览里有判定器 + 7 天收敛账（确定性，不调模型）
     {
       const ovTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '概览')

@@ -20,7 +20,13 @@
     <div v-else-if="error" class="pc-error">{{ error }}</div>
     <template v-else-if="state && state.ok">
       <div v-if="!state.exists" class="pc-empty">
-        还没有规划会话。在 DSH 里用 <code>/fangcun-plan {{ project }}</code> 开始（先刷新现状包，再逐回合规划）。
+        还没有规划会话。
+      </div>
+      <div v-if="!state.exists" class="pc-start" data-planning-control-start-block>
+        <p class="pc-empty">点“开始规划”，方寸会在 DSH 里开一个规划会话并开第一回合；你只需要在这里点按钮，不用记任何命令。</p>
+        <div class="pc-actions">
+          <Button size="tool" variant="primary" data-planning-control-start :disabled="busy" @click="startPlanning">开始规划</Button>
+        </div>
       </div>
       <template v-else>
         <div class="pc-next" data-planning-control-next>
@@ -33,9 +39,23 @@
             <span class="pc-mono">{{ state.selectedQuestion.rowId }}</span>
             {{ state.selectedQuestion.question }}
           </div>
-          <div class="pc-hint">
-            对话仍在 DSH：在规划会话里用 <code>/fangcun-plan-answer {{ project }} &lt;你的原话&gt;</code> 回答
-            <span v-if="(state.openWants || 0) > 1">（还有 {{ (state.openWants || 0) - 1 }} 个问题排队）</span>。
+          <div class="pc-answer" data-planning-control-answer-block>
+            <textarea
+              v-model="answerText"
+              class="pc-answer-input"
+              rows="3"
+              placeholder="写下你的回答（想做什么、为什么、验收线都行）"
+              :disabled="busy"
+              @keydown.ctrl.enter.prevent="submitAnswer"
+            ></textarea>
+            <div class="pc-actions">
+              <Button size="tool" variant="primary" data-planning-control-answer
+                :disabled="busy || !answerText.trim()" @click="submitAnswer">提交回答</Button>
+              <span class="pc-hint">
+                提交后这里会继续显示下一步；对话与推理由 DSH 在后台接续，不需要去敲命令。
+                <template v-if="(state.openWants || 0) > 1">（还有 {{ (state.openWants || 0) - 1 }} 个问题排队）</template>
+              </span>
+            </div>
           </div>
         </div>
 
@@ -75,11 +95,16 @@
         <div v-if="state.nextAction === 'delivery'" class="pc-delivery" data-planning-control-delivery-block>
           <div class="pc-hint">
             有待处理的执行回执：{{ state.session?.lastReceipt?.summary || state.session?.lastReceipt?.id || '' }}。
-            下一步等 DSH 做 delivery 回合。
           </div>
         </div>
 
-        <div v-if="state.nextAction === 'refresh_pack' || state.nextAction === 'plan_round' || state.nextAction === 'await_round'" class="pc-hint" data-planning-control-hint>
+        <div v-if="needsContinue" class="pc-continue" data-planning-control-continue-block>
+          <div class="pc-hint">{{ nextHint }}</div>
+          <div class="pc-actions">
+            <Button size="tool" variant="primary" data-planning-control-continue :disabled="busy" @click="continuePlanning">继续规划</Button>
+          </div>
+        </div>
+        <div v-else-if="state.nextAction === 'await_round'" class="pc-hint" data-planning-control-hint>
           {{ nextHint }}
         </div>
 
@@ -130,7 +155,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Badge from '../ui/Badge.vue'
 import Button from '../ui/Button.vue'
 import Card from '../ui/Card.vue'
@@ -140,6 +165,7 @@ const props = defineProps<{ project: string }>()
 const emit = defineEmits<{
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
   (e: 'active', value: boolean): void
+  (e: 'start', payload: { resume: boolean; focus?: string }): void
 }>()
 
 const state = ref<any>(null)
@@ -150,12 +176,14 @@ const busy = ref(false)
 const ledgerOpen = ref(false)
 const editingRowId = ref('')
 const editText = ref('')
+const answerText = ref('')
 
 const api = () => (window as any).tegula
 
 const NEXT_LABELS: Record<string, string> = {
   refresh_pack: '先刷新现状包',
   plan_round: '等 DSH 查（下一规划回合）',
+  gate_round: '等 DSH 答门禁题',
   await_round: '回合进行中，等 DSH 提交',
   ask_user: '需要你定一件事',
   await_confirm: '可以确认',
@@ -167,6 +195,7 @@ const NEXT_LABELS: Record<string, string> = {
 const BADGE_LABELS: Record<string, string> = {
   refresh_pack: '需刷新',
   plan_round: '等 DSH 查',
+  gate_round: '等门禁',
   await_round: '回合中',
   ask_user: '待你答',
   await_confirm: '可确认',
@@ -176,9 +205,11 @@ const BADGE_LABELS: Record<string, string> = {
 }
 
 const NEXT_HINTS: Record<string, string> = {
-  refresh_pack: '现状包需要刷新：让 DSH 的规划会话开 pack 回合刷新现状包。',
-  plan_round: '可以继续规划：在 DSH 里用 /fangcun-plan <项目> 开下一回合。',
-  await_round: '回合进行中：等 DSH 提交本回合；没提交的回合不算数。',
+  refresh_pack: '现状包需要刷新：点“继续规划”，DSH 会在规划会话里刷新现状包。',
+  plan_round: '可以继续规划：点“继续规划”，DSH 会开下一回合。',
+  gate_round: '有门禁题等 DSH 处理：点“继续规划”让它在规划会话里答门禁题。',
+  await_round: 'DSH 正在后台做这一回合；完成后这里会自动刷新。',
+  delivery: '有执行回执待处理：点“继续规划”让 DSH 跑 delivery 回合。',
 }
 
 const nextLabel = computed(() => NEXT_LABELS[String(state.value?.nextAction || '')] || String(state.value?.nextAction || '（未知）'))
@@ -193,6 +224,8 @@ const badgeVariant = computed(() => {
 })
 const rows = computed<any[]>(() => state.value?.session?.brief?.rows || [])
 const rowCount = computed(() => rows.value.length)
+const CONTINUE_ACTIONS = new Set(['refresh_pack', 'plan_round', 'gate_round', 'delivery'])
+const needsContinue = computed(() => CONTINUE_ACTIONS.has(String(state.value?.nextAction || '')))
 
 function rowState(id: string): string {
   const hit = (state.value?.rowStates || []).find((item: any) => String(item.id) === String(id))
@@ -338,6 +371,78 @@ async function resume(): Promise<void> {
   }
 }
 
+function startPlanning(): void {
+  if (busy.value) return
+  notice.value = ''
+  emit('start', { resume: false })
+}
+
+async function submitAnswer(): Promise<void> {
+  if (busy.value) return
+  const q = state.value?.selectedQuestion
+  const answer = answerText.value.trim()
+  if (!q || !q.rowId) { notice.value = '现在没有待回答的问题'; return }
+  if (!answer) return
+  const tg = api()
+  if (!tg || typeof tg.planningControlAnswer !== 'function') {
+    notice.value = '这个版本的方寸还没有“提交回答”通道 —— 请更新后再试'
+    emit('notify', notice.value, 'error')
+    return
+  }
+  busy.value = true
+  notice.value = ''
+  try {
+    const r = await tg.planningControlAnswer(props.project, String(q.rowId), answer)
+    if (!r || r.ok !== true) {
+      notice.value = '回答失败：' + errText(r)
+      emit('notify', notice.value, 'error')
+      return
+    }
+    answerText.value = ''
+    if (r.wake && r.wake.ok === false) {
+      notice.value = '回答已保存；让 DSH 继续的信号没写成：' + String(r.wake.error || '未知原因')
+      emit('notify', notice.value, 'info')
+    } else {
+      notice.value = '已提交回答'
+      emit('notify', notice.value, 'success')
+    }
+    await load()
+  } catch (e: any) {
+    notice.value = '回答失败：' + String((e && e.message) || e)
+    emit('notify', notice.value, 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function continuePlanning(): Promise<void> {
+  if (busy.value) return
+  const tg = api()
+  if (!tg || typeof tg.planningControlContinue !== 'function') {
+    notice.value = '这个版本的方寸还没有“继续规划”通道 —— 请更新后再试'
+    emit('notify', notice.value, 'error')
+    return
+  }
+  busy.value = true
+  notice.value = ''
+  try {
+    const r = await tg.planningControlContinue(props.project)
+    if (!r || r.ok !== true) {
+      notice.value = '继续规划失败：' + errText(r)
+      emit('notify', notice.value, 'error')
+      return
+    }
+    notice.value = '已让 DSH 继续规划；完成后这里会自动刷新。'
+    emit('notify', notice.value, 'success')
+    await load()
+  } catch (e: any) {
+    notice.value = '继续规划失败：' + String((e && e.message) || e)
+    emit('notify', notice.value, 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
 function startEdit(row: any): void {
   editingRowId.value = String(row.id)
   editText.value = String(row.text || '')
@@ -373,8 +478,24 @@ async function saveEdit(rowId: string): Promise<void> {
   }
 }
 
-onMounted(load)
-watch(() => props.project, () => { ledgerOpen.value = false; editingRowId.value = ''; notice.value = ''; void load() })
+let pollTimer: any = null
+onMounted(() => {
+  void load()
+  // DSH 在后台做完本回合后，方寸这页要自己跟上；用户不需要记住去点刷新。
+  pollTimer = setInterval(() => {
+    if (busy.value || loading.value) return
+    if (typeof document !== 'undefined' && document.hidden) return
+    void load()
+  }, 4000)
+})
+onUnmounted(() => { if (pollTimer) clearInterval(pollTimer) })
+watch(() => props.project, () => {
+  ledgerOpen.value = false
+  editingRowId.value = ''
+  answerText.value = ''
+  notice.value = ''
+  void load()
+})
 </script>
 
 <style scoped>
@@ -404,6 +525,28 @@ watch(() => props.project, () => { ledgerOpen.value = false; editingRowId.value 
   border-radius: 8px;
   background: var(--ui-muted);
 }
+.pc-start, .pc-answer, .pc-continue {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pc-start { padding: 12px; border: 1px dashed var(--ui-border); border-radius: 8px; }
+.pc-start p { margin: 0; }
+.pc-answer-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.pc-answer-input:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 1px; }
 .pc-blocked { border-color: var(--ui-destructive); }
 .pc-q-row { font-size: 13px; line-height: 1.6; color: var(--ui-foreground); word-break: break-word; }
 .pc-hint { font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }

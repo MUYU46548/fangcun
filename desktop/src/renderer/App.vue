@@ -788,6 +788,7 @@
            认名字不认注释 —— 提一次名字就会被判成"无人点击的派单调用点"。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :key="viewEpoch" :projects="projectStats"
       @dispatch-plan="dispatchNewPlanning"
+      @control-start="dispatchPlanningControl"
       @dispatch-decision="dispatchDecision" @open-questions="openQuestionnaire"
       @open-legacy-plan="openLegacyPlanFromPlanning" @notify="showToast"
       @open-task="openTaskById" @open-log="openLogById" @open-memory="openProjectMemory"
@@ -5015,6 +5016,41 @@ async function dispatchToDsh(
   } finally {
     dispatchSending[pid] = false
   }
+}
+
+/**
+ * 2026-12-19（用户：永不敲命令，只点按钮）：方寸规划控制台的“开始规划”按钮。
+ * 保留 DSH 做规划对话入口：按钮只走现有派单通道，正文带 `fc-plan mode: control`，
+ * 插件认出后按方寸当前状态开规划会话第一回合；费用确认/总闸/冷却仍走 dispatchToDsh。
+ */
+async function dispatchPlanningControl(p: { id: string; name?: string; resume?: boolean; focus?: string }): Promise<void> {
+  if (!p?.id) return
+  const pid = String(p.id)
+  if (p.resume) {
+    const tg = (window as any).tegula
+    if (typeof tg?.planningControlContinue !== 'function') {
+      showToast('这个版本的方寸还没有“继续规划”通道 —— 请更新后再试', 'error')
+      return
+    }
+    const r: any = await tg.planningControlContinue(pid, p.focus ? { focus: p.focus } : undefined)
+    if (!r || r.ok !== true) {
+      showToast('继续规划失败：' + String((r && r.error) || '未知原因'), 'error')
+      return
+    }
+    showToast('已让 DSH 继续规划；完成后这里会自动刷新', 'success')
+    return
+  }
+  const focus = String(p.focus || '').replace(/\r?\n/g, ' ').trim()
+  const marker = [
+    '<!-- fc-plan v1',
+    'mode: control',
+    'resume: 0',
+    `focus: ${focus}`,
+    '-->',
+    '',
+    '方寸控制台：用户点了“开始规划”，请按方寸当前规划会话开第一回合。',
+  ].join('\n')
+  await dispatchToDsh({ id: pid, name: p.name || pid }, 'plan', marker, { confirmed: false })
 }
 
 // ── 新规划流程派单（2026-12-11）────────────────────────────────────────────

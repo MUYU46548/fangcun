@@ -509,6 +509,10 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   planningControlConfirm: (project: string) => ipcRenderer.invoke('planning:controlConfirm', project),
   planningControlResume: (project: string) => ipcRenderer.invoke('planning:controlResume', project),
   planningControlExport: (project: string) => ipcRenderer.invoke('planning:controlExport', project),
+  planningControlAnswer: (project: string, rowId: string, answer: string) =>
+    ipcRenderer.invoke('planning:controlAnswer', project, rowId, answer),
+  planningControlContinue: (project: string, opts?: any) =>
+    ipcRenderer.invoke('planning:controlContinue', project, opts),
   /** 资源日历（2026-12-15）：只落空骨架；成员 / 可用时间由用户填。 */
   resourceCalendarCreate: (project: string) => ipcRenderer.invoke('planning:resourceCalendarCreate', project),
   /** 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 / 加问题 / 改问题状态。 */

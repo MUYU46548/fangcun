@@ -261,6 +261,27 @@ try {
   // 缺参数
   r = call(tools, 'planning_session_get', {})
   check('⑪ project 缺失明确报错', r.json && r.json.ok === false && /project/.test(String(r.json.error || '')))
+
+  // 2026-12-19（卡 40e612b6）：用户只点按钮 → “继续规划”写签名控制文件（不是让用户敲命令）
+  process.env.FC_DISPATCH_SECRET_PATH = path.join(TMP, 'dispatch-secret')
+  const wake = require(path.join(DIST, 'services', 'planningControlWake.js'))
+  const wr = wake.writePlanningControlWake('demo', { resume: true, at: 1766140000000 })
+  const wdir = path.join(TMP, '.dispatch-dsh')
+  const wfiles = fs.existsSync(wdir) ? fs.readdirSync(wdir).filter((n) => /^control-demo-.*\.md$/.test(n)) : []
+  const wraw = wfiles.length ? fs.readFileSync(path.join(wdir, wfiles[0]), 'utf8') : ''
+  check('⑫ 控制台“继续规划”写签名控制文件（control-*.md，source=gui + sig）',
+    wr.ok === true && wfiles.length === 1
+      && /source: gui/.test(wraw) && /mode: control/.test(wraw)
+      && /resume: 1/.test(wraw) && /sig: [0-9a-f]{64}/.test(wraw),
+    wraw.slice(0, 220))
+  check('⑫b 控制文件带标准签名头（插件按同一 canonical 口径验签）',
+    /kind: plan/.test(wraw) && /nonce: [0-9a-f]{32}/.test(wraw) && /chars: \d+/.test(wraw))
+  const wr2 = wake.writePlanningControlWake('demo', { resume: false, at: 1766140001000 })
+  const wfiles2 = fs.readdirSync(wdir).filter((n) => /^control-demo-.*\.md$/.test(n))
+  const wraw2 = wfiles2.length ? fs.readFileSync(path.join(wdir, wfiles2[0]), 'utf8') : ''
+  check('⑫c 同一项目只保留最新一份继续信号（连点不排队开两个回合）',
+    wr2.ok === true && wfiles2.length === 1 && /resume: 0/.test(wraw2))
+  check('⑫d 缺项目 id 明确报错（不编文件）', wake.writePlanningControlWake('', {}).ok === false)
 } catch (error) {
   fail++
   failures.push('exception: ' + (error && error.stack || error))

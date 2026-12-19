@@ -580,10 +580,24 @@ function planningControlMockState(project) {
   const pid = String(project || '')
   // 只在截图模式里摆出“已有控制会话”的状态；普通渲染断言走真实旧规划页，不改变既有下一步断言。
   const screenshotMode = typeof window !== 'undefined' && window.__FC_SHOT === true
-  if (!screenshotMode || pid !== 'demo') {
+  const forced = String(store.planningControlMode || '')
+  if (forced === 'none') {
     return { ok: true, exists: false, project: pid, file: 'task-data/规划会话/' + pid + '.json' }
   }
-  return JSON.parse(JSON.stringify(planningControlMockInit()))
+  if (!forced && (!screenshotMode || pid !== 'demo')) {
+    return { ok: true, exists: false, project: pid, file: 'task-data/规划会话/' + pid + '.json' }
+  }
+  const s = JSON.parse(JSON.stringify(planningControlMockInit()))
+  if (forced === 'plan_round') {
+    s.nextAction = 'plan_round'
+    s.selectedQuestion = null
+    s.openWants = 0
+    s.canConfirm = false
+    s.sessionState = 'active'
+    s.session.state = 'active'
+    s.rowStates = (s.rowStates || []).map((r) => r.isOpenWant ? { ...r, state: 'valid', reasons: [], isOpenWant: false } : r)
+  }
+  return s
 }
 
 /** 已登记项目目录（夹具版）：与主进程 memoryProjectCatalog() 同形状（id + 显示名） */
@@ -3855,6 +3869,48 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('planningControlState', [String(project || '')])
     return planningControlMockState(project)
   },
+  planningControlAnswer: (project, rowId, answer) => {
+    rec('planningControlAnswer', [String(project || ''), String(rowId || ''), String(answer || '')])
+    const pid = String(project || '')
+    const s = planningControlMockState(pid)
+    if (!s.exists) return { ok: false, errors: ['还没有规划会话'] }
+    if (s.nextAction !== 'ask_user' || !s.selectedQuestion) {
+      return { ok: false, errors: ['现在没有待回答的问题'], project: pid, file: s.file, nextAction: s.nextAction }
+    }
+    const text = String(answer === undefined || answer === null ? '' : answer).trim()
+    if (!text) return { ok: false, errors: ['回答不能为空'], project: pid, file: s.file, nextAction: s.nextAction }
+    const row = (s.session.brief.rows || []).find((r) => String(r.id) === String(rowId || ''))
+    if (!row) return { ok: false, errors: ['找不到这一行：' + String(rowId || '')], project: pid, file: s.file, nextAction: s.nextAction }
+    row.answer = text
+    s.briefRevision = Number(s.briefRevision || 1) + 1
+    s.session.brief.revision = s.briefRevision
+    s.openWants = 0
+    s.selectedQuestion = null
+    s.nextAction = 'await_confirm'
+    s.canConfirm = true
+    s.rowStates = (s.rowStates || []).map((r) => String(r.id) === String(rowId || '')
+      ? { ...r, state: 'valid', reasons: [], isOpenWant: false } : r)
+    s.sessionState = 'active'
+    s.session.state = 'active'
+    store.planningControl = s
+    return { ok: true, errors: [], project: pid, file: s.file, nextAction: s.nextAction, session: s.session, wake: { ok: true, at: '2026-12-19T00:00:00.000Z' } }
+  },
+  planningControlContinue: (project) => {
+    rec('planningControlContinue', [String(project || '')])
+    const pid = String(project || '')
+    const s = planningControlMockState(pid)
+    if (!s.exists) return { ok: false, error: '还没有规划会话，先点“开始规划”' }
+    if (!['refresh_pack', 'plan_round', 'gate_round', 'delivery'].includes(String(s.nextAction || ''))) {
+      return { ok: false, error: '当前下一步不需要 DSH 开回合（' + String(s.nextAction || '') + '）', nextAction: s.nextAction }
+    }
+    const action = String(s.nextAction || '')
+    s.nextAction = 'await_round'
+    s.sessionState = 'active'
+    s.session.state = 'active'
+    s.session.round = { id: 'round-mock-' + Date.now(), kind: action === 'refresh_pack' ? 'pack' : action === 'gate_round' ? 'gate' : action === 'delivery' ? 'delivery' : 'plan', openedAt: '2026-12-19T00:00:00.000Z' }
+    store.planningControl = s
+    return { ok: true, project: pid, path: '.dispatch-dsh/control-mock.md', at: '2026-12-19T00:00:00.000Z', nextAction: action }
+  },
   planningControlEdit: (project, op) => {
     const pid = String(project || '')
     const s = planningControlMockState(pid)
@@ -4518,6 +4574,12 @@ contextBridge.exposeInMainWorld('__fcTest', {
   setPlanningSoft: (patch) => {
     store.planningSoft = Object.assign({}, store.planningSoft || {}, patch || {})
     return JSON.parse(JSON.stringify(store.planningSoft))
+  },
+  /** 2026-12-19（卡 40e612b6）：控制台夹具形态 —— none / ask_user（默认已有会话）/ plan_round */
+  setPlanningControlMode: (mode) => {
+    store.planningControlMode = mode === undefined || mode === null ? '' : String(mode)
+    store.planningControl = null
+    return store.planningControlMode
   },
   /** 需求就绪但没有现状包/模型题的新项目夹具（demo2），验“下一步先让 DSH 出题” */
   setPlanningDemo2Requirements: (v) => { store.planningDemo2Req = v !== false; return store.planningDemo2Req },

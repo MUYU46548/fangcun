@@ -67,6 +67,7 @@ const ALLOW_CALL_FN = new Map([
   // 却没人看（红守卫 = 没有守卫）。补进来，但每个名字都配一条模板接线断言（见下面 ③），
   // 不是“写个名字就放行”：名字不在模板上点击出现，照样红。
   ['dispatchNewPlanning', '规划页“让 DSH 出题”：@dispatch-plan'],
+  ['dispatchPlanningControl', '规划控制台“开始规划”：@control-start（用户只点按钮）'],
   ['dispatchDecision', '规划页“执行决定”：@dispatch-decision'],
   ['continuePlanFromDeck', '已批准问卷“继续上次规划”：@continue-plan'],
   ['dispatchTaskToDsh', '阻塞页“派单”：@dispatch-task'],
@@ -167,6 +168,7 @@ check('静态守卫 · 没有任何"无人点击"的派单调用点', badSites.l
   const appSrc = fs.readFileSync(path.join(RENDERER, 'App.vue'), 'utf8')
   const wiring = [
     ['dispatchNewPlanning', /@dispatch-plan="dispatchNewPlanning"/],
+    ['dispatchPlanningControl', /@control-start="dispatchPlanningControl"/],
     ['dispatchDecision', /@dispatch-decision="dispatchDecision"/],
     ['continuePlanFromDeck', /@continue-plan="continuePlanFromDeck"/],
     ['dispatchTaskToDsh', /@dispatch-task="dispatchTaskToDsh"/],
