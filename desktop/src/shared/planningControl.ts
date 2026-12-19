@@ -133,6 +133,40 @@ export interface BriefRow {
   createdAt?: string
   updatedAt?: string
   revision?: number
+  /** v0.1 行模型可选字段：用户原话 / 反证条件 / 各 kind 的 detail（2026-12-19 扩） */
+  quotes?: string[]
+  falsifier?: string
+  detail?: Record<string, unknown>
+  /** 旧版本整块快照；每次改行前把旧值收进来（不可编辑、不可删） */
+  versions?: BriefRowVersion[]
+  lifecycle?: BriefRowLifecycle
+  provenance?: BriefRowProvenance
+}
+
+export type BriefRowLifecycle = 'active' | 'superseded' | 'withdrawn'
+
+export interface BriefRowProvenance {
+  by: 'user' | 'agent'
+  at: string
+  round?: string
+}
+
+export interface BriefRowVersion {
+  revision?: number
+  kind: string
+  text: string
+  question?: string
+  answer?: string
+  evidence: string[]
+  dependsOn: string[]
+  quotes?: string[]
+  falsifier?: string
+  detail?: Record<string, unknown>
+  lifecycle?: BriefRowLifecycle
+  provenance?: BriefRowProvenance
+  at: string
+  by: string
+  reason?: string
 }
 
 export interface BriefOp {
@@ -143,6 +177,10 @@ export interface BriefOp {
   answer?: string
   evidence?: string[]
   dependsOn?: string[]
+  quotes?: string[]
+  falsifier?: string
+  detail?: Record<string, unknown>
+  lifecycle?: BriefRowLifecycle
   reason?: string
 }
 
@@ -242,6 +280,12 @@ export interface PlanningSeedRow {
   answer?: string
   evidence?: string[]
   dependsOn?: string[]
+  quotes?: string[]
+  falsifier?: string
+  detail?: Record<string, unknown>
+  lifecycle?: BriefRowLifecycle
+  versions?: BriefRowVersion[]
+  provenance?: BriefRowProvenance
 }
 
 export interface CreatePlanningSessionInput {
@@ -345,10 +389,47 @@ function hasAnswer(row: BriefRow): boolean {
 }
 
 function cloneRow(row: BriefRow): BriefRow {
+  return JSON.parse(JSON.stringify(row)) as BriefRow
+}
+
+function normalizeDetail(input: unknown): Record<string, unknown> | undefined {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined
+  try {
+    return JSON.parse(JSON.stringify(input)) as Record<string, unknown>
+  } catch {
+    return undefined
+  }
+}
+
+function normalizeLifecycle(input: unknown): BriefRowLifecycle | undefined {
+  if (input === undefined || input === null) return undefined
+  const value = String(input).trim().toLowerCase()
+  return value === 'active' || value === 'superseded' || value === 'withdrawn'
+    ? value as BriefRowLifecycle
+    : undefined
+}
+
+function sameDetail(a: Record<string, unknown> | undefined, b: Record<string, unknown> | undefined): boolean {
+  return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b)
+}
+
+function snapshotOfRow(row: BriefRow, at: string, by: string, reason?: string): BriefRowVersion {
   return {
-    ...row,
+    ...(row.revision !== undefined ? { revision: row.revision } : {}),
+    kind: row.kind,
+    text: row.text,
+    ...(row.question !== undefined ? { question: row.question } : {}),
+    ...(row.answer !== undefined ? { answer: row.answer } : {}),
     evidence: [...row.evidence],
     dependsOn: [...row.dependsOn],
+    ...(row.quotes !== undefined ? { quotes: [...row.quotes] } : {}),
+    ...(row.falsifier !== undefined ? { falsifier: row.falsifier } : {}),
+    ...(row.detail !== undefined ? { detail: normalizeDetail(row.detail) } : {}),
+    ...(row.lifecycle !== undefined ? { lifecycle: row.lifecycle } : {}),
+    ...(row.provenance !== undefined ? { provenance: { ...row.provenance } } : {}),
+    at,
+    by,
+    ...(reason ? { reason } : {}),
   }
 }
 
@@ -391,6 +472,16 @@ export function createPlanningSession(input: CreatePlanningSessionInput): Planni
     }
     if (row.question !== undefined) next.question = String(row.question)
     if (row.answer !== undefined) next.answer = String(row.answer)
+    if (row.quotes !== undefined) next.quotes = normalizeList(row.quotes)
+    if (row.falsifier !== undefined) next.falsifier = String(row.falsifier)
+    if (row.detail !== undefined) {
+      const detail = normalizeDetail(row.detail)
+      if (detail) next.detail = detail
+    }
+    const lifecycle = normalizeLifecycle(row.lifecycle)
+    if (lifecycle) next.lifecycle = lifecycle
+    if (row.versions !== undefined) next.versions = JSON.parse(JSON.stringify(row.versions)) as BriefRowVersion[]
+    if (row.provenance !== undefined) next.provenance = { ...row.provenance }
     return next
   })
   const ids = new Set<string>()
@@ -717,6 +808,8 @@ function applyBriefOps(
   ops: BriefOp[],
   at: string,
   context: PlanningEvaluationContext,
+  actor: 'user' | 'agent' = 'agent',
+  roundId?: string,
 ): ApplyBriefOpsResult {
   const rows = rowsInput.map(cloneRow)
   const index = new Map<string, number>()
@@ -743,6 +836,10 @@ function applyBriefOps(
         errors.push(`新行 ${id} 缺少 text`)
         continue
       }
+      if (op.lifecycle !== undefined && !normalizeLifecycle(op.lifecycle)) {
+        errors.push(`新行 ${id} 的 lifecycle 只能是 active / superseded / withdrawn`)
+        continue
+      }
       const newRow: BriefRow = {
         id,
         kind,
@@ -752,9 +849,18 @@ function applyBriefOps(
         createdAt: at,
         updatedAt: at,
         revision: 1,
+        versions: [],
+        lifecycle: normalizeLifecycle(op.lifecycle) || 'active',
+        provenance: { by: actor, at, ...(roundId ? { round: roundId } : {}) },
       }
       if (op.question !== undefined) newRow.question = String(op.question)
       if (op.answer !== undefined) newRow.answer = String(op.answer)
+      if (op.quotes !== undefined) newRow.quotes = normalizeList(op.quotes)
+      if (op.falsifier !== undefined) newRow.falsifier = String(op.falsifier)
+      if (op.detail !== undefined) {
+        const detail = normalizeDetail(op.detail)
+        if (detail) newRow.detail = detail
+      }
       for (const key of newRow.evidence) {
         if (isKnown(key, known)) freshVerifiedEvidence = true
       }
@@ -776,12 +882,24 @@ function applyBriefOps(
     const nextQuestion = op.question !== undefined ? String(op.question) : old.question
     const nextAnswer = op.answer !== undefined ? String(op.answer) : old.answer
     const nextDepends = op.dependsOn !== undefined ? normalizeList(op.dependsOn) : old.dependsOn
+    if (op.lifecycle !== undefined && !normalizeLifecycle(op.lifecycle)) {
+      errors.push(`行 ${id} 的 lifecycle 只能是 active / superseded / withdrawn`)
+      continue
+    }
+    const nextQuotes = op.quotes !== undefined ? normalizeList(op.quotes) : old.quotes
+    const nextFalsifier = op.falsifier !== undefined ? String(op.falsifier) : old.falsifier
+    const nextDetail = op.detail !== undefined ? normalizeDetail(op.detail) : old.detail
+    const nextLifecycle = op.lifecycle !== undefined ? normalizeLifecycle(op.lifecycle) : old.lifecycle
     const meaningChanged =
       nextKind !== old.kind ||
       nextText !== old.text ||
       nextQuestion !== old.question ||
       nextAnswer !== old.answer ||
-      !sameList(nextDepends, old.dependsOn)
+      !sameList(nextDepends, old.dependsOn) ||
+      !sameList(nextQuotes || [], old.quotes || []) ||
+      String(nextFalsifier ?? '') !== String(old.falsifier ?? '') ||
+      !sameDetail(nextDetail, old.detail) ||
+      String(nextLifecycle ?? '') !== String(old.lifecycle ?? '')
     const changed = meaningChanged || !sameList(nextEvidence, old.evidence)
 
     if (meaningChanged && addedEvidence.length === 0) {
@@ -790,12 +908,20 @@ function applyBriefOps(
     }
     if (!changed) continue
 
+    const versions = Array.isArray(old.versions) ? old.versions.slice() : []
+    versions.push(snapshotOfRow(old, at, actor, op.reason))
     rows[pos] = {
       ...old,
       kind: nextKind,
       text: nextText,
       ...(nextQuestion !== undefined ? { question: nextQuestion } : {}),
       ...(nextAnswer !== undefined ? { answer: nextAnswer } : {}),
+      ...(nextQuotes !== undefined ? { quotes: nextQuotes } : {}),
+      ...(nextFalsifier !== undefined ? { falsifier: nextFalsifier } : {}),
+      ...(nextDetail !== undefined ? { detail: nextDetail } : {}),
+      ...(nextLifecycle !== undefined ? { lifecycle: nextLifecycle } : {}),
+      versions,
+      provenance: { by: actor, at, ...(roundId ? { round: roundId } : {}) },
       evidence: nextEvidence,
       dependsOn: nextDepends,
       updatedAt: at,
@@ -959,7 +1085,7 @@ export function submitPlanningRound(
     return roundSubmitOutcome(closed, false, errors, context)
   }
 
-  const opsResult = applyBriefOps(session.brief.rows, submission.ops || [], at, context)
+  const opsResult = applyBriefOps(session.brief.rows, submission.ops || [], at, context, 'agent', round.id)
   const rejectionErrors = [...opsResult.errors]
 
   if (rejectionErrors.length > 0) {
@@ -1071,7 +1197,11 @@ function submitGateRound(
         const kept = row.evidence.filter((key) => isKnown(key, known))
         const merged = normalizeList([...kept, ...hit.evidence])
         if (merged.join('\n') !== before) {
+          const versions = Array.isArray(row.versions) ? row.versions.slice() : []
+          versions.push(snapshotOfRow(row, at, 'agent', 'gate-answer'))
           row.evidence = merged
+          row.versions = versions
+          row.provenance = { by: 'agent', at, round: round.id }
           row.updatedAt = at
           row.revision = (row.revision || 0) + 1
           briefChanged = true
@@ -1165,6 +1295,9 @@ function submitDeliveryRound(
       createdAt: at,
       updatedAt: at,
       revision: 1,
+      versions: [],
+      lifecycle: 'active',
+      provenance: { by: 'agent', at, round: round.id },
     })
     createdIds.push(id)
   }
@@ -1201,7 +1334,7 @@ interface ApplyUserEditResult {
   changed: boolean
 }
 
-function applyUserEditToRows(rowsInput: BriefRow[], op: BriefOp, at: string): ApplyUserEditResult {
+function applyUserEditToRows(rowsInput: BriefRow[], op: BriefOp, at: string, roundId?: string): ApplyUserEditResult {
   const rows = rowsInput.map(cloneRow)
   const id = String(op.id || '').trim()
   if (!id) return { rows, errors: ['用户改行缺少 id'], changed: false }
@@ -1211,6 +1344,9 @@ function applyUserEditToRows(rowsInput: BriefRow[], op: BriefOp, at: string): Ap
     const text = op.text === undefined ? '' : String(op.text)
     if (!kind) return { rows, errors: [`新行 ${id} 缺少 kind`], changed: false }
     if (!text.trim()) return { rows, errors: [`新行 ${id} 缺少 text`], changed: false }
+    if (op.lifecycle !== undefined && !normalizeLifecycle(op.lifecycle)) {
+      return { rows, errors: [`新行 ${id} 的 lifecycle 只能是 active / superseded / withdrawn`], changed: false }
+    }
     const newRow: BriefRow = {
       id,
       kind,
@@ -1220,9 +1356,18 @@ function applyUserEditToRows(rowsInput: BriefRow[], op: BriefOp, at: string): Ap
       createdAt: at,
       updatedAt: at,
       revision: 1,
+      versions: [],
+      lifecycle: normalizeLifecycle(op.lifecycle) || 'active',
+      provenance: { by: 'user', at, ...(roundId ? { round: roundId } : {}) },
     }
     if (op.question !== undefined) newRow.question = String(op.question)
     if (op.answer !== undefined) newRow.answer = String(op.answer)
+    if (op.quotes !== undefined) newRow.quotes = normalizeList(op.quotes)
+    if (op.falsifier !== undefined) newRow.falsifier = String(op.falsifier)
+    if (op.detail !== undefined) {
+      const detail = normalizeDetail(op.detail)
+      if (detail) newRow.detail = detail
+    }
     rows.push(newRow)
     return { rows, errors: [], changed: true }
   }
@@ -1230,12 +1375,23 @@ function applyUserEditToRows(rowsInput: BriefRow[], op: BriefOp, at: string): Ap
   const old = rows[index]
   const nextKind = op.kind !== undefined ? String(op.kind).trim() : old.kind
   if (!nextKind) return { rows, errors: [`行 ${id} 的 kind 不能为空`], changed: false }
+  if (op.lifecycle !== undefined && !normalizeLifecycle(op.lifecycle)) {
+    return { rows, errors: [`行 ${id} 的 lifecycle 只能是 active / superseded / withdrawn`], changed: false }
+  }
+  const nextQuotes = op.quotes !== undefined ? normalizeList(op.quotes) : old.quotes
+  const nextFalsifier = op.falsifier !== undefined ? String(op.falsifier) : old.falsifier
+  const nextDetail = op.detail !== undefined ? normalizeDetail(op.detail) : old.detail
+  const nextLifecycle = op.lifecycle !== undefined ? normalizeLifecycle(op.lifecycle) : old.lifecycle
   const next: BriefRow = {
     ...old,
     kind: nextKind,
     text: op.text !== undefined ? String(op.text) : old.text,
     ...(op.question !== undefined ? { question: String(op.question) } : {}),
     ...(op.answer !== undefined ? { answer: String(op.answer) } : {}),
+    ...(nextQuotes !== undefined ? { quotes: nextQuotes } : {}),
+    ...(nextFalsifier !== undefined ? { falsifier: nextFalsifier } : {}),
+    ...(nextDetail !== undefined ? { detail: nextDetail } : {}),
+    ...(nextLifecycle !== undefined ? { lifecycle: nextLifecycle } : {}),
     evidence: op.evidence !== undefined ? normalizeList(op.evidence) : old.evidence,
     dependsOn: op.dependsOn !== undefined ? normalizeList(op.dependsOn) : old.dependsOn,
   }
@@ -1245,8 +1401,16 @@ function applyUserEditToRows(rowsInput: BriefRow[], op: BriefOp, at: string): Ap
     next.question !== old.question ||
     next.answer !== old.answer ||
     !sameList(next.evidence, old.evidence) ||
-    !sameList(next.dependsOn, old.dependsOn)
+    !sameList(next.dependsOn, old.dependsOn) ||
+    !sameList(nextQuotes || [], old.quotes || []) ||
+    String(nextFalsifier ?? '') !== String(old.falsifier ?? '') ||
+    !sameDetail(nextDetail, old.detail) ||
+    String(nextLifecycle ?? '') !== String(old.lifecycle ?? '')
   if (!changed) return { rows, errors: ['行没有变化'], changed: false }
+  const versions = Array.isArray(old.versions) ? old.versions.slice() : []
+  versions.push(snapshotOfRow(old, at, 'user', op.reason))
+  next.versions = versions
+  next.provenance = { by: 'user', at, ...(roundId ? { round: roundId } : {}) }
   next.updatedAt = at
   next.revision = (old.revision || 0) + 1
   rows[index] = next
@@ -1268,7 +1432,7 @@ export function applyUserBriefEdit(
     }
   }
   const stamp = isoAt(at)
-  const result = applyUserEditToRows(session.brief.rows, op, stamp)
+  const result = applyUserEditToRows(session.brief.rows, op, stamp, session.round?.id)
   if (result.errors.length) {
     return { ok: false, errors: result.errors, session, nextAction: nextPlanningAction(session) }
   }
