@@ -17,6 +17,7 @@ import * as path from 'path'
 import { atomicWrite, getDataDir, getTaskDir, loadTasks, readProjectPaths } from './index'
 // 执行链（2026-12-15 · 卡 7703adbd）：批准后的“当前施工卡”走同一条建卡路径，不另开写口。
 import { createTask } from './tasks'
+import { planningSessionFilePath } from './planningSessions'
 // 需求入口（2026-12-15 · 卡 72c9db7d）：规划与问卷都要指回需求，不再悬空。
 import { readRequirements } from './requirements'
 import { readResourceCalendar } from './resourceCalendar'
@@ -33,6 +34,26 @@ import {
   type PlanJudgeCard, type PlanJudgeResult, type ConvergenceResult,
 } from '../../shared/planJudge'
 import { isFrozenTask } from '../../shared/frozen'
+
+/**
+ * 旧规划审批链 / 旧 roundQa 退场闸（2026-12-19）：
+ * 项目一旦有新的 PlanningSession，新控制面就是唯一规划权威；旧文档 / 旧审批 / 旧 roundQa
+ * 只能只读保留，旧写入口一律拒绝（不双写、不再让旧链生成施工卡）。
+ */
+function oldPlanningChainRetired(project: string): { ok: false; error: string } | null {
+  const pid = String(project || '').trim()
+  if (!pid) return null
+  try {
+    if (!fs.existsSync(planningSessionFilePath(pid))) return null
+  } catch {
+    return null
+  }
+  return {
+    ok: false,
+    error: '旧规划审批链已退场：这个项目已有新规划会话（task-data/规划会话/' + pid + '.json）；'
+      + '请到规划控制台用 DSH 规划回合 / 用户确认；旧规划文档只读保留，不再从旧链批准、编辑、否决、复核或建施工卡。',
+  }
+}
 
 export interface PlanningJudge {
   kind: string
@@ -506,6 +527,8 @@ export function readPlanningArtifact(project: string): { ok: boolean; text?: str
  * 绝不让旧的批准章继续给新内容背书。
  */
 export function savePlanningArtifact(project: string, text: string): { ok: boolean; error?: string } {
+  const retired = oldPlanningChainRetired(project)
+  if (retired) return retired
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
   if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
   const raw = String(text ?? '').replace(/\r\n/g, '\n')
@@ -521,6 +544,8 @@ export function savePlanningArtifact(project: string, text: string): { ok: boole
 
 /** 用户点“否决规划”（2026-12-16）：必须写理由；已批准的也可否决（会撤下批准）。 */
 export function rejectPlanningArtifact(project: string, reason: string): { ok: boolean; rejectedAt?: string; reason?: string; error?: string } {
+  const retired = oldPlanningChainRetired(project)
+  if (retired) return retired
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
   if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
   const why = String(reason || '').replace(/\s+/g, ' ').trim()
@@ -546,6 +571,8 @@ export function rejectPlanningArtifact(project: string, reason: string): { ok: b
  * 已有当前施工卡时不许撤回 —— 否则那张卡会挂在一份未批准的规划下。
  */
 export function withdrawPlanningApproval(project: string): { ok: boolean; withdrawnAt?: string; error?: string } {
+  const retired = oldPlanningChainRetired(project)
+  if (retired) return retired
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
   if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
   const plan = readPlan(project)
@@ -566,6 +593,8 @@ export function withdrawPlanningApproval(project: string): { ok: boolean; withdr
 
 /** 用户点“批准规划”：只写一行批准标记，不改规划正文 */
 export function approvePlanningArtifact(project: string): { ok: boolean; approvedAt?: string; error?: string } {
+  const retired = oldPlanningChainRetired(project)
+  if (retired) return retired
   const file = path.join(getTaskDir(), '规划', `${project}.md`)
   if (!fs.existsSync(file)) return { ok: false, error: '规划文件不存在' }
   const plan = readPlan(project)
@@ -724,6 +753,8 @@ export function createCurrentTask(rawProject: string): {
   existed?: boolean
   error?: string
 } {
+  const retired = oldPlanningChainRetired(rawProject)
+  if (retired) return retired
   const project = String(rawProject || '').trim()
   if (!project) return { ok: false, error: '没有选中项目' }
   const plan = readPlan(project)
@@ -880,6 +911,8 @@ function evaluateRoundQa(packExists: boolean, soft: PlanningSoft, questionnaires
 
 /** 用户点“标记模型题已复核”：只改 soft.json 的 reviewed，不改题目内容 */
 export function approveSoftQuestions(project: string): { ok: boolean; reviewedAt?: string; error?: string } {
+  const retired = oldPlanningChainRetired(project)
+  if (retired) return retired
   const file = path.join(getTaskDir(), '现状包', `${project}.soft.json`)
   if (!fs.existsSync(file)) return { ok: false, error: '模型题文件不存在' }
   let data: any
