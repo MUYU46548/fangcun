@@ -596,8 +596,12 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     !density.err && parseFloat(density.colBorderLeft) <= 1, String(density.colBorderLeft))
   check('★ 卡片不再整张染色（左边条只在逾期时出现）',
     !density.err && parseFloat(density.cardBorderLeft) <= 1, String(density.cardBorderLeft))
-  check('★ 紧凑单行卡：卡高 ≤ 34px（改前约 48px，带正文预览时更高）',
-    !density.err && density.h <= 34, String(density.h))
+  // 2026-12-19 用户拍板 A（卡 看板紧凑单行卡高-38px--34px真-f460e8fc）：
+  //   看板样板换装后，BoardShell.vue:30 给 .card 的 py-2 + rounded-xl 把单行卡撑到 38px；
+  //   四张样板图已由用户验过、外观不动，旧 34px 判据（2026-09-28 旧稿：改前约 48px，带正文预览时更高）
+  //   按用户拍板改成 <= 40px。样板卡高 38 是用户 2026-12-19 看过的；内容再被撑高就要回来查。
+  check('★ 紧凑单行卡：卡高 ≤ 40px（2026-12-19 换样板口径；样板实测 38，用户已看图）',
+    !density.err && density.h <= 40, String(density.h))
   check('★ 卡上不再有正文预览行（内容移进悬停轻提示，点开仍是详情面板）',
     density.hasPreview === false, JSON.stringify(density))
   check('★ 标题单行省略（nowrap + overflow hidden），不再换行撑高',
