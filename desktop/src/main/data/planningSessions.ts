@@ -174,6 +174,7 @@ export interface PlanningControlState {
   pendingReceipt?: boolean
   blocking?: number
   selectedQuestion?: SelectedUserQuestion | null
+  rowStates?: Array<{ id: string; state: string; reasons: string[]; isOpenWant: boolean }>
   session?: PlanningSession
   error?: string
 }
@@ -250,6 +251,12 @@ function stateOf(
     pendingReceipt: !!(session.lastReceipt && !String(session.lastReceipt.processedAt || '').trim()),
     blocking: evaluation.blocking.length,
     selectedQuestion: selectUserQuestion(session, evalContext),
+    rowStates: evaluation.rows.map((item) => ({
+      id: item.row.id,
+      state: item.state,
+      reasons: item.reasons.slice(),
+      isOpenWant: item.isOpenWant,
+    })),
     session,
   }
 }

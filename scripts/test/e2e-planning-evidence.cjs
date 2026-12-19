@@ -188,6 +188,15 @@ try {
   const byId = (rows, id) => rows.find((row) => row.id === id)
   check('⑩c 磁盘账本里好行与坏行都在（不是丢掉坏行）',
     byId(rows1, 'good-file') && byId(rows1, 'bad-file') && byId(rows1, 'bad-card') && byId(rows1, 'bad-hash'))
+  const rowStates1 = state1.json && state1.json.rowStates
+  const stateById = (id) => (Array.isArray(rowStates1) ? rowStates1.find((item) => item.id === id) : null)
+  check('⑩d 控制台状态接口带每行状态（red / valid）及红因',
+    stateById('bad-file') && stateById('bad-file').state === 'red'
+      && stateById('bad-card') && stateById('bad-card').state === 'red'
+      && stateById('bad-hash') && stateById('bad-hash').state === 'red'
+      && stateById('good-file') && stateById('good-file').state === 'valid'
+      && Array.isArray(stateById('bad-file').reasons) && stateById('bad-file').reasons.length > 0,
+    JSON.stringify(rowStates1))
   const eval1 = central.evaluatePlanningBrief(state1.json.session, { knownEvidence: evidence.collectPlanningKnownEvidence('ev', rows1.flatMap((row) => row.evidence || [])) })
   const stateOf = (id) => (eval1.rows.find((item) => item.row.id === id) || {}).state
   check('⑪ 文件缺失 / 卡缺失 / 哈希过期 → 对应行 red；可核行 valid',

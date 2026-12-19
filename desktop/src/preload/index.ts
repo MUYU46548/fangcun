@@ -503,6 +503,12 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 执行链（2026-12-15）：批准后从“## 下一步”建当前施工卡；已有未结卡则返回那张。 */
   planningCurrentTaskCreate: (project: string) => ipcRenderer.invoke('planning:currentTaskCreate', project),
   planningApproveSoft: (project: string) => ipcRenderer.invoke('planning:approveSoft', project),
+  /** 规划控制面 v0.2 最小控制台（2026-12-19）：只读状态 + 用户动作（改行 / 确认 / 恢复 / 导出） */
+  planningControlState: (project: string) => ipcRenderer.invoke('planning:controlState', project),
+  planningControlEdit: (project: string, op: any) => ipcRenderer.invoke('planning:controlEdit', project, op),
+  planningControlConfirm: (project: string) => ipcRenderer.invoke('planning:controlConfirm', project),
+  planningControlResume: (project: string) => ipcRenderer.invoke('planning:controlResume', project),
+  planningControlExport: (project: string) => ipcRenderer.invoke('planning:controlExport', project),
   /** 资源日历（2026-12-15）：只落空骨架；成员 / 可用时间由用户填。 */
   resourceCalendarCreate: (project: string) => ipcRenderer.invoke('planning:resourceCalendarCreate', project),
   /** 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 / 加问题 / 改问题状态。 */

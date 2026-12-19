@@ -12,6 +12,13 @@ import { applyProjectTemplate } from './data/projectTemplates'
 import { createResourceCalendarSkeleton } from './data/resourceCalendar'
 import { addRequirementQuestion, saveRequirementsSections, setRequirementQuestionStatus } from './data/requirements'
 import { setSliceVerdict } from './data/acceptance'
+import {
+  confirmPlanningControlSession,
+  editPlanningBriefRow,
+  exportPlanningControlSession,
+  getPlanningControlState,
+  resumePlanningControlSession,
+} from './data/planningSessions'
 
 export function registerPlanningIpcHandlers(): void {
   guardedHandle('planning:overview', (_event: any, project: string) => {
@@ -73,5 +80,23 @@ export function registerPlanningIpcHandlers(): void {
   // 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。
   guardedHandle('acceptance:setVerdict', (_event: any, project: string, sliceId: string, verdict: string, evidence: string) => {
     return setSliceVerdict(String(project || ''), String(sliceId || ''), String(verdict || '未验') as any, String(evidence || ''))
+  })
+
+  // 规划控制面 v0.2（2026-12-19 · 第三刀最小控制台）：只读状态 + 用户动作口。
+  // 用户动作只在方寸界面由人点击触发；不从 MCP 暴露给模型（DSH 插件里另有自己的用户命令入口）。
+  guardedHandle('planning:controlState', (_event: any, project: string) => {
+    return getPlanningControlState(String(project || ''))
+  })
+  guardedHandle('planning:controlEdit', (_event: any, project: string, op: any) => {
+    return editPlanningBriefRow(String(project || ''), op && typeof op === 'object' ? op : {})
+  })
+  guardedHandle('planning:controlConfirm', (_event: any, project: string) => {
+    return confirmPlanningControlSession(String(project || ''))
+  })
+  guardedHandle('planning:controlResume', (_event: any, project: string) => {
+    return resumePlanningControlSession(String(project || ''))
+  })
+  guardedHandle('planning:controlExport', (_event: any, project: string) => {
+    return exportPlanningControlSession(String(project || ''))
   })
 }

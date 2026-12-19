@@ -1,0 +1,434 @@
+<!--
+  规划控制面 v0.2 · 最小控制台（2026-12-19）
+
+  只做三件事：给用户看当前下一步 / 摆出唯一一个待答问题或确认按钮 / 打开账本看行与红因。
+  不是聊天框，不是第二份问卷，也不把内审明细铺满首屏。
+-->
+<template>
+  <Card class="pc-console" data-planning-control-console>
+    <div class="pc-head">
+      <div class="pc-title-row">
+        <h3 class="pc-title">规划控制台</h3>
+        <Badge v-if="state && state.ok && state.exists" :variant="badgeVariant" data-planning-control-state>
+          {{ badgeLabel }}
+        </Badge>
+      </div>
+      <Button size="tool" variant="ghost" :disabled="loading" @click="reload">刷新</Button>
+    </div>
+
+    <div v-if="loading && !state" class="pc-muted">正在读规划控制面…</div>
+    <div v-else-if="error" class="pc-error">{{ error }}</div>
+    <template v-else-if="state && state.ok">
+      <div v-if="!state.exists" class="pc-empty">
+        还没有规划会话。在 DSH 里用 <code>/fangcun-plan {{ project }}</code> 开始（先刷新现状包，再逐回合规划）。
+      </div>
+      <template v-else>
+        <div class="pc-next" data-planning-control-next>
+          <span class="pc-step">{{ nextStepText }}</span>
+          <span class="pc-meta">账本修订 {{ state.briefRevision ?? '?' }} · {{ rowCount }} 行</span>
+        </div>
+
+        <div v-if="state.nextAction === 'ask_user' && state.selectedQuestion" class="pc-question" data-planning-control-question>
+          <div class="pc-q-row">
+            <span class="pc-mono">{{ state.selectedQuestion.rowId }}</span>
+            {{ state.selectedQuestion.question }}
+          </div>
+          <div class="pc-hint">
+            对话仍在 DSH：在规划会话里用 <code>/fangcun-plan-answer {{ project }} &lt;你的原话&gt;</code> 回答
+            <span v-if="(state.openWants || 0) > 1">（还有 {{ (state.openWants || 0) - 1 }} 个问题排队）</span>。
+          </div>
+        </div>
+
+        <div v-if="state.nextAction === 'blocked'" class="pc-question pc-blocked" data-planning-control-blocked>
+          <div class="pc-q-row">{{ state.session?.blockedReason || '规划会话被阻断' }}</div>
+          <div class="pc-actions">
+            <Button size="tool" variant="outline" :disabled="busy" @click="resume">恢复会话</Button>
+          </div>
+        </div>
+
+        <div v-if="state.nextAction === 'await_confirm'" class="pc-confirm" data-planning-control-confirm-block>
+          <div class="pc-hint">
+            <span v-if="state.canConfirm">条件已满足：账本每行都有可核证据，也没有等你回答的问题。</span>
+            <span v-else>还不能确认：还有 {{ state.blocking || 0 }} 行没过 / {{ state.openWants || 0 }} 个问题没答。</span>
+          </div>
+          <div class="pc-actions">
+            <Button size="tool" variant="primary" :disabled="busy || !state.canConfirm" data-planning-control-confirm @click="confirm">
+              确认
+            </Button>
+          </div>
+        </div>
+
+        <div v-if="state.nextAction === 'export'" class="pc-export" data-planning-control-export-block>
+          <div class="pc-hint">
+            <span v-if="state.session?.lastExport">
+              已导出施工任务卡：{{ (state.session.lastExport.taskIds || []).join('、') || '（没有卡号）' }}
+            </span>
+            <span v-else>规划已确认，可以导出施工任务卡；导出只建任务卡，不自动批准决定 / 记忆。</span>
+          </div>
+          <div class="pc-actions">
+            <Button size="tool" variant="primary" :disabled="busy" data-planning-control-export @click="exportNow">
+              {{ state.session?.lastExport ? '再次导出（不会重复建卡）' : '导出施工卡' }}
+            </Button>
+          </div>
+        </div>
+
+        <div v-if="state.nextAction === 'delivery'" class="pc-delivery" data-planning-control-delivery-block>
+          <div class="pc-hint">
+            有待处理的执行回执：{{ state.session?.lastReceipt?.summary || state.session?.lastReceipt?.id || '' }}。
+            下一步等 DSH 做 delivery 回合。
+          </div>
+        </div>
+
+        <div v-if="state.nextAction === 'refresh_pack' || state.nextAction === 'plan_round' || state.nextAction === 'await_round'" class="pc-hint" data-planning-control-hint>
+          {{ nextHint }}
+        </div>
+
+        <div class="pc-actions pc-top-actions">
+          <Button size="tool" variant="ghost" data-planning-control-ledger-toggle @click="ledgerOpen = !ledgerOpen">
+            {{ ledgerOpen ? '收起账本' : '打开账本' }}
+          </Button>
+        </div>
+
+        <div v-if="notice" class="pc-ok">{{ notice }}</div>
+
+        <div v-if="ledgerOpen" class="pc-ledger" data-planning-control-ledger>
+          <div v-if="!rows.length" class="pc-muted">账本还是空的。</div>
+          <div
+            v-for="row in rows"
+            :key="row.id"
+            class="pc-row"
+            :class="'is-' + rowState(row.id)"
+            :data-planning-control-row="row.id"
+          >
+            <div class="pc-row-main">
+              <span class="pc-row-id">{{ row.id }}</span>
+              <span class="pc-row-kind">{{ row.kind }}</span>
+              <Badge :variant="stateBadgeVariant(rowState(row.id))">{{ stateLabel(rowState(row.id)) }}</Badge>
+            </div>
+            <div class="pc-row-text">{{ row.text }}</div>
+            <div v-if="row.question" class="pc-row-sub">问题：{{ row.question }}</div>
+            <div v-if="row.answer" class="pc-row-sub">回答：{{ row.answer }}</div>
+            <div v-if="row.evidence && row.evidence.length" class="pc-row-sub">证据：{{ row.evidence.join(' ; ') }}</div>
+            <div v-if="row.dependsOn && row.dependsOn.length" class="pc-row-sub">依赖：{{ row.dependsOn.join(' , ') }}</div>
+            <div v-if="rowReasons(row.id).length" class="pc-row-red">未过原因：{{ rowReasons(row.id).join('；') }}</div>
+            <div v-if="editingRowId === row.id" class="pc-edit">
+              <Input v-model="editText" placeholder="只改这一行的文本" />
+              <div class="pc-actions">
+                <Button size="tool" variant="primary" :disabled="busy || !editText.trim()" @click="saveEdit(row.id)">保存</Button>
+                <Button size="tool" variant="ghost" :disabled="busy" @click="cancelEdit">取消</Button>
+              </div>
+            </div>
+            <div v-else class="pc-actions pc-row-actions">
+              <Button size="tool" variant="ghost" :disabled="busy" @click="startEdit(row)">改文本</Button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </template>
+    <div v-else class="pc-empty">控制台接口不可用（宿主 preload 未提供 planningControlState）。</div>
+  </Card>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import Badge from '../ui/Badge.vue'
+import Button from '../ui/Button.vue'
+import Card from '../ui/Card.vue'
+import Input from '../ui/Input.vue'
+
+const props = defineProps<{ project: string }>()
+const emit = defineEmits<{
+  (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
+  (e: 'active', value: boolean): void
+}>()
+
+const state = ref<any>(null)
+const loading = ref(false)
+const error = ref('')
+const notice = ref('')
+const busy = ref(false)
+const ledgerOpen = ref(false)
+const editingRowId = ref('')
+const editText = ref('')
+
+const api = () => (window as any).tegula
+
+const NEXT_LABELS: Record<string, string> = {
+  refresh_pack: '先刷新现状包',
+  plan_round: '等 DSH 查（下一规划回合）',
+  await_round: '回合进行中，等 DSH 提交',
+  ask_user: '需要你定一件事',
+  await_confirm: '可以确认',
+  export: '导出施工卡',
+  delivery: '回执待 DSH 处理',
+  blocked: '卡住了',
+}
+
+const BADGE_LABELS: Record<string, string> = {
+  refresh_pack: '需刷新',
+  plan_round: '等 DSH 查',
+  await_round: '回合中',
+  ask_user: '待你答',
+  await_confirm: '可确认',
+  export: '可导出',
+  delivery: '待回执',
+  blocked: '卡住了',
+}
+
+const NEXT_HINTS: Record<string, string> = {
+  refresh_pack: '现状包需要刷新：让 DSH 的规划会话开 pack 回合刷新现状包。',
+  plan_round: '可以继续规划：在 DSH 里用 /fangcun-plan <项目> 开下一回合。',
+  await_round: '回合进行中：等 DSH 提交本回合；没提交的回合不算数。',
+}
+
+const nextLabel = computed(() => NEXT_LABELS[String(state.value?.nextAction || '')] || String(state.value?.nextAction || '（未知）'))
+const badgeLabel = computed(() => BADGE_LABELS[String(state.value?.nextAction || '')] || nextLabel.value)
+const nextStepText = computed(() => '下一步：' + nextLabel.value)
+const nextHint = computed(() => NEXT_HINTS[String(state.value?.nextAction || '')] || '')
+const badgeVariant = computed(() => {
+  const a = String(state.value?.nextAction || '')
+  if (a === 'blocked') return 'revoked'
+  if (a === 'await_confirm' || a === 'export') return 'ok'
+  return 'neutral'
+})
+const rows = computed<any[]>(() => state.value?.session?.brief?.rows || [])
+const rowCount = computed(() => rows.value.length)
+
+function rowState(id: string): string {
+  const hit = (state.value?.rowStates || []).find((item: any) => String(item.id) === String(id))
+  return String(hit?.state || 'valid')
+}
+
+function rowReasons(id: string): string[] {
+  const hit = (state.value?.rowStates || []).find((item: any) => String(item.id) === String(id))
+  return Array.isArray(hit?.reasons) ? hit.reasons : []
+}
+
+function stateLabel(s: string): string {
+  if (s === 'valid') return '有效'
+  if (s === 'guess') return '还没核'
+  if (s === 'red') return '证据没过'
+  if (s === 'waiting' || s === 'open') return '等你答'
+  return s || '—'
+}
+
+function stateBadgeVariant(s: string): 'ok' | 'revoked' | 'merged' | 'neutral' {
+  if (s === 'valid') return 'ok'
+  if (s === 'red') return 'revoked'
+  return 'neutral'
+}
+
+function errText(r: any): string {
+  if (!r) return '没有收到回执'
+  const errors = Array.isArray(r.errors) ? r.errors : []
+  return errors.join('；') || String(r.error || '未知错误')
+}
+
+async function load(): Promise<void> {
+  const tg = api()
+  if (!tg || typeof tg.planningControlState !== 'function') {
+    state.value = null
+    error.value = ''
+    emit('active', false)
+    return
+  }
+  loading.value = true
+  error.value = ''
+  try {
+    const r = await tg.planningControlState(props.project)
+    if (!r || r.ok !== true) {
+      state.value = null
+      error.value = '读不到规划控制面：' + errText(r)
+      emit('active', false)
+    } else {
+      state.value = r
+      emit('active', r.exists === true)
+    }
+  } catch (e: any) {
+    state.value = null
+    error.value = '读不到规划控制面：' + String((e && e.message) || e)
+    emit('active', false)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function reload(): Promise<void> {
+  notice.value = ''
+  ledgerOpen.value = false
+  editingRowId.value = ''
+  await load()
+}
+
+async function confirm(): Promise<void> {
+  if (busy.value) return
+  const tg = api()
+  busy.value = true
+  notice.value = ''
+  try {
+    const r = await tg.planningControlConfirm(props.project)
+    if (!r || r.ok !== true) {
+      notice.value = '确认失败：' + errText(r)
+      emit('notify', notice.value, 'error')
+      return
+    }
+    let msg = '已确认'
+    if (r.nextAction === 'export' && typeof tg.planningControlExport === 'function') {
+      const e = await tg.planningControlExport(props.project)
+      if (e && e.ok === true) {
+        msg += '，已导出任务卡：' + ((e.taskIds || []).join('、') || '（没有卡号）')
+      } else {
+        msg += '；导出失败：' + errText(e)
+      }
+    }
+    notice.value = msg
+    emit('notify', msg, 'success')
+    await load()
+  } catch (e: any) {
+    notice.value = '确认失败：' + String((e && e.message) || e)
+    emit('notify', notice.value, 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function exportNow(): Promise<void> {
+  if (busy.value) return
+  const tg = api()
+  busy.value = true
+  notice.value = ''
+  try {
+    const r = await tg.planningControlExport(props.project)
+    if (!r || r.ok !== true) {
+      notice.value = '导出失败：' + errText(r)
+      emit('notify', notice.value, 'error')
+      return
+    }
+    notice.value = '已导出任务卡：' + ((r.taskIds || []).join('、') || '（没有卡号）') + (r.existed ? '（沿用上次导出的卡）' : '')
+    emit('notify', notice.value, 'success')
+    await load()
+  } catch (e: any) {
+    notice.value = '导出失败：' + String((e && e.message) || e)
+    emit('notify', notice.value, 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function resume(): Promise<void> {
+  if (busy.value) return
+  const tg = api()
+  busy.value = true
+  notice.value = ''
+  try {
+    const r = await tg.planningControlResume(props.project)
+    if (!r || r.ok !== true) {
+      notice.value = '恢复失败：' + errText(r)
+      emit('notify', notice.value, 'error')
+      return
+    }
+    notice.value = '已恢复规划会话'
+    emit('notify', notice.value, 'success')
+    await load()
+  } catch (e: any) {
+    notice.value = '恢复失败：' + String((e && e.message) || e)
+    emit('notify', notice.value, 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+function startEdit(row: any): void {
+  editingRowId.value = String(row.id)
+  editText.value = String(row.text || '')
+}
+
+function cancelEdit(): void {
+  editingRowId.value = ''
+  editText.value = ''
+}
+
+async function saveEdit(rowId: string): Promise<void> {
+  if (busy.value) return
+  const tg = api()
+  busy.value = true
+  notice.value = ''
+  try {
+    const r = await tg.planningControlEdit(props.project, { id: rowId, text: editText.value })
+    if (!r || r.ok !== true) {
+      notice.value = '改行失败：' + errText(r)
+      emit('notify', notice.value, 'error')
+      return
+    }
+    notice.value = '已改行：' + rowId
+    emit('notify', notice.value, 'success')
+    editingRowId.value = ''
+    editText.value = ''
+    await load()
+  } catch (e: any) {
+    notice.value = '改行失败：' + String((e && e.message) || e)
+    emit('notify', notice.value, 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(load)
+watch(() => props.project, () => { ledgerOpen.value = false; editingRowId.value = ''; notice.value = ''; void load() })
+</script>
+
+<style scoped>
+.pc-console {
+  padding: 12px;
+  margin: 0 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pc-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pc-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ui-foreground); }
+.pc-next { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pc-step { font-size: 13px; font-weight: 600; color: var(--ui-foreground); }
+.pc-meta { font-size: 12px; color: var(--ui-muted-foreground); }
+.pc-muted, .pc-empty { font-size: 13px; color: var(--ui-muted-foreground); }
+.pc-empty { line-height: 1.6; }
+.pc-error, .pc-row-red { font-size: 12px; color: var(--ui-destructive); }
+.pc-ok { font-size: 12px; color: var(--ui-success); }
+.pc-question, .pc-confirm, .pc-export, .pc-delivery {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-muted);
+}
+.pc-blocked { border-color: var(--ui-destructive); }
+.pc-q-row { font-size: 13px; line-height: 1.6; color: var(--ui-foreground); word-break: break-word; }
+.pc-hint { font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.pc-mono, .pc-hint code, .pc-empty code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.pc-mono {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+}
+.pc-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pc-top-actions { padding-top: 4px; }
+.pc-ledger { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ui-border); }
+.pc-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-card); }
+.pc-row.is-red { border-color: var(--ui-destructive); }
+.pc-row-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pc-row-id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--ui-foreground); }
+.pc-row-kind { font-size: 12px; color: var(--ui-muted-foreground); }
+.pc-row-text { font-size: 13px; line-height: 1.6; color: var(--ui-foreground); word-break: break-word; }
+.pc-row-sub { font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); word-break: break-word; }
+.pc-row-actions { padding-top: 4px; }
+.pc-edit { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+</style>

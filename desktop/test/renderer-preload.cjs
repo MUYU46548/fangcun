@@ -545,6 +545,47 @@ const nextId = (p) => `${p}-${Date.now()}-${(seq++).toString(36)}`
 
 const ok = (extra) => Object.assign({ ok: true }, extra || {})
 
+/** 规划控制面最小控制台夹具（2026-12-19）：规划页截图与交互断言用。 */
+function planningControlMockInit() {
+  if (!store.planningControl) {
+    store.planningControl = {
+      ok: true, exists: true, project: 'demo', file: 'task-data/规划会话/demo.json',
+      sessionState: 'active', nextAction: 'ask_user', round: null, briefRevision: 2,
+      canConfirm: false, openWants: 1, openGates: 0, pendingReceipt: false, blocking: 0,
+      selectedQuestion: { rowId: 'w-1', question: '先把哪一块做成可验收切片？', text: '先把哪一块做成可验收切片？' },
+      rowStates: [
+        { id: 'w-1', state: 'waiting', reasons: ['用户想要的还没有回答'], isOpenWant: true },
+        { id: 's-1', state: 'valid', reasons: [], isOpenWant: false },
+      ],
+      session: {
+        schema: 1, project: 'demo', id: 'planning-demo', state: 'active',
+        brief: {
+          revision: 2,
+          rows: [
+            { id: 'w-1', kind: 'want', text: '先把哪一块做成可验收切片？', question: '先把哪一块做成可验收切片？', evidence: [], dependsOn: [] },
+            { id: 's-1', kind: 'slice', text: '规划控制台能显示下一步', evidence: ['file:desktop/src/renderer/views/PlanningHomeView.vue#L1'], dependsOn: ['w-1'] },
+          ],
+        },
+        pack: { digest: 'sha256:fixture', path: 'task-data/现状包/demo.md' },
+        round: null, rounds: [], gates: [], lastReceipt: null, lastDelivery: null,
+        noProgressStreak: 0, blockedReason: '', commit: null,
+        createdAt: '2026-12-19T00:00:00.000Z', updatedAt: '2026-12-19T00:00:00.000Z',
+      },
+    }
+  }
+  return store.planningControl
+}
+
+function planningControlMockState(project) {
+  const pid = String(project || '')
+  // 只在截图模式里摆出“已有控制会话”的状态；普通渲染断言走真实旧规划页，不改变既有下一步断言。
+  const screenshotMode = typeof window !== 'undefined' && window.__FC_SHOT === true
+  if (!screenshotMode || pid !== 'demo') {
+    return { ok: true, exists: false, project: pid, file: 'task-data/规划会话/' + pid + '.json' }
+  }
+  return JSON.parse(JSON.stringify(planningControlMockInit()))
+}
+
 /** 已登记项目目录（夹具版）：与主进程 memoryProjectCatalog() 同形状（id + 显示名） */
 const MEMORY_PROJECT_CATALOG = [
   { id: 'dsh-fangcun', name: '方寸-DSH插件' },
@@ -3808,6 +3849,74 @@ contextBridge.exposeInMainWorld('tegula', {
       }
     }
     return { ok: true, items }
+  },
+  // 规划控制面 v0.2 最小控制台（2026-12-19）：demo 夹具让规划页能看见下一步 / 待答 / 账本。
+  planningControlState: (project) => {
+    rec('planningControlState', [String(project || '')])
+    return planningControlMockState(project)
+  },
+  planningControlEdit: (project, op) => {
+    const pid = String(project || '')
+    const s = planningControlMockState(pid)
+    if (!s.exists) return { ok: false, errors: ['还没有规划会话'] }
+    const row = (s.session.brief.rows || []).find((r) => String(r.id) === String(op && op.id || ''))
+    if (!row) return { ok: false, errors: ['规划账本没有这行：' + String(op && op.id || '')] }
+    if (op && op.text !== undefined) row.text = String(op.text)
+    s.briefRevision = Number(s.briefRevision || 1) + 1
+    s.session.brief.revision = s.briefRevision
+    store.planningControl = s
+    return { ok: true, errors: [], project: pid, file: s.file, nextAction: s.nextAction, session: s.session }
+  },
+  planningControlConfirm: (project) => {
+    const pid = String(project || '')
+    const s = planningControlMockState(pid)
+    if (!s.exists) return { ok: false, errors: ['还没有规划会话'] }
+    if (s.nextAction !== 'await_confirm' || !s.canConfirm) {
+      return {
+        ok: false,
+        errors: ['当前不能确认（下一步：' + String(s.nextAction || 'plan_round') + '）'],
+        project: pid, file: s.file, nextAction: s.nextAction, session: s.session,
+      }
+    }
+    s.session.state = 'committed'
+    s.sessionState = 'committed'
+    s.session.commit = { revision: s.briefRevision || 2, at: '2026-12-19T00:00:00.000Z', by: 'user' }
+    s.nextAction = 'export'
+    s.canConfirm = false
+    store.planningControl = s
+    return { ok: true, errors: [], project: pid, file: s.file, nextAction: 'export', session: s.session }
+  },
+  planningControlResume: (project) => {
+    const pid = String(project || '')
+    const s = planningControlMockState(pid)
+    if (!s.exists) return { ok: false, errors: ['还没有规划会话'] }
+    if (s.nextAction !== 'blocked') {
+      return { ok: false, errors: ['当前没有被阻断（下一步：' + String(s.nextAction || '') + '）'], project: pid, file: s.file, nextAction: s.nextAction, session: s.session }
+    }
+    s.session.state = 'active'
+    s.sessionState = 'active'
+    s.session.blockedReason = ''
+    s.nextAction = 'plan_round'
+    store.planningControl = s
+    return { ok: true, errors: [], project: pid, file: s.file, nextAction: 'plan_round', session: s.session }
+  },
+  planningControlExport: (project) => {
+    const pid = String(project || '')
+    const s = planningControlMockState(pid)
+    if (!s.exists) return { ok: false, errors: ['还没有规划会话'] }
+    if (s.nextAction !== 'export') {
+      return { ok: false, errors: ['当前下一步是 ' + String(s.nextAction || '') + '，不是 export'], project: pid, file: s.file, nextAction: s.nextAction, session: s.session }
+    }
+    const prior = s.session.lastExport
+    if (prior && Array.isArray(prior.taskIds) && prior.taskIds.length) {
+      return { ok: true, errors: [], project: pid, file: s.file, taskIds: prior.taskIds.slice(), rowIds: (prior.rowIds || []).slice(), existed: true, nextAction: 'export' }
+    }
+    const slices = (s.session.brief.rows || []).filter((r) => String(r.kind || '') === 'slice')
+    if (!slices.length) return { ok: false, errors: ['规划账本没有 slice 行，不能导出为空'], project: pid, file: s.file, nextAction: 'export', session: s.session }
+    const taskIds = slices.map((r) => 'task-fixture-' + String(r.id))
+    s.session.lastExport = { at: '2026-12-19T00:00:00.000Z', briefRevision: s.briefRevision || 2, taskIds, rowIds: slices.map((r) => String(r.id)) }
+    store.planningControl = s
+    return { ok: true, errors: [], project: pid, file: s.file, taskIds, rowIds: s.session.lastExport.rowIds, existed: false, nextAction: 'export' }
   },
   // S-01 IBIS 第一版（2026-12-13）：只读议题文件；夹具给 demo 两条议题（含嵌套）。
   ibisList: (project) => {

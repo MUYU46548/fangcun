@@ -51,7 +51,10 @@
         </div>
       </div>
 
-      <Callout class="plp-next" tone="primary" eyebrow="下一步" data-planning-next>
+      <!-- 规划控制面 v0.2 最小控制台（2026-12-19）：父页从这里塞入；headless 下顶部的“下一步”由它接管。 -->
+      <slot name="console" />
+
+      <Callout v-if="!headless || !hideNext" class="plp-next" tone="primary" eyebrow="下一步" data-planning-next>
         <template #title>{{ nextStep.title }}</template>
         {{ nextStep.why }}
         <template #actions>
@@ -1041,6 +1044,7 @@ const props = defineProps<{
   project?: string
   projectName?: string
   headless?: boolean
+  hideNext?: boolean
   projectInfo?: {
     repo?: string; note?: string; statusNow?: string; roadmap?: string
     taskCount?: number; activeTasks?: number; completedTasks?: number

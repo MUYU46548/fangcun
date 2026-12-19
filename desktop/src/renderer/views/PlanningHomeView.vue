@@ -32,31 +32,38 @@
 
     <div v-if="loading" class="ph-empty">正在读各项目的规划状态…</div>
     <div v-else-if="error" class="ph-empty ph-err">{{ error }}</div>
-    <PlanningView
-      v-else-if="selectedId"
-      :key="detailKey + ':' + selectedId"
-      :project="selectedId"
-      :project-name="selectedName"
-      :project-info="selectedInfo"
-      headless
-      @dispatch-plan="$emit('dispatch-plan', $event)"
-      @dispatch-decision="$emit('dispatch-decision', $event)"
-      @open-questions="$emit('open-questions', $event)"
-      @open-legacy-plan="$emit('open-legacy-plan', $event)"
-      @open-task="$emit('open-task', $event)"
-      @open-log="$emit('open-log', $event)"
-      @open-memory="$emit('open-memory', $event)"
-      @open-search="$emit('open-search', $event)"
-      @notify="onNotify"
-    />
+    <template v-else-if="selectedId">
+      <PlanningView
+        :key="detailKey + ':' + selectedId"
+        :project="selectedId"
+        :project-name="selectedName"
+        :project-info="selectedInfo"
+        headless
+        :hide-next="controlActive"
+        @dispatch-plan="$emit('dispatch-plan', $event)"
+        @dispatch-decision="$emit('dispatch-decision', $event)"
+        @open-questions="$emit('open-questions', $event)"
+        @open-legacy-plan="$emit('open-legacy-plan', $event)"
+        @open-task="$emit('open-task', $event)"
+        @open-log="$emit('open-log', $event)"
+        @open-memory="$emit('open-memory', $event)"
+        @open-search="$emit('open-search', $event)"
+        @notify="onNotify"
+      >
+        <template #console>
+          <PlanningControlConsole :project="selectedId" @notify="onNotify" @active="controlActive = $event" />
+        </template>
+      </PlanningView>
+    </template>
     <div v-else class="ph-empty">还没有登记项目。</div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
+import PlanningControlConsole from '../components/planning/PlanningControlConsole.vue'
 import PlanningView from './PlanningView.vue'
 
 interface ProjectBrief {
@@ -102,6 +109,7 @@ const summaries = ref<Record<string, Summary>>({})
 const loading = ref(false)
 const error = ref('')
 const detailKey = ref(0)
+const controlActive = ref(false)
 
 const selectedName = computed(() => {
   const p = props.projects.find((x) => x.id === selectedId.value)
@@ -179,6 +187,7 @@ async function reload(): Promise<void> {
 }
 
 onMounted(loadSummaries)
+watch(selectedId, () => { controlActive.value = false })
 </script>
 
 <style scoped>
