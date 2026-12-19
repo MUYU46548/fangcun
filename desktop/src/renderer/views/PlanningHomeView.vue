@@ -9,7 +9,7 @@
   <main id="board" class="ph-view" data-planning-home>
     <PageHeader
       title="规划"
-      description="选一个项目，看它走到哪一步、下一步点哪。出题、写作与落决定由 DSH 里的 agent 做；这里只发派单、看结果。"
+      description="选一个项目，在“规划控制台”选全项目规划或定向规划；回答、确认、导出都点按钮。旧规划文档只读归档。"
     >
       <Button size="tool" variant="ghost" :disabled="loading" @click="reload">刷新</Button>
     </PageHeader>
@@ -96,7 +96,7 @@ const emit = defineEmits<{
     focus?: string; decision?: string; better?: string
   }): void
   (e: 'dispatch-decision', p: { id: string; name?: string; decisionId: string; decisionTitle: string }): void
-  (e: 'control-start', p: { id: string; name?: string; resume?: boolean; focus?: string }): void
+  (e: 'control-start', p: { id: string; name?: string; resume?: boolean; mode?: 'targeted' | 'full'; focus?: string }): void
   (e: 'open-questions', deck?: string): void
   (e: 'open-legacy-plan', id: string): void
   (e: 'open-task', id: string): void
@@ -157,12 +157,13 @@ function onNotify(msg: string, kind?: 'success' | 'error' | 'info'): void {
   emit('notify', msg, kind)
 }
 
-function onControlStart(payload: { resume?: boolean; focus?: string }): void {
+function onControlStart(payload: { resume?: boolean; mode?: 'targeted' | 'full'; focus?: string }): void {
   if (!selectedId.value) return
   emit('control-start', {
     id: selectedId.value,
     name: selectedName.value,
     resume: payload?.resume === true,
+    mode: payload?.mode === 'targeted' ? 'targeted' : 'full',
     focus: String(payload?.focus || ''),
   })
 }

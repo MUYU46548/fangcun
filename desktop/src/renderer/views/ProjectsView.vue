@@ -399,7 +399,7 @@
               <!-- 做规划（2026-11-17 · 暮雨定案：「以后可以直接在 DSH 里派活做规划」）。
                    2026-11-26：改成先开弹窗选「定向 / 全项目」——定向落「规划备忘」，
                    全项目没澄清卷时先出卷、有卷则逐格提成阶段卡。不再一点就发全量。 -->
-              <Button class="oact" variant="ghost" size="tool" data-cost @click.stop="ctl.openPlanDialog(ctl.pvCurrent)"
+              <Button class="oact plp-legacy-plan-entry" variant="ghost" size="tool" data-cost @click.stop="ctl.openPlanDialog(ctl.pvCurrent)"
                       :disabled="!ctl.dispatchEnabled || ctl.dispatchCoolLeft(ctl.pvCurrent) > 0 || ctl.dispatchSendingNow(ctl.pvCurrent)"
           :title="ctl.dispatchEnabled ? '与规划页同一个弹窗，默认只出题：先让模型补题、你复核后再出问卷；生成规划文档在弹窗里选。会开 DSH 会话，可能产生真实费用' : ctl.dispatchDisabledHint()">{{ ctl.dispatchButtonText(ctl.pvCurrent, '让 DSH 做规划…') }}</Button>
               <!-- 不做“打开工作目录”——主进程没有"打开任意路径"的通道，也刻意不暴露。

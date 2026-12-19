@@ -559,6 +559,7 @@ function planningControlMockInit() {
       ],
       session: {
         schema: 1, project: 'demo', id: 'planning-demo', state: 'active',
+        planningMode: 'full', planningFocus: '',
         brief: {
           revision: 2,
           rows: [

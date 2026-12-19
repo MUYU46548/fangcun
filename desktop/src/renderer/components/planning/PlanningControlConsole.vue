@@ -12,6 +12,9 @@
         <Badge v-if="state && state.ok && state.exists" :variant="badgeVariant" data-planning-control-state>
           {{ badgeLabel }}
         </Badge>
+        <Badge v-if="state && state.ok && state.exists" variant="neutral" data-planning-control-mode>
+          {{ sessionScopeLabel }}
+        </Badge>
       </div>
       <Button size="tool" variant="ghost" :disabled="loading" @click="reload">刷新</Button>
     </div>
@@ -19,19 +22,30 @@
     <div v-if="loading && !state" class="pc-muted">正在读规划控制面…</div>
     <div v-else-if="error" class="pc-error">{{ error }}</div>
     <template v-else-if="state && state.ok">
-      <div v-if="!state.exists" class="pc-empty">
-        还没有规划会话。
-      </div>
       <div v-if="!state.exists" class="pc-start" data-planning-control-start-block>
-        <p class="pc-empty">点“开始规划”，方寸会在 DSH 里开一个规划会话并开第一回合；你只需要在这里点按钮，不用记任何命令。</p>
+        <p class="pc-empty">还没有规划会话。先选规划范围，再点“开始规划”：方寸会在 DSH 里开一个规划会话并开第一回合；你只需要在这里点按钮，不用记任何命令。</p>
+        <div class="pc-mode" data-planning-control-mode-picker>
+          <Segmented v-model="planMode" :items="PLAN_MODES" />
+          <Input v-if="planMode === 'targeted'" v-model="planFocus" data-planning-control-focus
+            placeholder="只规划哪一块？例如：只规划记忆系统" />
+          <span class="pc-hint">{{ planMode === 'targeted'
+            ? '定向规划：只规划你写的这一块；产物仍是施工任务卡。'
+            : '全项目规划：覆盖整个项目的未结范围；产物仍是施工任务卡。' }}</span>
+        </div>
         <div class="pc-actions">
-          <Button size="tool" variant="primary" data-planning-control-start :disabled="busy" @click="startPlanning">开始规划</Button>
+          <Button size="tool" variant="primary" data-planning-control-start
+            :disabled="busy || (planMode === 'targeted' && !planFocus.trim())" @click="startPlanning">开始规划</Button>
         </div>
       </div>
       <template v-else>
         <div class="pc-next" data-planning-control-next>
           <span class="pc-step">{{ nextStepText }}</span>
-          <span class="pc-meta">账本修订 {{ state.briefRevision ?? '?' }} · {{ rowCount }} 行</span>
+          <span class="pc-meta">
+            账本修订 {{ state.briefRevision ?? '?' }} · {{ rowCount }} 行
+            <template v-if="state.session?.planningMode === 'targeted' && state.session?.planningFocus">
+              · 范围：{{ state.session.planningFocus }}
+            </template>
+          </span>
         </div>
 
         <div v-if="state.nextAction === 'ask_user' && state.selectedQuestion" class="pc-question" data-planning-control-question>
@@ -160,12 +174,13 @@ import Badge from '../ui/Badge.vue'
 import Button from '../ui/Button.vue'
 import Card from '../ui/Card.vue'
 import Input from '../ui/Input.vue'
+import Segmented from '../ui/Segmented.vue'
 
 const props = defineProps<{ project: string }>()
 const emit = defineEmits<{
   (e: 'notify', msg: string, kind?: 'success' | 'error' | 'info'): void
   (e: 'active', value: boolean): void
-  (e: 'start', payload: { resume: boolean; focus?: string }): void
+  (e: 'start', payload: { resume: boolean; mode?: 'targeted' | 'full'; focus?: string }): void
 }>()
 
 const state = ref<any>(null)
@@ -177,6 +192,12 @@ const ledgerOpen = ref(false)
 const editingRowId = ref('')
 const editText = ref('')
 const answerText = ref('')
+const planMode = ref<'targeted' | 'full'>('full')
+const planFocus = ref('')
+const PLAN_MODES = [
+  { id: 'full', label: '全项目规划' },
+  { id: 'targeted', label: '定向规划' },
+]
 
 const api = () => (window as any).tegula
 
@@ -224,6 +245,7 @@ const badgeVariant = computed(() => {
 })
 const rows = computed<any[]>(() => state.value?.session?.brief?.rows || [])
 const rowCount = computed(() => rows.value.length)
+const sessionScopeLabel = computed(() => state.value?.session?.planningMode === 'targeted' ? '定向规划' : '全项目规划')
 const CONTINUE_ACTIONS = new Set(['refresh_pack', 'plan_round', 'gate_round', 'delivery'])
 const needsContinue = computed(() => CONTINUE_ACTIONS.has(String(state.value?.nextAction || '')))
 
@@ -373,8 +395,10 @@ async function resume(): Promise<void> {
 
 function startPlanning(): void {
   if (busy.value) return
+  const focus = planMode.value === 'targeted' ? planFocus.value.trim() : ''
+  if (planMode.value === 'targeted' && !focus) return
   notice.value = ''
-  emit('start', { resume: false })
+  emit('start', { resume: false, mode: planMode.value, focus })
 }
 
 async function submitAnswer(): Promise<void> {
@@ -525,7 +549,7 @@ watch(() => props.project, () => {
   border-radius: 8px;
   background: var(--ui-muted);
 }
-.pc-start, .pc-answer, .pc-continue {
+.pc-start, .pc-answer, .pc-continue, .pc-mode {
   display: flex;
   flex-direction: column;
   gap: 8px;

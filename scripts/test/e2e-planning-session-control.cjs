@@ -44,6 +44,8 @@ fs.writeFileSync(path.join(PACK_DIR, 'demo.md'), '# 现状包 · demo\n\n> 生�
 fs.writeFileSync(path.join(PACK_DIR, 'question.md'), '# 现状包 · question\n\n> 生成于 2026-12-18 14:00\n\n- 还有一个想要没答\n', 'utf8')
 fs.writeFileSync(path.join(PACK_DIR, 'mismatch.md'), '# 现状包 · mismatch\n\n> 生成于 2026-12-18 14:00\n\n- 用来验基准版本过期\n', 'utf8')
 fs.writeFileSync(path.join(PACK_DIR, 'resume.md'), '# 现状包 · resume\n\n> 生成于 2026-12-18 14:00\n\n- 用来验 blocked 恢复\n', 'utf8')
+fs.writeFileSync(path.join(PACK_DIR, 'mode-t.md'), '# 现状包 · mode-t\n\n> 生成于 2026-12-19 17:00\n\n- 用来验定向双模式\n', 'utf8')
+fs.writeFileSync(path.join(PACK_DIR, 'mode-f.md'), '# 现状包 · mode-f\n\n> 生成于 2026-12-19 17:00\n\n- 用来验全项目双模式\n', 'utf8')
 // 证据口真核验（卡 e4b89f30）：这些相对路径必须真的存在
 for (const name of ['demo', 'question', 'mismatch', 'resume']) {
   fs.writeFileSync(path.join(TMP, name + '.md'), '# ' + name + '\n\nline one\nline two\n', 'utf8')
@@ -282,6 +284,31 @@ try {
   check('⑫c 同一项目只保留最新一份继续信号（连点不排队开两个回合）',
     wr2.ok === true && wfiles2.length === 1 && /resume: 0/.test(wraw2))
   check('⑫d 缺项目 id 明确报错（不编文件）', wake.writePlanningControlWake('', {}).ok === false)
+
+  // 2026-12-19（用户：旧双模式保留、只换旧产物）：模式写进 PlanningSession，后续回合保留；旧产物不再产出
+  {
+    const mt = call(tools, 'planning_round_open', { project: 'mode-t', mode: 'targeted', focus: '只做按钮' })
+    check('⑬ 定向规划：mode=targeted + focus 写进会话与回合（产出走新控制面）',
+      mt.json && mt.json.ok === true && mt.json.opened === true
+        && mt.json.round && mt.json.round.focus === '只做按钮'
+        && mt.json.session && mt.json.session.planningMode === 'targeted'
+        && mt.json.session.planningFocus === '只做按钮',
+      mt.raw.slice(0, 320))
+    const mtDisk = JSON.parse(fs.readFileSync(path.join(SESSION_DIR, 'mode-t.json'), 'utf8'))
+    check('⑬b 模式落在磁盘会话上（不是只存在内存/某一回合）',
+      mtDisk.planningMode === 'targeted' && mtDisk.planningFocus === '只做按钮')
+    const mtNoFocus = call(tools, 'planning_round_open', { project: 'mode-t2', mode: 'targeted' })
+    check('⑬c 定向规划缺 focus 明确拒绝（不拿空范围冒充定向）',
+      mtNoFocus.json && mtNoFocus.json.ok === false && /定向规划/.test(String(mtNoFocus.json.error || '')))
+
+    const mf = call(tools, 'planning_round_open', { project: 'mode-f', mode: 'full', focus: '不该保留的焦点' })
+    check('⑭ 全项目规划：mode=full 写进会话、不带 focus（全项目不靠焦点冒充）',
+      mf.json && mf.json.ok === true && mf.json.opened === true
+        && mf.json.session && mf.json.session.planningMode === 'full'
+        && !mf.json.session.planningFocus
+        && mf.json.round && !mf.json.round.focus,
+      mf.raw.slice(0, 320))
+  }
 } catch (error) {
   fail++
   failures.push('exception: ' + (error && error.stack || error))

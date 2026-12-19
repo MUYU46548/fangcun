@@ -8345,6 +8345,29 @@
         await waitFor(() => !!$('[data-planning-control-start]'), 3000, '开始规划按钮')
           && !/\/fangcun-plan/.test(String((ctl() || {}).textContent || '')),
         String((ctl() || {}).textContent || '').slice(0, 140))
+      {
+        const picker = $('[data-planning-control-mode-picker]')
+        const modeBtns = picker ? [...picker.querySelectorAll('button')] : []
+        check('★★ 开始规划保留旧双模式：全项目规划 / 定向规划两个按钮',
+          !!picker && modeBtns.some((b) => (b.textContent || '').indexOf('全项目规划') >= 0)
+            && modeBtns.some((b) => (b.textContent || '').indexOf('定向规划') >= 0),
+          modeBtns.map((b) => (b.textContent || '').trim() + ':' + b.getAttribute('aria-pressed')).join(' | '))
+        const targetBtn = modeBtns.find((b) => (b.textContent || '').indexOf('定向规划') >= 0)
+        if (targetBtn) { targetBtn.click(); await sleep(180) }
+        const focusInput = $('[data-planning-control-focus]')
+        const startBtn = $('[data-planning-control-start]')
+        check('★★ 选“定向规划”出现范围输入；范围为空时开始按钮禁用',
+          !!focusInput && !!startBtn && startBtn.disabled,
+          'focus=' + !!focusInput + ' disabled=' + (startBtn ? startBtn.disabled : 'no btn'))
+        if (focusInput) {
+          focusInput.value = '只做规划页按钮'
+          focusInput.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        await sleep(150)
+        const startBtn2 = $('[data-planning-control-start]')
+        check('★ 填了定向范围后“开始规划”可点（定向规划必须带范围）',
+          !!startBtn2 && !startBtn2.disabled)
+      }
       window.__fcTest.setPlanningControlMode('ask_user')
       await forceReloadDemo()
       check('★★ 待答时控制台有输入框 + “提交回答”按钮（不需要记 /fangcun-plan-answer）',

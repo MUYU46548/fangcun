@@ -5023,7 +5023,7 @@ async function dispatchToDsh(
  * 保留 DSH 做规划对话入口：按钮只走现有派单通道，正文带 `fc-plan mode: control`，
  * 插件认出后按方寸当前状态开规划会话第一回合；费用确认/总闸/冷却仍走 dispatchToDsh。
  */
-async function dispatchPlanningControl(p: { id: string; name?: string; resume?: boolean; focus?: string }): Promise<void> {
+async function dispatchPlanningControl(p: { id: string; name?: string; resume?: boolean; mode?: 'targeted' | 'full'; focus?: string }): Promise<void> {
   if (!p?.id) return
   const pid = String(p.id)
   if (p.resume) {
@@ -5040,11 +5040,17 @@ async function dispatchPlanningControl(p: { id: string; name?: string; resume?: 
     showToast('已让 DSH 继续规划；完成后这里会自动刷新', 'success')
     return
   }
-  const focus = String(p.focus || '').replace(/\r?\n/g, ' ').trim()
+  const mode = p.mode === 'targeted' ? 'targeted' : 'full'
+  const focus = mode === 'targeted' ? String(p.focus || '').replace(/\r?\n/g, ' ').trim() : ''
+  if (mode === 'targeted' && !focus) {
+    showToast('定向规划需要写清只规划哪一块', 'error')
+    return
+  }
   const marker = [
     '<!-- fc-plan v1',
     'mode: control',
     'resume: 0',
+    `planMode: ${mode}`,
     `focus: ${focus}`,
     '-->',
     '',

@@ -216,6 +216,10 @@ export interface PlanningSession {
   project: string
   id: string
   state: PlanningSessionState
+  /** 规划范围双模式（2026-12-19 用户拍板保留旧双模式）：全项目 / 定向 */
+  planningMode?: 'targeted' | 'full'
+  /** 定向规划的范围说明（全项目为空） */
+  planningFocus?: string
   brief: {
     revision: number
     rows: BriefRow[]
@@ -293,6 +297,8 @@ export interface CreatePlanningSessionInput {
   project: string
   pack?: PlanningPack | null
   rows?: PlanningSeedRow[]
+  planningMode?: 'targeted' | 'full'
+  planningFocus?: string
   at?: string
 }
 
@@ -495,6 +501,8 @@ export function createPlanningSession(input: CreatePlanningSessionInput): Planni
     project: String(input.project),
     id: String(input.id),
     state: 'active',
+    ...(input.planningMode ? { planningMode: input.planningMode } : {}),
+    ...(input.planningFocus ? { planningFocus: String(input.planningFocus) } : {}),
     brief: { revision: 1, rows },
     pack: input.pack ? normalizePack(input.pack) : null,
     round: null,

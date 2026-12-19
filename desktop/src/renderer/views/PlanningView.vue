@@ -31,7 +31,7 @@
             <span v-if="infoNote" class="plp-project-note">{{ infoNote }}</span>
           </div>
           <div class="plp-actions">
-            <Button v-if="!legacyReadOnly" size="tool" variant="primary" :disabled="!project || dispatching" @click="askDsh">
+            <Button v-if="!legacyReadOnly" class="plp-legacy-plan-entry" size="tool" variant="primary" :disabled="!project || dispatching" @click="askDsh">
               {{ dispatching ? '打开中…' : '让 DSH 做规划…' }}
             </Button>
             <Button size="tool" variant="outline" :disabled="!overview?.pack?.exists" @click="openPack">看现状包</Button>
@@ -439,6 +439,13 @@
           <div v-if="overview.soft.error" class="plp-soft-err">模型题读不了：{{ overview.soft.error }}</div>
           <div class="plp-note">批准后才允许执行；规划是文档，不是阶段卡，也不是任务卡。</div>
         </Card>
+        <Card class="plp-card plp-plan-retired" data-planning-plan-retired>
+          <div class="plp-card-h">旧规划文档已停用</div>
+          <div class="plp-line plp-muted">
+            旧“生成规划文档 / 阶段卡 / 规划备忘”不再作为规划产物。请用上方“规划控制台”：选“全项目规划”或“定向规划”，
+            确认后由方寸导出施工任务卡。
+          </div>
+        </Card>
 
         <!-- 资源日历（2026-12-15 · 用户拍板新建）：规划不能假装知道谁有空。 -->
         <Card class="plp-card plp-res" data-planning-resource-calendar>
@@ -824,7 +831,7 @@
                 <Button size="tool" variant="ghost" class="plp-dec-go" @click="emit('open-legacy-plan', String(project || ''))">打开 →</Button>
               </div>
             </div>
-            <div class="plp-note">方寸只读这些文件；按钮只派活给 DSH，不自己调模型。</div>
+            <div class="plp-note">方寸只读这些文件；规划对话由 DSH 会话完成，方寸不自己调模型。</div>
           </Card>
         </div>
       </div>
@@ -833,7 +840,7 @@
         <Button size="tool" variant="ghost" @click="openFile(overview.paths.decisions)">打开决定.md</Button>
         <Button size="tool" variant="ghost" @click="openFile(overview.paths.exclusions)">打开已排除.md</Button>
         <Button size="tool" variant="ghost" @click="emit('open-legacy-plan', String(project || ''))">旧作战计划（归档）</Button>
-        <span class="plp-muted">按钮只派活给 DSH；方寸不自己调模型，也不产阶段卡。</span>
+        <span class="plp-muted">规划对话由 DSH 会话完成；方寸不自己调模型，产物由控制台导出施工任务卡。</span>
       </div>
 
       <!-- 2026-12-16（用户：批准无确认、看不到全文、批准后无撤回）：规划是文档，先读全文再确认；批准后留在全文里并可撤回。 -->

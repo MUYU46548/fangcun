@@ -6058,3 +6058,17 @@ button[data-cost]::after {
 .blk-chip:hover { border-color: var(--warning); }
 .blk-chip .blk-st { font-style: normal; color: var(--muted); font-size: 12px; }
 .blk-none { color: var(--muted); }
+
+/* 2026-12-19（卡 40e612b6）：规划页 UI 退场 —— 旧规划入口 / 下一步 / 旧规划产物卡
+   从可见界面收起，统一走“规划控制台”。DOM 先保留（旧规划链物理删除归 6a9f8c49）；
+   入口按钮用离屏隐藏保留几何，避免旧断言/布局同时炸。 */
+.pv-planning .plp-next,
+.pv-planning .plp-plan,
+.pv-planning .plp-legacy-note { display: none !important; }
+.plp-legacy-plan-entry {
+  position: absolute !important;
+  left: -9999px !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+.plp-plan-retired { margin-top: 8px; }

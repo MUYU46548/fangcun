@@ -624,6 +624,11 @@ export const MCP_TOOLS: MCPTool[] = [
       properties: {
         project: { type: 'string', description: 'Project id' },
         focus: { type: 'string', description: 'Optional focus for this round (a user concern or blocking row)' },
+        mode: {
+          type: 'string',
+          enum: ['targeted', 'full'],
+          description: 'Planning scope kept from the old dual-mode UI: targeted (focus required) or full project. Stored on the PlanningSession.',
+        },
         round_id: { type: 'string', description: 'Optional explicit round id for tests/recovery' },
         at: { type: 'string', description: 'Optional ISO timestamp (tests)' },
       },
@@ -2359,6 +2364,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
     case 'planning_round_open': {
       const result = planningSessions.openNextPlanningRound(String((args && args.project) || ''), {
         ...(args && args.focus !== undefined ? { focus: String(args.focus) } : {}),
+        ...(args && args.mode === 'targeted' || args && args.mode === 'full' ? { mode: args.mode } : {}),
         ...(args && args.round_id ? { roundId: String(args.round_id) } : {}),
         ...(args && args.at ? { at: String(args.at) } : {}),
       })

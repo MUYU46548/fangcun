@@ -351,6 +351,8 @@ export interface OpenPlanningRoundResult {
 export interface OpenPlanningRoundOptions {
   /** 这一轮只想先解决什么（用户关注点/阻塞行/门禁题） */
   focus?: string
+  /** 2026-12-19：用户拍板保留旧双模式 —— 定向 / 全项目；首次开会话时写进 PlanningSession，后续回合保留 */
+  mode?: 'targeted' | 'full'
   /** 不传就生成唯一 id；测试与插件可以指定。 */
   roundId?: string
   at?: string
@@ -370,13 +372,39 @@ export function openNextPlanningRound(
 ): OpenPlanningRoundResult {
   const pid = String(project || '').trim()
   if (!pid) return { ok: false, opened: false, project: '', file: '', error: 'project 必填（方寸项目 id）' }
+  const reqMode = opts.mode === 'targeted' ? 'targeted' : opts.mode === 'full' ? 'full' : undefined
+  const reqFocus = String(opts.focus || '').trim()
+  if (reqMode === 'targeted' && !reqFocus) {
+    return { ok: false, opened: false, project: pid, file: '', error: '定向规划需要写清只规划哪一块（focus 必填）' }
+  }
   const ensured = ensurePlanningControlSession(pid, opts.at)
   if (!ensured.ok || !ensured.session) {
     return { ok: false, opened: false, project: pid, file: ensured.file || '', error: ensured.error || '建不了规划会话' }
   }
   let session = ensured.session
-  let evalContext = evidenceContextFor(pid, session, [], context)
   let file = ensured.file
+  // 双模式写在会话上，而不是只写在某一回合的 focus 上：后续回答 / 门禁 / delivery 回合都还知道这是定向还是全项目。
+  let scopeChanged = false
+  if (reqMode && (session.planningMode !== reqMode
+    || (reqMode === 'targeted' && String(session.planningFocus || '') !== reqFocus))) {
+    session = {
+      ...session,
+      planningMode: reqMode,
+      planningFocus: reqMode === 'targeted' ? reqFocus : '',
+    }
+    scopeChanged = true
+  }
+  if (scopeChanged) {
+    try {
+      file = writePlanningControlSession(pid, session)
+    } catch (e: any) {
+      return {
+        ok: false, opened: false, project: pid, file: ensured.file,
+        error: '规划模式落盘失败：' + String((e && e.message) || e),
+      }
+    }
+  }
+  let evalContext = evidenceContextFor(pid, session, [], context)
   const gated = applyAutoRowGates(session, evalContext, opts.at ? String(opts.at) : undefined)
   if (gated !== session) {
     session = gated
@@ -416,10 +444,13 @@ export function openNextPlanningRound(
   }
   const rid = String(opts.roundId || '').trim()
     || `round-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  const effectiveFocus = reqMode === 'full'
+    ? ''
+    : (reqFocus || (session.planningMode === 'targeted' ? String(session.planningFocus || '').trim() : ''))
   const outcome = openPlanningRound(session, {
     id: rid,
     kind: openKind,
-    ...(opts.focus ? { focus: String(opts.focus) } : {}),
+    ...(effectiveFocus ? { focus: effectiveFocus } : {}),
     ...(opts.at ? { at: String(opts.at) } : {}),
   }, evalContext)
   if (!outcome.ok) {
