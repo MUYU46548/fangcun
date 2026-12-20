@@ -66,9 +66,10 @@ const ALLOW_CALL_FN = new Map([
   // 于是 12-06 之后新增的几个**用户点击**入口全被判成“无人点击的派单”——这条守卫一直红着，
   // 却没人看（红守卫 = 没有守卫）。补进来，但每个名字都配一条模板接线断言（见下面 ③），
   // 不是“写个名字就放行”：名字不在模板上点击出现，照样红。
-  ['dispatchNewPlanning', '规划页“让 DSH 出题”：@dispatch-plan'],
-  ['dispatchPlanningControl', '规划控制台“开始规划”：@control-start（用户只点按钮）'],
-  ['dispatchDecision', '规划页“执行决定”：@dispatch-decision'],
+  // 2026-12-19（卡 40e612b6 续作）：旧规划页入口桥 `dispatchNewPlanning` / `dispatchDecision`
+  // 已随规划页真正重做从 App 与模板移除，不再进白名单。
+  ['dispatchPlanningChat', '规划页“让 DSH 做规划”：@plan-chat（用户只点按钮）'],
+  ['dispatchPlanningDecision', '规划页决定“执行”：@execute-decision（用户只点按钮，过费用确认）'],
   ['continuePlanFromDeck', '已批准问卷“继续上次规划”：@continue-plan'],
   ['dispatchTaskToDsh', '阻塞页“派单”：@dispatch-task'],
   ['dispatchStage', '作战计划阶段“派单”：ProjectsView @dispatch-stage="ctl.dispatchStage"'],
@@ -167,9 +168,8 @@ check('静态守卫 · 没有任何"无人点击"的派单调用点', badSites.l
 {
   const appSrc = fs.readFileSync(path.join(RENDERER, 'App.vue'), 'utf8')
   const wiring = [
-    ['dispatchNewPlanning', /@dispatch-plan="dispatchNewPlanning"/],
-    ['dispatchPlanningControl', /@control-start="dispatchPlanningControl"/],
-    ['dispatchDecision', /@dispatch-decision="dispatchDecision"/],
+    ['dispatchPlanningChat', /@plan-chat="dispatchPlanningChat"/],
+    ['dispatchPlanningDecision', /@execute-decision="dispatchPlanningDecision"/],
     ['continuePlanFromDeck', /@continue-plan="continuePlanFromDeck"/],
     ['dispatchTaskToDsh', /@dispatch-task="dispatchTaskToDsh"/],
   ]

@@ -489,6 +489,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 新规划总览（2026-12-11）：现状包 / 问卷 / 决定 / 已排除，只读 */
   planningOverview: (project: string) => ipcRenderer.invoke('planning:overview', project),
   planningOverviewAll: (projects: string[]) => ipcRenderer.invoke('planning:overviewAll', projects),
+  /** 新规划页活器官读口（2026-12-20）：判定器 / 资源日历 / 验收 / 模板配置 / 待验收卡 / 绿色决定 */
+  planningOrgans: (project: string) => ipcRenderer.invoke('planning:organs', project),
   /** S-01 IBIS（2026-12-13）：只读议题文件，列表展示；第一版不做图。 */
   ibisList: (project: string) => ipcRenderer.invoke('ibis:list', project),
   /** S-03 模板（2026-12-13）：套用到 task-data/模板/<项目>/<模板>.md；已存在不覆盖。 */
@@ -516,6 +518,7 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 资源日历（2026-12-15）：只落空骨架；成员 / 可用时间由用户填。 */
   resourceCalendarCreate: (project: string) => ipcRenderer.invoke('planning:resourceCalendarCreate', project),
   /** 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 / 加问题 / 改问题状态。 */
+  requirementsRead: (project: string) => ipcRenderer.invoke('requirements:read', project),
   requirementsSave: (project: string, patch: any) => ipcRenderer.invoke('requirements:save', project, patch),
   requirementsAddQuestion: (project: string, input: any) => ipcRenderer.invoke('requirements:addQuestion', project, input),
   requirementsSetQuestionStatus: (project: string, id: string, status: string) =>
@@ -523,6 +526,9 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。 */
   acceptanceSetVerdict: (project: string, sliceId: string, verdict: string, evidence: string) =>
     ipcRenderer.invoke('acceptance:setVerdict', project, sliceId, verdict, evidence),
+  /** 任务卡验收（2026-12-20）：待验收卡 / 当前施工卡点好 / 不好 + 证据（不碰旧规划切片） */
+  acceptanceSetCardVerdict: (project: string, cardId: string, verdict: string, evidence: string) =>
+    ipcRenderer.invoke('acceptance:setCardVerdict', project, cardId, verdict, evidence),
 
   // Launchpad
   policyGet: (projectId: string) => ipcRenderer.invoke('policy:get', projectId),

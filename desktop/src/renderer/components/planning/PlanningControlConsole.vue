@@ -16,14 +16,13 @@
           {{ sessionScopeLabel }}
         </Badge>
       </div>
-      <Button size="tool" variant="ghost" :disabled="loading" @click="reload">刷新</Button>
     </div>
 
-    <div v-if="loading && !state" class="pc-muted">正在读规划控制面…</div>
+    <div v-if="loading && !state" class="pc-muted">正在读规划控制台…</div>
     <div v-else-if="error" class="pc-error">{{ error }}</div>
     <template v-else-if="state && state.ok">
       <div v-if="!state.exists" class="pc-start" data-planning-control-start-block>
-        <p class="pc-empty">还没有规划会话。先选规划范围，再点“开始规划”：方寸会在 DSH 里开一个规划会话并开第一回合；你只需要在这里点按钮，不用记任何命令。</p>
+        <p class="pc-empty">还没有规划会话。先选规划范围，再点“开始规划”：方寸会在 DSH 里开一个规划会话并开始第一回合。</p>
         <div class="pc-mode" data-planning-control-mode-picker>
           <Segmented v-model="planMode" :items="PLAN_MODES" />
           <Input v-if="planMode === 'targeted'" v-model="planFocus" data-planning-control-focus
@@ -66,7 +65,7 @@
               <Button size="tool" variant="primary" data-planning-control-answer
                 :disabled="busy || !answerText.trim()" @click="submitAnswer">提交回答</Button>
               <span class="pc-hint">
-                提交后这里会继续显示下一步；对话与推理由 DSH 在后台接续，不需要去敲命令。
+                提交后 DSH 会在后台接着推演；这里会自动刷新下一步。
                 <template v-if="(state.openWants || 0) > 1">（还有 {{ (state.openWants || 0) - 1 }} 个问题排队）</template>
               </span>
             </div>
@@ -164,7 +163,7 @@
         </div>
       </template>
     </template>
-    <div v-else class="pc-empty">控制台接口不可用（宿主 preload 未提供 planningControlState）。</div>
+    <div v-else class="pc-empty">读不到规划控制台：这个版本的方寸没有控制台接口（planningControlState），请更新后再试。</div>
   </Card>
 </template>
 
@@ -306,13 +305,6 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false
   }
-}
-
-async function reload(): Promise<void> {
-  notice.value = ''
-  ledgerOpen.value = false
-  editingRowId.value = ''
-  await load()
 }
 
 async function confirm(): Promise<void> {
@@ -534,9 +526,9 @@ watch(() => props.project, () => {
 .pc-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pc-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ui-foreground); }
 .pc-next { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.pc-step { font-size: 13px; font-weight: 600; color: var(--ui-foreground); }
+.pc-step { font-size: 14px; font-weight: 600; color: var(--ui-foreground); }
 .pc-meta { font-size: 12px; color: var(--ui-muted-foreground); }
-.pc-muted, .pc-empty { font-size: 13px; color: var(--ui-muted-foreground); }
+.pc-muted, .pc-empty { font-size: 14px; color: var(--ui-muted-foreground); }
 .pc-empty { line-height: 1.6; }
 .pc-error, .pc-row-red { font-size: 12px; color: var(--ui-destructive); }
 .pc-ok { font-size: 12px; color: var(--ui-success); }
@@ -554,6 +546,7 @@ watch(() => props.project, () => {
   flex-direction: column;
   gap: 8px;
 }
+.pc-mode { align-items: flex-start; }
 .pc-start { padding: 12px; border: 1px dashed var(--ui-border); border-radius: 8px; }
 .pc-start p { margin: 0; }
 .pc-answer-input {
@@ -566,13 +559,13 @@ watch(() => props.project, () => {
   background: var(--ui-card);
   color: var(--ui-foreground);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   resize: vertical;
 }
 .pc-answer-input:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 1px; }
 .pc-blocked { border-color: var(--ui-destructive); }
-.pc-q-row { font-size: 13px; line-height: 1.6; color: var(--ui-foreground); word-break: break-word; }
+.pc-q-row { font-size: 14px; line-height: 1.6; color: var(--ui-foreground); word-break: break-word; }
 .pc-hint { font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }
 .pc-mono, .pc-hint code, .pc-empty code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -594,7 +587,7 @@ watch(() => props.project, () => {
 .pc-row-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pc-row-id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--ui-foreground); }
 .pc-row-kind { font-size: 12px; color: var(--ui-muted-foreground); }
-.pc-row-text { font-size: 13px; line-height: 1.6; color: var(--ui-foreground); word-break: break-word; }
+.pc-row-text { font-size: 14px; line-height: 1.6; color: var(--ui-foreground); word-break: break-word; }
 .pc-row-sub { font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); word-break: break-word; }
 .pc-row-actions { padding-top: 4px; }
 .pc-edit { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }

@@ -579,13 +579,16 @@ function planningControlMockInit() {
 
 function planningControlMockState(project) {
   const pid = String(project || '')
-  // 只在截图模式里摆出“已有控制会话”的状态；普通渲染断言走真实旧规划页，不改变既有下一步断言。
+  // 夹具只给 demo 摆规划会话（其余项目没有会话）；普通渲染断言不强制时全部按“未开始”。
   const screenshotMode = typeof window !== 'undefined' && window.__FC_SHOT === true
   const forced = String(store.planningControlMode || '')
+  if (pid !== 'demo') {
+    return { ok: true, exists: false, project: pid, file: 'task-data/规划会话/' + pid + '.json' }
+  }
   if (forced === 'none') {
     return { ok: true, exists: false, project: pid, file: 'task-data/规划会话/' + pid + '.json' }
   }
-  if (!forced && (!screenshotMode || pid !== 'demo')) {
+  if (!forced && !screenshotMode) {
     return { ok: true, exists: false, project: pid, file: 'task-data/规划会话/' + pid + '.json' }
   }
   const s = JSON.parse(JSON.stringify(planningControlMockInit()))
@@ -4100,6 +4103,36 @@ contextBridge.exposeInMainWorld('tegula', {
     }
     return { ok: true, reviewedAt: '2026-12-11 11:20' }
   },
+  // 2026-12-19 晚：需求开工访谈回到规划页 —— 先补一个读口夹具，与真主进程 readRequirements 同形状。
+  requirementsRead: (project) => {
+    const pid = String(project || '')
+    rec('requirementsRead', [pid])
+    const demo = pid === 'demo' || (pid === 'demo2' && !!store.planningDemo2Req)
+    return {
+      ok: true,
+      exists: demo,
+      path: 'E:/demo/task-data/需求/' + pid + '.md',
+      relPath: 'task-data/需求/' + pid + '.md',
+      title: demo ? pid + ' 需求' : '',
+      sections: demo ? [
+        { title: '成功标准', body: '- 用户看一眼，说“好”，不用再问' },
+        { title: '最小成品', body: '- 一个能打开、能截图的项目页' },
+        { title: '机检', body: '- 打开页面无报错' },
+        { title: '人检', body: '- 截图给用户看' },
+        { title: '不做', body: '- 不做第二套状态机' },
+        { title: '未决问题', body: '- Q-001 · 入口放哪个页签 · 状态：待答\n- Q-002 · 规划产物要不要改成交付物切片 · 状态：待答' },
+        { title: '来源', body: '- 用户原话' },
+      ] : [],
+      missingSections: demo ? [] : ['成功标准', '最小成品', '机检', '人检', '不做', '未决问题', '来源'],
+      success: demo ? '用户看一眼，说“好”，不用再问' : '',
+      questions: pid === 'demo' ? [
+        { id: 'Q-001', text: '入口放哪个页签', source: '', status: '待答' },
+        { id: 'Q-002', text: '规划产物要不要改成交付物切片', source: '', status: '待答' },
+      ] : [],
+      duplicates: [],
+      issues: [],
+    }
+  },
   // 2026-12-15：需求写入口 / 资源日历 / 验收页（夹具只记录调用并返回 ok）。
   requirementsSave: (project, patch) => {
     const pid = String(project || '')
@@ -4119,6 +4152,7 @@ contextBridge.exposeInMainWorld('tegula', {
   resourceCalendarCreate: (project) => {
     const pid = String(project || '')
     rec('resourceCalendarCreate', [pid])
+    store.planningOrganCalendarExists = true
     return { ok: true, path: 'E:/demo/task-data/资源日历/' + pid + '.md', relPath: 'task-data/资源日历/' + pid + '.md' }
   },
   acceptanceSetVerdict: (project, sliceId, verdict, evidence) => {
@@ -4139,6 +4173,19 @@ contextBridge.exposeInMainWorld('tegula', {
       store.planningAcceptance[sid] = { sliceId: sid, verdict, evidence: String(evidence || ''), at: '2026-12-16 17:30' }
     }
     return { ok: true, at: '2026-12-16 17:30', sliceStatus, statusSynced: pid === 'demo' }
+  },
+  // 2026-12-20（卡 212dd88b）：任务卡验收 —— 待验收卡 / 当前施工卡点好 / 不好 + 证据。
+  acceptanceSetCardVerdict: (project, cardId, verdict, evidence) => {
+    const pid = String(project || '')
+    const cid = String(cardId || '')
+    rec('acceptanceSetCardVerdict', [pid, cid, verdict, evidence])
+    if (pid === 'demo') {
+      if (!store.planningCardAcceptance) store.planningCardAcceptance = {}
+      store.planningCardAcceptance[cid] = {
+        sliceId: cid, verdict: String(verdict || ''), evidence: String(evidence || ''), at: '2026-12-20 10:00',
+      }
+    }
+    return { ok: true, at: '2026-12-20 10:00', path: 'E:/demo/task-data/验收/demo.md', relPath: 'task-data/验收/demo.md' }
   },
   // 执行链（2026-12-15 · 卡 7703adbd）：批准后从“## 下一步”建当前施工卡。
   // 夹具真身：建一次记一次，`setPlanningCurrentTask` 可以预置/清空，界面断言靠它。
@@ -4448,6 +4495,83 @@ contextBridge.exposeInMainWorld('tegula', {
         pending: pid === 'demo' ? (demoDone ? 0 : 1) : 0,
         answered: pid === 'demo' ? (demoDone ? 1 : 0) : 0,
         decks,
+      },
+    }
+  },
+  // 2026-12-20（卡 212dd88b）：新规划页活器官读口夹具（判定器候选 / 资源日历 / 验收 /
+  // 模板配置 / 待验收卡 / 绿色决定）。旧 planningOverview 仍在，但新页只调这个。
+  planningOrgans: (project) => {
+    const pid = String(project || '')
+    rec('planningOrgans', [pid])
+    const demo = pid === 'demo'
+    const calExists = store.planningOrganCalendarExists !== undefined
+      ? !!store.planningOrganCalendarExists
+      : !!window.__FC_SHOT
+    const tmpl = store.planningTemplateConfig
+    const cardAcc = store.planningCardAcceptance || {}
+    const awaiting = []
+    if (demo) {
+      awaiting.push({
+        id: 'task-demo-await-1',
+        title: '施工：把新规划页的器官接回来',
+        status: '待验收',
+        priority: '高',
+        updated: '2026-12-19T12:00:00.000Z',
+        result: '改了什么：验收 / 资源日历 / 判定器 / 模板库 / 决定执行 / IBIS 接回规划页\n验证：e2e-renderer-web 全绿；截图 docs/界面重做/roadmap/',
+        acceptance: cardAcc['task-demo-await-1'] || null,
+      })
+      if (store.planningCurrentTask && store.planningCurrentTask.exists) {
+        const cur = store.planningCurrentTask
+        awaiting.push({
+          id: cur.id, title: cur.title, status: cur.status, priority: '高', updated: cur.updated,
+          result: '', acceptance: cardAcc[cur.id] || null,
+        })
+      }
+    }
+    return {
+      ok: true,
+      project: pid,
+      judge: demo ? {
+        candidateTotal: 2,
+        candidates: [
+          { id: 'task-demo-001', title: '演示任务', priority: '高', criteria: ['cmd: node scripts/test/e2e-demo.cjs → 0 失败', 'str: 卡片正文有 [切片:S-01]'], ageDays: 32 },
+          { id: 'task-demo-002', title: '补判据的卡', priority: '中', criteria: ['num: 同项目未结卡 ≤ 3'], ageDays: 7 },
+        ],
+      } : { candidateTotal: 0, candidates: [] },
+      convergence: demo ? { windowDays: 7, added: 4, closed: 1, recurrence: 0 } : { windowDays: 7, added: 0, closed: 0, recurrence: 0 },
+      resourceCalendar: {
+        exists: demo && calExists,
+        path: 'E:/demo/task-data/资源日历/demo.md',
+        relPath: 'task-data/资源日历/demo.md',
+        ready: demo && calExists,
+        members: demo && calExists ? [{ name: '暮雨', role: '产品决策', availability: '每天 20:00-23:00', note: '验收' }] : [],
+        bookings: [],
+        issues: [],
+      },
+      acceptance: {
+        exists: demo,
+        path: 'E:/demo/task-data/验收/demo.md',
+        relPath: 'task-data/验收/demo.md',
+        cardEntries: demo ? JSON.parse(JSON.stringify(cardAcc)) : {},
+      },
+      projectConfig: (demo && tmpl) ? {
+        exists: true, path: 'E:/demo/task-data/项目配置/demo.md', relPath: 'task-data/项目配置/demo.md',
+        templateId: tmpl.id, templateName: tmpl.name, summary: tmpl.summary || '',
+        workRules: tmpl.workRules || [], skills: tmpl.skills || [],
+      } : { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] },
+      awaitingCards: awaiting,
+      current: demo && store.planningCurrentTask && store.planningCurrentTask.exists
+        ? { exists: true, id: store.planningCurrentTask.id, title: store.planningCurrentTask.title, status: store.planningCurrentTask.status, updated: store.planningCurrentTask.updated }
+        : { exists: false, id: '', title: '', status: '', updated: '' },
+      decisions: {
+        total: demo ? 2 : (pid === 'demo2' ? 1 : 0),
+        green: demo ? 1 : (pid === 'demo2' ? 1 : 0),
+        items: demo ? [
+          { id: 'D-20261220-01', title: '演示决定：先把规划器官接回', state: 'green', date: '2026-12-20', source: '演示' },
+          { id: 'D-20261220-02', title: '演示决定：人工判定那条', state: 'manual', date: '2026-12-20', source: '演示' },
+        ] : (pid === 'demo2' ? [
+          { id: 'D-20261220-03', title: '演示决定：第二个项目执行', state: 'green', date: '2026-12-20', source: '演示' },
+        ] : []),
       },
     }
   },

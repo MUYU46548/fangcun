@@ -781,18 +781,15 @@
 
     <!-- 路线图（2026-10-23 拆成组件 · 拆分计划第 1 批第 7 块）。
          它自己 onMounted 拉 roadmap + 里程碑；零交互（唯一按钮是页内“⟳ 刷新”）。 -->
-    <!-- 2026-12-08（卡 1207-3）：规划页也能直接派单 —— 与主从视图同一个 handler
-         （派单走同一条通道，冷却/费用/总闸/写前快照一处不落）。
-         主从那两枚「交给 DSH 做这一格」原样保留，这里是**第二个入口**，不是搬家。
-         ⚠ 这条注释里不写派单函数名：`e2e-dispatch-click-only` 对模板区是**逐行文本扫**，
-           认名字不认注释 —— 提一次名字就会被判成"无人点击的派单调用点"。 -->
+    <!-- 规划页（2026-12-19 重做）：只留一个入口 —— 本地项目现状 + “让 DSH 做规划”。
+         规划是一次 DSH 会话里的对话：不出现模式选择、待答问题、确认、导出这些把会话搬回方寸的东西。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :key="viewEpoch" :projects="projectStats"
-      @dispatch-plan="dispatchNewPlanning"
-      @control-start="dispatchPlanningControl"
-      @dispatch-decision="dispatchDecision" @open-questions="openQuestionnaire"
-      @open-legacy-plan="openLegacyPlanFromPlanning" @notify="showToast"
-      @open-task="openTaskById" @open-log="openLogById" @open-memory="openProjectMemory"
-      @open-search="openProjectSearch" />
+      @plan-chat="dispatchPlanningChat"
+      @open-task="openTaskById"
+      @open-file="openPlanningFile"
+      @execute-decision="dispatchPlanningDecision"
+      @open-questions="openQuestionnaire"
+      @open-legacy-plan="openLegacyPlanFromPlanning" @notify="showToast" />
 
     <!-- Edit modal -->
     <TaskEditModal v-if="editTask_" :ctl="taskEditCtl" />
@@ -4934,7 +4931,7 @@ async function dispatchToDsh(
     const go = opts?.confirmed ? true : await costAsk({
       title: kind === 'plan' ? `让 DSH 做规划：${p.name || pid}` : `发送给 DSH：${p.name || pid}`,
       detail: kind === 'plan'
-        ? '这会写一份规划派单，并在 DSH 里开一个新会话；DSH 会用你配置的模型读仓库、出计划，可能产生真实费用。'
+    ? '这会写一份规划派单，并在 DSH 里开一个“规划 · 项目”会话：DSH 会用你配置的模型读这个项目，在会话里直接问你，聊成的结论写成任务卡或待审批决定。可能产生真实费用。'
           + '派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。'
           + '⚠ 这一单的操作权限由 DSH 当前默认权限档决定（方寸读不到它在旧插件里的值）；'
           + '发送前请先在 DSH「设置 → 通用 → 权限默认档」确认是「工作区内修改」还是「完全权限」。'
@@ -5019,87 +5016,67 @@ async function dispatchToDsh(
 }
 
 /**
- * 2026-12-19（用户：永不敲命令，只点按钮）：方寸规划控制台的“开始规划”按钮。
- * 保留 DSH 做规划对话入口：按钮只走现有派单通道，正文带 `fc-plan mode: control`，
- * 插件认出后按方寸当前状态开规划会话第一回合；费用确认/总闸/冷却仍走 dispatchToDsh。
+ * 2026-12-19（规划重做）：规划页唯一入口“让 DSH 做规划”。
+ * 走现有派单总闸 / 冷却 / 费用确认；正文带 `fc-plan mode: chat`，插件据此开/续一个
+ * “规划 · 项目”会话：DSH 先读项目上下文，再在会话里用大白话和用户聊；聊成的结论由它
+ * 用 fangcun_write 写成任务卡或待审批决定。方寸这边不控制回合、不显示待答、不等回答。
+ * 用户想先问什么，就作为 `focus` 一起带过去（单行、≤500 字；剥掉会破坏标记的字符）。
  */
-async function dispatchPlanningControl(p: { id: string; name?: string; resume?: boolean; mode?: 'targeted' | 'full'; focus?: string }): Promise<void> {
+async function dispatchPlanningChat(p: { id: string; name?: string; question?: string }): Promise<void> {
   if (!p?.id) return
   const pid = String(p.id)
-  if (p.resume) {
-    const tg = (window as any).tegula
-    if (typeof tg?.planningControlContinue !== 'function') {
-      showToast('这个版本的方寸还没有“继续规划”通道 —— 请更新后再试', 'error')
-      return
-    }
-    const r: any = await tg.planningControlContinue(pid, p.focus ? { focus: p.focus } : undefined)
-    if (!r || r.ok !== true) {
-      showToast('继续规划失败：' + String((r && r.error) || '未知原因'), 'error')
-      return
-    }
-    showToast('已让 DSH 继续规划；完成后这里会自动刷新', 'success')
-    return
-  }
-  const mode = p.mode === 'targeted' ? 'targeted' : 'full'
-  const focus = mode === 'targeted' ? String(p.focus || '').replace(/\r?\n/g, ' ').trim() : ''
-  if (mode === 'targeted' && !focus) {
-    showToast('定向规划需要写清只规划哪一块', 'error')
-    return
-  }
+  const question = String(p.question || '')
+    .replace(/\r?\n/g, ' ')
+    .replace(/-->/g, ' ')
+    .replace(/<!--/g, ' ')
+    .trim()
+    .slice(0, 500)
   const marker = [
     '<!-- fc-plan v1',
-    'mode: control',
-    'resume: 0',
-    `planMode: ${mode}`,
-    `focus: ${focus}`,
+    'mode: chat',
+    ...(question ? [`focus: ${question}`] : []),
     '-->',
-    '',
-    '方寸控制台：用户点了“开始规划”，请按方寸当前规划会话开第一回合。',
   ].join('\n')
   await dispatchToDsh({ id: pid, name: p.name || pid }, 'plan', marker, { confirmed: false })
 }
 
-// ── 新规划流程派单（2026-12-11）────────────────────────────────────────────
-// 卷 `1210-规划重做-50题` A1=C：规划 = 先问题后决定；A2：通过方寸内的规划按钮触发。
-// 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：这里不再自己直发一单，
-// 改成打开**同一个** `PlanDispatchDialog` —— 一条管线、一套确认、一种按钮。
-// 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：规划页“生成规划文档”
-// 也并进来（mode=artifact）—— 全仓不再有第二个直发规划的函数/任务书。
-// 出题与规划文档的任务书都在 `shared/planDispatch`（buildAsks / buildArtifact）。
-async function dispatchNewPlanning(p: any): Promise<void> {
+/**
+ * 2026-12-20（卡 212dd88b）：规划页“决定 → 执行”按钮。
+ * 拍板决定已经有“怎么验 / 绿了”之后，用户点执行 → 走同一条 DSH 派单通道
+ * （总闸 / 冷却 / 费用确认一处不落；不传 confirmed）。它派的是 work 单，让 DSH 按决定推进。
+ */
+async function dispatchPlanningDecision(p: {
+  id: string; name?: string; decisionId?: string; decisionTitle?: string
+}): Promise<void> {
   if (!p?.id) return
-  // 规划页的“下一步”卡可以直接要“生成规划文档”；其余入口保持出题预选。
-  openPlanDialog(p, p?.mode === 'artifact' ? 'artifact' : 'asks', {
-    focus: String(p?.focus || ''),
-    decision: String(p?.decision || ''),
-    better: String(p?.better || ''),
-  })
-}
-
-/** D5：绿色决定派给 DSH 执行；执行完写决定-兑现.jsonl，不改决定.md。 */
-function decisionPrompt(pid: string, name: string, decisionId: string, decisionTitle: string): string {
-  return [
-    '【方寸 · 执行决定】',
-    `项目：${name || pid}（${pid}）`,
-    `决定：${decisionId} · ${decisionTitle}`,
-    '数据根：E:\\CODE\\CangKu\\fangcun（task-data/ 在这里；项目仓库只读）',
-    '',
-    `1. 读 task-data/决定.md 里的 ${decisionId}（选 / 怎么验 / 什么条件下改），不要改决定.md。`,
-    '2. 在项目里执行这条决定；只在项目仓库内改，不改方寸数据（只允许追加决定-兑现.jsonl）。',
-    '3. 不产阶段卡；执行时确实需要任务卡，只建一张，标题带决定 id。',
-    '4. 执行完追加一行到 task-data/决定-兑现.jsonl：',
-    `   {"id":"${decisionId}","state":"green|red","evidence":"可查的命令/文件/数字","at":"YYYY-MM-DDTHH:mm:ssZ"}`,
-    '5. 回一句结果；如果决定本身不该执行，停下来说清原因，不要硬做。',
-  ].join('\n')
-}
-
-async function dispatchDecision(p: any): Promise<void> {
-  if (!p?.id || !p?.decisionId) return
   const pid = String(p.id)
-  const name = String(p.name || pid)
-  // 同上（卡 1f3f9a08）：决定页的“执行”按钮同样不是确认界面。
-  await dispatchToDsh(p, 'plan', decisionPrompt(pid, name, String(p.decisionId), String(p.decisionTitle || '')))
+  const did = String(p.decisionId || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80)
+  const title = String(p.decisionTitle || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200)
+  const message = [
+    `【决定执行】按已拍板的决定 ${did || '(未写编号)'}“${title}”往前做。`,
+    '先读决定原文与项目现状，按决定内容推进；改卡用 fangcun_write；完成 / 驳回是用户签字，不要设。',
+  ].join('\n')
+  await dispatchToDsh({ id: pid, name: p.name || pid }, 'work', message, { confirmed: false })
 }
+
+/** 规划页点“打开资源日历 / 打开配置”：只走主进程 openFile，不在渲染层拼 Shell。 */
+function openPlanningFile(path: string): void {
+  const p = String(path || '').trim()
+  if (!p) { showToast('这个文件路径是空的，打不开', 'error'); return }
+  const api: any = (window as any).tegula
+  if (typeof api?.openFile !== 'function') { showToast('这个版本没有打开文件通道', 'error'); return }
+  try {
+    void api.openFile(p)
+  } catch (e: any) {
+    showToast('打开文件失败：' + (e?.message || e), 'error')
+  }
+}
+
+// ── 2026-12-19（卡 40e612b6 续作）：旧规划页入口桥已随规划页真正重做移除 ─────────
+// 旧 `dispatchNewPlanning` / `dispatchDecision` 两个桥只服务旧 `PlanningView` 的旧入口；
+// 规划页现在只渲染 `PlanningControlConsole`（开始 → `dispatchPlanningControl`、回答、
+// 继续、确认、导出都走控制面）。旧 `PlanDispatchDialog` / `openPlanDialog` 代码的
+// 物理退场归 6a9f8c49 / 12016826，本轮不再从任何模板接线。
 
 /** 项目页「规划」→「去问卷页」：打开问卷弹窗（列表里能看到这个项目的卷）。 */
 function openQuestionnaire(): void {

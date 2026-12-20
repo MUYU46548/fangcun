@@ -5,13 +5,13 @@
 import { guardedHandle } from './guarded-ipc'
 import {
   approvePlanningArtifact, approveSoftQuestions, createCurrentTask, getPlanningOverview, getPlanningSummaries,
-  readPlanningArtifact, rejectPlanningArtifact, savePlanningArtifact, withdrawPlanningApproval,
+  getPlanningOrgans, readPlanningArtifact, rejectPlanningArtifact, savePlanningArtifact, withdrawPlanningApproval,
 } from './data/planning'
 import { loadIbis } from './data/ibis'
 import { applyProjectTemplate } from './data/projectTemplates'
 import { createResourceCalendarSkeleton } from './data/resourceCalendar'
-import { addRequirementQuestion, saveRequirementsSections, setRequirementQuestionStatus } from './data/requirements'
-import { setSliceVerdict } from './data/acceptance'
+import { addRequirementQuestion, readRequirements, saveRequirementsSections, setRequirementQuestionStatus } from './data/requirements'
+import { setCardVerdict, setSliceVerdict } from './data/acceptance'
 import {
   answerPlanningWant,
   confirmPlanningControlSession,
@@ -32,6 +32,11 @@ export function registerPlanningIpcHandlers(): void {
   // 顶部“规划”页：一次拿所有项目的计数（共用一次 listDecks / 已排除读取）
   guardedHandle('planning:overviewAll', (_event: any, projects: string[]) => {
     return getPlanningSummaries(Array.isArray(projects) ? projects : [])
+  })
+  // 新规划页活器官读口（2026-12-20 · 卡 212dd88b）：判定器 / 资源日历 / 验收 /
+  // 项目配置 / 待验收卡 / 绿色决定 —— 不返回旧规划产物与旧控制面。
+  guardedHandle('planning:organs', (_event: any, project: string) => {
+    return getPlanningOrgans(String(project || ''))
   })
   // 用户点“批准规划”：只写批准标记；不改规划正文
   guardedHandle('planning:approve', (_event: any, project: string) => {
@@ -73,6 +78,14 @@ export function registerPlanningIpcHandlers(): void {
     return createResourceCalendarSkeleton(String(project || ''))
   })
   // 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 / 加问题 / 改问题状态。
+  // 2026-12-19 晚：需求开工访谈是规划与问卷的根，旧规划页退场时必须有自己的读口留在规划页。
+  guardedHandle('requirements:read', (_event: any, project: string) => {
+    try {
+      return { ok: true, ...readRequirements(String(project || '')) }
+    } catch (e: any) {
+      return { ok: false, error: String((e && e.message) || e) }
+    }
+  })
   guardedHandle('requirements:save', (_event: any, project: string, patch: any) => {
     return saveRequirementsSections(String(project || ''), patch || {})
   })
@@ -85,6 +98,11 @@ export function registerPlanningIpcHandlers(): void {
   // 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。
   guardedHandle('acceptance:setVerdict', (_event: any, project: string, sliceId: string, verdict: string, evidence: string) => {
     return setSliceVerdict(String(project || ''), String(sliceId || ''), String(verdict || '未验') as any, String(evidence || ''))
+  })
+  // 任务卡验收（2026-12-20 · 新规划页）：待验收卡 / 当前施工卡点好 / 不好 + 证据；
+  // 只写 `task-data/验收/<project>.md` 的任务卡节，不写旧规划切片。
+  guardedHandle('acceptance:setCardVerdict', (_event: any, project: string, cardId: string, verdict: string, evidence: string) => {
+    return setCardVerdict(String(project || ''), String(cardId || ''), String(verdict || '未验') as any, String(evidence || ''))
   })
 
   // 规划控制面 v0.2（2026-12-19 · 第三刀最小控制台）：只读状态 + 用户动作口。

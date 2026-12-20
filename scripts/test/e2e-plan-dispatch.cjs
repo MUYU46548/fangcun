@@ -123,9 +123,11 @@ const dialog = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
 // 2026-12-16（用户：流程不顺）：项目页与规划页都默认新主线的 asks，不再默认定向。
 check('规划弹窗无预选时默认只出题（新主线），全项目/定向仍可手选',
   /const mode = ref<PlanMode>\(props\.initialMode \|\| 'asks'\)/.test(dialog))
-check('★★ 规划页“让 DSH 出题”走同一个弹窗（预选 asks，不再自己直发）',
-  /openPlanDialog\(p, p\?\.mode === 'artifact' \? 'artifact' : 'asks'[,)]/.test(read('desktop/src/renderer/App.vue'))
-    && /mode: 'asks'/.test(read('desktop/src/renderer/views/PlanningView.vue')))
+check('★★ 规划页旧“让 DSH 出题”入口已退场：不再走旧弹窗，规划页只留“让 DSH 做规划”一个入口',
+  !/async function dispatchNewPlanning\b/.test(read('desktop/src/renderer/App.vue'))
+    && !/@dispatch-plan=/.test(read('desktop/src/renderer/App.vue'))
+    && /data-planning-chat-start/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
+    && !/<PlanningControlConsole\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue')))
 check('★★ 四个模式共用一条任务书构建（asks / targeted / full / artifact）',
   /export const PLAN_MODES = \['asks', 'targeted', 'full', 'artifact'\]/.test(read('desktop/src/shared/planDispatch.ts')))
 check('★★ 出题任务书只出题：不产阶段卡',
@@ -170,9 +172,12 @@ check('★★ 需求未就绪时先挡出题/生成规划（不是最后批准�
   /function requirementBlock/.test(planViewSrc)
     && /if \(!o\.requirements\.exists \|\| !o\.requirements\.ready\)/.test(planViewSrc)
     && /if \(reqBlock\)/.test(planViewSrc))
-check('★★ 项目页规划入口默认新主线（不预选旧定向）',
-  /function openPlanDialog\(p: any, mode: PlanMode = 'asks'/.test(read('desktop/src/renderer/App.vue'))
-    && /ctl\.openPlanDialog\(ctl\.pvCurrent\)/.test(read('desktop/src/renderer/views/ProjectsView.vue')))
+check('★★ 项目页旧“让 DSH 做规划…”入口已物理移除（规划入口只剩顶部规划页唯一入口）',
+  !/ctl\.openPlanDialog\(ctl\.pvCurrent\)/.test(read('desktop/src/renderer/views/ProjectsView.vue'))
+    && !/plp-legacy-plan-entry/.test(read('desktop/src/renderer/views/ProjectsView.vue'))
+    && /data-planning-chat-start/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
+    && !/<PlanningView\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
+    && !/<PlanningControlConsole\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue')))
 check('★★ 模型题复核后“下一步”能指第二轮出卷（不再直接跳到生成规划文档）',
   /o\.soft\.exists && o\.soft\.reviewed && !o\.soft\.merged/.test(planViewSrc)
     && /action: '让 DSH 出卷'/.test(planViewSrc))
@@ -225,8 +230,9 @@ check('★★ ask.py 记下本轮卷名 mergedDeck（方寸据此认本轮已批
 check('★★ 生成规划文档任务书与另外三个模式同住 shared/planDispatch',
   /buildArtifactPlanTaskBook\(/.test(read('desktop/src/shared/planDispatch.ts'))
     && /task-data\/规划\//.test(read('desktop/src/shared/planDispatch.ts')))
-check('★★ 生成规划文档也走同一个弹窗（不再另开直发）',
-  /openPlanDialog\(p, p\?\.mode === 'artifact' \? 'artifact' : 'asks'[,)]/.test(read('desktop/src/renderer/App.vue')))
+check('★★ 旧“生成规划文档”项目页入口已退场（规划页不再有旧弹窗第二入口）',
+  !/@dispatch-plan=/.test(read('desktop/src/renderer/App.vue'))
+    && !/<PlanningView\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue')))
 check('★★ 规划页不再有 dispatch-artifact 第二跳',
   !/dispatch-artifact/.test(read('desktop/src/renderer/views/PlanningView.vue'))
     && !/@dispatch-artifact/.test(read('desktop/src/renderer/App.vue')))
@@ -247,12 +253,22 @@ check('★★ confirmed:true 全仓只剩一处（再多一处就是又绕过了
 check('★★ 那一处就在 sendPlanDispatch（规划弹窗自己就是确认界面）',
   confirmSites.length === 1 && fnAt(appSrc, confirmSites[0]) === 'sendPlanDispatch',
   confirmSites.length === 1 ? fnAt(appSrc, confirmSites[0]) : '')
-// 三个规划页入口：点了先过 costAsk，确认前不许出现新会话 / 模型调用
-for (const name of ['dispatchNewPlanning', 'dispatchDecision']) {
-  const m = appSrc.match(new RegExp('(?:async\\s+)?function\\s+' + name + '\\s*\\([\\s\\S]*?\\n\\}'))
-  check('★★ ' + name + ' 不传 confirmed（点了先弹费用确认）', !!m && !/confirmed:\s*true/.test(m[0]))
+// 2026-12-19（规划重做）：规划页只剩一个入口 dispatchPlanningChat —— 不传 confirmed（先过费用确认）；
+// 正文带 fc-plan mode:chat，插件据此开规划对话会话（不开回合、不写旧任务书）。
+{
+  const m = appSrc.match(/(?:async\s+)?function\s+dispatchPlanningChat\s*\([\s\S]*?\n\}/)
+  check('★★ dispatchPlanningChat 存在且不传 confirmed（点了先过费用确认）', !!m && !/confirmed:\s*true/.test(m[0]))
+  check('★★ dispatchPlanningChat 发 fc-plan mode:chat 标记（规划是 DSH 会话里的对话，不是控制面回合）',
+    !!m && /'mode: chat'/.test(m[0]) && /dispatchToDsh\(/.test(m[0])
+      && /'plan'/.test(m[0]))
+  check('★ 规划页不再有旧控制台桥（dispatchPlanningControl / dispatchNewPlanning / dispatchDecision 都已移除）',
+    !/(?:async\s+)?function\s+dispatchPlanningControl\b/.test(appSrc)
+      && !/(?:async\s+)?function\s+dispatchNewPlanning\b/.test(appSrc)
+      && !/(?:async\s+)?function\s+dispatchDecision\b/.test(appSrc))
 }
-check('项目页按钮改成打开弹窗（不再直接发 plan）', /openPlanDialog\(ctl\.pvCurrent\)/.test(read('desktop/src/renderer/views/ProjectsView.vue')))
+check('项目页旧规划按钮已物理移除（原“改为打开弹窗”的项目页入口退场，入口只在顶部规划页）',
+  !/openPlanDialog\(ctl\.pvCurrent\)/.test(read('desktop/src/renderer/views/ProjectsView.vue'))
+    && !/让 DSH 做规划/.test(read('desktop/src/renderer/views/ProjectsView.vue')))
 
 // ── ⑥ 问卷卡顿两处根因 ──────────────────────────────────────────────────
 const qnIpc = read('desktop/src/main/questionnaire-ipc.ts')

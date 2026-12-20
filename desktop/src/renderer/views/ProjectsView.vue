@@ -363,11 +363,11 @@
             </div>
             <div class="oacts">
               <!-- AI 规划入口已于 2026-11-20 按 D-149 删除：全走 DSH 调用；MCP 的 plan_draft
-                   保留作其他平台弱支持（D-153）。规划请用下方的「让 DSH 做规划」。
-                   ⚠ 别再接受“没坏就留着”的说法 —— 它产出的是任务清单，不是规划。 -->
-              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openAiDoc(ctl.pvCurrent)">📄 文档拆卡</Button>
+                   保留作其他平台弱支持（D-153）。 -->
+
               <!-- 2026-12-11（H3=A）：旧“作战计划”整份归档，项目详情不再给“🗂 规划”入口；
-                   新规划走顶部“规划”页（现状包 → 出题 → 决定 → 规划产物）。 -->
+                   2026-12-19：新规划只走顶部“规划”页的规划控制台。 -->
+              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openAiDoc(ctl.pvCurrent)">📄 文档拆卡</Button>
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openPolicyEdit(ctl.pvCurrent.id)">📋 {{ ctl.policyMap[ctl.pvCurrent.id] ? '方针' : '立方针' }}</Button>
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openStructMap()">🗺 结构地图</Button>
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openProjectTasks(ctl.pvCurrent)">📦 看任务</Button>
@@ -396,12 +396,9 @@
               <Button class="oact" variant="ghost" size="tool" data-cost @click.stop="ctl.dispatchToDsh(ctl.pvCurrent)"
                       :disabled="!ctl.dispatchEnabled || ctl.dispatchCoolLeft(ctl.pvCurrent) > 0 || ctl.dispatchSendingNow(ctl.pvCurrent)"
                       :title="ctl.dispatchEnabled ? '把这份上下文包发送给 DSH：DSH 里会新开一个会话，会用你配置的模型，可能产生真实费用' : ctl.dispatchDisabledHint()">{{ ctl.dispatchButtonText(ctl.pvCurrent, '发送给 DSH') }}</Button>
-              <!-- 做规划（2026-11-17 · 暮雨定案：「以后可以直接在 DSH 里派活做规划」）。
-                   2026-11-26：改成先开弹窗选「定向 / 全项目」——定向落「规划备忘」，
-                   全项目没澄清卷时先出卷、有卷则逐格提成阶段卡。不再一点就发全量。 -->
-              <Button class="oact plp-legacy-plan-entry" variant="ghost" size="tool" data-cost @click.stop="ctl.openPlanDialog(ctl.pvCurrent)"
-                      :disabled="!ctl.dispatchEnabled || ctl.dispatchCoolLeft(ctl.pvCurrent) > 0 || ctl.dispatchSendingNow(ctl.pvCurrent)"
-          :title="ctl.dispatchEnabled ? '与规划页同一个弹窗，默认只出题：先让模型补题、你复核后再出问卷；生成规划文档在弹窗里选。会开 DSH 会话，可能产生真实费用' : ctl.dispatchDisabledHint()">{{ ctl.dispatchButtonText(ctl.pvCurrent, '让 DSH 做规划…') }}</Button>
+              <!-- 2026-12-19（卡 40e612b6）：项目页旧规划入口已物理移除；
+                   规划只有顶部“规划”页的规划控制台一条入口（开始 / 继续 / 回答 / 确认 / 导出）。
+                   旧规划文档、旧备忘与旧阶段卡只读归档，不再从这里派单。 -->
               <!-- 不做“打开工作目录”——主进程没有"打开任意路径"的通道，也刻意不暴露。
                    能做的只是把路径复制走，那就只给这个，不摆一个点了没反应的按钮。 -->
               <Button v-if="ctl.pvCurrent.repo" class="oact" variant="ghost" size="tool"

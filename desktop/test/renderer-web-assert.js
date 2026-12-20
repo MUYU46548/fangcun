@@ -8337,741 +8337,228 @@
       String((($('.cross-suggest .cs-item') || {}).textContent || '')).indexOf('卡住项目') >= 0,
       String((($('.cross-suggest .cs-item') || {}).textContent || '')))
 
-    // ③ 顶部“规划”页 = 新规划流程（2026-12-11 用户驳回“项目页自创子页签”后重做）
+    // ③ 顶部“规划”页（2026-12-19 重做）：一个入口 —— 本地项目现状 + “让 DSH 做规划”。
+    //    规划是 DSH 会话里的一次对话；方寸不摆模式选择、不显示待答、不让用户等、不做导出。
     check('能切到“规划”页签（原“路线图”，2026-12-07 改名）', await openViewTab('规划'))
     await sleep(1200)
-    check('★★ 规划页是新规划流程（不是旧路线图/阶段卡空壳）',
+    check('★★ 规划页是新页面（不是旧路线图 / 阶段卡空壳）',
       !!$('[data-planning-home]') && !$('.roadmap-view') && !$('.rms-strip') && !$('.rp-trend'))
     check('★★ 规划页有项目列表，默认选中一个有事的项目',
       $$('[data-planning-project]').length >= 2 && !!$('[data-planning-project].on'),
       'projects=' + $$('[data-planning-project]').length)
-    check('★★ 四块都在：现状包 / 问卷 / 决定 / 已排除',
-      !!$('[data-planning-pack]') && !!$('[data-planning-decks]') && !!$('[data-planning-decisions]') && !!$('[data-planning-excluded]'))
-    check('★★ 规划页有完整页签（概览/动态/需求/计划/验收/任务/问卷/决定/资料），默认停在计划',
-      $$('[data-planning-tabs] button').length === 9
-        && $$('[data-planning-tabs] button').some((b) => (b.textContent || '').indexOf('需求') >= 0)
-        && $$('[data-planning-tabs] button').some((b) => (b.textContent || '').indexOf('验收') >= 0)
-      && /计划/.test(($('[data-planning-tabs] button.on') || {}).textContent || ''),
-      $$('[data-planning-tabs] button').map((b) => (b.textContent || '').trim()).join(' | '))
-    // 2026-12-19（卡 40e612b6 · 用户：永不敲命令，只点按钮）：规划控制台必须有可见按钮/输入。
-    {
-      const ctl = () => $('[data-planning-control-console]')
-      const switchProjectTo = async (id) => {
-        const btn = $('[data-planning-project="' + id + '"]')
-        if (!btn) return false
-        btn.click()
-        await sleep(350)
-        return true
-      }
-      const forceReloadDemo = async () => {
-        const others = $$('[data-planning-project]')
-          .map((e) => e.getAttribute('data-planning-project') || '')
-          .filter((id) => id && id !== 'demo')
-        if (others.length) await switchProjectTo(others[0])
-        await switchProjectTo('demo')
-      }
-      window.__fcTest.setPlanningControlMode('none')
-      await forceReloadDemo()
-      check('★★ 规划控制台：无会话给“开始规划”按钮（不是让用户去 DSH 敲 /fangcun-plan）',
-        await waitFor(() => !!$('[data-planning-control-start]'), 3000, '开始规划按钮')
-          && !/\/fangcun-plan/.test(String((ctl() || {}).textContent || '')),
-        String((ctl() || {}).textContent || '').slice(0, 140))
-      {
-        const picker = $('[data-planning-control-mode-picker]')
-        const modeBtns = picker ? [...picker.querySelectorAll('button')] : []
-        check('★★ 开始规划保留旧双模式：全项目规划 / 定向规划两个按钮',
-          !!picker && modeBtns.some((b) => (b.textContent || '').indexOf('全项目规划') >= 0)
-            && modeBtns.some((b) => (b.textContent || '').indexOf('定向规划') >= 0),
-          modeBtns.map((b) => (b.textContent || '').trim() + ':' + b.getAttribute('aria-pressed')).join(' | '))
-        const targetBtn = modeBtns.find((b) => (b.textContent || '').indexOf('定向规划') >= 0)
-        if (targetBtn) { targetBtn.click(); await sleep(180) }
-        const focusInput = $('[data-planning-control-focus]')
-        const startBtn = $('[data-planning-control-start]')
-        check('★★ 选“定向规划”出现范围输入；范围为空时开始按钮禁用',
-          !!focusInput && !!startBtn && startBtn.disabled,
-          'focus=' + !!focusInput + ' disabled=' + (startBtn ? startBtn.disabled : 'no btn'))
-        if (focusInput) {
-          focusInput.value = '只做规划页按钮'
-          focusInput.dispatchEvent(new Event('input', { bubbles: true }))
-        }
-        await sleep(150)
-        const startBtn2 = $('[data-planning-control-start]')
-        check('★ 填了定向范围后“开始规划”可点（定向规划必须带范围）',
-          !!startBtn2 && !startBtn2.disabled)
-      }
-      window.__fcTest.setPlanningControlMode('ask_user')
-      await forceReloadDemo()
-      check('★★ 待答时控制台有输入框 + “提交回答”按钮（不需要记 /fangcun-plan-answer）',
-        await waitFor(() => !!$('[data-planning-control-answer-block] textarea'), 3000, '回答输入框')
-          && !!$('[data-planning-control-answer]')
-          && !/fangcun-plan-answer/.test(String((ctl() || {}).textContent || '')),
-        String((ctl() || {}).textContent || '').slice(0, 180))
-      ;(() => {
-        const ta = $('[data-planning-control-answer-block] textarea')
-        if (!ta) return
-        ta.value = '先做规划页按钮'
-        ta.dispatchEvent(new Event('input', { bubbles: true }))
-      })()
-      await sleep(120)
-      ;(() => {
-        const b = $('[data-planning-control-answer]')
-        if (b) b.click()
-      })()
-      check('★★ 点“提交回答”真调控制面的回答口（不是只改界面）',
-        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planningControlAnswer'
-          && c.args && c.args[1] === 'w-1' && c.args[2] === '先做规划页按钮'), 3000, '回答调用'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planningControlAnswer').pop() || {}))
-      check('★★ 答完控制台出现“确认”按钮（不再让你去敲命令）',
-        await waitFor(() => !!$('[data-planning-control-confirm]'), 4000, '确认按钮'),
-        String((ctl() || {}).textContent || '').slice(0, 180))
-      window.__fcTest.setPlanningControlMode('plan_round')
-      await forceReloadDemo()
-      check('★★ nextAction=plan_round 时给“继续规划”按钮',
-        await waitFor(() => !!$('[data-planning-control-continue]'), 3000, '继续规划按钮'),
-        String((ctl() || {}).textContent || '').slice(0, 180))
-      ;(() => {
-        const b = $('[data-planning-control-continue]')
-        if (b) b.click()
-      })()
-      check('★★ 点“继续规划”真写继续信号（走控制面 IPC，不是让用户敲命令）',
-        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planningControlContinue'
-          && c.args && c.args[0] === 'demo'), 3000, '继续规划调用'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planningControlContinue').pop() || {}))
-      window.__fcTest.setPlanningControlMode('')
-      await forceReloadDemo()
-    }
-    // 2026-12-17（卡 25c2efd4 / 5657e326 第一刀）：概览里有判定器 + 7 天收敛账（确定性，不调模型）
-    {
-      const ovTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '概览')
-      if (ovTab) { ovTab.click(); await sleep(250) }
-      const jcard = $('[data-planning-judge]')
-      const jtxt = String((jcard || {}).textContent || '')
-      check('★★ 概览有判定器卡（未结 / 该砍 / 候选 / 净减 / 回潮）',
-        !!jcard && /判定器/.test(jtxt) && /未结/.test(jtxt) && /该砍/.test(jtxt) && /候选/.test(jtxt)
-          && /净减/.test(jtxt) && /回潮/.test(jtxt) && /不调模型/.test(jtxt), jtxt.slice(0, 140))
-      const net = $('[data-planning-judge-net]')
-      check('★ 判定器净减显示夹具的 -3 且挂 is-bad',
-        !!net && String(net.textContent || '').trim() === '-3' && net.classList.contains('is-bad'),
-        String((net || {}).textContent || ''))
-      const cands = $$('[data-planning-judge-candidates] .plp-judge-cand')
-      check('★ 判定器列出候选并带判据原文',
-        cands.length >= 1 && /cmd:/.test(String(cands[0].textContent || '')),
-        'n=' + cands.length + ' ' + String((cands[0] || {}).textContent || '').slice(0, 90))
-      const reasons = String((($('[data-planning-judge-reasons]') || {}).textContent || ''))
-      check('★ 判定器写明该砍理由（没判据 / 30 天没人碰）',
-        /该砍理由/.test(reasons) && /没判据/.test(reasons) && /30 天没人碰/.test(reasons), reasons.slice(0, 110))
-    }
-    // 2026-12-13（施工简报第 1 行）：规划动作按钮从 24px(sm) 对齐到老 .pri/.ghost 的 28px(tool)。
-    {
-      const planMainBtn = $$('button[data-variant]').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0)
-      check('★★ 规划主按钮 28px（与老 .pri 同高，不再矮 4px）',
-        !!planMainBtn && Math.round(planMainBtn.getBoundingClientRect().height) === 28,
-        planMainBtn ? String(Math.round(planMainBtn.getBoundingClientRect().height)) + 'px' : '(none)')
-    }
-    // S-01 IBIS 第一版（2026-12-13）：资料页签里是只读列表，不是图。
-    {
-      const assetsTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').indexOf('资料') >= 0)
-      if (assetsTab) { assetsTab.click(); await sleep(450) }
-      const ibisCard = $('[data-planning-ibis]')
-      check('★★ 规划页“资料”有 IBIS 议题列表（只读，不做图）', !!ibisCard)
-      if (ibisCard) {
-        const txt = String(ibisCard.textContent || '')
-        check('★★ IBIS 三层都显示：议题 / 方案 / 支持-反对',
-          /I-001/.test(txt) && /P-001/.test(txt) && /支持/.test(txt) && /反对/.test(txt), txt.slice(0, 140))
-        check('★ 嵌套议题也在（I-002 挂在 I-001 下，不是“还没有议题”）',
-          /I-002/.test(txt) && !/还没有议题/.test(txt), txt.slice(0, 140))
-      }
-      // S-03 项目管理模板（2026-12-13）：五套骨架 + 套用写盘。
-      {
-        const tcard = $('[data-planning-templates]')
-        const ttext = String((tcard || {}).textContent || '')
-        check('★★ 规划页“资料”有项目模板库（五套）', !!tcard && $$('[data-template]').length === 5,
-          'templates=' + $$('[data-template]').length)
-        check('★★ 模板卡展示项目级配置（工作规则 + 技能 + 连接器/专家归 DSH）',
-          /工作规则/.test(ttext) && /技能/.test(ttext) && /连接器 \/ 专家归 DSH/.test(ttext),
-          ttext.slice(0, 160))
-        const applyBtn = $('[data-template="prd"] button')
-        if (applyBtn) { applyBtn.click(); await sleep(500) }
-        check('★★ 套用模板 → 写出 task-data/项目配置/demo.md',
-          /项目配置\/demo\.md/.test(String(($('[data-planning-template-msg]') || {}).textContent || '')),
-          String((($('[data-planning-template-msg]') || {}).textContent || '')).slice(0, 120))
-        check('★★ 套用后显示已套用模板 + 打开配置',
-          !!$('[data-planning-template-applied]')
-            && /已套用/.test(String(($('[data-planning-template-applied]') || {}).textContent || ''))
-            && Array.prototype.some.call(($('[data-planning-template-applied]') || {}).querySelectorAll?.('button') || [], (b) => /打开配置/.test(b.textContent || '')))
-      }
-      const planTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '计划')
-      if (planTab) { planTab.click(); await sleep(250) }
-    }
+    check('★★ 旧规划 UI 已物理退场：没有旧 9 页签、旧下一步卡、旧产物卡（活器官由新块接回）',
+      $$('[data-planning-tabs]').length === 0
+        && !$('[data-planning-next]')
+        && !$('[data-planning-plan]')
+        && !$('[data-planning-slices]')
+        && !$('[data-planning-activity]')
+        && !$('[data-planning-tasks]')
+        && !$('[data-planning-plan-retired]'),
+      'tabs=' + $$('[data-planning-tabs]').length)
+    check('★★ 规划控制台的旧按钮 / 旧状态全部退场：没有开始规划双模式、没有回答 / 继续 / 确认 / 导出、没有 /fangcun-plan 提示',
+      !$('[data-planning-control-console]')
+        && !$('[data-planning-control-mode-picker]')
+        && !$('[data-planning-control-focus]')
+        && !$('[data-planning-control-answer]')
+        && !$('[data-planning-control-continue]')
+        && !$('[data-planning-control-confirm]')
+        && !$('[data-planning-control-export]')
+        && !/\/fangcun-plan/.test(String(($('[data-planning-home]') || {}).textContent || ''))
+        && !/全项目规划|定向规划/.test(String(($('[data-planning-home]') || {}).textContent || '')))
     check('★★ 项目档案来自 registry（说明/状态/路线图），不是空白页',
       !!$('[data-planning-project-facts]')
         && /演示用项目/.test(String(($('[data-planning-project-facts]') || {}).textContent || ''))
         && /活跃开发中/.test(String(($('[data-planning-project-facts]') || {}).textContent || '')),
-      String((($('[data-planning-project-facts]') || {}).textContent || '')).slice(0, 120))
-    // 任务筛选现在按项目记忆；先点“全部”，避免上一轮 localStorage 里的筛选影响表格断言。
+      String((($('[data-planning-project-facts]') || {}).textContent || '')).slice(0, 140))
+    check('★★ 旧规划只读归档入口在规划页（出口可点，不是空文案）',
+      !!$('[data-planning-archive]') && !!$('[data-planning-archive-open]')
+        && /旧规划归档/.test(String(($('[data-planning-archive]') || {}).textContent || '')))
+    // 规划唯一入口：一个“让 DSH 做规划”按钮 + 可选的一句“想先问什么”
     {
-      const allTab = $$('[data-planning-tasks] .plp-task-tab').find((b) => (b.textContent || '').trim().indexOf('全部') >= 0)
-      if (allTab) { allTab.click(); await sleep(200) }
-    }
-    check('★★ 任务页签有项目卡表（规划页不再只有问卷）',
-      $$('[data-planning-tasks] .plp-task-tr').length >= 1,
-      'rows=' + $$('[data-planning-tasks] .plp-task-tr').length)
-    check('★★ 计划页签把规划产物按节展开（不是只给一句摘要）',
-      $$('[data-planning-plan] .plp-sec').length >= 1
-        && /把规划页做成项目的主视图/.test(String(($('[data-planning-plan]') || {}).textContent || '')),
-      'sections=' + $$('[data-planning-plan] .plp-sec').length)
-    // 2026-12-15（用户拍板）：规划产物改成交付物切片 + 结构化风险依赖。
-    {
-      check('★★ 计划页有交付物切片（S-01 + 用户能做什么 + 需求 + 机检 + 人检）',
-        $$('[data-planning-slices] .plp-slice').length === 1
-          && /S-01/.test(String(($('[data-planning-slices]') || {}).textContent || ''))
-          && /用户能做什么|打开方寸规划页/.test(String(($('[data-planning-slices]') || {}).textContent || ''))
-          && /Q-001/.test(String(($('[data-planning-slices]') || {}).textContent || ''))
-          && /机检/.test(String(($('[data-planning-slices]') || {}).textContent || ''))
-          && /人检/.test(String(($('[data-planning-slices]') || {}).textContent || '')),
-        String(($('[data-planning-slices]') || {}).textContent || '').slice(0, 140))
-      check('★★ 计划页有结构化风险与依赖（依据 + 传导路径 + 先处理）',
-        $$('[data-planning-risks] .plp-risk').length === 1
-          && /传导路径/.test(String(($('[data-planning-risks]') || {}).textContent || ''))
-          && /挡住 S-01/.test(String(($('[data-planning-risks]') || {}).textContent || ''))
-          && /先处理/.test(String(($('[data-planning-risks]') || {}).textContent || '')),
-        String(($('[data-planning-risks]') || {}).textContent || '').slice(0, 140))
-      check('★★ 计划页有资源日历（成员 + 可用时间，不是假装有）',
-        !!$('[data-planning-resource-calendar]')
-          && /暮雨/.test(String(($('[data-planning-resource-calendar]') || {}).textContent || ''))
-          && /20:00-23:00/.test(String(($('[data-planning-resource-calendar]') || {}).textContent || '')),
-        String(($('[data-planning-resource-calendar]') || {}).textContent || '').slice(0, 140))
-    }
-    // 2026-12-15（用户拍板 Q-001）：需求入口在规划页“需求”页签，不在计划页。
-    {
-      const reqTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim().indexOf('需求') >= 0)
-      if (reqTab) { reqTab.click(); await sleep(250) }
-      const rq = $('[data-planning-requirements]')
-      const rqt = String((rq || {}).textContent || '')
-      check('★★ 需求页签有需求入口（成功标准 + 未决问题条数）',
-        !!reqTab && !!rq && /需求就绪/.test(rqt) && /未决问题 2 条/.test(rqt) && /成功标准/.test(rqt),
-        rqt.slice(0, 120))
-      check('★★ 需求块给「打开需求」（不是只显示状态）',
-        !!rq && Array.prototype.some.call(rq.querySelectorAll('button'), (b) => /打开需求/.test(b.textContent || '')))
-      check('★★ 未决问题逐条列在需求页的问题池里（不只给条数）',
-        !!$('[data-planning-req-questions]')
-          && $$('[data-planning-req-questions] .plp-req-q').length === 2
-          && /Q-001/.test(String(($('[data-planning-req-questions]') || {}).textContent || ''))
-          && /入口放哪个页签/.test(String(($('[data-planning-req-questions]') || {}).textContent || '')),
-        String(($('[data-planning-req-questions]') || {}).textContent || '').slice(0, 80))
-      check('★★ 需求页有开工访谈表单（七节 + 保存）',
-        !!$('[data-planning-req-form]')
-          && $$('[data-planning-req-form] textarea').length >= 6
-          && Array.prototype.some.call($('[data-planning-req-form]').querySelectorAll('button'), (b) => /保存需求/.test(b.textContent || '')),
-        $$('[data-planning-req-form] textarea').length + ' fields')
-      check('★★ 问题池有“就此出卷”（驱动问卷，不自己编选项）',
-        $$('[data-planning-req-questions] .plp-req-q button').some((b) => /就此出卷/.test(b.textContent || '')))
-      check('★★ 需求页有加问题入口（问题写进池子）',
-        !!$('[data-req-new-question]') && !!$('[data-req-new-source]'))
-      // 回到计划页签，后面的断言仍按计划页看。
-      const backPlan = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '计划')
-      if (backPlan) { backPlan.click(); await sleep(200) }
-    }
-    // 2026-12-15（卡 72c9db7d 第四刀）：验收页 = 产物 + 证据 + 好 / 不好。
-    {
-      const accTab = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim().indexOf('验收') >= 0)
-      if (accTab) { accTab.click(); await sleep(250) }
-      const acc = $('[data-planning-acceptance]')
-      const accText = String((acc || {}).textContent || '')
-      check('★★ 验收页按切片列出产物 / 证据 / 好-不好',
-        !!accTab && !!acc && $$('[data-acceptance-slice]').length === 1
-          && /S-01/.test(accText) && /机检/.test(accText) && /人检/.test(accText)
-          && $$('[data-acceptance-slice] button').some((b) => (b.textContent || '').trim() === '好')
-          && $$('[data-acceptance-slice] button').some((b) => (b.textContent || '').trim() === '不好'),
-        accText.slice(0, 140))
-      check('★★ 验收页显示施工卡（切片挂回施工卡）',
-        /施工：S-01/.test(accText), accText.slice(0, 160))
-      check('★ 验收页有证据输入框',
-        !!$('[data-acc-evidence="S-01"]'))
-      check('★★ 验收页同时摆出“规划状态”和“验收结论”（不再各说各话）',
-        /规划：被验/.test(accText) && /验收：好/.test(accText)
-          && String(($('[data-acceptance-slice="S-01"] [data-acc-plan-status]') || {}).textContent || '').trim() === '规划：被验',
-        String(($('[data-acceptance-slice="S-01"] [data-acc-plan-status]') || {}).textContent || ''))
-      const accEv = $('[data-acc-evidence="S-01"]')
-      if (accEv) {
-        accEv.value = '截图 docs/b.png'
-        accEv.dispatchEvent(new Event('input', { bubbles: true }))
-      }
-      const badBtn = $$('[data-acceptance-slice] button').find((b) => (b.textContent || '').trim() === '不好')
-      if (badBtn) badBtn.click()
-      check('★★ 点“不好” → 切片状态真的回写成“未做”（不是只改验收文件）',
-        await waitFor(() => {
-          const cell = $('[data-acceptance-slice="S-01"]')
-          return !!cell && cell.getAttribute('data-slice-status') === '未做'
-            && /规划：未做/.test(String((cell.querySelector('[data-acc-plan-status]') || {}).textContent || ''))
-        }, 4000, '验收不好回写状态')
-          && window.__fcTest.calls().some((c) => c.name === 'acceptanceSetVerdict'
-            && (c.args || [])[1] === 'S-01' && (c.args || [])[2] === '不好' && (c.args || [])[3] === '截图 docs/b.png'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'acceptanceSetVerdict').map((c) => c.args)))
-      const goodBtn = $$('[data-acceptance-slice] button').find((b) => (b.textContent || '').trim() === '好')
-      if (goodBtn) goodBtn.click()
-      check('★★ 点“好” → 切片状态回写成“被验”',
-        await waitFor(() => {
-          const cell = $('[data-acceptance-slice="S-01"]')
-          return !!cell && cell.getAttribute('data-slice-status') === '被验'
-            && /验收：好/.test(String((cell.querySelector('[data-acc-verdict]') || {}).textContent || ''))
-        }, 4000, '验收好回写状态'),
-        JSON.stringify(String(($('[data-acceptance-slice="S-01"]') || {}).getAttribute ? $('[data-acceptance-slice="S-01"]').getAttribute('data-slice-status') : '')))
-      const backPlan = $$('[data-planning-tabs] button').find((b) => (b.textContent || '').trim() === '计划')
-      if (backPlan) { backPlan.click(); await sleep(150) }
-    }
-    check('★★ 动态页签有跨源时间线（日志/卡/决定/问卷）',
-      $$('[data-planning-activity] .plp-act').length >= 4
-        && /进行中的日志/.test(String(($('[data-planning-activity]') || {}).textContent || '')),
-      'rows=' + $$('[data-planning-activity] .plp-act').length)
-    check('★★ 资料页签有资产清单（不存在的文件也列出来并标未生成）',
-      $$('[data-planning-assets] .plp-asset').length >= 4
-        && /未生成/.test(String(($('[data-planning-assets]') || {}).textContent || '')),
-      'assets=' + $$('[data-planning-assets] .plp-asset').length)
-    check('★★ 项目头有“打开仓库 / 项目内搜索”快捷动作',
-      !!$('[data-planning-quick]')
-        && $$('[data-planning-quick] button').some((b) => (b.textContent || '').indexOf('打开仓库') >= 0)
-        && $$('[data-planning-quick] button').some((b) => (b.textContent || '').indexOf('项目内搜索') >= 0),
-      $$('[data-planning-quick] button').map((b) => (b.textContent || '').trim()).join(' | '))
-    check('★★ 规划页仍不提供“新建任务 / 新建卡”（A1/H2/H3）',
-      !$$('[data-planning-quick] button').some((b) => /新建任务|新建卡/.test(b.textContent || '')))
-    {
-      const psBtn = $$('[data-planning-quick] button').find((b) => (b.textContent || '').indexOf('项目内搜索') >= 0)
-      if (psBtn) psBtn.click()
-      check('★★ 项目内搜索打开同一搜索面板，并限定当前项目',
-        await waitFor(() => !!$('[aria-label="全局搜索"]'), 3000, 'project search modal')
-          && /只搜当前项目/.test(String(($('[aria-label="全局搜索"] input') || {}).placeholder || '')),
-        String((($('[aria-label="全局搜索"] input') || {}).placeholder || '')))
-      const psInput = $('[aria-label="全局搜索"] input')
-      if (psInput) {
-        psInput.value = '演示'
-        psInput.dispatchEvent(new Event('input', { bubbles: true }))
-      }
-      check('★★ 项目内搜索真把 project 传给后端（不是只换占位文案）',
-        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'globalSearch'
-          && c.args && c.args[1] && c.args[1].project === 'demo'), 4000, 'project search call'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'globalSearch').map((c) => c.args)))
-      if (psInput) psInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-      await waitFor(() => !$('[aria-label="全局搜索"]'), 2000, 'project search close')
-    }
-    check('★★ 任务表有标签列（不是只有标题/状态）',
-      $$('[data-planning-tasks] thead th').some((th) => (th.textContent || '').trim() === '标签')
-        && /规划/.test(String(($('[data-planning-tasks]') || {}).textContent || '')),
-      $$('[data-planning-tasks] thead th').map((th) => (th.textContent || '').trim()).join(' | '))
-    {
-      const todoTab = $$('[data-planning-tasks] .plp-task-tab').find((b) => (b.textContent || '').trim().indexOf('待办') >= 0)
-      if (todoTab) { todoTab.click(); await sleep(180) }
-      check('★★ 任务筛选按项目保存（下次进同一项目还看这个状态）',
-        localStorage.getItem('fc.planning.taskFilter.demo') === '待办',
-        String(localStorage.getItem('fc.planning.taskFilter.demo')))
-      const allTab = $$('[data-planning-tasks] .plp-task-tab').find((b) => (b.textContent || '').trim().indexOf('全部') >= 0)
-      if (allTab) { allTab.click(); await sleep(180) }
-    }
-    check('★★ 现状包把摘要内联出来（不是只给“打开文件”）',
-      /演示现状包/.test(String(($('[data-planning-pack]') || {}).textContent || '')),
-      String((($('[data-planning-pack]') || {}).textContent || '')).slice(0, 100))
-    // 2026-12-11：讨论化第一刀 —— 一个下一步 + 问答内联；写作讨论以后照这个骨架抄。
-    check('★★ 规划页有“下一步”单一主按钮（不再让用户自己猜）',
-      !!$('[data-planning-next]') && /下一步/.test(String(($('[data-planning-next]') || {}).textContent || '')) &&
-        !!$$('[data-planning-next] button').find((b) => /在页内作答|去回答|让 DSH|批准规划|看规划|标记已复核/.test(b.textContent || '')),
-      String((($('[data-planning-next]') || {}).textContent || '')).slice(0, 120))
-    check('★★ 规划页把问题/回答内联出来（不是只有“去问卷页”）',
-      await waitFor(() => $$('[data-planning-questions] .plp-q').length > 0, 4000, '内联问题') &&
-        /先做哪一块/.test(String(($('[data-planning-questions]') || {}).textContent || '')),
-      String((($('[data-planning-questions]') || {}).textContent || '')).slice(0, 140))
-    check('★ 内联问答真从 questionnaireGet 读（不是前端编的）',
-      window.__fcTest.calls().some((c) => c.name === 'questionnaireGet' && (c.args || [])[0] === '1211-demo'),
-      JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'questionnaireGet').map((c) => c.args)))
-    // 2026-12-11 第二轮：页内直接答题，不再只读前 3 题。
-    const q1B = $('[data-planning-questions] [data-q-id="q1"] [data-q-opt="B"]')
-    check('★★ 页内问题有可点选项（写作讨论要能直接选）', !!q1B)
-    if (q1B) {
-      q1B.click()
-      await sleep(500)
-      check('★★ 页内点选项真存草稿（questionnaireSaveAnswers，q1=B）',
-        window.__fcTest.calls().some((c) => c.name === 'questionnaireSaveAnswers' &&
-          (c.args || [])[0] === '1211-demo' && ((c.args || [])[1] || {}).q1 && ((c.args || [])[1] || {}).q1.k === 'B'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'questionnaireSaveAnswers').map((c) => c.args)))
-    }
-    const q2Input = $('[data-planning-questions] [data-q-id="q2"] [data-q-text]')
-    check('★★ 每题都有文字作答入口（选项不合适时能写一句）', !!q2Input)
-    if (q2Input) {
-      q2Input.value = '先跑通讨论页'
-      q2Input.dispatchEvent(new Event('input', { bubbles: true }))
-      await sleep(150)
-      const q2Save = $$('[data-planning-questions] [data-q-id="q2"] button').find((b) => (b.textContent || '').trim() === '记下')
-      check('★ 文字答案有“记下”按钮', !!q2Save)
-      if (q2Save) {
-        q2Save.click()
-        await sleep(500)
-        check('★★ 页内文字答案真存草稿（amend + 原文）',
-          window.__fcTest.calls().some((c) => c.name === 'questionnaireSaveAnswers' &&
-            (c.args || [])[0] === '1211-demo' && ((c.args || [])[1] || {}).q2 &&
-            ((c.args || [])[1] || {}).q2.kind === 'amend' && ((c.args || [])[1] || {}).q2.text === '先跑通讨论页'),
-          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'questionnaireSaveAnswers').map((c) => c.args)))
-        check('★★ 答完后下一步换成“提交这一卷”（不是还让人继续答）',
-          await waitFor(() => /提交这一卷/.test(String(($('[data-planning-next]') || {}).textContent || '')), 3000, '下一步提交'),
-          String((($('[data-planning-next]') || {}).textContent || '')).slice(0, 80))
-        const readBefore = $$('[data-planning-plan] button').find((b) => /阅读并批准/.test(b.textContent || ''))
-        check('★★ 答完问卷后给“阅读并批准”（不是直接盖章）', !!readBefore)
-        if (readBefore) {
-          readBefore.click()
-          const docBefore = await waitFor(() => {
-            const d = $('[data-plan-reader] [data-plan-reader-doc]')
-            return !!d && /交付物切片/.test(String(d.textContent || ''))
-          }, 4000, '问卷未提交时打开规划全文')
-          check('★★ 阅读器里是完整规划正文（不是只给摘要）', docBefore)
-          const blockedInReader = $('[data-plan-reader] [data-plan-reader-approve]')
-          check('★★ 问卷没提交前，阅读器里的“批准规划”禁用', !!blockedInReader && blockedInReader.disabled,
-            blockedInReader ? 'disabled=' + blockedInReader.disabled : 'no button')
-          check('★★ 计划卡上写明为什么不能批准（不是静默禁用）',
-            /没提交批准|待答/.test(String(($('[data-plan-approve-blocked]') || {}).textContent || '')),
-            String((($('[data-plan-approve-blocked]') || {}).textContent || '')).slice(0, 90))
-          const closeR = $('[data-plan-reader-close]')
-          if (closeR) { closeR.click(); await sleep(250) }
+      check('★★ 规划页只有一个主入口：让 DSH 做规划（没有第二种规划按钮）',
+        !!$('[data-planning-chat-start]')
+          && /让 DSH 做规划/.test(String(($('[data-planning-chat-start]') || {}).textContent || '')))
+      check('★★ 入口带一个“想先问什么”的输入框（可留空；真人会问的话，不是规划范围）',
+        !!$('[data-planning-question]')
+          && /想先问什么/.test(String(($('[data-planning-question]') || {}).placeholder || '')))
+      // 选另一个项目后，输入框里的问题会被清掉（防串项目）
+      const other = $$('[data-planning-project]').find((e) => !e.classList.contains('on'))
+      const demoChip = $('[data-planning-project="demo"]')
+      if (demoChip) { demoChip.click(); await sleep(350) }
+      // 2026-12-19 晚：需求开工访谈是规划与问卷的根，不能随旧页签消失 —— 规划页上必须还在、能读能写。
+      {
+        const reqCard = $('[data-planning-requirements]')
+        check('★★ 需求开工访谈在规划页（旧页签退场后仍在，没有丢掉）',
+          !!reqCard && $$('[data-req-field]').length >= 7
+            && /需求开工访谈/.test(String((reqCard || {}).textContent || '')),
+          reqCard ? String(reqCard.textContent || '').slice(0, 120) : '(没有 [data-planning-requirements])')
+        check('★★ 需求读口真调 requirementsRead（项目来自所选项目，不是前端编的）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'requirementsRead'
+            && c.args && c.args[0] === 'demo'), 3000, 'requirementsRead'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'requirementsRead').slice(-1)[0] || {}))
+        check('★★ 需求七节字段都在（成功标准 / 最小成品 / 机检 / 人检 / 不做 / 预算 / 来源）',
+          ['成功标准', '最小成品', '机检', '人检', '不做', '预算', '来源'].every((k) => !!$('[data-req-field="' + k + '"]')))
+        check('★★ 问题池在（Q-001 / Q-002 + 加进问题池 + 就此出卷）',
+          $$('[data-req-questions] .ri-q').length >= 2
+            && /Q-001/.test(String(($('[data-req-questions]') || {}).textContent || ''))
+            && !!$('[data-req-new-question]') && !!$('[data-req-add]')
+            && $$('[data-req-questions] button').some((b) => /就此出卷/.test(b.textContent || '')))
+        const okField = $('[data-req-field="成功标准"]')
+        if (okField) {
+          okField.value = '用户点一下就能看到规划结果并说好'
+          okField.dispatchEvent(new Event('input', { bubbles: true }))
         }
-      }
-    }
-    check('★★ 答完可页内提交（提交前有确认条，不直接落决策）',
-      !!$$('[data-planning-questions] button').find((b) => (b.textContent || '').indexOf('提交并批准') >= 0))
-    check('★ 页内有导出答卷入口（导出 Markdown，不写盘）',
-      !!$$('[data-planning-questions] button').find((b) => (b.textContent || '').indexOf('导出答卷') >= 0))
-    check('★ 已答题目有作废入口（作废必须写原因）',
-      !!$$('[data-planning-questions] .plp-q-actions button').find((b) => (b.textContent || '').trim() === '作废'))
-    const submitInline = $$('[data-planning-questions] button').find((b) => (b.textContent || '').indexOf('提交并批准') >= 0)
-    if (submitInline) {
-      submitInline.click()
-      await sleep(250)
-      const confirmInline = $$('[data-planning-questions] .plp-approve-ask button').find((b) => (b.textContent || '').indexOf('确认提交') >= 0)
-      check('★★ 点提交先出确认条（写清会生成决策卡）', !!confirmInline)
-      if (confirmInline) {
-        confirmInline.click()
-        await sleep(600)
-        check('★★ 确认后真调 questionnaireApprove（不是只改前端）',
-          window.__fcTest.calls().some((c) => c.name === 'questionnaireApprove' && (c.args || [])[0] === '1211-demo'),
-          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'questionnaireApprove').map((c) => c.args)))
-      }
-    }
-    check('★★ 第五块“规划产物”在（目标/范围/里程碑/验收/下一步）',
-      !!$('[data-planning-plan]') && /规划产物/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
-    const planReadBtn = $$('[data-planning-plan] button').find((b) => /阅读并批准/.test(b.textContent || ''))
-    check('★★ 规划产物给“阅读并批准”（主页面不直接盖章）', !!planReadBtn)
-    if (planReadBtn) {
-      planReadBtn.click()
-      const docAfterSubmit = await waitFor(() => {
-        const d = $('[data-plan-reader] [data-plan-reader-doc]')
-        return !!d && /交付物切片/.test(String(d.textContent || ''))
-      }, 4000, '规划全文')
-      check('★★ 点“阅读并批准”打开应用内规划全文（不是跳外部文件）', docAfterSubmit)
-      const approveInReader = $('[data-plan-reader] [data-plan-reader-approve]')
-      check('★★ 全文阅读器里有“批准规划”且此时可点', !!approveInReader && !approveInReader.disabled,
-        approveInReader ? 'disabled=' + approveInReader.disabled : 'no button')
-      if (approveInReader) {
-        const beforeApprove = window.__fcTest.callCount('planningApprove')
-        approveInReader.click()
-        await sleep(250)
-        check('★★ 点“批准规划”先出确认条（之前不调 planningApprove）',
-          !!$('[data-plan-reader] [data-plan-reader-confirm-approve]')
-            && window.__fcTest.callCount('planningApprove') === beforeApprove,
-          'confirm=' + !!$('[data-plan-reader] [data-plan-reader-confirm-approve]') + ' before=' + beforeApprove + ' now=' + window.__fcTest.callCount('planningApprove'))
-        const cancelApprove = $$('[data-plan-reader] [data-plan-reader-confirm-approve] button').find((b) => (b.textContent || '').trim() === '取消')
-        if (cancelApprove) { cancelApprove.click(); await sleep(200) }
-        const approveAgain = $('[data-plan-reader] [data-plan-reader-approve]')
-        if (approveAgain) { approveAgain.click(); await sleep(200) }
-        const confirmApprove = $('[data-plan-reader] [data-plan-approve-confirm]')
-        check('★ 确认条有“确认批准”按钮', !!confirmApprove)
-        if (confirmApprove) { confirmApprove.click(); await sleep(650) }
-        check('★★ 只有点“确认批准”才调 planningApprove',
-          window.__fcTest.calls().some((c) => c.name === 'planningApprove' && (c.args || [])[0] === 'demo'))
-        const docApproved = $('[data-plan-reader] [data-plan-reader-doc]')
-        check('★★ 批准后阅读器仍开着，全文还在（不是盖完就消失）',
-          !!$('[data-plan-reader]') && !!docApproved && /交付物切片/.test(String(docApproved.textContent || '')))
-        check('★★ 批准后阅读器里出现“撤回批准”', !!$('[data-plan-reader] [data-plan-reader-withdraw]'))
-        check('★★ 批准后阅读器头标“已批准”',
-          /已批准/.test(String(($('[data-plan-reader] .plp-plan-state') || {}).textContent || '')))
-        const closeAfterApprove = $('[data-plan-reader-close]')
-        if (closeAfterApprove) { closeAfterApprove.click(); await sleep(250) }
-      }
-    }
-    check('★★ 批准后计划页保留“阅读规划”+“撤回批准”（全文和撤回都不藏）',
-      !!$$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '阅读规划')
-        && !!$('[data-planning-plan] [data-plan-withdraw]'))
-    // 2026-12-16（用户：批准后没看到内容、没撤回按钮）：撤回先确认，确认后真调数据层；再批准回去。
-    const withdrawPageBtn = $('[data-planning-plan] [data-plan-withdraw]')
-    if (withdrawPageBtn) {
-      const beforeWithdraw = window.__fcTest.callCount('planningWithdraw')
-      withdrawPageBtn.click()
-      await sleep(250)
-      check('★★ 点“撤回批准”先出确认条（不直接撤回）',
-        !!$('[data-planning-plan] [data-plan-withdraw-ask]')
-          && window.__fcTest.callCount('planningWithdraw') === beforeWithdraw)
-      const confirmWithdraw = $('[data-planning-plan] [data-plan-withdraw-confirm]')
-      if (confirmWithdraw) { confirmWithdraw.click(); await sleep(650) }
-      check('★★ 确认后才调 planningWithdraw',
-        window.__fcTest.calls().some((c) => c.name === 'planningWithdraw' && (c.args || [])[0] === 'demo'))
-      check('★★ 撤回后回到“待批准”，仍可阅读并批准',
-        !!$('[data-planning-plan] .plp-plan-state.is-pending')
-          && !!$$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '阅读并批准'))
-      const readAgain = $$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '阅读并批准')
-      if (readAgain) {
-        readAgain.click()
-        await waitFor(() => !!$('[data-plan-reader] [data-plan-reader-doc]'), 4000, '重新打开规划全文')
-        const approveAgain = $('[data-plan-reader] [data-plan-reader-approve]')
-        if (approveAgain) { approveAgain.click(); await sleep(150) }
-        const confirmAgain = $('[data-plan-reader] [data-plan-approve-confirm]')
-        if (confirmAgain) { confirmAgain.click(); await sleep(650) }
-        const closeAgain = $('[data-plan-reader-close]')
-        if (closeAgain) { closeAgain.click(); await sleep(250) }
-      }
-    }
-    // 2026-12-16（卡 1c244cc2）：已批准项目不被旧问卷/模型题兼容态卡住 —— 下一步先给施工入口。
-    const nextAfterApprove = String(($('[data-planning-next]') || {}).textContent || '')
-    check('★★ 规划批准后下一步优先施工（不被旧模型题/问卷兼容态卡住）',
-      /建当前施工卡|施工中/.test(nextAfterApprove) && !/模型题还没复核|待答/.test(nextAfterApprove),
-      nextAfterApprove.slice(0, 140))
-    // 2026-12-15（卡 7703adbd · 执行链）：批准只说明计划定了，还得有“现在干哪件”。
-    // 这一段验的是链子两截：① 下一步逐条读得出来；② 点一下就真建出一张当前施工卡。
-    await sleep(300)
-    check('★★ 批准后计划页出现“下一步”区块，逐条列出规划产物的下一步',
-      !!$('[data-planning-run]') && $$('[data-planning-run] .plp-run-item').length >= 2,
-      'items=' + $$('[data-planning-run] .plp-run-item').length)
-    const buildBtn = $$('[data-planning-run] button').find((b) => /建当前施工卡/.test(b.textContent || ''))
-    check('★★ 批准了但还没有施工卡 → 给“建当前施工卡”（不是只显示“已批准”）', !!buildBtn)
-    if (buildBtn) {
-      buildBtn.click()
-      await sleep(700)
-      check('★★ 点“建当前施工卡”真调 planningCurrentTaskCreate（不是只改前端）',
-        window.__fcTest.calls().some((c) => c.name === 'planningCurrentTaskCreate' && (c.args || [])[0] === 'demo'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => /PlanningCurrentTask|planning/i.test(c.name)).map((c) => [c.name, c.args])))
-      const curRow = $('[data-planning-run] .plp-run-cur')
-      check('★★ 建完就显示“当前施工卡：…”（这一页终于回答“现在做哪件”）',
-        !!curRow && /当前施工卡/.test(String(curRow.textContent || '')),
-        String((curRow || {}).textContent || '').slice(0, 120))
-    }
-    check('★★ 规划页显示“未答 + 未决”收敛数',
-      /未答 \d+ 卷 · 未决 \d+ 条/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
-    check('★★ 模型题待复核有明示（B1：没复核不许进卷）',
-      /模型题待复核/.test(String(($('[data-planning-plan]') || {}).textContent || '')))
-    const softApproveBtn = $$('[data-planning-plan] button').find((b) => /标记模型题已复核/.test(b.textContent || ''))
-    check('★★ 模型题有“标记已复核”按钮（用户点，不是 agent 自批）', !!softApproveBtn)
-    if (softApproveBtn) {
-      softApproveBtn.click()
-      await sleep(500)
-      check('★★ 点模型题复核真调 planningApproveSoft',
-        window.__fcTest.calls().some((c) => c.name === 'planningApproveSoft'))
-      check('★★ 模型题复核后标出“待出卷”（不再假装已并入）',
-        await waitFor(() => !!$('[data-soft-pending-merge]') && /待出卷/.test(String(($('[data-planning-plan]') || {}).textContent || '')), 3000, '模型题待出卷'),
-        String((($('[data-planning-plan]') || {}).textContent || '')).slice(-120))
-    }
-    // 2026-12-16（用户：规划产物居然没有否决按钮，也不能修改，只能批准）：
-    // 用户对规划文档有编辑权与否决权；保存/否决后都要回到数据层的状态，不是只改前端。
-    {
-      const editBtn = $$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '编辑规划')
-      const rejectBtn = $$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '否决规划')
-      check('★★ 规划产物有“编辑规划”和“否决规划”按钮（不是只能批准）', !!editBtn && !!rejectBtn,
-        'edit=' + !!editBtn + ' reject=' + !!rejectBtn)
-      if (editBtn) {
-        editBtn.click()
-        await sleep(450)
-        const ta = $('[data-planning-plan] [data-plan-edit-text]')
-        check('★★ 点编辑 → 从主进程读到规划全文（不是拿截断的 sections 充数）',
-          !!ta && window.__fcTest.calls().some((c) => c.name === 'planningReadArtifact' && (c.args || [])[0] === 'demo')
-            && /把规划页做成项目的主视图/.test(String((ta || {}).value || '')),
-          ta ? String(ta.value || '').slice(0, 100) : '没有 textarea')
-        if (ta) {
-          ta.value = String(ta.value || '') + '\n## 用户补充\n- 直接在方寸里改\n'
-          ta.dispatchEvent(new Event('input', { bubbles: true }))
-          const saveBtn = $$('[data-planning-plan] [data-planning-plan-edit] button').find((b) => /保存规划/.test(b.textContent || ''))
-          check('★ 编辑面板有“保存规划”按钮', !!saveBtn)
-          if (saveBtn) { saveBtn.click(); await sleep(550) }
-          check('★★ 点保存真调 planningSaveArtifact（带改后的全文）',
-            window.__fcTest.calls().some((c) => c.name === 'planningSaveArtifact' && (c.args || [])[0] === 'demo'
-              && /直接在方寸里改/.test(String((c.args || [])[1] || ''))),
-            JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planningSaveArtifact').map((c) => (c.args || [])[0])))
-          check('★★ 保存后改过的文档不再是“已批准”（必须重新批准）',
-            !!$('[data-planning-plan] .plp-plan-state.is-pending'),
-            String(($('[data-planning-plan] .plp-plan-state') || {}).textContent || ''))
+        await sleep(120)
+        const saveReq = $('[data-req-save]')
+        if (saveReq) saveReq.click()
+        check('★★ 点“保存需求”真调 requirementsSave（带改后的成功标准，不是只改界面）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'requirementsSave'
+            && c.args && c.args[0] === 'demo' && c.args[1] && c.args[1]['成功标准'] === '用户点一下就能看到规划结果并说好'), 3000, 'requirementsSave'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'requirementsSave').slice(-1)[0] || {}))
+        const nq = $('[data-req-new-question]')
+        if (nq) {
+          nq.value = '入口放哪个页签'
+          nq.dispatchEvent(new Event('input', { bubbles: true }))
         }
+        await sleep(120)
+        const addQ = $('[data-req-add]')
+        if (addQ) addQ.click()
+        check('★★ 点“加进问题池”真调 requirementsAddQuestion（带问题原文）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'requirementsAddQuestion'
+            && c.args && c.args[0] === 'demo' && c.args[1] && c.args[1].text === '入口放哪个页签'), 3000, 'requirementsAddQuestion'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'requirementsAddQuestion').slice(-1)[0] || {}))
       }
-      const rejectNow = $$('[data-planning-plan] button').find((b) => (b.textContent || '').trim() === '否决规划')
-      if (rejectNow) {
-        rejectNow.click()
-        await sleep(250)
-        const why = $('[data-planning-plan] [data-plan-reject-reason]')
-        check('★★ 点否决 → 出现必填理由输入框（否决不能空口）', !!why)
-        if (why) {
-          const confirm = $$('[data-planning-plan] [data-planning-plan-reject] button').find((b) => /确认否决/.test(b.textContent || ''))
-          if (confirm) { confirm.click(); await sleep(250) }
-          check('★★ 空理由点确认 → 不调 planningReject，并提示理由必填',
-            window.__fcTest.callCount('planningReject') === 0
-              && !!$('[data-planning-plan] [data-plan-reject-err]'),
-            'rejectCalls=' + window.__fcTest.callCount('planningReject'))
-          why.value = '这不是我要的规划，切片不对'
-          why.dispatchEvent(new Event('input', { bubbles: true }))
-          const confirm2 = $$('[data-planning-plan] [data-planning-plan-reject] button').find((b) => /确认否决/.test(b.textContent || ''))
-          if (confirm2) { confirm2.click(); await sleep(550) }
-          check('★★ 写理由点确认 → 真调 planningReject（带理由）',
-            window.__fcTest.calls().some((c) => c.name === 'planningReject' && (c.args || [])[0] === 'demo'
-              && /切片不对/.test(String((c.args || [])[1] || ''))),
-            JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planningReject').map((c) => c.args)))
-          check('★★ 否决后显示“已否决”+ 理由，且“批准规划”不再是可点按钮',
-            !!$('[data-planning-plan] .plp-plan-state.is-rejected')
-              && /已否决/.test(String(($('[data-planning-plan]') || {}).textContent || ''))
-              && /切片不对/.test(String(($('[data-planning-plan]') || {}).textContent || ''))
-              && !$$('[data-planning-plan] button').some((b) => /批准规划/.test(b.textContent || '')),
-            String(($('[data-planning-plan] .plp-plan-state') || {}).textContent || ''))
+      // 2026-12-20（卡 212dd88b）：旧页退场带走的活器官接回新规划页 ——
+      // 验收 / 资源日历 / 判定器 / 模板库 / 决定执行 / IBIS。
+      {
+        const organCard = $('[data-planning-organs]')
+        check('★★ 活器官接回新规划页（判定器 / 验收 / 资源日历 / 决定 / 模板 / IBIS 都在）',
+          !!organCard
+            && !!$('[data-planning-organ-judge]')
+            && !!$('[data-planning-organ-acceptance]')
+            && !!$('[data-planning-organ-calendar]')
+            && !!$('[data-planning-organ-decisions]')
+            && !!$('[data-planning-organ-templates]')
+            && !!$('[data-planning-organ-ibis]')
+            && !!$('[data-planning-organ-covered]'),
+          organCard ? String(organCard.textContent || '').slice(0, 120) : '(没有 [data-planning-organs])')
+        check('★★ 规划页真调活器官读口 planningOrgans + ibisList（不是只摆空壳）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planningOrgans' && c.args && c.args[0] === 'demo'), 3000, 'planningOrgans')
+            && window.__fcTest.calls().some((c) => c.name === 'ibisList' && c.args && c.args[0] === 'demo'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planningOrgans' || c.name === 'ibisList').slice(-4)))
+        const judgeCard = $('[data-planning-organ-judge]')
+        const judgeText = String((judgeCard || {}).textContent || '')
+        check('★★ 判定器只留候选 / 怎么验（不搬回“该砍 / 净减”）',
+          !!judgeCard && /演示任务/.test(judgeText) && /cmd: node scripts\/test\/e2e-demo\.cjs/.test(judgeText)
+            && !/该砍/.test(judgeText) && !/净减/.test(judgeText),
+          judgeText.slice(0, 160))
+        const accCard = $('[data-planning-organ-acceptance]')
+        const accText = String((accCard || {}).textContent || '')
+        check('★★ 验收页列出待验收卡（产物 / 证据）+ 好 / 不好',
+          !!accCard && /施工：把新规划页的器官接回来/.test(accText)
+            && /e2e-renderer-web 全绿/.test(accText)
+            && !!$$('[data-planning-organ-acceptance] [data-po-accept-card]').length
+            && !!$('[data-planning-organ-acceptance] [data-po-accept-evidence="task-demo-await-1"]'),
+          accText.slice(0, 160))
+        const accEv = $('[data-planning-organ-acceptance] [data-po-accept-evidence="task-demo-await-1"]')
+        if (accEv) {
+          accEv.value = 'e2e-renderer-web 1741/0；截图 docs/界面重做/roadmap/'
+          accEv.dispatchEvent(new Event('input', { bubbles: true }))
         }
+        await sleep(120)
+        const goodBtn = $$('[data-planning-organ-acceptance] [data-po-accept-card="task-demo-await-1"] button')
+          .find((b) => (b.textContent || '').trim() === '好')
+        if (goodBtn) goodBtn.click()
+        check('★★ 验收点“好”真调 acceptanceSetCardVerdict（带卡号 + 证据落盘）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'acceptanceSetCardVerdict'
+            && c.args && c.args[0] === 'demo' && c.args[1] === 'task-demo-await-1' && c.args[2] === '好'
+            && /1741\/0/.test(String(c.args[3] || ''))), 3000, 'acceptanceSetCardVerdict'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'acceptanceSetCardVerdict').slice(-1)[0] || {}))
+        check('★ 验收结论回显（好）',
+          await waitFor(() => {
+            const chip = $('[data-po-accept-card="task-demo-await-1"] .po-chip-verdict')
+            return !!chip && (chip.textContent || '').trim() === '好'
+          }, 3000, '验收回显'))
+        // 资源日历：夹具默认未建；点“新建资源日历”应真调 resourceCalendarCreate，并回显成员
+        const calCreate = $('[data-planning-calendar-create]')
+        if (calCreate) calCreate.click()
+        check('★★ 资源日历点“新建”真调 resourceCalendarCreate',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'resourceCalendarCreate' && c.args && c.args[0] === 'demo'), 3000, 'resourceCalendarCreate'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'resourceCalendarCreate').slice(-1)[0] || {}))
+        check('★ 资源日历新建后回显（成员 / 打开入口）',
+          await waitFor(() => /暮雨/.test(String(($('[data-planning-organ-calendar]') || {}).textContent || '')), 3000, '资源日历回显'))
+        // 模板库：套用 prd → 真调 templateApply → 回显已套用
+        const tplBtn = $('[data-planning-organ-templates] [data-template="prd"] button')
+        if (tplBtn) tplBtn.click()
+        check('★★ 项目模板点“套用”真调 templateApply（prd）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'templateApply' && c.args && c.args[0] === 'demo' && c.args[1] === 'prd'), 3000, 'templateApply'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'templateApply').slice(-1)[0] || {}))
+        check('★ 套用后回显已套用配置（task-data/项目配置/demo.md）',
+          await waitFor(() => !!$('[data-planning-template-applied]') && /产品需求全流程/.test(String(($('[data-planning-template-applied]') || {}).textContent || '')), 3000, '模板回显'))
+      }
+      const qInput = $('[data-planning-question]')
+      if (qInput) {
+        qInput.value = '这个项目现在最该先做什么？'
+        qInput.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await sleep(120)
+      const goBtn = $('[data-planning-chat-start]')
+      if (goBtn) goBtn.click()
+      await sleep(600)
+      check('★★ 点“让 DSH 做规划”真走派单（dispatchMessageDsh，kind=plan），不是只改界面',
+        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'dispatchMessageDsh'
+          && c.args && c.args[0] === 'demo' && c.args[1] === 'plan'), 3000, '规划派单'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0] || {}))
+      const planCall = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'plan').slice(-1)[0]
+      const planBody = String((planCall && planCall.args && planCall.args[2]) || '')
+      check('★★ 派单正文带 fc-plan mode:chat 标记（插件据此开规划对话会话，不开回合）',
+        /<!-- fc-plan v1/.test(planBody) && /mode: chat/.test(planBody), planBody.slice(0, 120))
+      check('★ 用户填的那句话原样进了派单（方寸替用户把问题带给 AI）',
+        /focus: 这个项目现在最该先做什么？/.test(planBody), planBody.slice(0, 200))
+      check('★★ 点完不出现“请在这里回答 / 请在这里等 DSH / 确认 / 导出”（对话在 DSH 里）',
+        !$('[data-planning-control-answer]') && !$('[data-planning-control-continue]')
+          && !$('[data-planning-control-confirm]') && !$('[data-planning-control-export]'))
+      // 收尾：把可能弹出的费用确认关掉，别污染后面的设置页断言
+      const cancelAsk = $$('button').find((b) => /^取消$/.test((b.textContent || '').trim()))
+      if (cancelAsk) { cancelAsk.click(); await sleep(300) }
+      // 切到另一个项目再切回来：输入框清空
+      if (other) {
+        other.click(); await sleep(250)
+        const qAfter = $('[data-planning-question]')
+        check('★ 换项目后输入框清空（不会把上一个项目的问题带给另一个项目）',
+          !qAfter || String(qAfter.value || '') === '', qAfter ? qAfter.value : 'no input')
+        // 2026-12-20：绿色决定的“执行”按钮（在另一个项目上测，避免刚派过规划单的冷却）
+        const otherId = other.getAttribute('data-planning-project') || ''
+        await waitFor(() => !!$('[data-planning-organ-decisions] button'), 3000, '决定执行按钮')
+        const goDec = $$('[data-planning-organ-decisions] button')
+          .find((b) => (b.textContent || '').trim() === '执行')
+        if (goDec) goDec.click()
+        check('★★ 绿色决定点“执行”真走派单（dispatchMessageDsh，kind=work，正文带决定编号）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'dispatchMessageDsh'
+            && c.args && c.args[0] === otherId && c.args[1] === 'work'
+            && /D-20261220-03/.test(String(c.args[2] || ''))), 3000, '决定执行派单'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0] || {}))
       }
     }
-    const greenRow = $$('[data-planning-decisions] .plp-dec').find((r) => /D-20261211-01/.test(r.textContent || ''))
-    const manualRow = $$('[data-planning-decisions] .plp-dec').find((r) => /D-20261211-02/.test(r.textContent || ''))
-    check('★★ 绿色决定有“执行”按钮（D5：决定有人接）',
-      !!greenRow && Array.prototype.some.call(greenRow.querySelectorAll('button'), (b) => /执行/.test(b.textContent || '')))
-    check('★★ 人工决定没有“执行”按钮（缺机器判据不许执行）',
-      !!manualRow && !Array.prototype.some.call(manualRow.querySelectorAll('button'), (b) => /执行/.test(b.textContent || '')))
-    const excInput = $('[data-planning-excluded] input')
-    check('★★ 已排除能搜（不是只给数量 + 打开文件）', !!excInput)
-    if (excInput) {
-      excInput.value = '阶段卡'
-      excInput.dispatchEvent(new Event('input', { bubbles: true }))
-      await sleep(200)
-      check('★★ 搜“阶段卡”能命中理由',
-        /阶段卡/.test(String(($('[data-planning-excluded]') || {}).textContent || '')))
-    }
-    const copyAgentBtn = $$('button').find((b) => (b.textContent || '').indexOf('复制给 agent') >= 0)
-    check('★★ 有给 agent 的原始视图入口（复制给 agent）', !!copyAgentBtn)
-    if (copyAgentBtn) {
-      copyAgentBtn.click()
-      await sleep(300)
-      check('★★ 点“复制给 agent”真调剪贴板通道',
-        window.__fcTest.calls().some((c) => c.name === 'clipboardWriteText'))
-    }
-    check('★★ 规划页不给“新建任务”/ 阶段卡按钮（A1/H2/H3）',
-      !$$('button').some((b) => /新建任务|派给 DSH 做这一格/.test(b.textContent || '')) && !$('[data-rm-stage]'))
-    check('★ 旧作战计划归档入口在规划页脚（不在项目页子页签）',
-      !!$$('button').find((b) => (b.textContent || '').indexOf('旧作战计划（归档）') >= 0))
-    check('★★ 真调了 planningOverviewAll（项目计数来自主进程，不是前端编的）',
-      window.__fcTest.calls().some((c) => c.name === 'planningOverviewAll'))
-    check('★★ 真调了 planningOverview（选中项目详情来自主进程）',
-      window.__fcTest.calls().some((c) => c.name === 'planningOverview'))
-    // 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：规划页与项目页的规划入口
-    // 已统一成同一个弹窗，按钮文案随之统一成“让 DSH 做规划…”。
-    check('★★ 有“让 DSH 做规划”按钮（规划入口在方寸内，A2）',
-      !!$$('button').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0))
-    const phChips = $$('[data-planning-project]')
-    const phOther = phChips.find((c) => !c.classList.contains('on'))
-    if (phOther) {
-      const otherId = phOther.getAttribute('data-planning-project')
-      phOther.click()
-      await sleep(700)
-      check('★ 切项目后详情跟着换（planningOverview 收到的是新项目 id）',
-        window.__fcTest.calls().some((c) => c.name === 'planningOverview' && c.args && c.args[0] === otherId),
-        'want=' + otherId)
-      // 2026-12-16（用户：流程不顺）：没有需求就没资格让人去出题/生成规划；
-      // “下一步”必须先指去补需求，点了真的切到需求页签。
-      const needNext = $('[data-planning-next]')
-      check('★★ 需求缺失时下一步先指“去补需求”（不是先去出题/生成）',
-        !!needNext && /还没有需求/.test(String(needNext.textContent || ''))
-          && !!$$('[data-planning-next] button').find((b) => /去补需求/.test(b.textContent || '')),
-        String((needNext || {}).textContent || '').slice(0, 120))
-      const needBtn = $$('[data-planning-next] button').find((b) => /去补需求/.test(b.textContent || ''))
-      if (needBtn) {
-        needBtn.click()
-        await sleep(450)
-        check('★★ 点“去补需求”真切到需求页签（不是只弹提示）',
-          !!$('[data-req-field="成功标准"]'),
-          'reqForm=' + !!$('[data-req-field="成功标准"]'))
-      }
-      // 2026-12-16（卡 1c244cc2）：需求就绪但缺本轮问答 → 下一步先让 DSH 出题；artifact 弹窗要挡住。
-      window.__fcTest.setPlanningDemo2Requirements(true)
-      const chipDemoBack = $$('[data-planning-project]').find((c) => c.getAttribute('data-planning-project') === 'demo')
-      if (chipDemoBack) { chipDemoBack.click(); await sleep(500) }
-      const chipDemo2Again = $$('[data-planning-project]').find((c) => c.getAttribute('data-planning-project') === 'demo2')
-      if (chipDemo2Again) { chipDemo2Again.click(); await sleep(800) }
-      const nextGate = String(($('[data-planning-next]') || {}).textContent || '')
-      check('★★ 需求就绪但缺本轮问答 → 下一步先让 DSH 出题（不是直接生成规划文档）',
-        /还没有现状包/.test(nextGate) && /让 DSH 出题/.test(nextGate) && !/生成规划文档/.test(nextGate),
-        nextGate.slice(0, 140))
-      const planDshBtn = $$('button').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0)
-      if (planDshBtn) planDshBtn.click()
-      await waitFor(() => !!$('[data-plan-send]'), 3000, 'demo2 规划弹窗')
-      await sleep(350)
-      const dlgGate = $('[data-plan-send]')
-      const artRadioGate = dlgGate ? Array.from(dlgGate.querySelectorAll('.ps-modes input[type=radio]')).find((r) => r.value === 'artifact') : null
-      if (artRadioGate) {
-        artRadioGate.checked = true
-        artRadioGate.dispatchEvent(new Event('change', { bubbles: true }))
-        await sleep(300)
-      }
-      const gateBad = $('[data-plan-send] .ps-bad')
-      const gateSend = dlgGate ? Array.from(dlgGate.querySelectorAll('button')).find((b) => /发送/.test(b.textContent || '')) : null
-      check('★★ 缺本轮问答时“生成规划文档”被弹窗挡住（原因可见 + 发送禁用）',
-        !!gateBad && /现状包|出题|问卷|规划文档/.test(String(gateBad.textContent || '')) && !!gateSend && gateSend.disabled,
-        'bad=' + String((gateBad || {}).textContent || '').slice(0, 100) + ' disabled=' + (gateSend ? gateSend.disabled : 'no btn'))
-      const dlgCancel = dlgGate ? Array.from(dlgGate.querySelectorAll('button')).find((b) => /取消/.test(b.textContent || '')) : null
-      if (dlgCancel) { dlgCancel.click(); await sleep(300) }
-    }
+    check('★★ 规划页不调控制面状态（planningControlState）和旧规划总览（planningOverview / planningOverviewAll）',
+      !window.__fcTest.calls().some((c) => c.name === 'planningControlState')
+        && !window.__fcTest.calls().some((c) => c.name === 'planningOverview' || c.name === 'planningOverviewAll'))
     // 用户 2026-12-11 驳回的那次：项目页自创同名“◫ 规划”子页签。这里钉死它不能再出现。
     clickText('项目')
     await sleep(700)
     check('★★ 项目页不再有同名“◫ 规划”子页签（用户驳回的那次）',
       !$$('.pagehead button.vsb').some((b) => (b.textContent || '').indexOf('规划') >= 0),
       $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim()).join(' | '))
-    // 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：规划入口只剩一条。
-    // 从项目页这个真实入口打开同一个弹窗：四个模式，生成规划文档不再自己直发。
     {
       const masterTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('主从') >= 0)
       if (masterTab) { masterTab.click(); await sleep(700) }
       const firstRow = $('.ms-li')
       if (firstRow) { firstRow.click(); await sleep(500) }
-      // 2026-12-16（卡 1c244cc2）：模拟第二轮出卷完成（merged+mergedDeck），本轮卷 1211-demo 已批准；
-      // 这样项目页“生成规划文档”才允许走通（前面的问卷链已在页内答完并提交）。
-      window.__fcTest.setPlanningSoft({ reviewed: true, merged: true, mergedDeck: '1211-demo', mergedMissing: false })
-      const entry = $$('button').find((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0)
-      check('★★ 项目页有“让 DSH 做规划”入口', !!entry)
-      if (entry) {
-        entry.click()
-        await sleep(800)
-        const dlg = $('[data-plan-send]')
-        check('★★ 项目页的按钮打开的是同一个规划弹窗', !!dlg)
-        const radios = dlg ? Array.from(dlg.querySelectorAll('.ps-modes input[type=radio]')) : []
-        check('★★ 同一个弹窗里有四个模式（含“生成规划文档”）', radios.length === 4,
-          radios.map((r) => r.value).join(','))
-        const asksRadio = radios.find((r) => r.value === 'asks')
-        check('★★ 项目页默认预选新主线“只出题”（不再默认定向）', !!asksRadio && asksRadio.checked)
-        check('★★ 只出题不逼填靶子两问（填不填都让发）',
-          !$('#ps-decision') && !$('#ps-better') && !$('#ps-focus-input'),
-          'decision=' + !!$('#ps-decision') + ' better=' + !!$('#ps-better') + ' focus=' + !!$('#ps-focus-input'))
-        const art = radios.find((r) => r.value === 'artifact')
-        if (art) {
-          art.checked = true
-          art.dispatchEvent(new Event('change', { bubbles: true }))
-          await sleep(300)
-          check('★★ 选“生成规划文档”后不再逼填靶子两问', !$('#ps-decision') && !$('#ps-better'))
-          const sendBtn = dlg ? Array.from(dlg.querySelectorAll('button')).find((b) => /发送/.test(b.textContent || '')) : null
-          if (sendBtn && !sendBtn.disabled) {
-            sendBtn.click()
-            await sleep(900)
-            const call = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').pop()
-            check('★★ 生成规划文档走的是同一条派单管线（任务书带“生成规划产物”）',
-              !!call && /生成规划产物/.test(String((call.args && call.args[2]) || '')),
-              call ? String((call.args && call.args[2]) || '').slice(0, 80) : 'no call')
-          } else {
-            check('★★ 生成规划文档走的是同一条派单管线（任务书带“生成规划产物”）', false,
-              sendBtn ? 'send disabled' : 'no send button')
-          }
-        } else {
-          check('★★ 选“生成规划文档”后不再逼填靶子两问', false, 'no artifact radio')
-          check('★★ 生成规划文档走的是同一条派单管线（任务书带“生成规划产物”）', false, 'no artifact radio')
-        }
-        // 发完 / 验完必须把弹窗收掉，别让遮罩污染后面的设置页断言。
-        const left = $('[data-plan-send]')
-        if (left) {
-          const cancel = Array.from(left.querySelectorAll('button')).find((b) => /取消/.test(b.textContent || ''))
-          if (cancel) cancel.click()
-          await sleep(300)
-        }
-      }
+      check('★★ 项目页旧“让 DSH 做规划…”入口已物理移除（规划只剩顶部规划控制台一条入口）',
+        !$$('button').some((b) => (b.textContent || '').indexOf('让 DSH 做规划') >= 0),
+        $$('button').filter((b) => /规划/.test(b.textContent || '')).map((b) => (b.textContent || '').trim()).join(' | '))
+      check('★ 项目页主从视图仍有“发送给 DSH”（不是把整个派单区拆了；刚派过单时显示冷却倒计时）',
+        !!$$('button').find((b) => /发送给 DSH|冷却中/.test(b.textContent || '')))
     }
 
     // ④ 设置 → 诊断页三块（selfCheck / skillsCheck / loadActivity）

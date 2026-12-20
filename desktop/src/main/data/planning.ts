@@ -21,7 +21,7 @@ import { planningSessionFilePath } from './planningSessions'
 // 需求入口（2026-12-15 · 卡 72c9db7d）：规划与问卷都要指回需求，不再悬空。
 import { readRequirements } from './requirements'
 import { readResourceCalendar } from './resourceCalendar'
-import { readAcceptance } from './acceptance'
+import { readAcceptance, type AcceptanceEntry } from './acceptance'
 import { listDecks, lockPathOf, readDeckText } from './questionnaires'
 import { listLogs } from '../services/logs'
 import { readProjectConfig } from './projectTemplates'
@@ -300,6 +300,8 @@ export interface PlanningOverview {
     path: string
     relPath: string
     entries: Record<string, { sliceId: string; verdict: string; evidence: string; at: string }>
+    /** 任务卡验收（2026-12-20 新规划页）：按卡 id 记，不写回旧切片 */
+    cardEntries: Record<string, AcceptanceEntry>
   }
   /** 偏差：验收不好 / 施工卡驳回；有偏差就可以让 DSH 提议重排（仍由用户批准）。 */
   deviations: PlanningDeviation[]
@@ -1202,7 +1204,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
     current: { exists: false, id: '', title: '', status: '', updated: '' },
     requirements: { exists: false, path: '', relPath: '', ready: false, success: '', missingSections: [], questions: 0, questionItems: [], duplicates: 0, issues: [], sectionBodies: {} },
     resourceCalendar: { exists: false, path: '', relPath: '', ready: false, members: [], bookings: [], issues: [] },
-    acceptance: { exists: false, path: '', relPath: '', entries: {} },
+    acceptance: { exists: false, path: '', relPath: '', entries: {}, cardEntries: {} },
     deviations: [],
     projectConfig: { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] },
     soft: { exists: false, path: '', relPath: '', reviewed: false, reviewedAt: '', merged: false, mergedMissing: false, mergedDeck: '', mergedAt: '', count: 0, error: '' },
@@ -1305,7 +1307,7 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
           issues: rc.issues,
         }
       })(),
-      acceptance: { exists: acc.exists, path: acc.path, relPath: acc.relPath, entries: acc.entries },
+      acceptance: { exists: acc.exists, path: acc.path, relPath: acc.relPath, entries: acc.entries, cardEntries: acc.cardEntries || {} },
       deviations,
       projectConfig: {
         exists: cfg.exists, path: cfg.path, relPath: cfg.relPath,
@@ -1337,6 +1339,162 @@ export function getPlanningOverview(rawProject: string): PlanningOverview {
         exclusions: path.join(getTaskDir(), '已排除.md'),
       },
       questionnaires,
+    }
+  } catch (e: any) {
+    return { ...empty, ok: false, error: e?.message || String(e) }
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * 新规划页的活器官读口（2026-12-20 · 卡 212dd88b）
+ *
+ * 旧 PlanningView 退场后，验收 / 判定器 / 资源日历 / 模板库 / 决定执行 / IBIS
+ * 没有入口。这一读口只给“还活着、新流程要用的”数据：
+ *   · 判定器：只要候选 / 怎么验 + 7 天收敛的 新增/关闭/回潮（不再给“该砍 / 净减”）；
+ *   · 验收：任务卡验收（待验收卡 + 当前施工卡），不接旧计划切片；
+ *   · 资源日历 / 项目配置 / 绿色决定 / 待验收卡；
+ *   · IBIS 仍走既有 `ibis:list` 读口，不在这里重复。
+ * 不返回旧规划产物 / 旧控制面 / 旧问卷门槛。
+ * ───────────────────────────────────────────────────────────────────────── */
+
+export interface PlanningOrgans {
+  ok: boolean
+  error?: string
+  project: string
+  judge: PlanJudgeResult
+  convergence: ConvergenceResult
+  resourceCalendar: PlanningOverview['resourceCalendar']
+  acceptance: {
+    exists: boolean
+    path: string
+    relPath: string
+    sliceEntries: Record<string, AcceptanceEntry>
+    cardEntries: Record<string, AcceptanceEntry>
+  }
+  projectConfig: PlanningOverview['projectConfig']
+  /** 待验收卡 + 当前施工卡（验收页逐张点好 / 不好） */
+  awaitingCards: {
+    id: string
+    title: string
+    status: string
+    priority: string
+    updated: string
+    result: string
+    acceptance: AcceptanceEntry | null
+  }[]
+  current: PlanningCurrentTask
+  decisions: {
+    total: number
+    green: number
+    items: { id: string; title: string; state: string; date: string; source: string }[]
+  }
+}
+
+/** 卡正文里给验收看的“产物 / 证据”：优先 `## 结果记录`，没有就退正文节选。 */
+function resultExcerpt(body: string): string {
+  const text = String(body || '').replace(/\r\n?/g, '\n')
+  const head = /^##\s*结果记录[^\n]*$/m.exec(text)
+  if (head) {
+    const rest = text.slice(head.index + head[0].length)
+    const next = /^##\s+/m.exec(rest)
+    const sec = (next ? rest.slice(0, next.index) : rest).trim()
+    if (sec) return sec.slice(0, 900)
+  }
+  return text.replace(/^#.*$/gm, '').trim().slice(0, 500)
+}
+
+export function getPlanningOrgans(rawProject: string): PlanningOrgans {
+  const project = String(rawProject || '').trim()
+  const empty: PlanningOrgans = {
+    ok: false, error: '没有选中项目', project,
+    judge: computePlanJudge([]),
+    convergence: computeConvergence([]),
+    resourceCalendar: { exists: false, path: '', relPath: '', ready: false, members: [], bookings: [], issues: [] },
+    acceptance: { exists: false, path: '', relPath: '', sliceEntries: {}, cardEntries: {} },
+    projectConfig: { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] },
+    awaitingCards: [],
+    current: { exists: false, id: '', title: '', status: '', updated: '' },
+    decisions: { total: 0, green: 0, items: [] },
+  }
+  if (!project) return empty
+  try {
+    const digest = getPlanningDigest(project)
+    const rc = readResourceCalendar(project)
+    const acc = readAcceptance(project)
+    const cfg = readProjectConfig(project)
+    const ledger = latestLedger()
+    const items = parseDecisions(project)
+    for (const d of items) {
+      const hit = ledger.get(d.id)
+      if (hit && ['green', 'red', 'manual'].includes(hit.state)) d.state = hit.state as PlanningDecision['state']
+    }
+    const cur = readCurrentBuild(project)
+    const cardAccept = acc.cardEntries || {}
+    const awaiting: PlanningOrgans['awaitingCards'] = []
+    const seen = new Set<string>()
+    try {
+      for (const t of loadTasks('active')) {
+        const raw = (t.fm as any).project
+        const projects = Array.isArray(raw) ? raw : [raw]
+        if (!projects.some((x) => String(x || '').trim() === project)) continue
+        if (isFrozenTask(t)) continue
+        const id = String(t.id || '')
+        if (!id || seen.has(id)) continue
+        const status = String((t.fm as any).status || '')
+        const isCurrent = cur.exists && id === cur.id
+        if (status !== '待验收' && !isCurrent) continue
+        seen.add(id)
+        awaiting.push({
+          id,
+          title: String((t.fm as any).title || id),
+          status,
+          priority: String((t.fm as any).priority || ''),
+          updated: String((t.fm as any).updated || ''),
+          result: resultExcerpt(String(t.body || '')),
+          acceptance: cardAccept[id] || null,
+        })
+      }
+    } catch { /* 任务读不到就只给空验收列表，不拖垮其他器官 */ }
+    awaiting.sort((a, b) => {
+      const rank = (s: string) => (s === '待验收' ? 0 : 1)
+      const d = rank(a.status) - rank(b.status)
+      return d !== 0 ? d : String(b.updated).localeCompare(String(a.updated))
+    })
+    return {
+      ok: true,
+      project,
+      judge: digest.judge,
+      convergence: digest.convergence,
+      resourceCalendar: {
+        exists: rc.exists,
+        path: rc.path,
+        relPath: rc.relPath,
+        ready: rc.exists && rc.issues.length === 0 && rc.members.length > 0,
+        members: rc.members,
+        bookings: rc.bookings,
+        issues: rc.issues,
+      },
+      acceptance: {
+        exists: acc.exists,
+        path: acc.path,
+        relPath: acc.relPath,
+        sliceEntries: acc.entries || {},
+        cardEntries: cardAccept,
+      },
+      projectConfig: {
+        exists: cfg.exists, path: cfg.path, relPath: cfg.relPath,
+        templateId: cfg.templateId, templateName: cfg.templateName, summary: cfg.summary,
+        workRules: cfg.workRules, skills: cfg.skills,
+      },
+      awaitingCards: awaiting,
+      current: cur,
+      decisions: {
+        total: items.length,
+        green: items.filter((d) => d.state === 'green').length,
+        items: items.map((d) => ({
+          id: d.id, title: d.title, state: d.state, date: d.date, source: d.source,
+        })),
+      },
     }
   } catch (e: any) {
     return { ...empty, ok: false, error: e?.message || String(e) }

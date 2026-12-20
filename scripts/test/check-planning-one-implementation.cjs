@@ -67,7 +67,7 @@ check('★★ 全仓只有一个 PlanDispatchDialog', actual.dialogUses === 1, S
 check('★★ 全仓只有一个 sendPlanDispatch', actual.sendDefs === 1, String(actual.sendDefs))
 check('★★ 规划视图不许自己直发（只能 emit dispatch-plan）', actual.direct === 0, String(actual.direct))
 check('★★ 旧直发函数没有回来（newPlanPrompt / dispatchPlanArtifact）', actual.oldFuncs === 0, String(actual.oldFuncs))
-check('★ 规划入口桥只有一个（dispatchNewPlanning）', actual.bridge === 1, String(actual.bridge))
+check('★ 旧规划页入口桥 dispatchNewPlanning 已物理移除', actual.bridge === 0, String(actual.bridge))
 check('★ 规划页的出题 / 生成文档都 emit 到同一个通道', actual.emits >= 2, String(actual.emits))
 check('★★ confirmed:true 只出现一次（只在确认弹窗发送处）', actual.confirmed === 1, String(actual.confirmed))
 check('★★ 规划页动作按钮全部用共享 Button，没有新的裸按钮', actual.bareButtons === 0, String(actual.bareButtons))

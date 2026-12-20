@@ -474,42 +474,13 @@ function main() {
       // 没有视图切换器的页签：view 传空，driver 只会切页签
       ['日历', '', 'calendar'],
       ['日历', '改法A展开', 'calendar-expanded', '2026-09-30'],
-      // 2026-12-08（卡 1207-1/2/3）：规划页真阶段块 + 派单回执。
-      // 为什么必须进这张清单：这一页改了三件事（真阶段 / 上次派单 / 页内派单按钮），
-      // 而它从 2026-12-07 改名「规划」起**一张截图都没有** ——
-      // 「没进截图清单就没人看过」（卡 `丑不自知的机制…` 的原话），改了就没人知道长什么样。
+      // 2026-12-19（卡 40e612b6 续作）：规划页 = 本地项目现状 + 唯一入口“让 DSH 做规划”。
+      // 规划对话、待答、确认、导出都在 DSH 会话里，方寸这边不摆那些状态。
       ['规划', '', 'planning-home', 'planhome'],
-      // 2026-12-19（卡 40e612b6 · 用户：永不敲命令，只点按钮）：控制台三种按钮状态
-      ['规划', '', 'planning-control-start', 'planctlstart'],
-      ['规划', '', 'planning-control-answer', 'planctlanswer'],
-      ['规划', '', 'planning-control-continue', 'planctlcontinue'],
-      // 2026-12-11：页内答题完成态 —— 两道都选完后，下一步应变成“提交这一卷”。
-      ['规划', '', 'planning-answer', 'plananswer'],
-      // 2026-12-11：完整规划页的“任务”页签（项目卡表格）。
-      ['规划', '', 'planning-tasks', 'plantasks'],
-      // 2026-12-11：项目工作台“动态”“资料”两个页签。
-      ['规划', '', 'planning-activity', 'planactivity'],
-      ['规划', '', 'planning-assets', 'planassets'],
-      // 2026-12-13（S-03）：资料页的“项目模板”五套骨架。
-      ['规划', '', 'planning-templates', 'plantemplates'],
-      // 2026-12-15（用户拍板 Q-001）：需求入口在规划页“需求”页签（不是计划页）。
-      ['规划', '', 'planning-requirements', 'planreq'],
-      // 2026-12-15（卡 72c9db7d 第四刀）：验收页 = 产物 + 证据 + 好 / 不好。
-      ['规划', '', 'planning-acceptance', 'planaccept'],
-      ['规划', '', 'project-search', 'projectsearch'],
-      // 2026-12-15（卡 7703adbd · 执行链）：批准后没有施工卡 = 现在没有入口。
-      // 这一张要看的是：下一步逐条可读 + “建当前施工卡”是页面上唯一该点的东西。
-      ['规划', '', 'planning-next', 'plannext'],
-      // 同一状态点过之后：施工卡接住“现在做哪件”。
-      ['规划', '', 'planning-next-card', 'plannextcard'],
-      // 2026-12-16（用户：规划产物没有否决按钮，也不能修改）：编辑面板与否决面板。
-      ['规划', '', 'planning-plan-edit', 'planedit'],
-      ['规划', '', 'planning-plan-reject', 'planreject'],
-      // 2026-12-17（卡 25c2efd4 / 5657e326 第一刀）：概览页的判定器（不调模型）+ 7 天收敛账。
-      ['规划', '', 'planning-judge', 'planjudge'],
-      // 2026-12-16（用户：批准无确认、看不到全文、批准后无撤回）：全文阅读器与批准确认条。
-      ['规划', '', 'planning-plan-reader', 'planread'],
-      ['规划', '', 'planning-approve-confirm', 'planapproveconfirm'],
+      ['规划', '', 'planning-question', 'planq'],
+      // 2026-12-20（卡 212dd88b）：活器官接回新规划页 —— 目检图要看到判定器 / 验收 / 资源日历 / 模板 / IBIS / 决定。
+      ['规划', '', 'planning-organs', 'planorgans'],
+      ['规划', '', 'planning-bottom', 'planbottom'],
       // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
       ['看板', '列视图', 'global-search', 'gs'],
       ['项目', '项目墙', 'project-tiles'],
@@ -670,11 +641,8 @@ function main() {
       // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：信息卡墙 —— 用户拍板「不需要这种标签」，
       // 这张图用来确认卡面不再出现「被卡 N / 挡 N」（改前那张会拍到 .pwc-blk）。
       ['看板', '信息卡墙', 'board-cards-no-blocker-badge', 'nobadge'],
-      // 2026-12-05（抄 WorkBuddy 规划入口）：规划弹窗的「靶子两问」
-      ['项目', '主从', 'plan-dialog', 'plandlg'],
-      // 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：
-      // 同一个弹窗的第 4 个模式“生成规划文档”—— 不再另开一条直发路径。
-      ['项目', '主从', 'plan-artifact', 'planart'],
+      // 2026-12-19（卡 40e612b6 续作）：项目页旧“让 DSH 做规划…”入口已物理移除，
+      // 旧规划派单弹窗（plan-dialog / plan-artifact）不再从项目页进入，对应截图一并移除。
       // 2026-12-05：规划备忘卡详情里的「方案拷问」条（与列表同一判定，卡面只读标红）。
       ['看板', '列视图', 'plan-memo-card', 'planmemocard'],
       // 2026-11-12：核心判词输入框 —— 已于 2026-11-14 **整块拆除**
@@ -772,16 +740,16 @@ const SHOT_PRIOR = {
   const pa2 = document.querySelector('[data-planning-questions] [data-q-id="q2"] [data-q-opt="A"]')
   if (pa2) pa2.click()
   await sleep(800)` : ''}
-  ${extra === 'planctlstart' || extra === 'planctlanswer' || extra === 'planctlcontinue' ? `
-  // 2026-12-19 规划控制台：无会话 → 开始规划；待答 → 输入框 + 提交回答；下一回合 → 继续规划。
-  if (window.__fcTest && window.__fcTest.setPlanningControlMode) {
-    window.__fcTest.setPlanningControlMode(${extra === 'planctlstart' ? `'none'` : extra === 'planctlanswer' ? `'ask_user'` : `'plan_round'`})
+  ${extra === 'planq' ? `
+  // 2026-12-19 规划页：在“想先问什么”输入框里填一句真人会问的话（不点派单，避免弹费用确认）。
+  const pjDemo2 = document.querySelector('[data-planning-project="demo"]')
+  if (pjDemo2) { pjDemo2.click(); await sleep(300) }
+  const pq = document.querySelector('[data-planning-question]')
+  if (pq) {
+    pq.value = '这个项目现在最该先做什么？'
+    pq.dispatchEvent(new Event('input', { bubbles: true }))
   }
-  const pjOther = all('[data-planning-project]').find((x) => x.getAttribute('data-planning-project') !== 'demo')
-  if (pjOther) { pjOther.click(); await sleep(300) }
-  const pjDemo = document.querySelector('[data-planning-project="demo"]')
-  if (pjDemo) pjDemo.click()
-  await sleep(1200)` : ''}
+  await sleep(500)` : ''}
   ${extra === 'plantasks' ? `
   // 2026-12-11：规划页“任务”页签 —— 项目卡表，不再只有问卷。
   const ptTab = all('[data-planning-tabs] button').find((x) => (x.textContent || '').indexOf('任务') >= 0)
@@ -1867,6 +1835,21 @@ const SHOT_PRIOR = {
   // 日历“改法 A”的展开态：点开 9-30 那格的“+N 条”，截图里要能看到"铺满整格"的样子
   const cells = all('main.calendar-view .calcell').filter(c => (c.textContent || '').indexOf('日历密度样例一') >= 0)
   if (cells[0]) { const mb = cells[0].querySelector('.cal-cell-more'); if (mb) mb.click() }
+  await sleep(600)` : ''}
+  ${extra === 'planbottom' ? `
+  // 2026-12-20（卡 212dd88b）：滚到规划页底 —— 改前/改后同视口同数据对照用
+  {
+    const el = document.querySelector('[data-planning-home]')
+    if (el) el.scrollTop = el.scrollHeight
+    else window.scrollTo(0, document.body.scrollHeight)
+  }
+  await sleep(600)` : ''}
+  ${extra === 'planorgans' ? `
+  // 2026-12-20（卡 212dd88b）：滚到活器官段（判定器 / 验收在最上面）
+  {
+    const el = document.querySelector('[data-planning-organ-judge]')
+    if (el) el.scrollIntoView({ block: 'start' })
+  }
   await sleep(600)` : ''}
 })()`
     let n = 0
