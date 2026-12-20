@@ -14,7 +14,7 @@
  *   ③ 方针（`policies/<id>.md`：使命 / 目标 / 边界 / 结构地图）
  *   ④ 有效决策卡（不含已撤销 / 已合并）
  *   ⑤ 未完成的任务卡（按优先级）
- *   ⑥ 最近几条执行日志
+ *   ⑥ 最近几条执行日志（只列 id；标题对 agent 没信息量，正文按 id 去读）
  *
  * **缺什么就说什么**：每一节都带 `missing` 说明（"这个项目没立契约"不是空着不提），
  * 因为"没写"和"写了但空"对 agent 是两回事。
@@ -79,20 +79,22 @@ export interface ContextPack {
   missing?: string[]
   /** 每节各收了多少条，便于"这包是不是空的"一眼判断 */
   counts?: { tasks: number; decisions: number; logs: number }
-  /** 这一包是给谁用的（2026-12-03）：full = 项目页/规划派单；continuation = 日志续作单 */
+  /** 这一包是给谁用的（2026-12-03）：full = 项目页/规划派单；continuation = 日志续作单；plan-chat = 规划对话 */
   mode?: ContextPackMode
 }
 
 /**
  * 上下文包的两种用途（2026-12-03 · 暮雨：「派出去本身就是上下文污染」）。
  *
- * `full`：项目页派单 / 规划派单 —— 项目全局现状（契约/方针/决策/卡清单/日志）。
+ * `full`：项目页派单 / 旧规划派单 —— 项目全局现状（契约/方针/决策/卡清单/日志 id）。
  * `continuation`：**日志续作单** —— 这次只做那条日志的下一步，项目全局现状一律不出包。
+ * `plan-chat`：**规划对话**（2026-12-20 瘦身）—— 项目全史按提示词里的清单自取；
+ *   首条消息只带项目配置 + 硬证据包 + 最近日志 7 个 id，不再把整份上下文包再抄一遍。
  *
  * 为什么必须分：实测一份续作单 9278 字，其中 6321 字（68%）是契约/方针/决策/卡清单，
  * 与"字号 24 个档位，接着做"这一步毫无关系；真正承重的卡（带机器判据）反而一个字没进包。
  */
-export type ContextPackMode = 'full' | 'continuation'
+export type ContextPackMode = 'full' | 'continuation' | 'plan-chat'
 
 
 const PRIO_RANK: Record<string, number> = { 高: 0, 中: 1, 低: 2 }
@@ -395,6 +397,10 @@ export function buildContextPack(
 
   // 2026-12-03：日志续作单只带"这次要交的东西"；项目全量现状不出包（见 ContextPackMode 注释）。
   if (opts.mode === 'continuation') return buildContinuationPack(pid, reg, opts)
+  // 2026-12-20（用户：提示词臃肿，最近日志只列标题无用）：规划对话不再把全量上下文包
+  // 抄进首条消息 —— 模型有 fangcun_context / fangcun_tasks / fangcun_logs 可随时读，
+  // 首条消息只留项目配置 + 硬证据包 + 最近日志 id（见 buildPlanChatPack）。
+  if (opts.mode === 'plan-chat') return buildPlanChatPack(pid, reg)
 
   const stamp = stampNow()
 
@@ -720,7 +726,9 @@ export function buildContextPack(
   out.push('')
 
   // ── ⑥ 最近执行日志 ────────────────────────────────────────────
-  const maxLogs = opts.maxLogs ?? 3
+  // 2026-12-20（用户原话：日志标题本就几乎全是无效信息，加进去没用；要写就写 5 条甚至 7 条 id）：
+  // 只列 id（最多 7 条），让 agent 按 id 用 fangcun_log 读正文。旧版列 3 条标题，纯占位。
+  const maxLogs = opts.maxLogs ?? 7
   let recent: any[] = []
   try {
     recent = logs.listLogs({ project: pid })
@@ -730,9 +738,8 @@ export function buildContextPack(
   }
   out.push(`## 6. 最近做了什么（执行日志 · 最近 ${Math.min(maxLogs, recent.length)} 条 / 共 ${recent.length} 条）`)
   if (recent.length) {
-    for (const l of recent.slice(0, maxLogs)) {
-      out.push(`- ${fmtDay(l.created)} · ${String(l.title || l.id || '')}${l.status === 'completed' ? '（已完成）' : ''}`)
-    }
+    out.push('只列 id（标题没信息量）；要摘要/正文用 `fangcun_log` 读：')
+    for (const l of recent.slice(0, maxLogs)) out.push(`- ${String(l.id || '')}`)
   } else {
     out.push('- （这个项目还没有执行日志）')
     missing.push('执行日志')
@@ -824,6 +831,58 @@ export function buildContextPack(
     chars: text.length,
     missing,
     counts: { tasks: open.length, decisions: decs.length, logs: recent.length },
+  }
+}
+
+/**
+ * 规划对话（2026-12-20 · 用户：提示词臃肿，无用内容太多）。
+ *
+ * 为什么单独一个包型：规划对话的模型手里有 fangcun_context / fangcun_memory_briefing /
+ * fangcun_tasks / fangcun_logs / fangcun_qn_list，还能直接读 task-data 下的文件。
+ * 实测首条消息 12422 字里 ~8.8k 是上下文包全文，模型随后又调了一遍同样的工具 ——
+ * 同一批现状在首条消息与工具结果里出现两遍，只会稀释规则、烧 token。
+ *
+ * 所以这里只留：
+ *   · 一句“项目全史按上面清单自取”的路由；
+ *   · 最近执行日志的 id（最多 7 条；标题不塞，用户 2026-12-20 点名无用）。
+ * 项目配置、硬证据包（未完成卡 / 驳回卡 / 基线 / 教训）由 dispatchToDsh 另拼在 head 里。
+ */
+function buildPlanChatPack(pid: string, reg: any): ContextPack {
+  const name = String(reg?.name || pid)
+  const missing: string[] = []
+  const out: string[] = []
+  out.push(`# ${name} · 规划对话上下文`, '')
+  out.push(`> 生成：${stampNow()}　项目 id：\`${pid}\``)
+  out.push('> 项目全史不塞首条消息：按上面清单调 `fangcun_context` / `fangcun_memory_briefing` / '
+    + '`fangcun_tasks` / `fangcun_logs` / `fangcun_qn_list`，并读 task-data 下的文件。')
+  out.push('> 下面只带最近执行日志的 id（正文用 `fangcun_log` 读）。')
+  out.push('')
+  let recent: any[] = []
+  try {
+    recent = logs.listLogs({ project: pid })
+      .sort((a: any, b: any) => String(b.created || '').localeCompare(String(a.created || '')))
+  } catch {
+    recent = []
+  }
+  const maxLogs = 7
+  out.push(`## 最近执行日志（共 ${recent.length} 条 · 最近 ${Math.min(maxLogs, recent.length)} 条 id；要正文用 \`fangcun_log\`）`)
+  if (recent.length) {
+    for (const l of recent.slice(0, maxLogs)) out.push(`- ${String(l.id || '')}`)
+  } else {
+    out.push('- （这个项目还没有执行日志）')
+    missing.push('执行日志')
+  }
+  out.push('')
+  const text = fixNestedLabelLines(out.join('\n'))
+  return {
+    ok: true,
+    mode: 'plan-chat',
+    projectId: pid,
+    projectName: name,
+    text,
+    chars: text.length,
+    missing,
+    counts: { tasks: 0, decisions: 0, logs: recent.length },
   }
 }
 
@@ -1482,13 +1541,18 @@ export function dispatchMessageToDsh(
     const m = /卡[：:]\s*`([^`\n]{2,80})`/.exec(String((logEntry && logEntry.content) || ''))
     return m ? m[1].trim() : ''
   })()
+  // 2026-12-20（用户：规划提示词臃肿）：`fc-plan mode: chat`（规划对话）不再把整份上下文包
+  // 抄进首条消息；项目全史由模型按提示词清单调工具/读文件自取。旧规划派单（full/targeted）
+  // 与上下文包全量模式不动。
+  const planChat = kind === 'plan'
+    && /<!--\s*fc-plan\s+v1[\s\S]*?^\s*mode:\s*chat\s*$/m.test(pre)
   const r = buildContextPack(pid, logId
     ? {
       mode: 'continuation',
       taskIds: (logEntry && logEntry.taskIds) || [],
       cardTitleHint: titleHint,
     }
-    : { mode: 'full' })
+    : { mode: planChat ? 'plan-chat' : 'full' })
   if (!r.ok) return { ok: false, error: r.error || '上下文包没生成出来' }
 
   try {

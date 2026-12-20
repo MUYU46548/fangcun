@@ -171,6 +171,13 @@ if (pluginKindsMatch) {
       '    repo: ""',
       '    tools: []',
       '    sources: []',
+      // F 是 2026-12-20“规划对话首条消息瘦身”的夹具：mode: chat 只带硬证据 + 日志 id，不抄全史
+      '  - id: fc-dispatch-demo-f',
+      '    name: 契约夹具 F',
+      '    tasks: ""',
+      '    repo: ""',
+      '    tools: []',
+      '    sources: []',
       '',
     ].join('\n'), 'utf-8')
     data.setDataDir(tmp)
@@ -264,6 +271,31 @@ if (pluginKindsMatch) {
       fs.readdirSync(dir).filter((n) => n.startsWith('dispatch-fc-dispatch-demo-b-')).length === 1
       && fs.readdirSync(dir).filter((n) => n.startsWith('dispatch-fc-dispatch-demo-c-')).length === 1,
       JSON.stringify(fs.readdirSync(dir)))
+
+    // ── ④b 规划对话（fc-plan mode: chat）：首条消息瘦身，不再抄项目全史 ──────
+    // 2026-12-20（用户：提示词臃肿，日志标题无用）：mode: chat 走 plan-chat 包型；
+    // 旧规划派单（full/targeted）仍走全量上下文包。这条在真派单文件上验，不只看源码。
+    {
+      const marker = [
+        '<!-- fc-plan v1',
+        'mode: chat',
+        'focus: 这个项目现在最该先做什么？',
+        '-->',
+      ].join('\n')
+      const rchat = cp.dispatchMessageToDsh('fc-dispatch-demo-f', 'plan', marker, T0 + 20_000)
+      check('★★ fc-plan mode:chat 派单写得出来', rchat && rchat.ok === true, JSON.stringify(rchat))
+      if (rchat && rchat.ok && rchat.path && fs.existsSync(rchat.path)) {
+        const txt = fs.readFileSync(rchat.path, 'utf-8')
+        check('★★ 规划对话首条消息不再抄项目全史（走 plan-chat 包，不是 full 上下文包）',
+          txt.includes('规划对话上下文')
+            && !txt.includes('## 1. 这个项目的边界')
+            && !txt.includes('## 4. 已经拍板的事')
+            && !txt.includes('## 5. 还没做完的卡'),
+          txt.slice(0, 160))
+        check('★ 规划对话仍带 chat 标记 + 日志 id 路由（正文用 fangcun_log 读）',
+          txt.includes('mode: chat') && txt.includes('fangcun_log'))
+      }
+    }
 
     // ── ⑤ 带任务书的派单（2026-11-20 · D-150：文档拆卡 / 出单）─────────────
     check('★ 方寸导出 dispatchMessageToDsh', typeof cp.dispatchMessageToDsh === 'function')

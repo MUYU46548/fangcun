@@ -5,20 +5,23 @@
  * 于是 agent 从零想、或者重新问用户要已经有的东西；司天那种"做过的东西还在没"也没人知道。
  *
  * 2026-12-05 暮雨校正：日志的「下一步」主要记 bug / 反馈，不是计划 ——
- * 所以这里只带**日志正文节选**（上轮做到哪、留了什么），不把「下一步」当证据。
+ * 所以日志不当“下一步计划”证据；2026-12-20 起日志标题/正文节选也不再抄，改为只列 id。
+ *
+ * 2026-12-20（用户：提示词臃肿，日志标题无用）：
+ *   ③ 最近日志**不再抄标题和正文节选** —— 日志只列 id（最多 7 条）的地方在上下文包；
+ *   agent 要正文用 fangcun_log 按 id 读。同一批日志不再在硬证据包里重复第二遍。
  *
  * 四块（有就带，没有就不占字节）：
  *   ① 未完成卡（进行中 > 待验收 > 待办，最多 6）
  *   ② 最近被驳回的卡 + 驳回理由（最多 3，防止再提同样方案）
- *   ③ 最近 2 条日志的正文节选（每条约 300 字）
- *   ④ 已知基线（memory/claims 里 `产物: path=… sha256=…`，最多 4）
+ *   ③ 已知基线（memory/claims 里 `产物: path=… sha256=…`，最多 4）
+ *   ④ 这个项目踩过的教训（≤3）
  *
  * 只读：不写卡、不写日志、不改仓库。
  */
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { getDataDir, loadAllTasksRaw } from '../data'
-import * as logs from './logs'
 // 2026-12-06（P25）：第 ④ 块扩成「基线 + 教训 ≤3」—— 教训走同一份记忆库，不再自己解析一遍。
 import { scanEntries } from './memory'
 
@@ -63,22 +66,7 @@ export function buildPlanEvidence(projectId: string): string {
     }
   }
 
-  // ③ 最近日志正文节选（不是"下一步"）
-  try {
-    const recent = logs.listLogs({ project: pid })
-      .sort((a: any, b: any) => String(b.created || '').localeCompare(String(a.created || '')))
-      .slice(0, 2)
-    if (recent.length) {
-      out.push('', '## 硬证据 3 · 最近日志（正文节选；「下一步」是 bug/反馈，不是计划）')
-      for (const l of recent) {
-        const full = logs.getLog(String(l.id))
-        const body = String(full?.content || '').replace(/\s+/g, ' ').trim().slice(0, 300)
-        out.push(`- ${String(l.title || l.id || '')}${body ? '：' + body : ''}`)
-      }
-    }
-  } catch { /* 日志读不到就不占位 */ }
-
-  // ④ 已知基线
+  // ③ 已知基线
   const claimsDir = path.join(getDataDir(), 'memory', 'claims')
   const baselines: string[] = []
   try {
@@ -93,11 +81,11 @@ export function buildPlanEvidence(projectId: string): string {
     }
   } catch { /* 没有记忆库就不占位 */ }
   if (baselines.length) {
-    out.push('', '## 硬证据 4 · 已知基线（改完要对上；退化就红）')
+    out.push('', '## 硬证据 3 · 已知基线（改完要对上；退化就红）')
     for (const b of baselines.slice(0, 4)) out.push(`- ${b}`)
   }
 
-  // ⑤ 这个项目踩过的教训（2026-12-06 · P25）：只读、只取本项目、≤3。
+  // ④ 这个项目踩过的教训（2026-12-06 · P25）：只读、只取本项目、≤3。
   // 为什么和基线放同一包：规划时最容易重提“已经被驳回/踩坏的做法”，而教训正是防这个的。
   // 不混入跨项目/别的项目 —— 别的项目的坑在这里是噪音，且会让 agent 以为是本项目的约束。
   const lessons: Array<{ id: string; claim: string }> = []
@@ -113,7 +101,7 @@ export function buildPlanEvidence(projectId: string): string {
     }
   } catch { /* 记忆读不到就不占位（计划证据包不因为记忆坏了而出不来） */ }
   if (lessons.length) {
-    out.push('', '## 硬证据 5 · 这个项目踩过的教训（别再踩；≤3）')
+    out.push('', '## 硬证据 4 · 这个项目踩过的教训（别再踩；≤3）')
     for (const l of lessons) out.push(`- ${l.claim}（${l.id}）`)
   }
 

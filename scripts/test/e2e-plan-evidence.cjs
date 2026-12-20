@@ -7,6 +7,8 @@
  *  ② 被驳回的卡带**驳回理由**（防止再提同样方案）；
  *  ③ 基线从 memory/claims 的 `产物: path=… sha256=…` 来；
  *  ④ **不把日志「下一步」当证据**（暮雨 12-05 校正）：证据包不出现「## 下一步」。
+ *  ⑤ 2026-12-20：日志标题/正文节选不再抄进硬证据包（用户：标题几乎全是无效信息）；
+ *     日志只列 id 的地方在上下文包（`fangcun_log` 读正文）。
  *
  * 运行：node scripts/test/e2e-plan-evidence.cjs
  */
@@ -87,7 +89,7 @@ check('★★ 完成卡 / 别的项目不进包', !text.includes('done') && !tex
 check('★★ 被驳回卡带驳回理由', /reject/.test(text) && /方向错/.test(text))
 check('★★ 基线从 claim 的产物行来', text.includes('build/baseline/world.png') && text.includes('aaaa'))
 // 教训（P25）：本项目、只取 ≤3、不混别的项目、不把纪律当教训
-const lessonBlock = text.split('## 硬证据 5')[1] || ''
+const lessonBlock = text.split('## 硬证据 4')[1] || ''
 const lessonLines = lessonBlock.split('\n').filter((l) => l.startsWith('- '))
 check('★★ 本项目教训进包', /本项目教训/.test(text), text.slice(-300))
 check('★★ 教训最多 3 条（夹具 4 条只取 3）', lessonLines.length === 3, JSON.stringify(lessonLines))

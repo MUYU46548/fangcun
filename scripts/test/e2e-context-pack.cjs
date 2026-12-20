@@ -341,9 +341,30 @@ check('★ 已完成的卡不进第 5 节', t.indexOf('已经做完的活') < 0)
 check('  带方案第一条（agent 知道从哪下手）', t.indexOf('先改 core.py 的解析入口') >= 0)
 check('  卡片数从真身算（2 张未完成）', String(full.counts.tasks) === '2', JSON.stringify(full.counts))
 
-console.log('\n---- 4. 日志：在、带日期 ----')
-check('★ 最近日志在', t.indexOf('今天把解析入口理了一遍') >= 0)
-check('  带日期', /- 2026-10-21 · 今天把解析入口理了一遍/.test(t), '')
+console.log('\n---- 4. 日志：只列 id（最多 7 条），不抄标题 ----')
+// 2026-12-20（用户原话：日志标题本就几乎全是无效信息，加进去没用；要写就写 5 条甚至 7 条 id）：
+check('★ 最近日志 id 在', t.indexOf('- log_1') >= 0, t.slice(t.indexOf('## 6.'), t.indexOf('## 6.') + 120))
+check('★★ 日志标题不再进包（只列 id；正文用 fangcun_log 读）',
+  t.indexOf('今天把解析入口理了一遍') < 0, '日志标题又混进来了')
+check('★ 写明要正文用 fangcun_log 读', t.indexOf('fangcun_log') >= 0)
+{
+  // 2026-12-20（提示词瘦身）：规划对话（plan-chat）不再把项目全史抄进首条消息，
+  // 但最近日志 id 仍要在（用户要 5–7 条 id），模型按提示词清单调工具/读文件自取全史。
+  const chat = cp.buildContextPack('full', { mode: 'plan-chat' })
+  const ct2 = String(chat.text || '')
+  check('★★ plan-chat 模式：不抄项目全史（契约/决策/未完成卡/硬约束不在首条消息）',
+    chat.ok && chat.mode === 'plan-chat'
+      && ct2.indexOf('## 1. 这个项目的边界') < 0
+      && ct2.indexOf('## 4. 已经拍板的事') < 0
+      && ct2.indexOf('## 5. 还没做完的卡') < 0
+      && ct2.indexOf('## 7. 干活时的硬约束') < 0,
+    String(chat.mode))
+  check('★★ plan-chat 模式：最近日志 id 仍在（最多 7 条），要正文用 fangcun_log',
+    ct2.indexOf('- log_1') >= 0 && ct2.indexOf('fangcun_log') >= 0
+      && ct2.indexOf('今天把解析入口理了一遍') < 0, ct2.slice(0, 160))
+  check('★ plan-chat 模式比全量包短很多（不是换个名字继续抄）', ct2.length < t.length / 3,
+    `${ct2.length} vs ${t.length}`)
+}
 
 console.log('\n---- 5. 缺什么必须说出来（不许静默省略） ----')
 const bare = cp.buildContextPack('bare')
