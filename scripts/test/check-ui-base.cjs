@@ -417,9 +417,10 @@ const srcDirs = [path.join(DESKTOP, 'src', 'renderer')]
     const psrc = fs.existsSync(V) ? fs.readFileSync(V, 'utf-8') : ''
     const I = path.join(DESKTOP, 'src', 'renderer', 'views', 'IdeasView.vue')
     const isrc = fs.existsSync(I) ? fs.readFileSync(I, 'utf-8') : ''
-    check('★★ `.ok` 四处全部迁到 success（作战计划 / 想法页各一）',
+    check('★★ `.ok` 迁移：作战计划仍用 success；想法页主按钮为 primary（2026-12-20 重做）',
       /variant="success"[\s\S]{0,200}class="plan-act-pass"/.test(psrc)
-      && /variant="success"[\s\S]{0,200}class="idea-do"/.test(isrc))
+      && /class="idea-task"[\s\S]{0,200}variant="primary"/.test(isrc)
+      && /class="idea-do"[\s\S]{0,200}variant="outline"/.test(isrc))
     check('★ 迁完之后视图里不再有 `<button class="ok`（共享变体只剩基座在用）',
       !/<button[^>]*class="[^"]*\bok\b/.test(psrc + isrc + src))
   }

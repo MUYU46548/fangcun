@@ -2352,7 +2352,7 @@
     })())
     check('★ 待定区/已决区分开：还没决定 1 条、已经有结论 2 条', (() => {
       const heads = $$('#board.ideas-view .ideas-sec-h').map((x) => (x.textContent || '').replace(/\s+/g, ' '))
-      return heads.length === 2 && /还没决定 1/.test(heads[0]) && /已经有结论 2/.test(heads[1])
+      return heads.length === 2 && /还没决定\s*1/.test(heads[0]) && /已经有结论\s*2/.test(heads[1])
     })(), JSON.stringify($$('#board.ideas-view .ideas-sec-h').map((x) => (x.textContent || '').replace(/\s+/g, ' '))))
     check('★★ “已经有结论”默认收起（这一页的主角是还没决定的那堆，不是历史账）',
       $$('#board.ideas-view .idea-decided').length === 0)
@@ -2368,14 +2368,18 @@
       ta.value = '  给想法页加个快捷键  '
       ta.dispatchEvent(new Event('input', { bubbles: true }))
       await sleep(90)
+      const hintText = (($('#board.ideas-view .ideas-hint') || {}).textContent || '').replace(/\s+/g, ' ').trim()
       const n0 = window.__fcTest.callCount('ideasAdd')
       const btn = $('#board.ideas-view .ideas-save')
       const wasDisabled = btn.disabled
       btn.click()
       const hit = await waitFor(() => window.__fcTest.callCount('ideasAdd') > n0, 4000, 'ideasAdd')
-      return { hit, wasDisabled, args: (window.__fcTest.calls().filter((c) => c.name === 'ideasAdd').pop() || {}).args }
+      return { hit, wasDisabled, hintText, args: (window.__fcTest.calls().filter((c) => c.name === 'ideasAdd').pop() || {}).args }
     })()
     check('★ 有内容时“记下来”才可点', ideaRes.wasDisabled === false, JSON.stringify(ideaRes))
+    check('★ 字数上限用真实上限（默认 10000，不再写死 4000）',
+      String(ideaRes.hintText || '').indexOf('/ 10000 字') >= 0 && String(ideaRes.hintText || '').indexOf('4000') < 0,
+      ideaRes.hintText)
     check('★★ 真调 ideasAdd，且传的是**去掉首尾空白的原文**（界面不替用户改写念头）',
       ideaRes.hit && ideaRes.args && ideaRes.args[0] === '给想法页加个快捷键', JSON.stringify(ideaRes.args))
     check('★★ 存下之后输入框清空（没清空 = 用户会以为没存上，或者连点存两条）',
@@ -2396,17 +2400,28 @@
       // 2026-10-31（暮雨第 6 条）：按钮文字从“做”改成“变成待办 →”（一个"做"字说不清做了什么）
       const btn = Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').indexOf('变成待办') >= 0)
       if (!btn) return { err: '这条上没有“变成待办”' }
-      // 2026-11-12：这一枚从手搓 `<button class="ok">` 迁到基座 `success` 变体 ——
-      // 顺手把“它真的是绿色成功态”量下来（迁移的唯一理由就是颜色，不量等于没验）。
+      // 2026-12-20（想法页重做）：真正能进看板的是“做成任务卡”→ 它升为 primary；
+      // “变成待办”降为 outline 轻提醒。高度由 .idea-acts button 统一到 28（触达底线）。
+      const taskBtn = row.querySelector('.idea-task')
+      const csTask = taskBtn ? getComputedStyle(taskBtn) : {}
       const csIdea = getComputedStyle(btn)
-      const probeI = document.createElement('div')
-      probeI.style.background = getComputedStyle(document.documentElement).getPropertyValue('--ui-success').trim() || 'transparent'
-      document.body.appendChild(probeI)
-      const wantI = getComputedStyle(probeI).backgroundColor
-      probeI.remove()
-      check('★★ 「变成待办 →」用 success 变体（底色 = --ui-success），且高度没被基座带走（.idea-acts button = 26）',
-        csIdea.backgroundColor === wantI && Math.abs(btn.getBoundingClientRect().height - 26) < 0.6,
-        JSON.stringify({ 底: csIdea.backgroundColor, 期望: wantI, 高: Math.round(btn.getBoundingClientRect().height * 10) / 10 }))
+      const probeBg = (name) => {
+        const el = document.createElement('div')
+        el.style.background = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'transparent'
+        document.body.appendChild(el)
+        const c = getComputedStyle(el).backgroundColor
+        el.remove()
+        return c
+      }
+      const wantP = probeBg('--ui-primary')
+      const wantO = probeBg('--ui-card')
+      check('★★ 未决念头的主按钮是“做成任务卡”（primary），变成待办降为轻提醒（outline）',
+        !!taskBtn && (taskBtn.textContent || '').trim() === '做成任务卡'
+          && csTask.backgroundColor === wantP
+          && Math.abs(taskBtn.getBoundingClientRect().height - 28) < 0.6
+          && csIdea.backgroundColor === wantO
+          && Math.abs(btn.getBoundingClientRect().height - 28) < 0.6,
+        JSON.stringify({ taskBg: csTask.backgroundColor, wantP, doBg: csIdea.backgroundColor, wantO }))
       const n0 = window.__fcTest.callCount('ideasPromote')
       btn.click()
       const hit = await waitFor(() => window.__fcTest.callCount('ideasPromote') > n0, 4000, 'ideasPromote')
@@ -2447,6 +2462,42 @@
       await sleep(250)
       return window.__fcTest.todos().length === doRes.todosBefore
     })(), String(window.__fcTest.todos().length))
+
+    // ── 2026-12-20（想法页重做）：主按钮“做成任务卡”走 target:'task'，真多一张任务卡；撤销把它带回 ──
+    const taskRes = await (async () => {
+      const target = window.__fcTest.ideas().find((i) => i.text === '给想法页加个快捷键')
+      const row = $$('#board.ideas-view .ideas-sec .idea').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
+      const btn = row && row.querySelector('.idea-task')
+      if (!target || !row || !btn) return { err: '没找到做成任务卡按钮' }
+      const beforeTasks = window.__fcTest.tasks().length
+      const n0 = window.__fcTest.callCount('ideasPromote')
+      btn.click()
+      const hit = await waitFor(() => window.__fcTest.callCount('ideasPromote') > n0, 4000, 'ideasPromote task')
+      await sleep(300)
+      const last = window.__fcTest.calls().filter((c) => c.name === 'ideasPromote').pop() || {}
+      const tasks = window.__fcTest.tasks()
+      const added = tasks.filter((t) => String(t.title || '').indexOf('给想法页加个快捷键') >= 0)
+      return { hit, args: last.args, targetId: target.id, beforeTasks, afterTasks: tasks.length, added, toast: ($('#toast') || {}).textContent || '' }
+    })()
+    check('★★ 点“做成任务卡”→ 真调 ideasPromote(这一条, {target:task})，任务夹具里多一张卡',
+      !taskRes.err && taskRes.hit && taskRes.args && taskRes.args[0] === taskRes.targetId
+        && taskRes.args[1] && taskRes.args[1].target === 'task'
+        && taskRes.afterTasks === taskRes.beforeTasks + 1 && taskRes.added.length === 1,
+      taskRes.err || JSON.stringify({ args: taskRes.args, before: taskRes.beforeTasks, after: taskRes.afterTasks }))
+    check('★★ 做成任务卡的 toast 说清去了哪（卡 id + 归属未定）',
+      !taskRes.err && taskRes.toast.indexOf('已做成任务卡') >= 0 && taskRes.toast.indexOf('归属未定') >= 0,
+      (taskRes.toast || '').slice(0, 80))
+    check('★★ 点撤销 → ideasUnpromote 撤回，任务夹具回到建卡前', await (async () => {
+      const ub = $('#undo-bar')
+      const btn = ub && Array.from(ub.querySelectorAll('button')).find((b) => (b.textContent || '').indexOf('撤销') >= 0)
+      if (!btn) return false
+      const n0 = window.__fcTest.callCount('ideasUnpromote')
+      btn.click()
+      const hit = await waitFor(() => window.__fcTest.callCount('ideasUnpromote') > n0, 4000, 'ideasUnpromote task')
+      if (!hit) return false
+      await sleep(250)
+      return window.__fcTest.tasks().length === taskRes.beforeTasks
+    })(), String(window.__fcTest.tasks().length))
 
     // ── “搁置”：改状态 + 挂撤销 ──
     const holdRes = await (async () => {
@@ -2516,6 +2567,38 @@
       const a = (window.__fcTest.calls().filter((c) => c.name === 'ideasRestore').pop() || {}).args[0] || {}
       return a.id === delRes.before.id && a.createdAt === delRes.before.createdAt
     })(), JSON.stringify((window.__fcTest.calls().filter((c) => c.name === 'ideasRestore').pop() || {}).args))
+
+    // ── 2026-12-20（想法页重做）：就地编辑 —— 后端 ideasUpdateText 已有，界面上补入口 ──
+    const editRes = await (async () => {
+      const ready = await waitFor(
+        () => !!$$('#board.ideas-view .idea').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0),
+        3000, '待编辑的念头')
+      const row = ready && $$('#board.ideas-view .idea').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
+      if (!row) return { err: '没找到要编辑的念头' }
+      const open = Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '编辑')
+      if (!open) return { err: '这条上没有“编辑”' }
+      open.click()
+      if (!(await waitFor(() => !!$('#board.ideas-view .idea-edit-in'), 3000, '编辑输入框'))) return { err: '没出编辑框' }
+      const ta = $('#board.ideas-view .idea-edit-in')
+      ta.value = '给想法页加个快捷键（补一句）'
+      ta.dispatchEvent(new Event('input', { bubbles: true }))
+      await sleep(80)
+      const editRow = ta.closest('.idea')
+      const save = editRow && Array.from(editRow.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '保存')
+      if (!save) return { err: '没有保存按钮' }
+      const n0 = window.__fcTest.callCount('ideasUpdateText')
+      save.click()
+      const hit = await waitFor(() => window.__fcTest.callCount('ideasUpdateText') > n0, 4000, 'ideasUpdateText')
+      await sleep(250)
+      const last = window.__fcTest.calls().filter((c) => c.name === 'ideasUpdateText').pop() || {}
+      const changed = window.__fcTest.ideas().find((i) => i.text === '给想法页加个快捷键（补一句）')
+      const rowAfter = $$('#board.ideas-view .idea').find((x) => (x.textContent || '').indexOf('（补一句）') >= 0)
+      return { hit, args: last.args, changed: !!changed, rowAfter: !!rowAfter, editClosed: !$('#board.ideas-view .idea-edit-in') }
+    })()
+    check('★★ 点“编辑”→ 就地出输入框 → 保存真调 ideasUpdateText，列表立刻换成新文字',
+      !editRes.err && editRes.hit && editRes.args && editRes.args[1] === '给想法页加个快捷键（补一句）'
+        && editRes.changed && editRes.rowAfter && editRes.editClosed,
+      editRes.err || JSON.stringify({ args: editRes.args, changed: editRes.changed, row: editRes.rowAfter, closed: editRes.editClosed }))
 
     // ══ 弹药库 · 复制为派工单（卡 031 六字段 schema）══════════════════════
     // 真点右键菜单 → 真读走主进程剪贴板通道 → 断言拼出来的文本。
@@ -9564,6 +9647,71 @@
             '#board.cost-view .ask-report-row'].map(sizeOf).filter((v) => v !== null)
           check('★★ 成本页正文 ≥ 13px（ui-loop 基线：正文 13 / 界面 14）',
             bodySizes.length > 0 && bodySizes.every((v) => v >= 13), JSON.stringify(bodySizes))
+          // 2026-12-19（成本页 B 档）：原来只抽样 3 个选择器，说明文字里 12px 照旧漏网 ——
+          // 改成正文/说明选择器**全量** ≥14（表头 / 坐标 / 角标那几处 12 不在此列）。
+          const bodyPicks = ['#board.cost-view .cost-lead-sub', '#board.cost-view .cost-tabs .ct',
+            '#board.cost-view .usage-dash-h', '#board.cost-view .usage-dash-h em',
+            '#board.cost-view .uc-label', '#board.cost-view .uc-sub',
+            '#board.cost-view .ub-head', '#board.cost-view .ub-head em', '#board.cost-view .ub-reset',
+            '#board.cost-view .chan-src', '#board.cost-view .chan-note', '#board.cost-view .chan-money',
+            '#board.cost-view .chan-noTok', '#board.cost-view .cl-sub', '#board.cost-view .ask-report-src',
+            '#board.cost-view .ask-report-row', '#board.cost-view .arr-t em',
+            '#board.cost-view .cd-m', '#board.cost-view .cd-foot']
+          const bodyPickSizes = bodyPicks.map((s) => ({ s, v: sizeOf(s) }))
+          const bodyTooSmall = bodyPickSizes.filter((x) => x.v === null || x.v < 14)
+          check('★★ 成本页正文 / 说明选择器全量 ≥14px（不再只抽样 3 个）',
+            bodyTooSmall.length === 0,
+            bodyTooSmall.map((x) => x.s.split(' ').pop() + '=' + x.v).join(' '))
+          // 2026-12-19（成本页 B 档）：两处死引用 / 反向指示 / 下拉没名字
+          const costAllTxt = (($('#board.cost-view') || {}).textContent || '').replace(/\s+/g, ' ')
+          check('★★ 成本页不再写“见上方提示”（来源页哪来的上方提示）',
+            costAllTxt.indexOf('见上方提示') < 0)
+          check('★★ 未设预算的空态不再说“在下面…预算”（预算块在上方）',
+            costAllTxt.indexOf('在下面') < 0)
+          check('★ 未设预算的空态改成指向上方预算块（文案方向与 DOM 一致）',
+            costAllTxt.indexOf('设了上方“本月 token 预算”') >= 0)
+          {
+            const chanSels = $$('#board.cost-view .chan-sel')
+            check('★ 跨渠道两个下拉都有可访问名称（aria-label）',
+              chanSels.length === 2 && chanSels.every((s) => !!s.getAttribute('aria-label')),
+              chanSels.map((s) => s.getAttribute('aria-label')).join('|'))
+          }
+          // 2026-12-20（成本页 C 档 · 用户 2026-12-19 审查）：
+          // 结论置顶 / 空态合并 / 口径折叠 —— 不再靠"看着舒服"。
+          {
+            const verdict = $('#board.cost-view [data-cost-verdict]')
+            const firstCard = $('#board.cost-view [data-ucard="tokens"]')
+            const vTxt = ((verdict || {}).textContent || '').replace(/\s+/g, ' ')
+            check('★★ 概览先把结论摆到卡片上方（本月已用 X，预计到重置日 Y）',
+              !!verdict && !!firstCard
+                && verdict.getBoundingClientRect().top < firstCard.getBoundingClientRect().top
+                && vTxt.indexOf('本月已用 130') >= 0
+                && vTxt.indexOf('预计到') >= 0 && vTxt.indexOf('202') >= 0,
+              JSON.stringify({ verdict: vTxt.slice(0, 100), top: verdict && Math.round(verdict.getBoundingClientRect().top),
+                cardTop: firstCard && Math.round(firstCard.getBoundingClientRect().top) }))
+            check('★ 未设预算时结论直接说“未设预算”',
+              vTxt.indexOf('未设预算') >= 0, vTxt.slice(0, 100))
+            check('★★ 结论行直接给出有标注金额与未折算笔数（不翻明细也能回答“花了多少”）',
+              vTxt.indexOf('有标注金额') >= 0 && vTxt.indexOf('¥0.42') >= 0 && vTxt.indexOf('1 笔未折算') >= 0,
+              vTxt.slice(0, 140))
+            const unset = $$('#board.cost-view [data-cost-forecast-unset]')
+            const unsetTxt = unset.map((e) => (e.textContent || '')).join(' ').replace(/\s+/g, ' ')
+            check('★★ 未设预算只剩一块合并空态（同时说预算环 + 100% 预算线）',
+              unset.length === 1 && !$('#board.cost-view .cf-unset')
+                && unsetTxt.indexOf('预算环') >= 0 && unsetTxt.indexOf('100% 预算线') >= 0
+                && unsetTxt.indexOf('未设 ≠ 没超支') >= 0,
+              JSON.stringify({ count: unset.length, txt: unsetTxt.slice(0, 120) }))
+            const m1 = $('#board.cost-view [data-cost-method]')
+            const m2 = $('#board.cost-view [data-chan-method]')
+            const sumTxt = (el) => (((el || {}).querySelector('summary') || {}).textContent || '').trim()
+            check('★★ 成本 / 跨渠道口径都收进可展开的“口径”区（默认收起）',
+              !!m1 && !!m2 && m1.open === false && m2.open === false
+                && sumTxt(m1) === '口径' && sumTxt(m2) === '口径',
+              JSON.stringify({ m1: !!m1, m2: !!m2, o1: m1 && m1.open, o2: m2 && m2.open }))
+            const chanBrief = (($('#board.cost-view .chan-head .chan-src') || {}).textContent || '').trim()
+            check('★ 跨渠道表头默认只留一句短口径（长说明收在 details 里）',
+              chanBrief.indexOf('只比 token') >= 0 && chanBrief.length <= 30, chanBrief)
+          }
         }
         // ── 月度花销报表 ──
         // 2026-12-09（用户截图第 3 条「夹在中间，丑」）：月报从「消耗概览」搬到「逐日明细」，
@@ -9642,17 +9790,18 @@
           await waitFor(() => !!$('#board.cost-view [data-usage-chart]'), 3000, 'usage-chart'))
         {
           const cards = $$('#board.cost-view [data-ucard]')
-          const dayBars = $$('#board.cost-view [data-uday="tokens"]')
-          const callBars = $$('#board.cost-view [data-uday="calls"]')
           check('★★ 三张卡：token / 调用 / 预测（不是每月两根柱）',
             cards.length === 3
               && !!$('#board.cost-view [data-ucard="tokens"]')
               && !!$('#board.cost-view [data-ucard="calls"]')
               && !!$('#board.cost-view [data-ucard="forecast"]'),
             String(cards.length))
-          check('★★ 每日柱按天数出现（夹具 3 天），不是按月份',
-            dayBars.length === 3 && callBars.length === 3,
-            JSON.stringify({ day: dayBars.length, calls: callBars.length }))
+          const earlyChart = $('#board.cost-view [data-cost-forecast]')
+          check('★★ 不设预算也能看到本月 token 趋势（实线 + 预测线，不是百分比）',
+            !!earlyChart && earlyChart.getAttribute('data-cost-forecast-mode') === 'tokens'
+              && !!$('#board.cost-view [data-cf-actual]') && !!$('#board.cost-view [data-cf-forecast]')
+              && !$('#board.cost-view [data-cf-limit]'),
+            JSON.stringify({ mode: earlyChart && earlyChart.getAttribute('data-cost-forecast-mode') }))
           const uc = (($('#board.cost-view [data-usage-chart]') || {}).textContent || '').replace(/\s+/g, ' ')
           check('★ 明说不是限额、不编订阅额度、不按 token 估钱',
             uc.indexOf('不是限额') >= 0 && uc.indexOf('不编额度') >= 0
@@ -9661,6 +9810,11 @@
           // 原来钉的是 110（不含缓存）—— 那条旧口径必须一起改掉，不许两套并存。
           check('★ 本月大数是含缓存的真数据（70 + 20 + 40 = 130，不是只算 110）',
             uc.indexOf('130') >= 0 && uc.indexOf('缓存占 15%') >= 0, uc.slice(0, 160))
+          // 2026-12-19（成本页 B 档第 15 条）：日均是 token 数，不许出现 6.842 这种小数
+          const fcCardTxt = (($('#board.cost-view [data-ucard="forecast"]') || {}).textContent || '').replace(/\s+/g, ' ')
+          check('★ 日均 token 是整数（不出现小数）',
+            /日均 [0-9,]+(?:\s|$)/.test(fcCardTxt) && !/日均 [0-9,]+\.[0-9]+/.test(fcCardTxt),
+            fcCardTxt.slice(0, 140))
         }
 
         // ── Token 预算可视化（2026-11-21 · 暮雨：“用户如果自设 token 预算可以图像化体现”）
@@ -9676,16 +9830,8 @@
             !$('#board.cost-view [data-budget-ring]') && ubText().indexOf('未设') >= 0 && ubText().indexOf('未设 ≠ 没超支') >= 0,
             ubText().slice(0, 100))
 
-          const bars = $$('#board.cost-view [data-ubar]')
-          check('★★ 近 14 天柱恰好 14 根（跨月补零，缺日画 1px 桩）',
-            bars.length === 14 && bars.some((b) => b.getAttribute('data-empty') === '1'), String(bars.length))
-          const dkey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-          const todayKey = dkey(new Date())
-          const firstKey = dkey(new Date(Date.now() - 13 * 86400000))
-          const titleOf = (b) => ((b && typeof b.querySelector === 'function' ? b.querySelector('title') : null) || {}).textContent || ''
-          check('★ 末根是今天、首根是 13 天前（本地时区，不用 toISOString）',
-            titleOf(bars[13] || {}).indexOf(todayKey) === 0 && titleOf(bars[0] || {}).indexOf(firstKey) === 0,
-            JSON.stringify({ first: titleOf(bars[0] || {}), last: titleOf(bars[13] || {}) }))
+          check('★ 未设预算时不摊开近 14 天柱（只留一行说明，设了预算才展开）',
+            $$('#board.cost-view [data-ubar]').length === 0)
 
           const setBudget = async (v) => {
             const input = $('#board.cost-view [data-usage-budget] .ub-in')
@@ -9700,9 +9846,22 @@
           window.__fcTest.reset()
           await setBudget(200)
           const ring = $('#board.cost-view [data-budget-ring]')
+          const bars = $$('#board.cost-view [data-ubar]')
+          check('★★ 设了预算后近 14 天柱恰好 14 根（跨月补零，缺日画 1px 桩）',
+            bars.length === 14 && bars.some((b) => b.getAttribute('data-empty') === '1'), String(bars.length))
+          const dkey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          const todayKey = dkey(new Date())
+          const firstKey = dkey(new Date(Date.now() - 13 * 86400000))
+          const titleOf = (b) => ((b && typeof b.querySelector === 'function' ? b.querySelector('title') : null) || {}).textContent || ''
+          check('★ 末根是今天、首根是 13 天前（本地时区，不用 toISOString）',
+            titleOf(bars[13] || {}).indexOf(todayKey) === 0 && titleOf(bars[0] || {}).indexOf(firstKey) === 0,
+            JSON.stringify({ first: titleOf(bars[0] || {}), last: titleOf(bars[13] || {}) }))
           check('★★ 保存预算真过 prefs 桥（键 fc_usage_budget_tokens = 200）',
             window.__fcTest.calls().some((c) => c.name === 'prefsSet' && c.args && c.args[0] === BUDGET_KEY && Number(c.args[1]) === 200),
             JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'prefsSet').map((c) => c.args)))
+          check('★ 预算 200 时结论行同步说“会超预算”',
+            (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').indexOf('会超预算') >= 0,
+            (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').slice(0, 100))
           // 2026-12-10（问卷 S4=B）：百分比跟着换成含缓存口径 —— 130/200 = 65%。
           // 只改大数不改分母的写法（110/200=55%）在这里会红。
           check('★★ 预算 200 / 本月已用 130 → 65%（分母也用含缓存口径，不是只改大数）',
@@ -9715,26 +9874,43 @@
             !!ring2 && ring2.getAttribute('data-pct') === '100' && ring2.getAttribute('data-budget-state') === 'over'
             && ubText().indexOf('超 130%') >= 0,
             JSON.stringify({ pct: ring2 && ring2.getAttribute('data-pct'), text: ubText().slice(0, 120) }))
+          check('★ 超支时结论行同步说“已超预算”',
+            (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').indexOf('已超预算') >= 0,
+            (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').slice(0, 100))
 
           const clear = $$('#board.cost-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '清除')
           if (clear) { clear.click(); await sleep(120) }
           check('★★ 清除后回到“未设预算”（环消失，不画 0%）',
             !$('#board.cost-view [data-budget-ring]') && ubText().indexOf('未设预算') >= 0, ubText().slice(0, 100))
+          check('★ 清除后结论行回到“未设预算”',
+            (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').indexOf('未设预算') >= 0,
+            (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').slice(0, 100))
 
           // ── 2026-12-02（用户：「带预测线的图怎么一直不出现？填个预算每个月看走量」）──
-          // 三件事必须同时成立：① 没预算时不画百分比曲线；② 设了预算真出现实测线 + 预测线 + 100% 线；
+          // 2026-12-20：没预算时画 token 趋势（不给百分比刻度）；设了预算才多出 100% 预算线
           // ③ 三个子页签能切（ABC 全要，装到一起）。
-          check('★★ 没设预算时不画百分比曲线（没分母就没有刻度）',
-            !$('#board.cost-view [data-cost-forecast]') && !!$('#board.cost-view [data-cost-forecast-unset]'))
+          check('★★ 清除预算后回到 token 趋势（没有 100% 预算线，不装成百分比模式）',
+            !!$('#board.cost-view [data-cost-forecast][data-cost-forecast-mode="tokens"]')
+              && !$('#board.cost-view [data-cf-limit]'))
           await setBudget(200)
           {
             const fc = $('#board.cost-view [data-cost-forecast]')
+            check('★ 设了预算后曲线切到百分比模式',
+              !!fc && fc.getAttribute('data-cost-forecast-mode') === 'pct',
+              fc && fc.getAttribute('data-cost-forecast-mode'))
             const actual = $('#board.cost-view [data-cf-actual]')
             const fore = $('#board.cost-view [data-cf-forecast]')
             const limit = $('#board.cost-view [data-cf-limit]')
             check('★★ 设了预算就出现「实测线 + 预测线 + 100% 线」三条（这是这一轮的主诉求）',
               !!fc && !!actual && !!fore && !!limit,
               JSON.stringify({ fc: !!fc, actual: !!actual, forecast: !!fore, limit: !!limit }))
+            // 2026-12-19（成本页 B 档第 14 条）：曲线图等比缩放，文字不会被横向拉伸
+            {
+              const cfSvg = $('#board.cost-view .cf-svg')
+              check('★ 曲线图等比缩放（preserveAspectRatio 不是 none，文字不被横向拉伸）',
+                !!cfSvg && cfSvg.getAttribute('preserveAspectRatio') !== 'none',
+                cfSvg && cfSvg.getAttribute('preserveAspectRatio'))
+            }
             check('★ 实测线是真路径（M 开头，不是空 d）',
               !!actual && /^M/.test(String(actual.getAttribute('d') || '')), actual && String(actual.getAttribute('d')).slice(0, 40))
             check('★ 图上写着 100% 预算（不是只有一条没标注的线）',
@@ -9748,6 +9924,27 @@
             check('★★ 曲线与预算环用同一分母（含缓存口径：两边都是 65%）',
               ringPctNow === '65' && !!fc && (fc.textContent || '').indexOf('65%') >= 0,
               JSON.stringify({ ring: ringPctNow, title: fc ? (fc.textContent || '').replace(/\s+/g, ' ').slice(0, 80) : '' }))
+            // 2026-12-19（成本页 B 档第 16 条）：概览“预计到 20 号”与曲线同一个终点（不是整月）
+            {
+              const resetInp = $('#board.cost-view .ub-reset-in')
+              if (resetInp) {
+                resetInp.value = '20'
+                resetInp.dispatchEvent(new Event('input', { bubbles: true }))
+                resetInp.dispatchEvent(new Event('change', { bubbles: true }))
+              }
+              await sleep(150)
+              const fcCard = (($('#board.cost-view [data-ucard="forecast"]') || {}).textContent || '').replace(/\s+/g, ' ')
+              const fcHead = (($('#board.cost-view [data-cost-forecast] .cf-head') || {}).textContent || '').replace(/\s+/g, ' ')
+              check('★★ 重置日 = 20：概览卡与曲线标题都写“预计到 20 号”（同一个终点）',
+                fcCard.indexOf('预计到 20 号') >= 0 && fcHead.indexOf('预计到 20 号') >= 0,
+                JSON.stringify({ card: fcCard.slice(0, 80), head: fcHead.slice(0, 80) }))
+              if (resetInp) {
+                resetInp.value = ''
+                resetInp.dispatchEvent(new Event('input', { bubbles: true }))
+                resetInp.dispatchEvent(new Event('change', { bubbles: true }))
+              }
+              await sleep(120)
+            }
           }
           {
             const tabs = $$('#board.cost-view [data-cost-tab]')
@@ -9870,6 +10067,9 @@
           check('★ “跨渠道 token 对比”块也在成本页',
             await waitFor(() => $$('#board.cost-view .chan-report').length === 1, 4000, 'chan'),
             String($$('#board.cost-view .chan-report').length))
+          check('★★ 跨渠道表放在“数据来源”，不再占“消耗概览”首屏',
+            !!$('#board.cost-view [data-cost-panel="diff"] .chan-report')
+              && !$('#board.cost-view [data-cost-panel="overview"] .chan-report'))
           const chanRows = $$('#board.cost-view .chan-row[data-chan]')
           check('★★ 三条渠道各占一行（夹具真身：local 两个模型 + ext 一个客户端）',
             chanRows.length === 3, String(chanRows.length))
@@ -9898,6 +10098,89 @@
           check('★★ 筛完只剩一行（界面用的是服务端返回，不自己过滤）',
             await waitFor(() => $$('#board.cost-view .chan-row[data-chan]').length === 1, 4000, 'filtered'),
             String($$('#board.cost-view .chan-row[data-chan]').length))
+        }
+        // ── 2026-12-20：100 亿 token/月级大数（用户实账）───────────────────────
+        // 用户一个月已用到近 100 亿 token。判据不是"看着还行"，是：用紧凑单位、不把 10 位原始数字
+        // 怼到首屏；三张卡 / 月报 / 跨渠道表都不横向溢出。
+        {
+          window.__fcTest.setUsageLarge(true)
+          clickText('看板'); await sleep(300); clickText('成本'); await sleep(600)
+          const vLarge = (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').replace(/\s+/g, ' ')
+          check('★★ 100 亿 token/月：结论用紧凑单位 10.0B，不把 10 位数字怼到首屏',
+            vLarge.indexOf('10.0B') >= 0 && vLarge.indexOf('10,000,000,000') < 0, vLarge.slice(0, 140))
+          const bigCards = $$('#board.cost-view [data-ucard]').map((c) => (c.textContent || '').replace(/\s+/g, ' '))
+          check('★★ 100 亿 token/月：三张卡不显示原始 10 位数字，并保留 10.0B',
+            bigCards.length === 3 && bigCards.every((t) => t.indexOf('10,000,000,000') < 0)
+              && bigCards[0].indexOf('10.0B') >= 0,
+            bigCards.join(' | ').slice(0, 160))
+          const boardLarge = $('#board.cost-view')
+          check('★ 100 亿 token/月：成本页无水平溢出',
+            !!boardLarge && boardLarge.scrollWidth <= boardLarge.clientWidth + 2,
+            boardLarge && (boardLarge.scrollWidth + ' / ' + boardLarge.clientWidth))
+          const ledTabLarge = $('#board.cost-view [data-cost-tab="ledger"]')
+          if (ledTabLarge) { ledTabLarge.click(); await sleep(120) }
+          const monthsLarge = $('#board.cost-view [data-cost-months]')
+          check('★ 100 亿 token/月：月度合计不横向溢出',
+            !!monthsLarge && monthsLarge.scrollWidth <= monthsLarge.clientWidth + 2,
+            monthsLarge && (monthsLarge.scrollWidth + ' / ' + monthsLarge.clientWidth))
+          const diffTabLarge = $('#board.cost-view [data-cost-tab="diff"]')
+          if (diffTabLarge) { diffTabLarge.click(); await sleep(120) }
+          const chanAllLarge = $$('#board.cost-view .chan-sel').pop()
+          if (chanAllLarge) { chanAllLarge.value = ''; chanAllLarge.dispatchEvent(new Event('change')) }
+          await sleep(300)
+          const chanLarge = $('#board.cost-view .chan-report')
+          check('★ 100 亿 token/月：跨渠道表不横向溢出',
+            !!chanLarge && chanLarge.scrollWidth <= chanLarge.clientWidth + 2,
+            chanLarge && (chanLarge.scrollWidth + ' / ' + chanLarge.clientWidth))
+          const ovTabLarge = $('#board.cost-view [data-cost-tab="overview"]')
+          if (ovTabLarge) { ovTabLarge.click(); await sleep(120) }
+          window.__fcTest.setUsageLarge(false)
+          clickText('看板'); await sleep(300); clickText('成本'); await sleep(600)
+        }
+        // ── 2026-12-19（成本页 B 档）：读不到 ≠ 没有调用；正在读不闪空态 ──────────
+        {
+          // ① 正在读：挂住 llmUsageMonthly 再进页 → 显示“正在读”，不是“还没有任何 AI 调用记录”
+          window.__fcTest.holdUsageMonths(true)
+          clickText('看板'); await sleep(300); clickText('成本'); await sleep(500)
+          const loadingTxt = (($('#board.cost-view [data-cost-loading]') || {}).textContent || '').replace(/\s+/g, ' ')
+          check('★★ 用量还没回来时显示“正在读”，不先闪“没有调用”',
+            loadingTxt.indexOf('正在读') >= 0 && !$('#board.cost-view [data-cost-empty]'),
+            loadingTxt.slice(0, 60))
+          window.__fcTest.releaseUsageMonths()
+          check('★★ 放行后回到正常用量概览',
+            await waitFor(() => !!$('#board.cost-view [data-usage-chart]'), 4000, 'usage chart after release'))
+          // ② 读失败：llmUsageMonthly 抛错 → 明说读不到 + 原因，不许说“还没有任何 AI 调用记录”
+          window.__fcTest.setUsageMonthsError('模拟：台账文件读不出来')
+          clickText('看板'); await sleep(300); clickText('成本'); await sleep(600)
+          const errTxt = (($('#board.cost-view [data-cost-error]') || {}).textContent || '').replace(/\s+/g, ' ')
+          const costAll = (($('#board.cost-view') || {}).textContent || '')
+          check('★★ 用量读失败 → 说“读不到用量记录 + 原因”，不装成“没有调用”',
+            errTxt.indexOf('读不到用量记录') >= 0 && errTxt.indexOf('模拟：台账文件读不出来') >= 0
+              && costAll.indexOf('还没有任何 AI 调用记录') < 0,
+            JSON.stringify({ err: errTxt.slice(0, 120), hasError: !!$('#board.cost-view [data-cost-error]'),
+              empty: !!$('#board.cost-view [data-cost-empty]'), chart: !!$('#board.cost-view [data-usage-chart]') }))
+          check('★★ 用量读失败时指路指向右上角“刷新”并给重试按钮',
+            errTxt.indexOf('右上角') >= 0 && !!$('#board.cost-view [data-cost-retry]'),
+            errTxt.slice(0, 160))
+          window.__fcTest.setUsageMonthsError('')
+          const retryBtn = $('#board.cost-view [data-cost-retry]')
+          if (retryBtn) retryBtn.click()
+          check('★★ 点错误态的重试按钮能恢复用量概览',
+            await waitFor(() => !!$('#board.cost-view [data-usage-chart]'), 4000, 'retry recover'))
+          // ③ 跨渠道读失败：整块不能再直接消失，表头与错误提示都要在
+          window.__fcTest.setChannelsGetError('模拟：渠道留痕读不出来')
+          clickText('看板'); await sleep(300); clickText('成本'); await sleep(600)
+          const chanErrTxt = (($('#board.cost-view [data-chan-error]') || {}).textContent || '').replace(/\s+/g, ' ')
+          check('★★ 跨渠道读失败 → 表头与错误提示还在（不是整块消失）',
+            $$('#board.cost-view .chan-report').length === 1 && chanErrTxt.indexOf('读不到渠道留痕') >= 0
+              && chanErrTxt.indexOf('模拟：渠道留痕读不出来') >= 0, chanErrTxt.slice(0, 120))
+          // ④ 清掉错误夹具，并把渠道筛选拉回“全部渠道”，回到正常态
+          window.__fcTest.setChannelsGetError('')
+          const chanAllSel = $$('#board.cost-view .chan-sel').pop()
+          if (chanAllSel) { chanAllSel.value = ''; chanAllSel.dispatchEvent(new Event('change')) }
+          check('★★ 错误夹具清掉后回到正常（用量概览 + 三条渠道都在）',
+            await waitFor(() => !!$('#board.cost-view [data-usage-chart]')
+              && $$('#board.cost-view .chan-row[data-chan]').length === 3, 5000, 'cost recovered'))
         }
       }
       // 收尾回看板，后面的手册/其他断言按“从看板出发”的老路径走。

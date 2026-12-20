@@ -2515,7 +2515,7 @@ const {
   askDshProject, askDshBusy, askDshProjects, askToDsh, askDshMode,
   correctOpen, correctText, correctBusy, correctErr, openCorrect, closeCorrect, runCorrect,
   batchBusy, runBatch,
-  usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,
+  usageMonths, usageLoading, usageReadError, chanReport, chanDays, chanPick, chanReadError, chanLoading, loadChannels,
   balanceStatus, providerLabel, balanceObserving, refreshBalance, fmtCost, initAsk, initCost,
 } = ask
 
@@ -6294,6 +6294,10 @@ async function doCalReschedule(p: { id: string; kind: 'task' | 'todo' | 'log'; d
 const ideas = ref<any[]>([])
 const ideaDraft = ref('')
 const ideaBusy = ref(false)
+/** 2026-12-20（想法页重做）：就地改文字 —— 后端 updateIdeaText 早已有，界面一直没有入口。 */
+const ideaEditId = ref('')
+const ideaEditText = ref('')
+const ideaEditBusy = ref(false)
 /** “已经有结论”默认收起：这一页的主角是"还没决定的那堆"，不是历史账 */
 const ideasShowDecided = ref(false)
 
@@ -6480,6 +6484,43 @@ async function removeIdea(i: any): Promise<void> {
     showToast('删除异常：' + (e?.message || e), 'error')
   } finally {
     ideaBusy.value = false
+  }
+}
+
+function startEditIdea(i: any): void {
+  if (!i || ideaEditBusy.value) return
+  ideaEditId.value = String(i.id || '')
+  ideaEditText.value = String(i.text || '')
+}
+function cancelEditIdea(): void {
+  if (ideaEditBusy.value) return
+  ideaEditId.value = ''
+  ideaEditText.value = ''
+}
+async function saveEditIdea(i: any): Promise<void> {
+  if (!i || ideaEditBusy.value) return
+  const t = ideaEditText.value.trim()
+  if (!t) { showToast('内容不能清空 —— 想删就点 ×', 'error'); return }
+  ideaEditBusy.value = true
+  try {
+    const before = String(i.text || '')
+    const r: any = await window.tegula.ideasUpdateText(toPlain(i.id), t)
+    if (!r || r.ok === false) {
+      showToast(`没改成：${(r && r.error) || '未知原因'}`, 'error')
+      return
+    }
+    ideaEditId.value = ''
+    ideaEditText.value = ''
+    await loadIdeas()
+    offerUndo(`改“${firstLineOf(before)}”`, async () => {
+      const back: any = await window.tegula.ideasUpdateText(toPlain(i.id), before)
+      if (!back || back.ok === false) throw new Error((back && back.error) || '改不回去了')
+      await loadIdeas()
+    })
+  } catch (e: any) {
+    showToast('改动异常：' + (e?.message || e), 'error')
+  } finally {
+    ideaEditBusy.value = false
   }
 }
 
@@ -9663,12 +9704,18 @@ const ideasCtl = reactive({
   get ideaDraft() { return ideaDraft.value },
   set ideaDraft(v: string) { ideaDraft.value = v },
   get ideaBusy() { return ideaBusy.value },
+  get ideaMaxChars() { return ideaMaxChars.value },
+  get ideaEditId() { return ideaEditId.value },
+  get ideaEditText() { return ideaEditText.value },
+  set ideaEditText(v: string) { ideaEditText.value = v },
+  get ideaEditBusy() { return ideaEditBusy.value },
   get ideasOpen() { return ideasOpen.value },
   get ideasDecided() { return ideasDecided.value },
   get ideasShowDecided() { return ideasShowDecided.value },
   set ideasShowDecided(v: boolean) { ideasShowDecided.value = v },
   relativeTime, ideaStatusKey,
   saveIdea, doIdea, ideaToTask, holdIdea, dropIdea, removeIdea, undoDoIdea, reviveIdea,
+  startEditIdea, saveEditIdea, cancelEditIdea,
 })
 
 /** 启动台（视图刀）：模板在 views/LaunchpadView.vue，登记/启动/菜单动作仍在 App */
@@ -9687,7 +9734,7 @@ const askCtl = reactive({
   askDshProject, askDshBusy, askDshProjects, askToDsh, askDshMode,
   correctOpen, correctText, correctBusy, correctErr, openCorrect, closeCorrect, runCorrect,
   batchBusy, runBatch,
-  usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,
+  usageMonths, usageLoading, usageReadError, chanReport, chanDays, chanPick, chanReadError, chanLoading, loadChannels,
   balanceStatus, providerLabel, balanceObserving, refreshBalance, fmtCost, initAsk, initCost,
 })
 

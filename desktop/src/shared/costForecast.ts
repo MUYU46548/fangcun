@@ -8,7 +8,8 @@
  *
  * 四条口径（都踩过）：
  *  ① **没设预算 = 没有百分比**：`pct` 一律 `null`，绝不用"当前最大值"当分母假装有刻度；
- *  ② **预测用已发生日均**，不是"最后一天"也不是"最近三天" —— 后者在有一天没调用时会画出断崖；
+ *  ② **预测用已发生日均、外推到重置日**（不是月末，也不是"最后一天" —— 后者在有一天没调用时会画出断崖）；
+ *    重置日已过（elapsed > resetDay）时不再往前画，预计数就停在已发生 —— 不画假线、不编未来；
  *  ③ **今天之后才预测**：预测点从 `elapsed + 1` 起，不和实测线重叠；
  *  ④ **重置日认不出就用月末**（1–28 之外一律回月末），绝不编一个"下月 6 号"。
  *
@@ -137,8 +138,10 @@ export function buildCostForecast(input: CostForecastInput): CostForecast {
   if (!daily.length) reasons.push('本月还没有已发生的调用记录')
   if (budget <= 0) reasons.push('没设预算 —— 只有走量，没有百分比；设了才会画 100% 线')
 
-  // 外推：已发生日均 × 整月；elapsed=0 时不算（避免 0/0 编一个数）
-  const projectedTokens = elapsed > 0 ? Math.round((usedTokens / elapsed) * dim) : 0
+  // 外推：已发生日均 × 重置日（2026-12-19：与预测线的终点同一个口径）；
+  // elapsed=0 时不算（避免 0/0 编一个数）；已过重置日时停在已发生（不再预测）
+  const horizon = Math.max(elapsed, resetDay)
+  const projectedTokens = elapsed > 0 ? Math.round((usedTokens / elapsed) * horizon) : 0
   const projectedPct = budget > 0 && elapsed > 0 ? (projectedTokens / budget) * 100 : null
 
   const forecast: CostPoint[] = []

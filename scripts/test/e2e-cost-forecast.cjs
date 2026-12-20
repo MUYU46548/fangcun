@@ -79,6 +79,10 @@ console.log('\n== ③ 预测段的起止（不与实测重叠、不越过重置�
     String(f.forecast[f.forecast.length - 1].day))
   check('★ 重置日就是 resetDay（不是月末）', f.resetDay === 20, String(f.resetDay))
   check('★ 已过天数 = 10', f.elapsed === 10, String(f.elapsed))
+  // 2026-12-19（成本页 B 档第 16 条）：预计数按重置日外推，不再按整月 ——
+  // 100 / 10 天 = 10/天，到 20 号 = 200（旧算法按 31 天 = 310，和“预计到 20 号”对不上）
+  check('★★ 预计数按重置日外推（100/10 天 × 20 号 = 200，不是整月 310）',
+    f.projectedTokens === 200, String(f.projectedTokens))
   const after = buildCostForecast({
     month: '2026-12', today: '2026-12-25', budget: 1000, resetDay: 20,
     days: [{ date: '2026-12-01', tokens: 100 }],

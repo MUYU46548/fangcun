@@ -70,11 +70,15 @@ export function useAsk(deps: AskDeps) {
 
   /** 月度报表（03 任务三）：按自然月，最近 3 个月。读不到就空 —— 界面会直说"一次都没走过 AI"。 */
   const usageMonths = ref<any[]>([])
+  /** 2026-12-19（成本页 B 档）：读失败要和"没有调用"分开说 —— 缺数据说读不到，不报 0。 */
+  const usageLoading = ref(false)
+  const usageReadError = ref('')
   /** 跨渠道 token 对比（2026-11-02）：只比 token；金额只转述标注 */
   const chanReport = ref<any>(null)
   const chanDays = ref(30)
   const chanPick = ref('')
   const chanReadError = ref('')
+  const chanLoading = ref(false)
 
   /** 端点 id → 人话品牌名（界面上别直接摆 `deepseek` 这种内部 id） */
   function providerLabel(p: string): string {
@@ -96,28 +100,50 @@ export function useAsk(deps: AskDeps) {
   }
 
   async function loadUsageMonths(): Promise<void> {
+    usageLoading.value = true
+    usageReadError.value = ''
     try {
       const r: any = await window.tegula.llmUsageMonthly(3)
-      usageMonths.value = Array.isArray(r?.months) ? r.months : []
-    } catch {
+      if (r && r.ok === false) {
+        usageMonths.value = []
+        usageReadError.value = String(r.error || '读取失败')
+        return
+      }
+      if (!Array.isArray(r?.months)) {
+        usageMonths.value = []
+        usageReadError.value = '返回格式认不出（没有 months 数组）'
+        return
+      }
+      usageMonths.value = r.months
+    } catch (e: any) {
       usageMonths.value = []
+      usageReadError.value = String(e?.message || e || '读取失败')
+    } finally {
+      usageLoading.value = false
     }
   }
 
   /** 跨渠道 token 对比：只读；筛选项变了重读一次（服务端聚合，界面不自己算） */
   async function loadChannels(): Promise<void> {
     chanReadError.value = ''
+    chanLoading.value = true
     try {
       const r: any = await (window as any).tegula.channelsGet({
         days: chanDays.value,
         channels: chanPick.value ? [chanPick.value] : [],
       })
-      if (!r?.ok) { chanReport.value = null; chanReadError.value = String(r?.error || '读取失败'); return }
+      if (!r?.ok) {
+        chanReport.value = null
+        chanReadError.value = String(r?.error || '读取失败')
+        return
+      }
       chanReport.value = r.report || null
       chanReadError.value = String(r?.readError || '')
     } catch (e: any) {
       chanReport.value = null
       chanReadError.value = String(e?.message || e)
+    } finally {
+      chanLoading.value = false
     }
   }
 
@@ -358,7 +384,7 @@ export function useAsk(deps: AskDeps) {
     askDshProject, askDshBusy, askDshProjects, askToDsh, askDshMode,
     correctOpen, correctText, correctBusy, correctErr, openCorrect, closeCorrect, runCorrect,
     batchBusy, runBatch,
-    usageMonths, chanReport, chanDays, chanPick, chanReadError, loadChannels,
+    usageMonths, usageLoading, usageReadError, chanReport, chanDays, chanPick, chanReadError, chanLoading, loadChannels,
     fmtCost,
     initAsk, initCost,
   }

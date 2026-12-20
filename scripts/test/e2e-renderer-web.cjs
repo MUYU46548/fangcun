@@ -518,6 +518,12 @@ function main() {
       ['待办', '', 'cost-overview', 'costov'],
       ['待办', '', 'cost-ledger', 'costled'],
       ['待办', '', 'cost-diff', 'costdiff'],
+      // 2026-12-19（成本页 B 档）：设了预算后的“本月用量曲线 + 预测” —— 验 100% 线 / 预测线 / 等比不拉伸
+      ['待办', '', 'cost-forecast', 'costforecast'],
+      // 2026-12-20：用户实账 100 亿 token/月级大数 —— 验紧凑单位，不撑爆概览与逐日明细
+      ['待办', '', 'cost-large', 'costlarge'],
+      ['待办', '', 'cost-large-ledger', 'costlargeledger'],
+      ['待办', '', 'cost-large-diff', 'costlargediff'],
       // 2026-10-25 卡 005 B 档：设置 → Agent → 模型单价（可选）。截图要看得出
       // “元 / 百万 tokens”“不填就是未折算”与一行真实单价。
       ['看板', '列视图', 'settings-price', 'priceui'],
@@ -1393,6 +1399,39 @@ const SHOT_PRIOR = {
   if (costTab) { costTab.click(); await sleep(600) }
   const sc = document.querySelector('#board.cost-view')
   if (sc) sc.scrollTo(0, 0)
+  await sleep(400)
+` : ''}
+  ${extra === 'costforecast' ? `
+  // 2026-12-19（成本页 B 档）：设预算 200 → 出现本月用量曲线 / 预测线 / 100% 线，滚到曲线块拍
+  if (window.__fcTest && window.__fcTest.setUsageRecent) window.__fcTest.setUsageRecent(true)
+  clickText('待办'); await sleep(300); clickText('成本'); await sleep(1200)
+  const bi2 = document.querySelector('#board.cost-view [data-usage-budget] .ub-in')
+  if (bi2) {
+    bi2.value = '200'
+    bi2.dispatchEvent(new Event('input', { bubbles: true }))
+    await sleep(80)
+    const bs2 = all('#board.cost-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '保存')
+    if (bs2) bs2.click()
+    await sleep(500)
+  }
+  const fcel = document.querySelector('#board.cost-view [data-cost-forecast]')
+  if (fcel) fcel.scrollIntoView({ block: 'center' })
+  await sleep(300)
+` : ''}
+  ${extra === 'costlarge' || extra === 'costlargeledger' || extra === 'costlargediff' ? `
+  // 2026-12-20：100 亿 token/月夹具 —— 概览与逐日明细的大数显示
+  if (window.__fcTest && window.__fcTest.setUsageLarge) window.__fcTest.setUsageLarge(true)
+  clickText('待办'); await sleep(300); clickText('成本'); await sleep(1200)
+  const tabKeyLarge = ${JSON.stringify(extra === 'costlargeledger' ? 'ledger' : extra === 'costlargediff' ? 'diff' : 'overview')}
+  const costTabLarge = document.querySelector('#board.cost-view [data-cost-tab="' + tabKeyLarge + '"]')
+  if (costTabLarge) { costTabLarge.click(); await sleep(600) }
+  if (${JSON.stringify(extra === 'costlargediff')}) {
+    const chanLarge = document.querySelector('#board.cost-view [data-chan-report]')
+    if (chanLarge) chanLarge.scrollIntoView({ block: 'start' })
+  } else {
+    const scLarge = document.querySelector('#board.cost-view')
+    if (scLarge) scLarge.scrollTo(0, 0)
+  }
   await sleep(400)
 ` : ''}
   ${extra === 'logpending' ? `

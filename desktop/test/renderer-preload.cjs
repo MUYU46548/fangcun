@@ -50,6 +50,12 @@ const store = {
   // 2026-11-21：截图/断言要看到“近 14 天有柱”时先 setUsageRecent(true)；
   // 默认 false，旧的“每天 3 根柱”断言不受影响。
   usageRecent: false,
+  // 2026-12-20：100 亿/月级用量夹具（__fcTest.setUsageLarge(true)），验大数不撑爆布局。
+  usageLarge: false,
+  // 2026-12-19（成本页 B 档）：读失败 / 加载态夹具。默认空 = 正常返回。
+  usageMonthsError: '',
+  channelsGetError: '',
+  usageHold: false,
   /**
    * 队列里还没被取走的派单（2026-12-03）。
    * 默认空 —— "没有排队"才是常态；要拍/断言这条带与卡面角标时用
@@ -1044,18 +1050,21 @@ contextBridge.exposeInMainWorld('tegula', {
   channelsGet: (opts) => {
     cloneGuard('channelsGet', [opts])
     rec('channelsGet', [opts])
+    if (store.channelsGetError) return { ok: false, error: store.channelsGetError }
     const pick = opts && Array.isArray(opts.channels) && opts.channels.length ? opts.channels[0] : ''
+    // 2026-12-20：__fcTest.setUsageLarge(true) 时跨渠道也放大到十亿级，验大数不撑破表格。
+    const tokScale = store.usageLarge ? 1_000_000 : 1
     const all = [
       { key: 'local:deepseek-chat', label: 'deepseek-chat', kind: 'local', calls: 3,
-        promptTokens: 3000, completionTokens: 1500, totalTokens: 4500, noTokenCalls: 0,
+        promptTokens: 3000 * tokScale, completionTokens: 1500 * tokScale, totalTokens: 4500 * tokScale, noTokenCalls: 0,
         money: { kind: 'provider', text: '¥0.0096 · 供应商自报', providerCost: '0.0096', userPriceCost: '' },
         firstAt: '2026-11-01T10:00:00.000Z', lastAt: '2026-11-02T10:00:00.000Z' },
       { key: 'ext:hermes', label: 'hermes（外部上报）', kind: 'external', calls: 1,
-        promptTokens: 5000, completionTokens: 2000, totalTokens: 7000, noTokenCalls: 0,
+        promptTokens: 5000 * tokScale, completionTokens: 2000 * tokScale, totalTokens: 7000 * tokScale, noTokenCalls: 0,
         money: { kind: 'none', text: '未折算', providerCost: '', userPriceCost: '' },
         firstAt: '2026-11-02T08:00:00.000Z', lastAt: '2026-11-02T08:00:00.000Z' },
       { key: 'local:mimo-v2.6-flash', label: 'mimo-v2.6-flash', kind: 'local', calls: 2,
-        promptTokens: 400, completionTokens: 100, totalTokens: 500, noTokenCalls: 1,
+        promptTokens: 400 * tokScale, completionTokens: 100 * tokScale, totalTokens: 500 * tokScale, noTokenCalls: 1,
         money: { kind: 'user-price', text: '¥0.0001 · 用户自填', providerCost: '', userPriceCost: '0.0001' },
         firstAt: '2026-11-02T09:00:00.000Z', lastAt: '2026-11-02T09:00:00.000Z' },
     ]
@@ -1971,6 +1980,17 @@ contextBridge.exposeInMainWorld('tegula', {
     i.updatedAt = new Date().toISOString()
     return { ok: true, idea: JSON.parse(JSON.stringify(i)), before }
   },
+  /** 2026-12-20（想法页重做）：就地改文字 —— 真主进程有 ideas:updateText，假桩照同一形状。 */
+  ideasUpdateText: (id, text) => {
+    rec('ideasUpdateText', [id, text])
+    const t = String(text || '').trim()
+    if (!t) return { ok: false, error: '内容不能清空 —— 想删就删这条' }
+    const i = store.ideas.find((x) => x.id === id)
+    if (!i) return { ok: false, error: '没有这条想法（可能已经删了）' }
+    i.text = t
+    i.updatedAt = new Date().toISOString()
+    return { ok: true, idea: JSON.parse(JSON.stringify(i)) }
+  },
   ideasPromote: (id, opts) => {
     // 2026-11-08：第二参 target 必须记下来 —— 真主进程支持 {target:'task'} 建任务卡，
     // 假桩此前只认“变成待办”，于是“做成任务卡”这条路径**在渲染层等于没测**（踩过 6 次的同款坑）。
@@ -2009,6 +2029,15 @@ contextBridge.exposeInMainWorld('tegula', {
     const i = store.ideas.find((x) => x.id === id)
     if (!i) return { ok: false, error: '没有这条想法' }
     if (i.status !== '已立项' || !i.promoted) return { ok: false, error: '这条还没立项，没得撤' }
+    if (i.promoted.kind === 'task') {
+      const t = store.tasks.find((x) => x.id === i.promoted.id)
+      if (t) store.tasks = store.tasks.filter((x) => x.id !== t.id)
+      i.status = '新记'
+      i.decidedAt = ''
+      i.promoted = null
+      i.updatedAt = new Date().toISOString()
+      return { ok: true, idea: JSON.parse(JSON.stringify(i)) }
+    }
     const t = store.todos.find((x) => x.id === i.promoted.id)
     if (t && t.done) return { ok: false, error: '那条待办你已经做完了 —— 撤不了立项' }
     if (t) store.todos = store.todos.filter((x) => x.id !== t.id)
@@ -3548,6 +3577,7 @@ contextBridge.exposeInMainWorld('tegula', {
   // 于是测试与界面一起把“上个月”说成本月 —— 这种夹具本身就是假绿。
   llmUsageMonthly: () => {
     rec('llmUsageMonthly')
+    if (store.usageMonthsError) throw new Error(store.usageMonthsError)
     const now = new Date()
     const ym = (off) => {
       const d = new Date(now.getFullYear(), now.getMonth() + off, 1)
@@ -3555,6 +3585,48 @@ contextBridge.exposeInMainWorld('tegula', {
     }
     const curMonth = ym(0)
     const prevMonth = ym(-1)
+    if (store.usageLarge) {
+      // 2026-12-20：用户实账一个月近 100 亿 token（10B）。当前月按已过天数均分，合计恰好 10,000,000,000；
+      // 上月 4B。金额全是未折算，验“大数不炸 + 金额缺失不装成 0”。
+      const elapsed = Math.max(1, Math.min(now.getDate(), 28))
+      const part = (total, i) => Math.floor(total / elapsed) + (i < total % elapsed ? 1 : 0)
+      const curNew = 1_000_000_000
+      const curCache = 8_500_000_000
+      const curComp = 500_000_000
+      const curTotal = curNew + curCache + curComp
+      const days = []
+      for (let i = 0; i < elapsed; i++) {
+        const n = part(curNew, i)
+        const c = part(curCache, i)
+        const o = part(curComp, i)
+        days.push({
+          date: `${curMonth}-${String(i + 1).padStart(2, '0')}`, calls: 500,
+          new_input_tokens: n, cache_read_tokens: c, completion_tokens: o, total_tokens: n + c + o,
+        })
+      }
+      const calls = elapsed * 500
+      const prevNew = 400_000_000
+      const prevCache = 3_400_000_000
+      const prevComp = 200_000_000
+      return {
+        months: [
+          { month: curMonth, calls, ok: calls - 1, fail: 1, token_calls: calls,
+            prompt_tokens: curNew + curCache, completion_tokens: curComp, total_tokens: curTotal,
+            new_input_tokens: curNew, cache_read_tokens: curCache,
+            cost: '0.00000000', cost_calls: 0, provider_cost_calls: 0, unpriced_calls: calls, external_calls: 0,
+            byTrigger: [{ trigger: 'desktop.ask', calls, total_tokens: curTotal }], days },
+          { month: prevMonth, calls: 12000, ok: 12000, fail: 0, token_calls: 12000,
+            prompt_tokens: prevNew + prevCache, completion_tokens: prevComp,
+            total_tokens: prevNew + prevCache + prevComp,
+            new_input_tokens: prevNew, cache_read_tokens: prevCache,
+            cost: '0.00000000', cost_calls: 0, provider_cost_calls: 0, unpriced_calls: 12000, external_calls: 0,
+            byTrigger: [],
+            days: [{ date: `${prevMonth}-10`, calls: 12000, new_input_tokens: prevNew,
+              cache_read_tokens: prevCache, completion_tokens: prevComp,
+              total_tokens: prevNew + prevCache + prevComp }] },
+        ],
+      }
+    }
     const recent = []
     if (store.usageRecent) {
       for (const off of [1, 0]) {
@@ -3564,7 +3636,7 @@ contextBridge.exposeInMainWorld('tegula', {
         recent.push({ date: key, calls: 1, new_input_tokens: off ? 20 : 30, cache_read_tokens: 5, completion_tokens: off ? 10 : 15, total_tokens: off ? 35 : 50 })
       }
     }
-    return {
+    const payload = {
       months: [
         // 金额三态各来一条（2026-10-25 卡 005）：本月有金额且 1 笔未折算；上月纯未折算
         { month: curMonth, calls: 3, ok: 2, fail: 1, token_calls: 2, prompt_tokens: 90, completion_tokens: 40, total_tokens: 130, new_input_tokens: 70, cache_read_tokens: 20, cost: '0.42000000', cost_calls: 2, provider_cost_calls: 1, unpriced_calls: 1, external_calls: 1, byTrigger: [{ trigger: 'desktop.ask', calls: 2, total_tokens: 300 }], days: [...recent,
@@ -3591,6 +3663,12 @@ contextBridge.exposeInMainWorld('tegula', {
         ] },
       ],
     }
+    if (store.usageHold) {
+      return new Promise((resolve) => {
+        store.usageResolve = (p) => { store.usageHold = false; resolve(p || payload) }
+      })
+    }
+    return payload
   },
   /**
    * 账户口径（2026-10-25 卡 005）：余额差值。
@@ -4691,6 +4769,27 @@ contextBridge.exposeInMainWorld('__fcTest', {
   },
   /** 2026-11-21：给“近 14 天柱”补两根今天的柱（截图/目检用；默认关，旧断言不受影响） */
   setUsageRecent: (v) => { store.usageRecent = v !== false; return store.usageRecent },
+  /** 2026-12-20：100 亿/月用例 —— 验大数用紧凑单位、不撑爆布局 */
+  setUsageLarge: (v) => { store.usageLarge = v !== false; return store.usageLarge },
+  /** 2026-12-19（成本页 B 档）：造“读不到”与“正在读”—— 验读失败不装成“没有调用” */
+  setUsageMonthsError: (msg) => { store.usageMonthsError = msg ? String(msg) : ''; return store.usageMonthsError },
+  setChannelsGetError: (msg) => { store.channelsGetError = msg ? String(msg) : ''; return store.channelsGetError },
+  holdUsageMonths: (v) => {
+    store.usageHold = v !== false
+    if (!store.usageHold && typeof store.usageResolve === 'function') {
+      const resolve = store.usageResolve
+      store.usageResolve = null
+      resolve()
+    }
+    return store.usageHold
+  },
+  releaseUsageMonths: (payload) => {
+    const resolve = store.usageResolve
+    store.usageResolve = null
+    store.usageHold = false
+    if (typeof resolve === 'function') { resolve(payload); return true }
+    return false
+  },
   /** 2026-12-10（卡 bc08cefc 驳回返工）：造 N 条「待审批」决策，验「待我处理 → 决策待审批」那条路 */
   setDecPending: (n) => { store.decPending = Math.max(0, Math.floor(Number(n) || 0)); return store.decPending },
   /** 执行链（2026-12-15 · 卡 7703adbd）：把规划产物改成已批准 / 预置或清空当前施工卡 */
