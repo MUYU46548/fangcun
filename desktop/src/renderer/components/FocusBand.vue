@@ -170,7 +170,7 @@ watch(() => props.refreshKey, () => {
 
 .fb-note {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
   display: flex;
   align-items: center;
@@ -198,10 +198,10 @@ watch(() => props.refreshKey, () => {
 .fb-hero:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fb-main { flex: 1 1 auto; min-width: 0; }
 .fb-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.fb-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.fb-title { font-size: 16px; font-weight: 600; line-height: 1.4; }
 .fb-proj { font-size: 12px; color: var(--muted); }
 .fb-ago { font-size: 12px; color: var(--muted); }
-.fb-why { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.fb-why { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
 
 .fb-rank {
   flex: none;
@@ -211,7 +211,7 @@ watch(() => props.refreshKey, () => {
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-solid);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -252,7 +252,7 @@ watch(() => props.refreshKey, () => {
 .fb-row-title {
   flex: 0 1 auto;
   max-width: 46%;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -267,12 +267,12 @@ watch(() => props.refreshKey, () => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.fb-arrow { flex: none; color: var(--muted); font-size: 13px; }
+.fb-arrow { flex: none; color: var(--muted); font-size: 14px; }
 
 /* 五类状态色只用文字 + 浅底；底与字都取主题令牌，切主题自动跟随 */
 .fb-tag {
   flex: none;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.6;
   padding: 1px 6px;

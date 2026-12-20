@@ -306,7 +306,7 @@ function send(): void {
 .ps-hd { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
 .ps-hd b { font-size: 14px; }
 .ps-sub { font-size: 12px; color: var(--muted); line-height: 1.65; }
-.ps-guide { margin-bottom: 8px; padding: 8px; border-radius: 6px; background: var(--tint-2); color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+.ps-guide { margin-bottom: 8px; padding: 8px; border-radius: 6px; background: var(--tint-2); color: var(--muted); font-size: 14px; line-height: 1.65; }
 .ps-modes { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
 .ps-mode {
   display: grid;

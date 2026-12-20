@@ -168,11 +168,11 @@ const emit = defineEmits<{
 .qn-six { display: flex; gap: 7px; align-items: baseline; margin-top: 8px; padding: 7px 10px;
   border-radius: 9px; border: 1px solid var(--border); background: var(--tint-2); }
 .qn-now { margin-top: 8px; }
-.qn-six-h { flex: none; font-size: 11.5px; font-weight: 700; color: var(--accent); letter-spacing: .2px; }
-.qn-six-b { font-size: 12.5px; color: var(--ink); line-height: 1.65; white-space: pre-wrap; }
+.qn-six-h { flex: none; font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .2px; }
+.qn-six-b { font-size: 14px; color: var(--ink); line-height: 1.65; white-space: pre-wrap; }
 .qn-notans { margin-top: 8px; }
 .qn-six-opt { display: flex; gap: 6px; align-items: baseline; }
-.qn-six-opt .qn-six-h { font-size: 11.5px; }
+.qn-six-opt .qn-six-h { font-size: 12px; }
 .qn-gloss { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; padding-top: 6px;
   border-top: 1px dashed var(--border); font-size: 12px; color: var(--muted); line-height: 1.7; }
 .qn-gloss-h { font-weight: 700; color: var(--ink); }

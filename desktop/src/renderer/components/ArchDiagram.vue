@@ -538,7 +538,7 @@ function switchMode(m: ArchMode): void {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin: 0 14px 8px; padding: 8px 10px; border-radius: 8px;
   background: var(--tint); border: 1px solid var(--border);
-  font-size: 13px; line-height: 1.6; color: var(--ink);
+  font-size: 14px; line-height: 1.6; color: var(--ink);
 }
 /* 有文件时这一条是面板的**答案**，不是提示：加一道 accent 边，让人一眼看见 */
 .archd-where.has-file { border-color: var(--accent); background: var(--card); }

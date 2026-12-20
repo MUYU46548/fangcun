@@ -2147,7 +2147,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
   padding: 10px 14px 10px 13px;
   border-radius: 10px;
   border-left-width: 3px; border-left-style: solid;
-  font-size: 13px; font-weight: 400; line-height: 1.65;
+  font-size: 14px; font-weight: 400; line-height: 1.65;
   text-align: left;
   /* 2026-12-07：派单回执分两行（主句 + 补充事实），靠 `\n` 断行 —— 不让它挤成一坨 */
   white-space: pre-line;
@@ -2537,7 +2537,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .blockers-count { font-size: 12px; color: var(--muted); }
 /* 阻塞 v8（2026-12-05 · 规划备忘 …a7a73999）：三层 —— 停摆 / 挂旗 / 项目本周。
    旧版「先解这张 / 收益排队」按规划第六节不再上界面；完整阻塞链降级为折叠证据。 */
-.bl-error { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+.bl-error { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; font-size: 14px;
   color: var(--warning); background: var(--warning-soft); border: 1px solid var(--warning-line); }
 .bl-layer { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px;
   background: var(--card); box-shadow: var(--shadow-card); max-width: 1100px; }
@@ -2558,7 +2558,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .bl-flag { color: var(--warning-text); }
 .bl-kind { font-size: 12px; color: var(--muted); }
 .bl-target { font-size: 12px; color: var(--warning-text); }
-.bl-note { font-size: 13px; color: var(--ink); }
+.bl-note { font-size: 14px; color: var(--ink); }
 .bl-week-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px dashed var(--border); }
 .bl-week-row:first-of-type { border-top: 0; }
 .bl-week-row .bl-title { flex: 0 0 120px; }
@@ -2605,10 +2605,10 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .bl-inf.is-promoted { border-left-color: var(--success); opacity: .82; }
 .bl-inf-main { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .bl-inf-title { font-size: 14px; color: var(--ink); font-weight: 600; }
-.bl-inf-quote { font-size: 13px; color: var(--ink); }
+.bl-inf-quote { font-size: 14px; color: var(--ink); }
 .bl-inf-src { font-size: 12px; color: var(--muted); }
 .bl-inf-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-.bl-inf-done { font-size: 13px; color: var(--muted); }
+.bl-inf-done { font-size: 14px; color: var(--muted); }
 .bl-inf-hint { font-size: 12px; color: var(--warning-text); }
 .bl-flagform-k { font-size: 12px; color: var(--muted); }
 /* ── 推荐执行（2026-12-06 · 跨项目短清单）──────────────────────────────
@@ -2831,7 +2831,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 /* 2026-12-05（规划第 2 刀）：一屏裁决的摘要行 —— 独立成条、单行省略，不再把按钮挤下去 */
 .pm-sum { flex: 1 1 auto; display: flex; align-items: baseline; gap: 8px; min-width: 0;
   padding: 0 0 0 8px; border-left: 2px solid var(--line-2);
-  font-size: 13px; color: var(--ink); }
+  font-size: 14px; color: var(--ink); }
 .pm-sum-k { flex: none; font-size: 12px; color: var(--muted); }
 .pm-sum-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .pm-sum-n { flex: none; font-size: 12px; color: var(--muted); border: 1px solid var(--border);
@@ -2841,7 +2841,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
   border: 1px solid var(--border); color: var(--muted); }
 .pm-iq.ok { color: var(--success); }
 .pm-iq.warn { color: var(--warning); border-color: var(--warning-line); background: var(--warning-soft); }
-.pm-iq-detail { font-size: 13px; color: var(--warning); line-height: 1.6; margin: 2px 0 6px; }
+.pm-iq-detail { font-size: 14px; color: var(--warning); line-height: 1.6; margin: 2px 0 6px; }
 .pm-body { margin: 4px 0 8px; padding: 8px 10px; border: 1px solid var(--border);
   border-radius: 8px; background: var(--tint-2); }
 .pm-focus { font-size: 14px; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
@@ -2850,7 +2850,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 /* 2026-12-05（版式）：备忘正文是 markdown 渲染，之前没给 h1–h4 / p 定尺度 ——
    浏览器默认 h2=1.5em（21px）+ 上下 0.83em 外边距，看起来"字太大 + 大空隙"。
    统一到界面尺度：标题 15、正文 14、段距 4、行高 1.65。 */
-.pm-text h1, .pm-text h2, .pm-text h3, .pm-text h4 { font-size: 15px; font-weight: 700; line-height: 1.45; margin: 10px 0 4px; }
+.pm-text h1, .pm-text h2, .pm-text h3, .pm-text h4 { font-size: 16px; font-weight: 700; line-height: 1.45; margin: 10px 0 4px; }
 .pm-text h1:first-child, .pm-text h2:first-child, .pm-text h3:first-child, .pm-text h4:first-child { margin-top: 0; }
 .pm-text p { margin: 4px 0; }
 .pm-text ul, .pm-text ol { margin: 4px 0; padding-left: 18px; }
@@ -2868,7 +2868,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .waste-span { font-size: 12px; color: var(--muted); }
 /* 2026-12-05（版式）：收起态挤成**一行**（数字 13 / 口径 12 跟在后面），不再占一百多像素高 */
 .waste-brief-i { display: inline-flex; align-items: baseline; gap: 5px; margin-right: 0;
-  font-size: 13px; color: var(--ink); white-space: nowrap; }
+  font-size: 14px; color: var(--ink); white-space: nowrap; }
 .waste-brief-i em { font-style: normal; font-size: 12px; color: var(--muted); }
 .waste-brief-i + .waste-brief-i::before { content: ''; }
 .waste-brief-bound { flex: 0 1 300px; margin-top: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
@@ -3141,15 +3141,15 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
    "一段要做什么 + 派过没有 + 派给谁做" —— 复用那套只会又变回"按前缀算的 4 档"。 */
 .roadmap-plan { margin-bottom: 14px; }
 .rm-plan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-.rm-plan-head b { font-size: 13px; font-weight: 700; color: var(--ink); }
+.rm-plan-head b { font-size: 14px; font-weight: 700; color: var(--ink); }
 .rm-plan-head em { font-size: 12px; font-style: normal; color: var(--muted); }
 .rm-plan-proj { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
   padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--shadow-card); }
-.rm-plan-projname { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
-.rm-plan-file { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.rm-plan-projname { font-size: 14px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+.rm-plan-file { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 6px; }
 .rm-plan-trunc { font-size: 12px; font-style: normal; color: var(--warn-text); }
 .rm-stage { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; font-size: 13px; }
+  padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; font-size: 14px; }
 .rm-stage + .rm-stage { margin-top: 2px; }
 .rm-stage:hover { background: var(--tint); }
 .rm-stage-id { font-weight: 700; color: var(--accent); min-width: 30px; }
@@ -3160,7 +3160,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 /* 回执四态：跑完 / 在跑 / 失败 / 读不到（颜色只用来分组，判定看文字）
    ⚠ 这里是 13px 不是 11px：全局基线要求正文 ≥13（ui-loop 的硬判据），
      第一版写 11 是在开一个"没人该看的小字"的口子（截图目检抓到的）。 */
-.rm-stage-receipt { font-size: 13px; color: var(--muted); flex: 1 1 320px; min-width: 0;
+.rm-stage-receipt { font-size: 14px; color: var(--muted); flex: 1 1 320px; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rm-stage-receipt.rr-done { color: var(--ok-text); }
 .rm-stage-receipt.rr-running { color: var(--warn-text); }
@@ -3985,7 +3985,7 @@ button[data-cost]::after {
   min-height: 32px; padding: 4px 8px 4px 12px; border-radius: 8px;
   border: 1px solid var(--border); background: var(--card); }
 .dispatch-pending-strip .dps-item-main { flex: 1 1 220px; min-width: 0; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.5; color: var(--ink); }
+  text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.5; color: var(--ink); }
 .dispatch-pending-strip .dps-item-main b { font-weight: 700; }
 .dispatch-pending-strip .dps-item-meta { font-size: 12px; color: var(--muted); }
 .dispatch-pending-strip .dps-confirm-note { margin-left: auto; font-size: 12px; color: var(--muted); }

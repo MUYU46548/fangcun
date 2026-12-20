@@ -96,7 +96,7 @@ function stateClass(id: string): string {
 .qn-rail-i.on { background: var(--card); border-color: var(--accent-soft); color: var(--ink); font-weight: 600; }
 .ri-k { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--accent); flex: none; width: 26px; }
 .ri-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ri-s { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.ri-s { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .ri-s.cur { color: var(--accent); }
 .ri-s.ans { color: var(--success); }
 .ri-s.rej { color: var(--danger); }
