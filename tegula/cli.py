@@ -1,6 +1,9 @@
 """tegula.cli — 命令行入口 + 所有 cmd_* 函数"""
-import argparse, os, sys, json, shutil, datetime, subprocess, time, threading, zipfile, re
+import argparse, os, sys, json, shutil, datetime, subprocess, time, threading, zipfile, re, hashlib
 from urllib.parse import parse_qs
+# 直接拿到真正的 Popen 类：verify.py 为了防真拉起会把 subprocess.Popen 打桩掉；
+# CLI 的拷问闸要真跑 Node 执行器，不能被那个打桩误伤（保存的是类引用，不受后面替换影响）。
+from subprocess import Popen as _REAL_POPEN
 
 from tegula import core as core
 from tegula.core import (
@@ -508,6 +511,67 @@ def cmd_workorder_draft(args):
     return 0
 
 
+def _interrogation_gate_cli(card_id, next_body, field):
+    """CLI 拷问闸：优先调桌面 TS 权威闸（同一套证据核验/判据执行），
+    没有 Node/编译产物时只认同一份回合记录里的 accepted（不复制第二套执行器）。"""
+    data_root = os.path.dirname(os.path.abspath(TASK_DIR))
+    helper = os.path.join(ROOT, "desktop", "dist", "cli", "interrogation-gate.js")
+    node = shutil.which("node")
+    if node and os.path.isfile(helper):
+        payload = json.dumps({
+            "dataRoot": data_root,
+            "cardId": str(card_id),
+            "nextBody": str(next_body),
+            "field": str(field or ""),
+        }, ensure_ascii=False)
+        try:
+            _p = _REAL_POPEN([node, helper], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                             creationflags=_NOWIN)
+            _stdout, _stderr = _p.communicate(payload, timeout=90)
+            _rc = _p.returncode
+            out = (_stdout or "").strip()
+            if out:
+                try:
+                    obj = json.loads(out)
+                    if isinstance(obj, dict) and "ok" in obj:
+                        return obj
+                except Exception:
+                    pass
+            msg = ((_stderr or "") + " " + (out or "")).strip()[:300] or "无输出"
+            return {"ok": False, "code": "interrogation-cli-error", "error": "拷问闸执行器失败：" + msg}
+        except Exception as e:
+            return {"ok": False, "code": "interrogation-cli-error", "error": "拷问闸执行器调不起来：" + str(e)}
+
+    # 降级：只认已落盘的 accepted 回合与当前最终正文哈希一致；没有就拒绝（不猜、不自批）
+    rounds_dir = os.path.join(data_root, "task-data", "拷问")
+    want = hashlib.sha256(str(next_body).encode("utf-8")).hexdigest()
+    if os.path.isdir(rounds_dir):
+        for name in os.listdir(rounds_dir):
+            if not name.endswith(".json"):
+                continue
+            try:
+                with open(os.path.join(rounds_dir, name), encoding="utf-8") as f:
+                    store = json.load(f)
+            except Exception:
+                continue
+            for r in (store.get("rounds") or []) if isinstance(store, dict) else []:
+                if not isinstance(r, dict):
+                    continue
+                if r.get("target") != "card:" + str(card_id) or r.get("phase") != "closure":
+                    continue
+                if r.get("status") != "accepted" or r.get("verdict") != "accepted":
+                    continue
+                base = r.get("base") or {}
+                if isinstance(base, dict) and base.get("cardHash") == want:
+                    return {"ok": True, "accepted": True, "code": "", "error": "", "round": r}
+    return {
+        "ok": False,
+        "code": "interrogation-required",
+        "error": "没有与这张卡当前正文匹配的 accepted 拷问回合；CLI 不能把没核过证据的卡直接放进待验收。",
+    }
+
+
 def cmd_done(args):
     """执行方（Hermes 等）完工回写：填结果记录 + 置待验收。幂等、异常不中断。
 
@@ -606,6 +670,20 @@ def cmd_done(args):
         old = (d.get("结果记录") or "").strip()
         d["结果记录"] = (old + "\n" if old else "") + f"附言归档：{fy}"
         d["附言"] = ""            # 附言随 done 归档清空，下次派单是干净状态
+
+    # 拷问闸（2026-12-21 · 第二刀）：CLI 回写接同一套 InterrogationRound 闸。
+    # 用最终正文（与写盘同一 render_task）去问权威闸/同一份回合记录；不复制证据执行器。
+    _final_body = render_task(d).split("\n---\n", 1)[1]
+    _ig = _interrogation_gate_cli(args.id, _final_body, d.get("结果记录") or "")
+    if not _ig.get("ok"):
+        _ig_err = str(_ig.get("error") or "拷问闸未通过（没有 accepted 回合）")
+        print("[拒绝] " + _ig_err)
+        for _q in (_ig.get("questions") or [])[:5]:
+            if isinstance(_q, dict):
+                print(f"  - {_q.get('id', '?')}：{str(_q.get('text', ''))[:160]}")
+        print("  CLI 不能绕过拷问闸：先用方寸 MCP/DSH 的 interrogation_answer_submit 提交回答+证据（或让方寸核过真实证据），再重试 done。")
+        return
+
     d["状态"] = "待验收"
     if not str(d.get("创建") or "").strip():
         d["创建"] = _now_ts()

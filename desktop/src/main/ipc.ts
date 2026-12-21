@@ -35,6 +35,8 @@ import { runBackup } from './backup'
 import * as launchpad from './launchpad'
 import * as policies from './services/policies'
 import * as rootInterrogation from './services/rootInterrogation'
+// 拷问系统第二刀（2026-12-21）：卡详情只读显示当前拷问回合状态（不拦用户、不写盘）。
+import { interrogationStateForCard } from './data/interrogationRounds'
 import { applySmapFromTask } from './services/smapApply'
 import { getAutoStartStatus, setAutoStart } from './services/autoStart'
 import * as tripBoard from './services/tripBoard'
@@ -1717,6 +1719,27 @@ export function registerIpcHandlers(): void {
   // 需要派工单时走“📐 复制为派工单”（纯文本，只复制不派发）。
 
   // ── Review ──────────────────────────────────────────────────────────
+  // 拷问回合状态（2026-12-21 · 第二刀）：卡详情只读状态条用；纯读，不写盘、不拦用户改卡。
+  guardedHandle('interrogation:state', (_event: any, id: string) => {
+    try {
+      const r = interrogationStateForCard(String(id || '').trim())
+      return {
+        ok: r.ok,
+        exists: r.exists,
+        cardId: r.cardId,
+        accepted: r.accepted === true,
+        stale: r.stale === true,
+        status: r.status || '',
+        verdict: r.verdict || '',
+        blocking: r.blocking || 0,
+        questions: (r.questions || []).filter((q) => q.blocking).slice(0, 5),
+        error: r.error || '',
+      }
+    } catch (e: any) {
+      return { ok: false, exists: false, accepted: false, error: String(e?.message || e) }
+    }
+  })
+
   guardedHandle('review:accept', (_event: any, id: string, reason?: string) => {
     try {
       const result = reviewTask(id, 'accept', reason)

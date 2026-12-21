@@ -52,6 +52,8 @@ const READ_TOOLS = new Set([
   'list_projects', 'get_project_status', 'find_blockers', 'scan_services', 'get_roadmap', 'get_data_dir',
   'plan_list', 'plan_get', 'plan_pending', 'gate_list', 'decision_list', 'project_charter',
   'planning_taskbook', 'planning_session_get',
+  // 拷问系统第一刀（2026-12-21）：只读看当前回合；交证据的 interrogation_answer_submit 是写。
+  'interrogation_round_state',
   'stage_plan_get', 'qn_list', 'rice_pool_list',
   'list_logs', 'search_logs', 'get_log', 'inject_logs', 'never_read',
   // 运行态查询（2026-11-11 卡 20261017-002）：纯读，只读档下也必须能用
@@ -77,6 +79,9 @@ const PROPOSE_TOOLS = new Set([
   // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：只写「在等谁」的关系行，
   // 不碰卡状态、不自动解旗 —— 与 proposal 同一档（默认「读写」就能用）。
   'flag_add',
+  // 拷问回答：只能把回答与证据写入旁路回合记录，不能改卡状态 / 不能自批 accepted；
+  // 与 proposal 同一档（默认“读写”就能用），真正的状态闸在 tools.ts 的待验收写路径上。
+  'interrogation_answer_submit',
 ])
 
 export function tierOf(name: string, args?: any): ToolTier {

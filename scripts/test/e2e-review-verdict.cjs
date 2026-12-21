@@ -36,7 +36,8 @@ fs.mkdirSync(path.join(TD, '.trash'), { recursive: true })
 fs.mkdirSync(USERDATA, { recursive: true })
 process.env.FC_TEST_USERDATA = USERDATA
 fs.writeFileSync(path.join(DATA, 'registry.yaml'),
-  'members: []\nprojects:\n  - id: fangcun-base\n    name: 方寸\n  - id: other\n    name: 别的\nreleased: []\n', 'utf-8')
+  'members: []\nprojects:\n  - id: fangcun-base\n    name: 方寸\n    repo: ' + JSON.stringify(REPO.replace(/\\/g, '/'))
+  + '\n  - id: other\n    name: 别的\n    repo: ' + JSON.stringify(REPO.replace(/\\/g, '/')) + '\nreleased: []\n', 'utf-8')
 
 let pass = 0, fail = 0
 const failures = []
@@ -63,7 +64,6 @@ const IQ = [
 const RESULT = [
   '## 结果记录',
   '- cmd: node scripts/test/e2e-review-verdict.cjs → 12 / 0',
-  '- commit: 1234abc',
 ].join('\n')
 const PASS_VERDICT = [
   '## 结论卡',

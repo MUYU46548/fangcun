@@ -58,6 +58,8 @@ import { preflightProject, preflightDispatchBlockText, type PreflightResult } fr
 import { snapshotNonGitProject, snapshotDataRoot, type SnapshotResult } from './preflightSnapshot'
 // 开工拷问（2026-11-28）：任务书第一屏就把 5 问摆出来；不写进卡 → 状态闸会拒。
 import { INTERROGATION_BRIEF } from '../../shared/interrogation'
+// 拷问系统第一刀（2026-12-21）：把待答/被拒/已核拷问回合带进上下文（有上限，不塞整本）。
+import { interrogationBriefLines } from '../data/interrogationRounds'
 import type { DispatchConsumerProbe, DispatchDelivery } from '../../shared/dispatchDelivery'
 // 2026-11-24（暮雨第 2 条）：材料的新鲜度由一份纯判定管，别在包拼装里就地写 if
 import { judgeFreshness, freshnessNote, STALE_DAYS } from '../../shared/contextFreshness'
@@ -412,6 +414,10 @@ export function buildContextPack(
   // 开工拷问放在第 1 节之前：agent 一进来先看到“动卡之前要答什么”，
   // 而不是先读一屏现状再往下翻。硬闸在主进程 MCP（进进行中/待验收时查卡正文）。
   out.push(INTERROGATION_BRIEF, '')
+  try {
+    const iqLines = interrogationBriefLines(pid)
+    if (iqLines.length) out.push('## 0b. 拷问系统：待答 / 最近被拒 / 已核（只列上限内几条）', ...iqLines, '')
+  } catch { /* 拷问记录读不到不挡上下文包 */ }
 
   // ── ① 立项契约 ────────────────────────────────────────────────
   const repo = repoOfProject(pid)
@@ -946,6 +952,12 @@ function buildContinuationPack(
     missing.push('日志关联的任务卡')
   }
   out.push('')
+  if (ids.length) {
+    try {
+      const iqLines = interrogationBriefLines(pid, ids)
+      if (iqLines.length) out.push('## 拷问系统：待答 / 最近被拒 / 已核（只列上限内几条）', ...iqLines, '')
+    } catch { /* 读不到不挡续作单 */ }
+  }
 
   // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：续作单也带「阻塞」段 ——
   // 本卡被谁挡着、先解哪个、项目级在等谁。AI 被挡默认先解挡它的，不什么都问用户。

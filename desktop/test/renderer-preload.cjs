@@ -3060,6 +3060,13 @@ contextBridge.exposeInMainWorld('tegula', {
   reviewAccept: (id, reason) => { rec('reviewAccept', [id, reason]); return ok() },
   reviewReject: (id, reason) => { rec('reviewReject', [id, reason]); return ok() },
   rejectTaskDirect: (id, reason) => { rec('rejectTaskDirect', [id, reason]); return ok() },
+  // 拷问系统第二刀（2026-12-21）：卡详情只读状态条；默认没有回合，__fcTest.setInterrogationState 可注入
+  interrogationState: (id) => {
+    rec('interrogationState', [id])
+    const map = store.interrogationStates || {}
+    const hit = map[String(id || '')]
+    return hit ? JSON.parse(JSON.stringify(hit)) : { ok: true, exists: false, accepted: false }
+  },
   // 2026-10-18 Bundle A：此前是 `() => ok()` —— 返回布尔形状，与真主进程
   // `{ ok: 数量, fails: [...] }` 不符（批量栏 toast 会把数量显示成 "true"）；
   // 且不落 store，"确定改期后卡面日期刷新"这类断言无从验起。改成真改 + 记录调用。
@@ -4944,6 +4951,10 @@ contextBridge.exposeInMainWorld('__fcTest', {
     if (mutedCount !== undefined) store.ncMutedCount = mutedCount
   },
   setTasks: (items) => { store.tasks = (items || []).slice() },
+  setInterrogationState: (id, state) => {
+    if (!store.interrogationStates) store.interrogationStates = {}
+    store.interrogationStates[String(id || '')] = state || null
+  },
   /** 造“结构大改”判定结果：{ demo: { stale: true, reason: '…' } } */
   setStructureDrift: (m) => { store.structureDrift = m || {} },
   /** 造方针卡（含结构地图）：{ demo: { structureMap: '> 最后核实：2026-01-01…' } } */

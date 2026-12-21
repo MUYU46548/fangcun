@@ -961,6 +961,8 @@ import { parseCalDate, calISO, dayStart, addDays, rangeLabel, shiftRange } from 
 import { toPlain } from '../shared/plain'
 // 2026-12-05（卡 `续作单上下文再精简…703cee59`）：日志续作单的正文规则（纯函数，可机判）
 import { buildLogDispatchMessage } from '../shared/logDispatchMessage'
+// 2026-12-21（拷问第二刀）：用户点“深入拷问”才拼这份任务书并开单独 DSH 会话（二次意见）
+import { buildDeepInterrogationPrompt } from '../shared/interrogationDeep'
 // UI 基座 Button（2026-11-17 A1）：老 .ghost 的默认档 = size "tool"（28/8/12px/内距 14）
 import Button from './components/ui/Button.vue'
 // Ctrl+Z 的归属判定（2026-11-12 第 3 条）：可编辑文本里撤字、其它地方撤数据动作。
@@ -5771,6 +5773,36 @@ async function dispatchTaskToDsh(id: string): Promise<void> {
   }
 }
 
+/**
+ * 深入拷问（2026-12-21 · 拷问第二刀 · 已批准问卷 Q2=A）。
+ *
+ * 只有用户点了详情里的“深入拷问”才走这里：用现有派单管子开一个**单独 DSH 会话**，
+ * 仍过总闸/冷却/费用确认（dispatchToDsh 里那一套）；未点不自动起会话、不发提示词。
+ * 会话由插件绑定为 interrogator（只读、二次意见），不能改卡/改状态/改文件。
+ */
+async function startDeepInterrogation(t: any): Promise<void> {
+  const key = normProject(t?.project)
+  if (!key) {
+    showToast('这张卡没写项目 —— 深入拷问要落到某个项目的仓库里，先补项目', 'error')
+    return
+  }
+  let message = ''
+  try {
+    message = buildDeepInterrogationPrompt({
+      id: String(t?.id || ''),
+      title: String(t?.title || ''),
+      status: String(t?.status || ''),
+      project: t?.project,
+      body: String(t?.body || ''),
+      resultLog: String(t?.resultLog || t?.result_log || t?.fm?.result_log || ''),
+    })
+  } catch (e: any) {
+    showToast('拼深入拷问任务书失败：' + (e?.message || e), 'error')
+    return
+  }
+  await dispatchToDsh({ id: key, name: projectNameOf(key) || key }, 'work', message)
+}
+
 async function copyTaskAsDispatch(t: Task): Promise<void> {
   try {
     const built = await buildTaskDispatch(t)
@@ -9414,6 +9446,8 @@ const taskPreviewCtl = reactive({
   // 2026-11-15：详情弹窗「操作」行也放一枚「📐 派工单」——
   // 它原来只在右键菜单里，而右键没有任何视觉提示，等于藏起来了。
   copyTaskAsDispatch,
+  // 2026-12-21（拷问第二刀）：详情里的“深入拷问”只读入口；用户点开才开单独 DSH 会话
+  startDeepInterrogation,
 })
 
 /**

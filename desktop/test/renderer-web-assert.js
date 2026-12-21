@@ -9686,7 +9686,9 @@
               !!verdict && !!firstCard
                 && verdict.getBoundingClientRect().top < firstCard.getBoundingClientRect().top
                 && vTxt.indexOf('本月已用 130') >= 0
-                && vTxt.indexOf('预计到') >= 0 && vTxt.indexOf('202') >= 0,
+                // 2026-12-21：原来断言含 '202'（投影值恰好 202 时凑巧命中，月底一变就红）；
+                // 本意是“预计到重置日 + 一个具体数字”，改成对格式断言，不再耦合当天日期。
+                && /预计到\s*\d+\s*号\s*[\d.,]+/.test(vTxt),
               JSON.stringify({ verdict: vTxt.slice(0, 100), top: verdict && Math.round(verdict.getBoundingClientRect().top),
                 cardTop: firstCard && Math.round(firstCard.getBoundingClientRect().top) }))
             check('★ 未设预算时结论直接说“未设预算”',
@@ -9859,8 +9861,14 @@
           check('★★ 保存预算真过 prefs 桥（键 fc_usage_budget_tokens = 200）',
             window.__fcTest.calls().some((c) => c.name === 'prefsSet' && c.args && c.args[0] === BUDGET_KEY && Number(c.args[1]) === 200),
             JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'prefsSet').map((c) => c.args)))
-          check('★ 预算 200 时结论行同步说“会超预算”',
-            (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').indexOf('会超预算') >= 0,
+          check('★ 预算 200 时结论行同步说“会超预算 / 在预算内”（按当前预计值判，不写死）',
+            (() => {
+              const vt = String(($('#board.cost-view [data-cost-verdict]') || {}).textContent || '')
+              const pm = /预计到\s*\d+\s*号\s*([\d.,]+)/.exec(vt)
+              const proj = pm ? Number(pm[1].replace(/,/g, '')) : NaN
+              if (!Number.isFinite(proj)) return false
+              return proj > 200 ? vt.indexOf('会超预算') >= 0 : vt.indexOf('在预算内') >= 0
+            })(),
             (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').slice(0, 100))
           // 2026-12-10（问卷 S4=B）：百分比跟着换成含缓存口径 —— 130/200 = 65%。
           // 只改大数不改分母的写法（110/200=55%）在这里会红。
@@ -13102,6 +13110,50 @@
 
     check('渲染层没有未捕获错误（顶部错误条为空）', $$('.errbar').length === 0,
       String((($('.errbar-msg') || {}).textContent || '').slice(0, 160)))
+
+    // ══ 拷问回合状态条 + 深入拷问（2026-12-21 · 拷问第二刀）══════════════
+    {
+      const savedTasksIq = window.__fcTest.tasks()
+      window.__fcTest.setInterrogationState('task-iq-round', {
+        ok: true, exists: true, accepted: false, stale: false, status: 'open', blocking: 2,
+        questions: [
+          { id: 'q1', kind: 'evidence_missing', text: '证据口核不到', blocking: true },
+          { id: 'q2', kind: 'claim_vs_observed', text: '声称跑了命令但观察流没有', blocking: true },
+        ],
+      })
+      window.__fcTest.setTasks([{
+        id: 'task-iq-round', title: '拷问回合演示卡', status: '进行中', priority: '中', project: 'demo',
+        tags: [], body: '## 方案\n- [x] 做点事', created: '2026-12-21T00:00:00.000Z', updated: '2026-12-21T00:00:00.000Z',
+        fm: { id: 'task-iq-round', title: '拷问回合演示卡', status: '进行中', project: 'demo' },
+        path: 'C:/mock/task-data/task-iq-round.md',
+      }])
+      clickText('待办'); await sleep(350); clickText('看板'); await sleep(600)
+      const iqCard = $$('#board .card').find((c) => (c.textContent || '').indexOf('拷问回合演示卡') >= 0)
+      window.__fcTest.reset()
+      if (iqCard) iqCard.click()
+      const iqBarShown = await waitFor(() => !!$('[data-iq-round]'), 3000, '拷问回合状态条')
+      check('★★ 卡详情显示拷问回合状态条（待答 2 题）',
+        iqBarShown && /待答 2 题/.test(String(($('[data-iq-round]') || {}).textContent || '')),
+        String((($('[data-iq-round]') || {}).textContent || '').slice(0, 120)))
+      check('★★ 没点“深入拷问”时没有自动发派单（dispatchMessageDsh 0 次）',
+        window.__fcTest.callCount('dispatchMessageDsh') === 0,
+        'calls=' + window.__fcTest.callCount('dispatchMessageDsh'))
+      const deepBtn = $$('#rmodal button').find((b) => (b.textContent || '').indexOf('深入拷问') >= 0)
+      check('★★ 卡详情有“深入拷问”按钮（用户点开才开单独会话）', !!deepBtn)
+      if (deepBtn) deepBtn.click()
+      const deepSent = await waitFor(() => window.__fcTest.callCount('dispatchMessageDsh') > 0, 4000, '深入拷问派单')
+      const deepCall = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').pop()
+      const deepMsg = String((deepCall && deepCall.args && deepCall.args[2]) || '')
+      check('★★ 点“深入拷问”才发一单，带标记 / 二次意见 / 只读约束',
+        deepSent && deepCall.args[1] === 'work'
+          && /fc-interrogate card:task-iq-round/.test(deepMsg)
+          && /二次意见/.test(deepMsg) && /改任何文件/.test(deepMsg) && /不能把任何回合置为 accepted/.test(deepMsg),
+        deepMsg.slice(0, 240))
+      if ($('#roverlay')) maskClick('#roverlay')
+      await sleep(250)
+      window.__fcTest.setInterrogationState('task-iq-round', null)
+      window.__fcTest.setTasks(savedTasksIq)
+    }
   } catch (e) {
     fail++
     out.push('FAIL  断言脚本自身异常 :: ' + (e && e.stack ? e.stack : e))

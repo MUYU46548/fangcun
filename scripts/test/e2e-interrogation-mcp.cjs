@@ -27,7 +27,7 @@ const TD = path.join(DATA, 'task-data')
 fs.mkdirSync(path.join(TD, 'archive'), { recursive: true })
 fs.mkdirSync(path.join(TD, '.trash'), { recursive: true })
 fs.writeFileSync(path.join(DATA, 'registry.yaml'),
-  'members: []\nprojects:\n  - id: fangcun-base\n    name: 方寸\nreleased: []\n', 'utf-8')
+  'members: []\nprojects:\n  - id: fangcun-base\n    name: 方寸\n    repo: ' + JSON.stringify(REPO.replace(/\\/g, '/')) + '\nreleased: []\n', 'utf-8')
 
 const IQ = [
   '## 开工拷问',

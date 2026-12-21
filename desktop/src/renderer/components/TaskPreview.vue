@@ -79,6 +79,14 @@
         <template v-if="planIqCheck.ok">✓ 方案拷问：6 答齐全</template>
         <template v-else>⚠ 方案拷问：{{ planIqCheck.error }}</template>
       </div>
+      <!-- 拷问回合（2026-12-21 · 第二刀）：只读显示方寸当前回合状态；深入拷问是用户点开才开付费会话 -->
+      <div class="iq-round-bar" :class="iqRoundClass" v-if="iqRoundVisible" data-iq-round>
+        <span class="iq-round-k">拷问回合</span>
+        <span class="iq-round-text">{{ iqRoundText }}</span>
+        <Button class="iq-round-deep" variant="ghost" size="tool"
+          :title="'点开才会新建一个单独的 DSH 拷问会话（二次意见）；不点不会发提示词、不会花钱'"
+          @click="startDeepInterrogation(previewTask)">🔎 深入拷问</Button>
+      </div>
       <div class="body" v-if="previewTask.body">
         <label>正文</label>
         <div class="body-text markdown" v-html="renderBody(previewTask.body)" @change="onBodyChange"></div>
@@ -278,7 +286,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, toRef } from 'vue'
+import { computed, ref, toRef, watch } from 'vue'
 import { statusClass } from '../../shared/status'
 import { projectLabel } from '../composables/useProjectNames'
 import { extractMirror, LEN_CAVEAT } from '../../shared/planMirror'
@@ -313,6 +321,49 @@ const iqCheck = computed(() => checkInterrogation(String(previewTask.value?.body
 /** 方案拷问（2026-12-05）：只给规划备忘卡显示；同样只标红，不拦用户改卡 */
 const planIqVisible = computed(() => isPlanMemo(previewTask.value as any))
 const planIqCheck = computed(() => checkPlanInterrogation(String(previewTask.value?.body || '')))
+/** 拷问回合状态（2026-12-21 · 第二刀）：只读；由主进程 interrogation:state 读同一份回合记录 */
+const iqRound = ref<any>(null)
+const iqRoundLoading = ref(false)
+const iqRoundVisible = computed(() => iqVisible.value)
+const iqRoundClass = computed(() => {
+  const r = iqRound.value
+  if (!r || r.ok === false) return 'muted'
+  if (r.accepted === true) return 'ok'
+  if (r.stale === true || r.exists === true || Number(r.blocking || 0) > 0) return 'warn'
+  return 'muted'
+})
+const iqRoundText = computed(() => {
+  if (iqRoundLoading.value) return '读取中…'
+  const r = iqRound.value
+  if (!r) return '读不到（这版界面没有状态口）'
+  if (r.ok === false) return '读不到：' + String(r.error || '未知原因')
+  if (r.stale === true) return '基准已变化，旧回合作废（重新进待验收时方寸会重新出题）'
+  if (r.accepted === true) return '已接受（方寸核过证据）'
+  if (!r.exists) return '还没有记录（进待验收时方寸会自动出题）'
+  const n = Number(r.blocking || 0)
+  const st = String(r.status || '')
+  if (st === 'blocked') return '已阻塞 —— 先补新证据或改卡，再重新触发回合'
+  if (st === 'rejected') return '未通过 · 待答 ' + n + ' 题'
+  return '待答 ' + n + ' 题'
+})
+watch(
+  () => String(previewTask.value?.id || ''),
+  async (id) => {
+    iqRound.value = null
+    if (!id || !iqRoundVisible.value) return
+    const api = (window as any).tegula?.interrogationState
+    if (typeof api !== 'function') return
+    iqRoundLoading.value = true
+    try {
+      iqRound.value = await api(id)
+    } catch (e: any) {
+      iqRound.value = { ok: false, error: String(e?.message || e) }
+    } finally {
+      iqRoundLoading.value = false
+    }
+  },
+  { immediate: true },
+)
 /** 结构地图提议（2026-11-21）：body 里有「## 结构地图」且格式合格才露「签字并应用」 */
 const smapProposal = computed(() => extractSmapProposal(previewTask.value?.body || ''))
 const rejectEdit = toRef(ctl, 'rejectEdit')
@@ -329,6 +380,6 @@ const {
   logStatusClass, logStatusLabel,
   openReview, forceCloseTask, openDirectReject, archiveTask, signAndApplySmap,
   openEdit, openCalAssignTask, copyId, openTaskFile, copyTaskClick, deleteTask,
-  copyTaskAsDispatch,
+  copyTaskAsDispatch, startDeepInterrogation,
 } = ctl
 </script>

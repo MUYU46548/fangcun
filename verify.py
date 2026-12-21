@@ -222,10 +222,34 @@ check("parse_task 对无 frontmatter 返回 None", teg.parse_task(os.path.join(R
 
 # ---- 7. 依赖/阻塞（受管渲染 / dispatch 拦截 / done 提示 / doctor）----
 import io as _io, contextlib as _cl
-dep_dir = os.path.join(tmpdir, "dep-task-data")
+dep_root = os.path.join(tmpdir, "dep-root")
+os.makedirs(dep_root, exist_ok=True)
+dep_dir = os.path.join(dep_root, "task-data")
 os.makedirs(os.path.join(dep_dir, "archive"), exist_ok=True)
 os.makedirs(os.path.join(dep_dir, ".trash"), exist_ok=True)
 _saved_td, teg.TASK_DIR = teg.TASK_DIR, dep_dir
+# 标准数据根布局（<dep_root>/task-data + registry.yaml）+ 真 repo：
+# done 的拷问闸要核证据口/仓库 HEAD，所以这些夹具必须在第一次 done 之前就位。
+_saved_reg, teg.REGISTRY_PATH = teg.REGISTRY_PATH, os.path.join(dep_root, "registry.yaml")
+import subprocess as _sp_reg
+_repo_probe = os.path.join(tmpdir, "fangcun-base-repo")
+os.makedirs(_repo_probe, exist_ok=True)
+_sp_reg.run(["git", "init", "-q"], cwd=_repo_probe, capture_output=True)
+with open(os.path.join(_repo_probe, "init.txt"), "w") as f:
+    f.write("x")
+_sp_reg.run(["git", "add", "."], cwd=_repo_probe, capture_output=True)
+_sp_reg.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.local", "commit", "-q", "-m", "init"],
+            cwd=_repo_probe, capture_output=True)
+with open(teg.REGISTRY_PATH, "w", encoding="utf-8") as f:
+    f.write(f"members:\n  - 暮雨\n  - hermes\nprojects:\n  - id: fangcun-base\n    name: 方寸\n    repo: {_repo_probe}\n")
+os.makedirs(os.path.join(_repo_probe, "docs"), exist_ok=True)
+with open(os.path.join(_repo_probe, "docs", "verify-fixture.md"), "w", encoding="utf-8") as f:
+    f.write("verify fixture\n")
+os.makedirs(os.path.join(_repo_probe, "reports"), exist_ok=True)
+with open(os.path.join(_repo_probe, "reports", "check-3items.md"), "w", encoding="utf-8") as f:
+    f.write("check 3 items\n")
+with open(os.path.join(_repo_probe, "reports", "x.md"), "w", encoding="utf-8") as f:
+    f.write("x\n")
 
 _IQ_BLOCK = ("## 开工拷问\n"
              "- 证据：verify.py:_w 夹具\n"
@@ -298,20 +322,6 @@ def _wt(tid, title, status, plan=None, fy="", blk=None, st=""):
     with open(os.path.join(dep_dir, st, tid + ".md"), "w", encoding="utf-8") as f:
         f.write(body)
 
-# 为派活测试准备一个含 repo 的临时 registry
-_saved_reg, teg.REGISTRY_PATH = teg.REGISTRY_PATH, os.path.join(tmpdir, "reg-dispatch.yaml")
-import subprocess as _sp_reg
-_repo_probe = os.path.join(tmpdir, "fangcun-base-repo")
-os.makedirs(_repo_probe, exist_ok=True)
-_sp_reg.run(["git", "init", "-q"], cwd=_repo_probe, capture_output=True)
-with open(os.path.join(_repo_probe, "init.txt"), "w") as f:
-    f.write("x")
-_sp_reg.run(["git", "add", "."], cwd=_repo_probe, capture_output=True)
-_sp_reg.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.local", "commit", "-q", "-m", "init"],
-            cwd=_repo_probe, capture_output=True)
-with open(teg.REGISTRY_PATH, "w", encoding="utf-8") as f:
-    f.write(f"members:\n  - 暮雨\n  - hermes\nprojects:\n  - id: fangcun-base\n    name: 方寸\n    repo: {_repo_probe}\n")
-
 _teg_hermes, teg._hermes_cmd = teg._hermes_cmd, (lambda extra: ["hermes"] + extra)   # 打桩：不真拉起
 _real_popen, teg.subprocess.Popen = teg.subprocess.Popen, None
 class _NoPopen:
@@ -350,9 +360,9 @@ try:
     with _cl.redirect_stdout(buf4):
         teg.cmd_done(da2)
     d921d = teg.parse_task(os.path.join(dep_dir, "task-20990101-921.md"))
-    check("done 证据进结果记录", "证据：reports/check-3items.md" in d921d.get("结果记录", ""))
-    check("done 附言归档并清空", "附言归档：下次注意备份" in d921d.get("结果记录", "") and not str(d921d.get("附言") or "").strip())
-    check("done 后置待验收", d921d.get("状态") == "待验收")
+    check("done 证据进结果记录", "证据：reports/check-3items.md" in d921d.get("结果记录", ""), buf4.getvalue())
+    check("done 附言归档并清空", "附言归档：下次注意备份" in d921d.get("结果记录", "") and not str(d921d.get("附言") or "").strip(), buf4.getvalue())
+    check("done 后置待验收", d921d.get("状态") == "待验收", buf4.getvalue())
     # 派活时间记录
     d921e = teg.parse_task(os.path.join(dep_dir, "task-20990101-921.md"))
     check("dispatch 记录派活时间", d921e.get("派活时间") is not None and float(d921e["派活时间"]) > 0)
@@ -387,9 +397,10 @@ try:
     check("done 闸门：无结果记录拒绝回写",
           "没有结果记录" in out_n and teg.parse_task(os.path.join(dep_dir, g_nors + ".md")).get("状态") == "进行中")
 
-    _run_done(g_nors, force=True)
-    check("done 闸门：--force 放行",
-          teg.parse_task(os.path.join(dep_dir, g_nors + ".md")).get("状态") == "待验收")
+    out_force = _run_done(g_nors, force=True)
+    check("★★ done 闸门：--force 也绕不过拷问闸",
+          "拒绝" in out_force
+          and teg.parse_task(os.path.join(dep_dir, g_nors + ".md")).get("状态") == "进行中", out_force)
 
     _run_done(g_nors, 结果="重做一遍", 证据="reports/x.md")
     check("done 闸门：正常回写不被误拦",

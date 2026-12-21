@@ -351,6 +351,16 @@ button:not([class]) {
 .iq-badge { margin: 10px 0 2px; padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.55; border: 1px solid var(--border); }
 .iq-badge.ok { color: var(--badge-ok-fg); background: var(--badge-ok-bg); }
 .iq-badge.warn { color: var(--badge-merged-fg); background: var(--badge-merged-bg); }
+/* 拷问回合状态条（2026-12-21 · 拷问第二刀）：只读 + “深入拷问”入口（用户点开才开付费会话） */
+.iq-round-bar { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; padding: 6px 10px;
+                border-radius: 8px; font-size: 12px; line-height: 1.55; border: 1px solid var(--border);
+                color: var(--ink); background: var(--tint); }
+.iq-round-bar.ok { color: var(--badge-ok-fg); background: var(--badge-ok-bg); }
+.iq-round-bar.warn { color: var(--badge-merged-fg); background: var(--badge-merged-bg); }
+.iq-round-bar.muted { color: var(--muted); }
+.iq-round-k { flex: none; font-weight: 700; }
+.iq-round-text { flex: 1; min-width: 0; }
+.iq-round-deep { flex: none; }
 .mirror-hint { font-weight: 400; color: var(--muted); margin-left: 6px; font-size: 12px; }
 .mirror-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
 .mirror-col { border: 1px solid var(--border); border-radius: var(--btn-r-lg); padding: 10px 12px;

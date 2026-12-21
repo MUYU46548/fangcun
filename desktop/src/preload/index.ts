@@ -590,6 +590,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   // ⚠ CLI 侧的 `tegula dispatch` / `_build_prompt` **不是死代码**（agent 面在用），未动。
 
   // ── Review ─────────────────────────────────────────────────────────
+  /** 拷问回合只读状态（2026-12-21 · 第二刀）：卡详情状态条用；不改卡、不拦人 */
+  interrogationState: (id: string) => ipcRenderer.invoke('interrogation:state', id),
   reviewAccept: (id: string, reason?: string) => ipcRenderer.invoke('review:accept', id, reason),
   reviewReject: (id: string, reason: string) => ipcRenderer.invoke('review:reject', id, reason),
   /** 直接驳回（2026-10-30 暮雨第 2 条）：非终态卡都能退回，理由可选 */

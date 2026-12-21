@@ -651,6 +651,8 @@ function main() {
       // 旧规划派单弹窗（plan-dialog / plan-artifact）不再从项目页进入，对应截图一并移除。
       // 2026-12-05：规划备忘卡详情里的「方案拷问」条（与列表同一判定，卡面只读标红）。
       ['看板', '列视图', 'plan-memo-card', 'planmemocard'],
+      // 2026-12-21（拷问第二刀）：卡详情拷问回合状态条 + “深入拷问”入口（只读状态，不自动开付费会话）
+      ['看板', '列视图', 'iq-round-card', 'iqroundcard'],
       // 2026-11-12：核心判词输入框 —— 已于 2026-11-14 **整块拆除**
       //（暮雨：「判词未通过，从来意义不大，根本看不懂」）。这条用例随之删掉，
       // 不要再加回来；拆除理由与守卫见 scripts/test/e2e-verdict-gap.cjs。
@@ -1468,6 +1470,30 @@ const SHOT_PRIOR = {
   const mcCard = all('#board .col > .card')[0]
   if (mcCard) mcCard.click()
   await sleep(800)
+` : ''}
+  ${extra === 'iqroundcard' ? `
+  // 2026-12-21（拷问第二刀）：卡详情只读拷问回合状态条 + “深入拷问”按钮。
+  window.__fcTest.setInterrogationState('iq-shot-card-1', {
+    ok: true, exists: true, accepted: false, stale: false, status: 'open', blocking: 2,
+    questions: [
+      { id: 'q1', kind: 'evidence_missing', text: '证据口核不到', blocking: true },
+      { id: 'q2', kind: 'claim_vs_observed', text: '声称跑了命令但观察流没有对应记录', blocking: true },
+    ],
+  })
+  const IQC = {
+    id: 'iq-shot-card-1',
+    title: '拷问回合演示卡（待答 2 题）',
+    status: '进行中', priority: '中', project: 'demo', tags: [],
+    body: '## 方案\\n- [x] 做点事\\n\\n## 结果记录\\n- 改了什么：desktop/src/main/mcp/tools.ts\\n- 验证：cmd: node x.cjs → 9/0',
+    created: '2026-12-21T00:00:00.000Z', updated: '2026-12-21T00:00:00.000Z',
+    fm: { id: 'iq-shot-card-1', title: '拷问回合演示卡（待答 2 题）', status: '进行中', project: 'demo' },
+    path: 'C:/mock/task-data/iq-shot-card-1.md',
+  }
+  window.__fcTest.setTasks([IQC])
+  clickText('待办'); await sleep(350); clickText('看板'); await sleep(700)
+  const iqcCard = all('#board .card').find((c) => (c.textContent || '').indexOf('拷问回合演示卡') >= 0)
+  if (iqcCard) iqcCard.click()
+  await sleep(900)
 ` : ''}
   ${extra === 'blockers' || extra === 'blockersinferred' ? `
   // 2026-12-05 / 2026-12-06：阻塞页在「更多」里，先展开菜单。

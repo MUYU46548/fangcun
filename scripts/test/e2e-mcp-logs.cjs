@@ -29,7 +29,7 @@ const TMP = mkTmp('mcp-logs-')
 const DATA = path.join(TMP, 'data')
 fs.mkdirSync(path.join(DATA, 'task-data'), { recursive: true })
 fs.writeFileSync(path.join(DATA, 'registry.yaml'),
-  'members: []\nprojects:\n  - id: fm-demo\n    name: 契约演示\nreleased: []\n', 'utf-8')
+  'members: []\nprojects:\n  - id: fm-demo\n    name: 契约演示\n    repo: ' + JSON.stringify(REPO.replace(/\\/g, '/')) + '\nreleased: []\n', 'utf-8')
 
 const DRIVER = `
 const D = ${JSON.stringify(path.join(REPO, 'desktop'))}

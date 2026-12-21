@@ -16,7 +16,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { spawn } from 'child_process'
+import { spawn, spawnSync } from 'child_process'
 import {
   parseCheckLine,
   type CheckKind,
@@ -379,6 +379,61 @@ export async function runCriterion(raw: string, opts: RunChecksOptions = {}): Pr
   if (spec.kind === 'str') return runStr(spec, opts)
   if (spec.kind === 'num') return runNum(spec, opts)
   return runFile(spec, opts)
+}
+
+/**
+ * 同步版判据执行（2026-12-21 · 拷问系统第一刀）。
+ *
+ * 为什么要有它：MCP 的 `handleMCPToolCall` **必须保持同步契约**（见 tools.ts 头注），
+ * 而拷问闸要在“待验收”写入前真跑卡上的 `cmd:` 判据。异步 `runCriterion` 会把
+ * move_status 变成 Promise，直接把现有同步测试/调用方打挂；所以这里用同一套
+ * `parseCheckLine` + 同一套结果口径，只把进程调用换成 `spawnSync`。
+ * **不是第二套判据执行器**：解析、比较、evidence 字段全部复用上面那些函数。
+ */
+export function runCriterionSync(raw: string, opts: RunChecksOptions = {}): CheckResult {
+  const spec = parseCheckLine(raw)
+  if (spec.kind === 'unknown') return unknownSpec(spec)
+  if (spec.kind === 'cmd') return runCmdSync(spec, opts)
+  if (spec.kind === 'str') return runStr(spec, opts)
+  if (spec.kind === 'num') return runNum(spec, opts)
+  return runFile(spec, opts)
+}
+
+function runCmdSync(p: ParsedCheck & { kind: 'cmd' }, opts: RunChecksOptions): CheckResult {
+  const root = opts.root || process.cwd()
+  const timeoutMs = clampCmdTimeout(opts.timeoutMs)
+  let r: any
+  try {
+    r = spawnSync(p.command, {
+      cwd: root,
+      shell: true,
+      windowsHide: true,
+      env: process.env,
+      timeout: timeoutMs,
+      encoding: 'utf-8',
+      maxBuffer: 4 * 1024 * 1024,
+    })
+  } catch (e: any) {
+    r = { status: null, signal: null, stdout: '', stderr: '', error: e }
+  }
+  const timedOut = !!(r.error && String((r.error as any).code || '') === 'ETIMEDOUT')
+  const evidence: CheckEvidence = {
+    command: p.command,
+    exitCode: typeof r.status === 'number' ? r.status : null,
+    signal: r.signal || null,
+    timedOut,
+    stdoutTail: tail(String(r.stdout || '')),
+    stderrTail: tail(String(r.stderr || '')),
+  }
+  if (r.error && !timedOut) {
+    return result(p, 'fail', `命令起不来：${String((r.error as any).message || r.error)}`, evidence)
+  }
+  if (timedOut) {
+    return result(p, 'unknown', `超时（${timeoutMs}ms）—— 归 unknown，不算 fail`, evidence)
+  }
+  if (r.status === 0) return result(p, 'pass', '退出码 0', evidence)
+  const why = r.signal ? `被信号 ${r.signal} 结束` : `退出码 ${r.status}`
+  return result(p, 'fail', why, evidence)
 }
 
 export interface CheckRunSummary {
