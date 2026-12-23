@@ -128,6 +128,20 @@ try {
   const badLink = shape.linkShapeProject(id, '../etc')
   check('项目 id 不合法直接拒（不做路径拼接）', badLink.ok === false)
 
+  // 兜底开工：复制开工提示词（2026-12-23）—— 说明全文 + 项目 + 技术规范，任意 AI 可开工
+  const noProjShape = shape.createShapeRecord({ idea: '还没挂项目的筹划' })
+  const earlyPrompt = shape.shapeWorkPrompt(noProjShape.record.id)
+  check('★ 没挂项目不能生成开工提示词（不凭空开工）', earlyPrompt.ok === false, JSON.stringify(earlyPrompt))
+  const wp = shape.shapeWorkPrompt(id)
+  check('★★ 挂项目后可生成开工提示词：内嵌说明全文 + 验收标准 + 边界 + 项目',
+    wp.ok === true && /【按筹划开工】/.test(wp.text || '')
+      && /一屏看施工进度的小工具/.test(wp.text || '')
+      && /打开无报错；三个工程都能显示/.test(wp.text || '')
+      && /task-data\/筹划\//.test(wp.text || '')
+      && /不要改 task-data\/筹划\//.test(wp.text || '')
+      && /项目：newproj/.test(wp.text || ''),
+    String(wp.text || '').slice(0, 240))
+
   const dispatched = shape.markShapeDispatched(id)
   check('派活后：project → dispatched', dispatched.ok === true && dispatched.record.status === 'dispatched')
   const list2 = shape.listShapeRecords()

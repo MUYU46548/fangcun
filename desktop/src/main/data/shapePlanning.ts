@@ -7,10 +7,12 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { atomicWrite, getTaskDir } from './index'
+import { atomicWrite, getTaskDir, parseRegistry } from './index'
+import { renderSpecForDispatch } from './spec'
 import {
   SHAPE_DOC_SECTIONS,
   SHAPE_VERSION,
+  buildShapeWorkPrompt,
   isShapeStatus,
   type ShapeAnswer,
   type ShapeDecisionRow,
@@ -470,6 +472,41 @@ export function renderShapeMarkdown(rec: ShapeRecord): string {
 }
 
 /** 把当前记录渲染成一份可以打开 / 复印的 Markdown（从 JSON 生成，不是第二真相源）。 */
+/**
+ * 兜底开工提示词（2026-12-23 · 用户：“除了 DSH 派活没有兜底策略……丢给全世界的 AI 都能开工”）：
+ * 把筹划说明全文 + 项目信息 + 项目技术规范内嵌成可直接粘贴的文本。
+ */
+export function shapeWorkPrompt(idRaw: string): { ok: boolean; error?: string; text?: string; chars?: number; relPath?: string } {
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
+  const rec = r.record
+  if (!rec.project) return { ok: false, error: '先签收并挂到一个项目，才能生成开工提示词' }
+  if (!rec.doc || !rec.sheet) return { ok: false, error: '还没出稿，没有可开工的说明' }
+  const ex = exportShapeMarkdown(idRaw)
+  if (!ex.ok) return { ok: false, error: ex.error || '导出筹划说明失败' }
+  let projectName = rec.project
+  let projectRepo = ''
+  try {
+    for (const p of parseRegistry(true) as any[]) {
+      if (String(p?.id || '') === rec.project) {
+        projectName = String(p?.name || rec.project)
+        projectRepo = String(p?.repo || '').trim()
+        break
+      }
+    }
+  } catch { /* 读不到 registry 就只给项目 id */ }
+  const extra = renderSpecForDispatch(rec.project)
+  const text = buildShapeWorkPrompt(rec, {
+    docPath: String(ex.path || '').replace(/\\/g, '/'),
+    docRelPath: `task-data/筹划/${idRaw.trim()}.md`,
+    projectName,
+    projectRepo,
+    extraContext: extra,
+  })
+  return { ok: true, text, chars: text.length, relPath: ex.relPath || '' }
+}
+
 export function exportShapeMarkdown(idRaw: string): { ok: boolean; error?: string; path?: string; relPath?: string } {
   const r = readShapeRecord(idRaw)
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }

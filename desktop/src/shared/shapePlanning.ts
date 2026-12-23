@@ -181,3 +181,86 @@ export function shapeCurrentRound(rec: ShapeRecord | null | undefined): ShapeRou
   }
   return null
 }
+
+export interface ShapeWorkPromptOptions {
+  docPath?: string
+  /** 相对路径（如 task-data/筹划/<id>.md），给外部 AI / 人看 */
+  docRelPath?: string
+  projectName?: string
+  projectRepo?: string
+  /** 项目技术规范 / 其它项目级硬约束块（可空） */
+  extraContext?: string
+}
+
+function promptCell(v: unknown): string {
+  return String(v ?? '').replace(/\r\n?/g, '\n').replace(/\|/g, '\\|').replace(/\n/g, '<br>').trim()
+}
+function promptBlock(v: unknown): string {
+  return String(v ?? '').replace(/\r\n?/g, '\n').trim()
+}
+
+/**
+ * 按筹划开工的统一提示词（2026-12-23）。
+ * DSH 派单与“复制开工提示词”兜底共用这一份 —— 不各写一套。
+ * 复制版把说明全文内嵌，外部 AI（读不到本机路径）也能直接开工。
+ */
+export function buildShapeWorkPrompt(rec: ShapeRecord, opts: ShapeWorkPromptOptions = {}): string {
+  const lines: string[] = []
+  lines.push('【按筹划开工】这份活已经把想法问清楚、由用户签收了。')
+  const project = String(rec.project || '').trim()
+  if (project) {
+    const name = String(opts.projectName || project)
+    lines.push(`项目：${name}${name !== project ? `（${project}）` : ''}`)
+    if (opts.projectRepo) lines.push(`项目仓库：${opts.projectRepo}`)
+  }
+  if (opts.docPath) lines.push(`先读筹划说明：${opts.docPath}${opts.docRelPath ? `（${opts.docRelPath}）` : ''}`)
+  lines.push('下面附上筹划说明全文（外部 AI 读不到本机路径时按这份正文做）：')
+  lines.push('', '--- 筹划说明 ---', '', `# ${rec.title || rec.id}`, '')
+  if (rec.idea) lines.push('## 用户最初的一句话', '', promptBlock(rec.idea), '')
+  if (rec.doc) {
+    for (const s of SHAPE_DOC_SECTIONS) {
+      lines.push(`## ${s.title}`, '', promptBlock(rec.doc[s.key]) || '（未写）', '')
+    }
+  } else {
+    lines.push('## 说明', '', '（还没有出稿）', '')
+  }
+  if (Array.isArray(rec.open) && rec.open.length) {
+    lines.push('## 还没定的', '', ...rec.open.map((x) => `- ${promptBlock(x)}`), '')
+  }
+  if (rec.sheet) {
+    lines.push('## 一眼全', '')
+    if (promptBlock(rec.sheet.flow)) lines.push('**主流程**', '', promptBlock(rec.sheet.flow), '')
+    if (Array.isArray(rec.sheet.scope) && rec.sheet.scope.length) {
+      lines.push('| 项 | 做 | 不做 | 留后 | 为什么 |', '|---|---|---|---|---|')
+      for (const x of rec.sheet.scope) {
+        lines.push(`| ${promptCell(x.item)} | ${promptCell(x.do)} | ${promptCell(x.dont)} | ${promptCell(x.later)} | ${promptCell(x.why)} |`)
+      }
+      lines.push('')
+    }
+    if (Array.isArray(rec.sheet.decisions) && rec.sheet.decisions.length) {
+      lines.push('| 问题 | 选了什么 | 否了什么 | 为什么 |', '|---|---|---|---|')
+      for (const x of rec.sheet.decisions) {
+        lines.push(`| ${promptCell(x.question)} | ${promptCell(x.chosen)} | ${promptCell(x.rejected)} | ${promptCell(x.why)} |`)
+      }
+      lines.push('')
+    }
+  }
+  if (Array.isArray(rec.rejected) && rec.rejected.length) {
+    lines.push('## 已经否掉的（不再重复摆）', '')
+    for (const x of rec.rejected) {
+      lines.push(`- ${x.title || x.key}${x.reason ? `：${promptBlock(x.reason)}` : ''}`)
+    }
+    lines.push('')
+  }
+  lines.push('--- 说明结束 ---', '')
+  const acceptance = String(rec.doc?.acceptance || '').trim()
+  lines.push('按里面的“要做成什么 / 用户怎么用 / 必须守住的原则 / 验收标准”做。')
+  if (acceptance) {
+    lines.push('验收标准（照它算过，不要自己换标准）：', promptBlock(acceptance))
+  }
+  lines.push('用户签收过的这份说明是边界：不要在开工时擅自改方向或扩范围；有疑问先问用户；不要改 task-data/筹划/ 里用户签过的记录。')
+  if (opts.extraContext && opts.extraContext.trim()) {
+    lines.push('', opts.extraContext.trim())
+  }
+  return lines.join('\n').trimEnd() + '\n'
+}

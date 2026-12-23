@@ -4467,6 +4467,21 @@ contextBridge.exposeInMainWorld('tegula', {
     row.updatedAt = new Date().toISOString()
     return { ok: true, record: shapeCopy(row) }
   },
+  shapeWorkPrompt: (id) => {
+    const rid = String(id || '')
+    rec('shapeWorkPrompt', [rid])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划' }
+    const text = [
+      '【按筹划开工】这份活已经把想法问清楚、由用户签收了。',
+      `先读筹划说明：E:/demo/task-data/筹划/${rid}.md（task-data/筹划/${rid}.md）`,
+      '按里面的“要做成什么 / 用户怎么用 / 必须守住的原则 / 验收标准”做。',
+      '验收标准（照它算过，不要自己换标准）：',
+      String((row.doc && row.doc.acceptance) || ''),
+      '用户签收过的这份说明是边界：不要在开工时擅自改方向或扩范围；有疑问先问用户；不要改 task-data/筹划/ 里用户签过的记录。',
+    ].join('\n')
+    return { ok: true, text, chars: text.length, relPath: `task-data/筹划/${rid}.md` }
+  },
   shapeExport: (id) => {
     const rid = String(id || '')
     rec('shapeExport', [rid])

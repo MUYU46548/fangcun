@@ -11,6 +11,7 @@ import {
   markShapeDispatched,
   markShapeTalking,
   readShapeRecord,
+  shapeWorkPrompt,
   signShapeRecord,
 } from './data/shapePlanning'
 
@@ -31,4 +32,5 @@ export function registerShapeIpcHandlers(): void {
     return markShapeTalking(String(id || ''), sessionId === undefined ? '' : String(sessionId))
   })
   guardedHandle('shape:export', (_event: any, id: string) => exportShapeMarkdown(String(id || '')))
+  guardedHandle('shape:workPrompt', (_event: any, id: string) => shapeWorkPrompt(String(id || '')))
 }

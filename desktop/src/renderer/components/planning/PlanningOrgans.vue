@@ -107,6 +107,20 @@
         </Card>
       </div>
 
+      <!-- 挂到本项目的筹划记录（2026-12-23：挂完不再消失，项目规划页直接能看到） -->
+      <Card v-if="shapeRows.length" class="po-card po-wide" data-planning-shape-records>
+        <div class="po-card-h">来自筹划 <span class="po-muted">{{ shapeRows.length }} 条 · 已挂到 {{ projectName || project }}</span></div>
+        <div class="po-list">
+          <div v-for="s in shapeRows" :key="s.id" class="po-row" :data-planning-shape-record="s.id">
+            <span class="po-chip">{{ shapeStatusLabel(s.status) }}</span>
+            <b class="po-row-title">{{ s.title }}</b>
+            <span class="po-muted">{{ formatDate(s.updatedAt) }}</span>
+            <Button size="tool" variant="ghost" @click="openShapeDoc(s)">打开说明</Button>
+          </div>
+        </div>
+        <div class="po-note">筹划签收并挂到本项目后留在列表里；开工可以回“筹划”页签派 DSH，或点“复制开工提示词”丢给任意 AI。</div>
+      </Card>
+
       <!-- 判定器：只留候选 / 怎么验 + 7 天收敛（不加“该砍 / 净减”） -->
       <Card class="po-card" data-planning-organ-judge>
         <div class="po-card-h">判定器 <span class="po-muted">不调模型 · 候选 / 怎么验</span></div>
@@ -271,6 +285,7 @@ import Card from '../ui/Card.vue'
 import { formatDate } from '../../../shared/time'
 import { flattenIbis, type IbisDoc } from '../../../shared/ibis'
 import { PROJECT_TEMPLATES, type ProjectTemplate } from '../../../shared/projectTemplates'
+import { shapeStatusLabel, type ShapeSummary } from '../../../shared/shapePlanning'
 
 interface OrganData {
   ok: boolean
@@ -379,6 +394,7 @@ const specDraft = ref('')
 const specBusy = ref(false)
 const specMsg = ref('')
 const proposalBusy = ref('')
+const shapeRows = ref<ShapeSummary[]>([])
 const evidence = reactive<Record<string, string>>({})
 
 const pendingProposals = computed(() => (data.value?.spec?.proposals || []).filter((p) => p.status === 'pending'))
@@ -501,11 +517,28 @@ async function load(): Promise<void> {
     } catch {
       ibis.value = null
     }
+    try {
+      const sl: any = await api?.shapeList?.()
+      shapeRows.value = (Array.isArray(sl?.records) ? sl.records : [])
+        .filter((x: any) => String(x?.project || '') === pid)
+    } catch {
+      shapeRows.value = []
+    }
   } catch (e: any) {
     data.value = null
     error.value = '读不到规划器官：' + String(e?.message || e)
   } finally {
     loading.value = false
+  }
+}
+
+async function openShapeDoc(s: ShapeSummary): Promise<void> {
+  try {
+    const r: any = await (window as any).tegula?.shapeExport?.(s.id)
+    if (!r || r.ok === false) { emit('notify', String(r?.error || '打不开筹划说明'), 'error'); return }
+    emit('open-file', String(r.path || ''))
+  } catch (e: any) {
+    emit('notify', '打不开筹划说明：' + String(e?.message || e), 'error')
   }
 }
 

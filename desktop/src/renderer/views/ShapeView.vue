@@ -74,6 +74,7 @@
             </span>
             <span class="sh-item-title">{{ s.title }}</span>
             <span class="sh-item-idea">{{ s.idea }}</span>
+            <span v-if="s.project" class="sh-item-project" :data-shape-record-project="s.project">已挂到：{{ projectLabel(s.project) }}</span>
           </button>
         </div>
       </aside>
@@ -116,12 +117,15 @@
               </template>
               <template v-else-if="detail.status === 'project'">
                 <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">派给 DSH 开工</Button>
+                <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制开工提示词</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份说明和验收标准。</span>
+                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份说明和验收标准；没有 DSH 就复制开工提示词丢给任意 AI。</span>
               </template>
               <template v-else-if="detail.status === 'dispatched'">
                 <span class="sh-done-line" data-shape-dispatched>已派给 DSH 开工</span>
+                <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制开工提示词</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
+                <span class="sh-action-hint">要换别的 AI 开工：复制开工提示词，粘贴过去即可。</span>
               </template>
             </div>
             <p v-if="progressLine" class="sh-progress" data-shape-progress>{{ progressLine }}</p>
@@ -582,6 +586,35 @@ function newFromLinkPicker(): void {
   if (rec) newProject(rec)
 }
 
+/** 兜底开工（2026-12-23）：把说明全文 + 项目信息 + 技术规范内嵌成提示词，粘给任意 AI 都能开工 */
+async function copyPrompt(rec: ShapeRecord | null): Promise<void> {
+  if (!rec || busy.value) return
+  busy.value = true
+  try {
+    const r: any = await api()?.shapeWorkPrompt?.(rec.id)
+    if (!r || r.ok === false || !r.text) {
+      notify(String(r?.error || '生成开工提示词失败（这个版本的方寸可能还没有这个口）'), 'error')
+      return
+    }
+    const text = String(r.text)
+    if (typeof ctl?.copyWithToast === 'function') {
+      const ok = await ctl.copyWithToast(text, `已复制开工提示词（${text.length} 字），可直接粘给任意 AI`)
+      if (!ok) notify('复制失败：剪贴板没写进去', 'error')
+    } else {
+      try {
+        await navigator.clipboard.writeText(text)
+        notify('已复制开工提示词，可直接粘给任意 AI', 'success')
+      } catch {
+        notify('复制失败：当前版本没有剪贴板通道', 'error')
+      }
+    }
+  } catch (e: any) {
+    notify('复制开工提示词失败：' + String((e && e.message) || e), 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
 async function work(rec: ShapeRecord | null): Promise<void> {
   if (!rec || busy.value) return
   busy.value = true
@@ -872,6 +905,21 @@ onUnmounted(() => {
   overflow: hidden;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
+}
+
+.sh-item-project {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--ui-primary);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sh-item-idea {

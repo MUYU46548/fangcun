@@ -959,6 +959,7 @@ import { parseCalDate, calISO, dayStart, addDays, rangeLabel, shiftRange } from 
 import { toPlain } from '../shared/plain'
 // 2026-12-05（卡 `续作单上下文再精简…703cee59`）：日志续作单的正文规则（纯函数，可机判）
 import { buildLogDispatchMessage } from '../shared/logDispatchMessage'
+import { buildShapeWorkPrompt } from '../shared/shapePlanning'
 // 2026-12-21（拷问第二刀）：用户点“深入拷问”才拼这份任务书并开单独 DSH 会话（二次意见）
 import { buildDeepInterrogationPrompt } from '../shared/interrogationDeep'
 // UI 基座 Button（2026-11-17 A1）：老 .ghost 的默认档 = size "tool"（28/8/12px/内距 14）
@@ -5132,14 +5133,10 @@ async function dispatchShapeWork(record: any): Promise<boolean> {
     return false
   }
   const docPath = String(ex.path || '').replace(/\\/g, '/')
-  const acceptance = String(rec?.doc?.acceptance || '').trim()
-  const message = [
-    '【按筹划开工】这份活已经把想法问清楚、由用户签收了。',
-    `先读筹划说明：${docPath}（task-data/筹划/${id}.md）。`,
-    '按里面的“要做成什么 / 用户怎么用 / 必须守住的原则 / 验收标准”做。',
-    ...(acceptance ? ['验收标准（照它算过，不要自己换标准）：', acceptance] : []),
-    '用户签收过的这份说明是边界：不要在开工时擅自改方向或扩范围；有疑问先问用户。不要改 task-data/筹划/ 里用户签过的记录。',
-  ].join('\n')
+  const message = buildShapeWorkPrompt(rec as any, {
+    docPath,
+    docRelPath: `task-data/筹划/${id}.md`,
+  })
   const ok = await dispatchToDsh({ id: project, name: String(rec.title || project) }, 'work', message, {
     confirmed: false,
     titleText: `按筹划开工：${String(rec.title || id)}`,

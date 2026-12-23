@@ -516,6 +516,7 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   shapeMarkTalking: (id: string, sessionId?: string) =>
     ipcRenderer.invoke('shape:markTalking', id, sessionId),
   shapeExport: (id: string) => ipcRenderer.invoke('shape:export', id),
+  shapeWorkPrompt: (id: string) => ipcRenderer.invoke('shape:workPrompt', id),
   /** 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。 */
   acceptanceSetVerdict: (project: string, sliceId: string, verdict: string, evidence: string) =>
     ipcRenderer.invoke('acceptance:setVerdict', project, sliceId, verdict, evidence),

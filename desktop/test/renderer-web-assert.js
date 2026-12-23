@@ -13249,6 +13249,16 @@
           return calls.some((c) => c.name === 'shapeMarkDispatched' && c.args && c.args[0] === 'sh-20261222-demo')
             && row && row.status === 'dispatched'
         }, 4000, 'shape mark dispatched'))
+      // 2026-12-23：没有 DSH 的兜底 —— 复制开工提示词给任意 AI
+      await waitFor(() => !!$('[data-shape-copy-prompt]'), 2000, '复制开工提示词按钮')
+      const copyPromptBtn = $('[data-shape-copy-prompt]')
+      if (copyPromptBtn) copyPromptBtn.click()
+      check('★★ 已派单的筹划也有“复制开工提示词”（兜底任意 AI 可开工）',
+        await waitFor(() => {
+          const calls = window.__fcTest.calls()
+          return calls.some((c) => c.name === 'shapeWorkPrompt' && c.args && c.args[0] === 'sh-20261222-demo')
+            && calls.some((c) => c.name === 'clipboardWriteText' && String(c.args && c.args[0] || '').indexOf('按筹划开工') >= 0)
+        }, 4000, 'shapeWorkPrompt + clipboard'), '')
 
       // 切到还在聊的那条：不摆文档 / 表格；对话在 DSH 里
       const shapeRows = $$('[data-shape-record]')
