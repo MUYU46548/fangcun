@@ -53,9 +53,12 @@ const now = Date.parse('2026-12-06T10:00:00+08:00')
   check('★★ 问卷页有「继续上次规划」按钮', /继续上次规划/.test(qm))
   check('★★ 只在「已批准 + 未作废 + 有可用记录」时显示',
     /v-if="approved && !voidedAt && planLast"/.test(qm))
+  // 2026-12-23：问卷逻辑已拆进 composables/useQuestionnaire.ts（界面组件只剩壳）——
+  // 断言改读真身，口径不变：shared 的 parsePlanLast / planLastKey，界面不自己算 14 天。
+  const qmUse = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'composables', 'useQuestionnaire.ts'), 'utf8')
   check('★★ 读记录用的是 shared 的同一口径（不自己算 14 天）',
-    /parsePlanLast\(/.test(qm) && /planLastKey\(/.test(qm) && !/PLAN_LAST_MAX_DAYS/.test(qm))
-  check('★ 打开卷时按列表行的 project 取记录', /deckProject\.value = String\(\(brief && brief\.project\) \|\| ''\)/.test(qm))
+    /parsePlanLast\(/.test(qmUse) && /planLastKey\(/.test(qmUse) && !/PLAN_LAST_MAX_DAYS/.test(qmUse))
+  check('★ 打开卷时按列表行的 project 取记录', /deckProject\.value = String\(\(brief && brief\.project\) \|\| ''\)/.test(qmUse))
   const app = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue'), 'utf8')
   check('★★ 规划派单成功后写记录（值来自这次填的两问）',
     /if \(ok\) \{[\s\S]{0,600}prefsSet\(planLastKey\(d\.project\)[\s\S]{0,300}decision: String\(payload\.decision/.test(app))
