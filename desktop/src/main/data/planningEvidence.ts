@@ -21,7 +21,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { createHash } from 'crypto'
-import { execFileSync } from 'child_process'
+import { execFile, execFileSync } from 'child_process'
 import { getDataDir, getTaskDir, loadAllTasksRaw, parseRegistry } from './index'
 import { loadDecisions } from './decisions'
 import { parseCheckLine } from '../../shared/checkSpec'
@@ -227,6 +227,48 @@ function verifyCommit(sha: string, roots: RepoRoots): EvidenceVerifyResult {
   } catch {
     return { ok: false, reason: 'git 里没有这个 commit：' + value }
   }
+}
+
+/** 异步版 commit 核验（2026-12-23 · 主进程不响应修复）：不在 Electron 主线程 execFileSync 等 git */
+function verifyCommitAsync(sha: string, roots: RepoRoots): Promise<EvidenceVerifyResult> {
+  const value = String(sha || '').trim()
+  if (!/^[0-9a-fA-F]{4,40}$/.test(value)) return Promise.resolve({ ok: false, reason: 'commit 证据必须是 4–40 位 sha' })
+  if (!roots.repoRoot) return Promise.resolve({ ok: false, reason: '项目没有登记仓库路径，不能核 commit' })
+  if (!fs.existsSync(path.join(roots.repoRoot, '.git'))) {
+    return Promise.resolve({ ok: false, reason: '项目仓库不是 git 仓库：' + roots.repoRoot })
+  }
+  return new Promise((resolve) => {
+    execFile('git', ['-C', roots.repoRoot, 'rev-parse', '--verify', value + '^{commit}'], {
+      timeout: 5000, windowsHide: true,
+    }, (err) => {
+      resolve(err ? { ok: false, reason: 'git 里没有这个 commit：' + value } : { ok: true })
+    })
+  })
+}
+
+/**
+ * 异步版证据口核验（只把 commit 这一种走异步 git；其余 file/card/... 是本地快读，直接复用同步核验）。
+ * MCP 服务端在 await 路径用它，避免主线程被 execFileSync 卡住。
+ */
+export async function verifyPlanningEvidenceKeyAsync(
+  project: string,
+  keyRaw: string,
+  opts: PlanningEvidenceOptions = {},
+): Promise<EvidenceVerifyResult> {
+  const key = String(keyRaw || '').trim()
+  if (!key) return { ok: false, reason: '证据口为空' }
+  const split = /^([A-Za-z_][A-Za-z0-9_-]*):([\s\S]+)$/.exec(key)
+  if (!split) return verifyPlanningEvidenceKey(project, key, opts)
+  let kind = split[1].toLowerCase()
+  let rest = split[2]
+  if (kind === 'record') {
+    const inner = /^([A-Za-z_][A-Za-z0-9_-]*):([\s\S]+)$/.exec(rest)
+    if (!inner) return verifyPlanningEvidenceKey(project, key, opts)
+    kind = inner[1].toLowerCase()
+    rest = inner[2]
+  }
+  if (kind === 'commit') return verifyCommitAsync(rest.trim(), rootsFor(project))
+  return verifyPlanningEvidenceKey(project, key, opts)
 }
 
 function dispatchReceiptExists(id: string, roots: RepoRoots): boolean {

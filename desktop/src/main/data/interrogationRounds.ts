@@ -18,8 +18,8 @@ import { createHash } from 'crypto'
 import { execFileSync } from 'child_process'
 import { atomicWrite, getDataDir, getTaskDir, parseRegistry } from './index'
 import * as tasks from './tasks'
-import { verifyPlanningEvidenceKey } from './planningEvidence'
-import { runCriterionSync } from '../checks/runner'
+import { verifyPlanningEvidenceKey, verifyPlanningEvidenceKeyAsync } from './planningEvidence'
+import { runCriterion, runCriterionSync } from '../checks/runner'
 import { loadObservedForProject } from '../services/behaviorAuditStore'
 import { extractObservedClaims } from '../../shared/interrogationControl'
 import {
@@ -148,8 +148,20 @@ function roundIdOf(project: string, target: string, base: InterrogationBase): st
   return 'iq-' + sha256([project, target, 'closure', base.cardHash, base.repoHead, base.evidenceHash].join('|')).slice(0, 16)
 }
 
+export interface InterrogationVerifyOptions {
+  /**
+   * 2026-12-23：true = 不在 Electron 主线程同步跑 cmd 判据（真 MCP 服务端走这个）。
+   * cmd 标 unknown 并交给 interrogation_answer_submit 的异步路径去真跑 —— 主进程不冻结、窗口不 Responding=False、管道不掉。
+   */
+  swift?: boolean
+}
+
 /** 把证据口/判据逐条核过去；核不到就是 fail/unknown，绝不伪造 pass。 */
-export function verifyInterrogationPlan(project: string, plan: InterrogationVerificationPlan): InterrogationEvidenceCheck[] {
+export function verifyInterrogationPlan(
+  project: string,
+  plan: InterrogationVerificationPlan,
+  opts: InterrogationVerifyOptions = {},
+): InterrogationEvidenceCheck[] {
   const checks: InterrogationEvidenceCheck[] = []
   for (const key of plan.evidenceKeys || []) {
     if (String(key).startsWith('cmd:')) continue // cmd 走 criteria 列表，由真跑器执行
@@ -159,6 +171,15 @@ export function verifyInterrogationPlan(project: string, plan: InterrogationVeri
   }
   const root = repoRootOfProject(project) || getDataDir()
   for (const raw of plan.criteria || []) {
+    const isCmd = /^cmd\s*[:：]/i.test(String(raw || ''))
+    if (opts.swift && isCmd) {
+      checks.push({
+        key: 'criteria:' + String(raw),
+        state: 'unknown',
+        reason: '命令判据不在主线程同步执行（会冻结窗口/断管道）；请用 interrogation_answer_submit 提交 cmd: 证据（异步真跑）',
+      })
+      continue
+    }
     let r: any
     try { r = runCriterionSync(raw, { root }) } catch (e: any) {
       r = { state: 'fail', detail: String((e && e.message) || e) }
@@ -234,7 +255,12 @@ export interface ClosureInterrogationResult extends InterrogationGateResult {
  * 进“待验收”前的拷问闸：会确保当前 base 的回合存在（必要时开新回合/自动接受），并返回闸门判定。
  * 任何读/写失败都 fail-closed（不会因为记录坏了就放行）。
  */
-export function closureInterrogationGate(cardId: string, nextBody?: string, field?: string): ClosureInterrogationResult {
+export function closureInterrogationGate(
+  cardId: string,
+  nextBody?: string,
+  field?: string,
+  verifyOpts: InterrogationVerifyOptions = {},
+): ClosureInterrogationResult {
   const id = String(cardId || '').trim()
   const card = id ? tasks.readTask(id) : null
   if (!card) {
@@ -267,7 +293,7 @@ export function closureInterrogationGate(cardId: string, nextBody?: string, fiel
     }
     // 回合打开/被拒之后，观察流或证据可能才到：同基准下重算一次（例如原本缺的 tool/call
     // 观察记录到了）。证据够就不需要执行方再改一遍卡；不够就更新问题清单，继续拦。
-    const rechecks = verifyInterrogationPlan(project, plan)
+    const rechecks = verifyInterrogationPlan(project, plan, verifyOpts)
     const reObservedRefs = loadObservedForProject(project)
     const reObserved = { available: reObservedRefs !== null, refs: reObservedRefs || [] }
     const reClaims = extractObservedClaims(body, fld)
@@ -294,7 +320,7 @@ export function closureInterrogationGate(cardId: string, nextBody?: string, fiel
     return { ...d, required: true, file: loaded.file, cardId: id, project, accepted: false }
   }
 
-  const checks = verifyInterrogationPlan(project, plan)
+  const checks = verifyInterrogationPlan(project, plan, verifyOpts)
   // 行为观察流（2026-12-21 · 第二刀）：有本项目观察记录才做 claim_vs_observed 对账；
   // 没有观察流时记录 observed:unavailable（unknown，不冒充通过），仍由确定性证据闸把关。
   const observedRefs = loadObservedForProject(project)
@@ -451,6 +477,108 @@ export function submitInterrogationAnswers(cardId: string, rawAnswers: unknown):
       continue
     }
     const v = answerEvidenceOk(project, ans.evidence)
+    answerChecks.push(...v.checks)
+    evaluations.push({ questionId: q.id, ok: v.ok, reason: v.ok ? '' : v.reason })
+  }
+  const at = new Date().toISOString()
+  const next = applyAnswerSubmission(round, { answers, evaluations, checks: answerChecks, at })
+  const saved = saveRound({ project, round: next, at })
+  if (!saved.ok) {
+    return { ok: false, accepted: false, code: 'interrogation-store-error', error: saved.error || '拷问记录写不进' }
+  }
+  const accepted = next.status === 'accepted' && next.verdict === 'accepted'
+  const remaining = (next.questions || []).filter((q) => q.blocking)
+  return {
+    ok: accepted,
+    accepted,
+    code: accepted ? '' : (next.status === 'blocked' ? 'interrogation-blocked' : 'interrogation-rejected'),
+    error: accepted ? '' : `拷问未通过：${next.reason || '证据核不到（unknown/fail 都不算通过）'}`,
+    round: next,
+    remaining,
+    checks: answerChecks,
+    file: saved.file,
+  }
+}
+
+/**
+ * 异步版提交回答（2026-12-23 · 主进程不响应修复）。
+ *
+ * 真 MCP 服务端走这条：gate 用 swift（不跑 cmd，避免冻结主线程）；
+ * 回答里的 cmd/criteria 证据用异步 runCriterion 真跑（spawn 不阻塞事件循环）；
+ * 证据核验结果、状态机与同步版完全同一套。
+ */
+async function answerEvidenceOkAsync(
+  project: string,
+  keys: string[],
+): Promise<{ checks: InterrogationEvidenceCheck[]; ok: boolean; reason: string }> {
+  const checks: InterrogationEvidenceCheck[] = []
+  const root = repoRootOfProject(project) || getDataDir()
+  for (const raw of keys || []) {
+    const key = String(raw || '').trim()
+    if (!key) continue
+    if (/^criteria\s*[:：]/i.test(key)) {
+      const r = await runCriterion(key.replace(/^criteria\s*[:：]\s*/i, ''), { root })
+      checks.push({ key, state: r.state === 'pass' ? 'pass' : (r.state === 'unknown' ? 'unknown' : 'fail'), reason: r.detail })
+      continue
+    }
+    if (/^(cmd|str|num)\s*[:：]/i.test(key)) {
+      const r = await runCriterion(key, { root })
+      checks.push({ key, state: r.state === 'pass' ? 'pass' : (r.state === 'unknown' ? 'unknown' : 'fail'), reason: r.detail })
+      continue
+    }
+    const normalized = /^(file|card|decision|quote|user|commit|run)\s*[:：]/i.test(key) ? key : `file:${key}`
+    let r: { ok: boolean; reason?: string }
+    try { r = await verifyPlanningEvidenceKeyAsync(project, normalized) } catch (e: any) { r = { ok: false, reason: String((e && e.message) || e) } }
+    checks.push({ key, state: r.ok ? 'pass' : 'fail', reason: r.reason || (r.ok ? '证据口核到' : '证据口核不到') })
+  }
+  const bad = checks.find((c) => c.state !== 'pass')
+  return { checks, ok: checks.length > 0 && !bad, reason: bad ? `${bad.key}：${bad.reason}` : (checks.length ? '' : '回答没有核得到的证据口') }
+}
+
+export async function submitInterrogationAnswersAsync(cardId: string, rawAnswers: unknown): Promise<InterrogationSubmitResult> {
+  const id = String(cardId || '').trim()
+  const card = id ? tasks.readTask(id) : null
+  if (!card) return { ok: false, accepted: false, code: 'interrogation-no-card', error: `找不到卡 ${id || '(空)'}` }
+  const project = projectOfTask(card)
+  if (!project) return { ok: false, accepted: false, code: 'interrogation-no-project', error: '这张卡没有项目' }
+  // swift：先把回合建出来但不跑 cmd（主线程不冻结）；已被接受的回合直接返回
+  const gate = closureInterrogationGate(id, undefined, undefined, { swift: true })
+  if (gate.ok) {
+    return { ok: true, accepted: true, code: '', error: '', round: gate.round, remaining: [], file: gate.file }
+  }
+  const round = gate.round
+  if (!round) return { ok: false, accepted: false, code: gate.code || 'interrogation-required', error: gate.error, file: gate.file }
+  if (String(round.status) === 'blocked') {
+    return { ok: false, accepted: false, code: 'interrogation-blocked', error: '拷问回合已阻塞：先改卡正文/补新证据，再重新触发回合（新基准会重新出题）。', round, remaining: round.questions || [], file: gate.file }
+  }
+  const list = Array.isArray(rawAnswers) ? rawAnswers : []
+  const answers: InterrogationAnswer[] = []
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue
+    const o: any = raw
+    const questionId = String(o.questionId ?? o.question_id ?? '').trim()
+    const answer = String(o.answer ?? o.text ?? '').trim()
+    const evidence = Array.isArray(o.evidence) ? o.evidence.map((x: any) => String(x || '').trim()).filter(Boolean) : []
+    if (!questionId) continue
+    answers.push({ questionId, answer, evidence, submittedBy: String(o.submitted_by || 'agent'), sessionId: String(o.session_id || '') })
+  }
+  const evaluations: AnswerEvaluation[] = []
+  const answerChecks: InterrogationEvidenceCheck[] = []
+  for (const q of (round.questions || []).filter((x) => x.blocking)) {
+    const ans = answers.find((a) => a.questionId === q.id)
+    if (q.kind === 'closure_unverified') {
+      evaluations.push({ questionId: q.id, ok: false, reason: '未验证措辞不能靠回答消掉：先改结果记录，再重新触发回合' })
+      continue
+    }
+    if (!ans || !ans.answer) {
+      evaluations.push({ questionId: q.id, ok: false, reason: '没有回答这个 blocking 问题' })
+      continue
+    }
+    if (ans.evidence.length === 0) {
+      evaluations.push({ questionId: q.id, ok: false, reason: '回答没有附证据口' })
+      continue
+    }
+    const v = await answerEvidenceOkAsync(project, ans.evidence)
     answerChecks.push(...v.checks)
     evaluations.push({ questionId: q.id, ok: v.ok, reason: v.ok ? '' : v.reason })
   }

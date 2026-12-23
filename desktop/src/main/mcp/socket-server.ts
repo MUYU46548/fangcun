@@ -101,7 +101,8 @@ function attachClient(socket: net.Socket): void {
           const n = String(info.name || info.title || '').trim()
           if (n) clientName = n
         }
-        resp = await handleMCPRequest(req, { client: clientName })
+        // 2026-12-23：asyncGate=true — 拷问闸不主线程同步跑 cmd（会冻结窗口、断管道）
+        resp = await handleMCPRequest(req, { client: clientName, asyncGate: true })
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e)
         log('error', 'MCP 请求处理异常', { method: req && req.method, message })

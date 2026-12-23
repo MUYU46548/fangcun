@@ -75,7 +75,7 @@ import { buildPlanTaskBook } from '../../shared/planDispatch'
 // 2026-12-18 · 规划控制面 v0.2 第二刀 A-1：会话状态与回合事务走这一层（不绕旧 roundQa）。
 import * as planningSessions from '../data/planningSessions'
 // 拷问系统第一刀（2026-12-21）：进“待验收”必须有 accepted 的拷问回合；证据真核、判据真跑。
-import { closureInterrogationGate, interrogationStateForCard, submitInterrogationAnswers } from '../data/interrogationRounds'
+import { closureInterrogationGate, interrogationStateForCard, submitInterrogationAnswers, submitInterrogationAnswersAsync } from '../data/interrogationRounds'
 // 结构地图“结构大改就过期”（2026-11-08）：判断在 shared，取数在 services
 import { structureDrift } from '../services/structureDrift'
 // 问卷：agent 侧此前只有「界面里点」，MCP 一个字都读不到也写不进（2026-11-08 补）
@@ -1580,6 +1580,12 @@ import { detectAppMode, MCP_CODE_WRITE_TOOLS } from '../services/appMode'
 export interface ToolCallContext {
   /** MCP 客户端名（socket-server 从 initialize 的 clientInfo 取） */
   client?: string
+  /**
+   * 2026-12-23（主进程不响应修复）：真 MCP 服务端传 true —— 拷问闸里不主线程同步跑 cmd
+   * （会冻结窗口、命名管道消失），改标 unknown + 由 interrogation_answer_submit 异步真跑。
+   * 不传（单测/内部同步调用）保持原同步口径。
+   */
+  asyncGate?: boolean
 }
 
 /** 审计用的一句话摘要：从结果 JSON 里抠“落下了什么”，抠不到就空 */
@@ -1628,7 +1634,7 @@ export function handleMCPToolCall(name: string, args: any, ctx?: ToolCallContext
   // 所以这里两条路径都要在：同步工具走下面那段，异步分支走 thenable 那段。
   let out: MCPToolResult | Promise<MCPToolResult>
   try {
-    out = handleToolCallInner(name, args)
+    out = handleToolCallInner(name, args, ctx)
   } catch (e: any) {
     const msg = String(e?.message || e)
     audit(false, { error: msg })
@@ -1662,7 +1668,7 @@ export function handleMCPToolCall(name: string, args: any, ctx?: ToolCallContext
  *   正解：函数保持同步，**只有需要异步的那两个分支**返回 Promise（内部用 async IIFE）。
  *   `handleMCPToolCall` 本来就同时接受两种返回值，所以调用方零改动。
  */
-function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<MCPToolResult> {
+function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MCPToolResult | Promise<MCPToolResult> {
   switch (name) {
     case 'list_tasks': {
       const view = args.view || 'active'
@@ -2193,7 +2199,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             }) }], isError: true }
           }
           // 拷问系统第一刀（2026-12-21）：进待验收必须有 accepted 的拷问回合（证据真核）。
-          const iq = closureInterrogationGate(args.id, nextBody, String((cur?.fm as any)?.['结果记录'] ?? ''))
+          const iq = closureInterrogationGate(args.id, nextBody, String((cur?.fm as any)?.['结果记录'] ?? ''), { swift: !!ctx?.asyncGate })
           if (iq.required && !iq.ok) {
             return { content: [{ type: 'text', text: JSON.stringify({
               ok: false,
@@ -2302,7 +2308,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
               }) }], isError: true }
             }
             // 拷问系统第一刀（2026-12-21）：进待验收必须有 accepted 的拷问回合（证据真核）。
-            const iq = closureInterrogationGate(args.id, cur.body, String((cur.fm as any)?.['结果记录'] ?? ''))
+            const iq = closureInterrogationGate(args.id, cur.body, String((cur.fm as any)?.['结果记录'] ?? ''), { swift: !!ctx?.asyncGate })
             if (iq.required && !iq.ok) {
               return { content: [{ type: 'text', text: JSON.stringify({
                 ok: false,
@@ -4004,8 +4010,7 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
     }
 
     case 'interrogation_answer_submit': {
-      const r = submitInterrogationAnswers(String(args.id || '').trim(), args.answers)
-      return { content: [{ type: 'text', text: JSON.stringify({
+      const shape = (r: any): MCPToolResult => ({ content: [{ type: 'text', text: JSON.stringify({
         ok: r.ok,
         accepted: r.accepted,
         code: r.code || '',
@@ -4013,11 +4018,16 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         status: r.round?.status || '',
         round_id: r.round?.id || '',
         reason: r.round?.reason || '',
-        accepted_verifications: (r.checks || []).map((c) => ({ key: c.key, state: c.state, reason: c.reason })),
+        accepted_verifications: (r.checks || []).map((c: any) => ({ key: c.key, state: c.state, reason: c.reason })),
         remaining_questions: r.remaining || [],
         file: r.file || '',
         note: '这是方寸对证据口/判据的核验结果；unknown 与 fail 都不算通过。改了卡正文会开新基准并重新出题。',
-      }, null, 2) }], isError: !r.accepted }
+      }, null, 2) }], isError: !r.accepted })
+      // 2026-12-23（主进程不响应修复）：真 MCP 路径异步跑 cmd 判据，主线程不被 spawnSync 冻结。
+      if (ctx?.asyncGate) {
+        return submitInterrogationAnswersAsync(String(args.id || '').trim(), args.answers).then(shape)
+      }
+      return shape(submitInterrogationAnswers(String(args.id || '').trim(), args.answers))
     }
 
     // 2026-10-30（用户拍板“决策是拍板，AI 只能记，不能替你表决”）：
