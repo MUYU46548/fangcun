@@ -11,6 +11,7 @@
     · 数字旁边永远带着口径（清理候选 ≠ 优先级；大附件只列不删）。
 -->
 <script setup lang="ts">
+import { askConfirm } from '../appConfirm'
 import { ref } from 'vue'
 
 const props = defineProps<{ toast?: (m: string) => void }>()
@@ -61,7 +62,7 @@ async function scanBigAttachments(): Promise<void> {
 
 async function deleteBigAttachment(row: any): Promise<void> {
   const mb = Number(row?.mb || 0)
-  if (!confirm(`删除这个附件？\n\n${row?.rel}\n${mb} MB\n\n· 只删这一个文件，不进回收站\n· 引用它的执行日志会变成"附件缺失"`)) return
+  if (!await askConfirm(`删除这个附件？\n\n${row?.rel}\n${mb} MB\n\n· 只删这一个文件，不进回收站\n· 引用它的执行日志会变成"附件缺失"`)) return
   try {
     const r: any = await (window as any).tegula?.backupDeleteAttachment?.(String(row?.rel || ''))
     if (!r || r.ok === false) { toast(String(r?.error || '删除失败')); return }

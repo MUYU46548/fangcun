@@ -13,6 +13,7 @@
  *
  * ⚠ 三处视图（列表卡 / 只读预览 / 编辑弹窗）由调用方把 ref 传进来，**不复制状态**。
  */
+import { askConfirm } from '../appConfirm'
 import { computed, reactive, ref, type Ref } from 'vue'
 import { isExecutableAttachment } from '../../shared/attachments'
 
@@ -283,7 +284,7 @@ export function useLogAttachments(deps: Deps) {
       const r: any = await (window as any).tegula.logsOpenAttachment(rel)
       if (r?.ok) return
       if (r?.needsReveal) {
-        const yes = confirm(`${r.error || '这是可执行文件，方寸不会直接运行它'}\n\n${r.hint || ''}\n\n要在文件夹里显示它吗？（确认来源后再自己双击）`)
+        const yes = await askConfirm(`${r.error || '这是可执行文件，方寸不会直接运行它'}\n\n${r.hint || ''}\n\n要在文件夹里显示它吗？（确认来源后再自己双击）`)
         if (!yes) return
         const s: any = await (window as any).tegula.logsRevealAttachment(rel)
         if (s?.ok) toast('已在文件夹中定位 —— 确认来源后再双击运行', 'info')

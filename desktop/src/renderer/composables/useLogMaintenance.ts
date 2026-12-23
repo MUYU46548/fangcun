@@ -8,6 +8,7 @@
  * 依赖由调用方传入：批量选择、可见列表、多选态、toast、刷新、撤销条。
  * 编辑表单（open/save）与互转/导入导出仍留在 App —— 它们要碰弹窗与任务数据。
  */
+import { askConfirm } from '../appConfirm'
 import { computed, ref, type Ref } from 'vue'
 
 interface Deps {
@@ -33,7 +34,7 @@ export function useLogMaintenance(deps: Deps) {
   async function executeBatchLogComplete() {
     const ids = [...selectedLogBatch.value]
     if (ids.length === 0) return
-    if (!confirm(`批量完成 ${ids.length} 条日志？`)) return
+    if (!await askConfirm(`批量完成 ${ids.length} 条日志？`)) return
     let ok = 0
     const done: string[] = []
     for (const id of ids) {
@@ -54,7 +55,7 @@ export function useLogMaintenance(deps: Deps) {
   async function executeBatchLogArchive() {
     const ids = [...selectedLogBatch.value]
     if (ids.length === 0) return
-    if (!confirm(`批量归档 ${ids.length} 条日志？`)) return
+    if (!await askConfirm(`批量归档 ${ids.length} 条日志？`)) return
     let ok = 0
     const done: string[] = []
     for (const id of ids) {
@@ -90,7 +91,7 @@ export function useLogMaintenance(deps: Deps) {
     const LIST_MAX = 8
     const shown = ids.slice(0, LIST_MAX).map((id) => `· ${titleOf(id)}`)
     if (ids.length > LIST_MAX) shown.push(`· ……还有 ${ids.length - LIST_MAX} 条`)
-    if (!confirm(
+    if (!await askConfirm(
       `彻底删除这 ${ids.length} 条日志？\n\n`
       + shown.join('\n')
       + `\n\n⚠ 文件会被永久删除，不进回收站，也不能撤销。`,
@@ -179,7 +180,7 @@ export function useLogMaintenance(deps: Deps) {
     const pv = logPurgePreview.value
     if (!pv) return
     if (!pv.count) { toast('没有早于该日期的归档日志', 'info'); closeLogPurge(); return }
-    if (!confirm(`确认清理 ${pv.count} 条归档日志？\n文件会移进回收站（docs/执行日志/.trash/），可手动找回。`)) return
+    if (!await askConfirm(`确认清理 ${pv.count} 条归档日志？\n文件会移进回收站（docs/执行日志/.trash/），可手动找回。`)) return
     logPurgeBusy.value = true
     try {
       const r: any = await (window as any).tegula?.logsPurgeArchived?.(before, { dryRun: false })

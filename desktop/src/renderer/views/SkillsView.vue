@@ -234,6 +234,7 @@
 </template>
 
 <script setup lang="ts">
+import { askConfirm } from '../appConfirm'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 
@@ -599,7 +600,7 @@ async function importSkillPath(srcPath: string, overwrite = false): Promise<bool
     return true
   }
   if (r.code === 'exists') {
-    const yes = confirm(`“${r.name}”已经存在。\n\n覆盖 = 用这个包替换掉现在那份；同名旧目录会先备份再替换，失败会还原。\n\n要覆盖吗？`)
+    const yes = await askConfirm(`“${r.name}”已经存在。\n\n覆盖 = 用这个包替换掉现在那份；同名旧目录会先备份再替换，失败会还原。\n\n要覆盖吗？`)
     if (!yes) { props.toast(`已取消导入“${r.name}”`, 'info'); return false }
     return await importSkillPath(srcPath, true)
   }
@@ -653,7 +654,7 @@ async function onSkillsDrop(ev: DragEvent): Promise<void> {
 }
 
 async function removeImportedSkill(im: { name: string; dir: string }): Promise<void> {
-  if (!confirm(`移除“${im.name}”？\n\n只删这一个目录（${im.dir}），方寸自发布技能不受影响。`)) return
+  if (!await askConfirm(`移除“${im.name}”？\n\n只删这一个目录（${im.dir}），方寸自发布技能不受影响。`)) return
   const r: any = await window.tegula.skillsRemove(im.name)
   if (r && r.ok) {
     props.toast(`已移除“${im.name}”`, 'success')

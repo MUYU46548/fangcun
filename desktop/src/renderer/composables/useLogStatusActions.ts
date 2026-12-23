@@ -9,6 +9,7 @@
  *
  * 仍在 App 的：openLog / openNewLog（打开表单）、互转、导入导出。
  */
+import { askConfirm } from '../appConfirm'
 import type { Ref } from 'vue'
 
 interface Deps {
@@ -168,7 +169,7 @@ export function useLogStatusActions(deps: Deps) {
     const target = logs.value.find((l: any) => String(l?.id || '') === String(id))
     const title = String(target?.title || '').trim() || '（无标题）'
     const when = String(target?.created || '').trim()
-    if (!confirm(
+    if (!await askConfirm(
       `彻底删除这条日志？\n\n`
       + `标题：${title}\n`
       + `id：${id}${when ? `\n创建：${when}` : ''}\n\n`

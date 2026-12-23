@@ -82,6 +82,33 @@
   }
   const rect = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height } }
 
+  // 2026-12-23（卡 b2991aea）：原生 confirm 全换应用内确认框后，旧用例里
+  // “window.confirm = () => true/false” 仍然代表用户的确认意图 —— 测试侧把它转成
+  // 自动点应用内确认框的确认/取消（只在本测试页生效，不进产品代码）。
+  const __fcNativeConfirm = window.confirm.bind(window)
+  let __fcConfirmStub = null
+  try {
+    Object.defineProperty(window, 'confirm', {
+      configurable: true,
+      enumerable: true,
+      get() { return __fcConfirmStub || __fcNativeConfirm },
+      set(v) { __fcConfirmStub = typeof v === 'function' ? v : null },
+    })
+  } catch { /* 定义失败就保持原样 */ }
+  const __fcAnswerAppConfirm = () => {
+    const dlg = document.getElementById('app-confirm-modal')
+    if (!dlg) return
+    const stub = __fcConfirmStub
+    if (!stub || stub === __fcNativeConfirm) return // 没打桩 = 新用例要自己点，别抢
+    const msgEl = dlg.querySelector('p')
+    const msg = String((msgEl && msgEl.textContent) || '')
+    let ok = false
+    try { ok = !!stub(msg) } catch { ok = false }
+    const btn = dlg.querySelector(ok ? '[data-confirm-ok]' : '[data-confirm-cancel]')
+    if (btn) btn.click()
+  }
+  new MutationObserver(() => { __fcAnswerAppConfirm() }).observe(document.documentElement, { childList: true, subtree: true })
+
   try {
     // ── 挂载 ────────────────────────────────────────────────────────────
     const mounted = await waitFor(() => !!$('#bar'), 8000, '顶栏出现（渲染层挂载）')
@@ -7908,20 +7935,18 @@
         : null
       check('★ 未接入时 Hermes 行有“⚡ 接入到 Hermes”按钮', !!linkBtn,
         hermesMcp ? JSON.stringify(Array.prototype.slice.call(hermesMcp.querySelectorAll('button')).map((b) => (b.textContent || '').trim())) : '(没有 Hermes 行)')
-      const origConfirm = window.confirm
-      const confirmLog = []
-      window.confirm = (msg) => { confirmLog.push(String(msg)); return true }
-      try {
-        if (linkBtn) linkBtn.click()
-        check('★★ 点它 → confirm 先说清改哪个文件、只加不删、先备份',
-          confirmLog.length >= 1 && /config\.yaml/.test(confirmLog[0]) && /备份/.test(confirmLog[0])
-          && /一个字不动/.test(confirmLog[0]), JSON.stringify(confirmLog))
-        check('★★ 点它 → 真调 mcpLinkHermes（不是只弹个 toast 了事）',
-          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'mcpLinkHermes'), 4000, 'mcpLinkHermes'),
-          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'mcpLinkHermes').map((c) => c.args)))
-      } finally {
-        window.confirm = origConfirm
-      }
+      // 2026-12-23（卡 b2991aea）：原生 confirm 已换应用内确认框（#app-confirm-modal）
+      if (linkBtn) linkBtn.click()
+      const appConfirmShown = await waitFor(() => !!$('#app-confirm-modal'), 3000, '应用内确认框')
+      const appConfirmText = String(($('#app-confirm-modal') || {}).textContent || '')
+      check('★★ 点它 → 应用内确认框先说清改哪个文件、只加不删、先备份',
+        appConfirmShown && /config\.yaml/.test(appConfirmText) && /备份/.test(appConfirmText)
+        && /一个字不动/.test(appConfirmText), appConfirmText.slice(0, 120))
+      const appConfirmOk = $('#app-confirm-modal [data-confirm-ok]')
+      if (appConfirmOk) appConfirmOk.click()
+      check('★★ 点确认 → 真调 mcpLinkHermes（不是只弹个 toast 了事）',
+        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'mcpLinkHermes'), 4000, 'mcpLinkHermes'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'mcpLinkHermes').map((c) => c.args)))
     }
 
     await sleep(300)

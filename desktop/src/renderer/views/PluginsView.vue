@@ -183,6 +183,7 @@
 </template>
 
 <script setup lang="ts">
+import { askConfirm } from '../appConfirm'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 
@@ -446,7 +447,7 @@ async function linkHermesInto(m: McpTargetUi): Promise<void> {
   const t: any = window.tegula
   if (typeof t.mcpLinkHermes !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
   const where = m.configPath || '（未检测到配置文件）'
-  const yes = confirm(
+  const yes = await askConfirm(
     '这一步会修改 Hermes 的配置文件：\n' + where + '\n\n'
     + '只往 mcp_servers 下加一条 fangcun（缩进 2），其它内容一个字不动；\n'
     + '写之前先备份成同目录 config.yaml.bak-fangcun-<时间戳>，写完会把新增块抠掉与原文逐字节比对。\n\n'

@@ -555,6 +555,7 @@
 </template>
 
 <script setup lang="ts">
+import { askConfirm } from '../appConfirm'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { renderBody } from '../markdown'
@@ -1409,7 +1410,7 @@ async function advance(doc: Doc, s: Stage): Promise<void> {
   if (runBusy.value) return
   // 2026-11-03：拦“闭眼点推进”。判据不过时推进不是只读 —— 它会写“未完成 + 打回理由”，
   // 这也是用户“狂点一遍、有些通过有些没过”的现场来源。先跑判据看过结果再推进。
-  if (!runOf(doc, s) && !confirm(
+  if (!runOf(doc, s) && !await askConfirm(
     '还没跑验收。若判据不过，推进会把这格写成“未完成 + 打回理由”。\n\n' +
     '确定 = 现在就跑并推进；取消 = 先点「⚙ 跑验收」看一眼'
   )) return

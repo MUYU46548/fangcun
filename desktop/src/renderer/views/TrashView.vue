@@ -184,6 +184,7 @@
 </template>
 
 <script setup lang="ts">
+import { askConfirm } from '../appConfirm'
 import { computed, onMounted, ref } from 'vue'
 // U1=A（2026-11-11 拍板）：手搓按钮收进 ui 基座（本刀迁 3 个类名：trash-refresh / trash-btn / batch-mode-btn）。
 import Button from '../components/ui/Button.vue'
@@ -262,7 +263,7 @@ async function restoreTrashItem(it: TrashItem): Promise<void> {
 }
 
 async function purgeTrashItem(it: TrashItem): Promise<void> {
-  if (!confirm(`彻底删除“${it.title || it.id}”？\n\n文件：${it.name}\n这是从磁盘删除，不可撤销。`)) return
+  if (!await askConfirm(`彻底删除“${it.title || it.id}”？\n\n文件：${it.name}\n这是从磁盘删除，不可撤销。`)) return
   const r = await window.tegula.trashPurge(it.name)
   if (r && r.ok) {
     props.toast(`已彻底删除 ${it.name}`, 'success')
@@ -390,7 +391,7 @@ async function executeBatchTrashRestore() {
 async function executeBatchTrashPurge() {
   const names = [...selectedTrashBatch.value]
   if (!names.length) return
-  if (!confirm(`彻底删除选中的 ${names.length} 项？\n\n将从磁盘删除这些文件，不可撤销：\n` +
+  if (!await askConfirm(`彻底删除选中的 ${names.length} 项？\n\n将从磁盘删除这些文件，不可撤销：\n` +
     names.slice(0, 10).map(n => `· ${n}`).join('\n') + (names.length > 10 ? `\n…等 ${names.length} 个` : ''))) return
   let ok = 0
   for (const name of names) {
@@ -472,7 +473,7 @@ async function restoreMem(name: string): Promise<void> {
 }
 
 async function purgeMem(name: string): Promise<void> {
-  if (!window.confirm('彻底删除这条记忆？不可撤销。')) return
+  if (!await askConfirm('彻底删除这条记忆？不可撤销。')) return
   const r: any = await (window as any).tegula.memoryTrashPurge(name)
   props.toast(r && r.ok ? '已彻底删除' : '删除失败：' + String((r && r.error) || ''), r && r.ok ? 'success' : 'error')
   await loadMemTrash()

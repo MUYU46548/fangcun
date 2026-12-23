@@ -9,6 +9,7 @@
  *  · toast 由调用方注入（同一套提示条，不另造 UI）；
  *  · 备份状态推送的订阅在卸载时退订（与原来 App 里的清理时机一致）。
  */
+import { askConfirm } from '../appConfirm'
 import { computed, onUnmounted, ref } from 'vue'
 import { formatDateTime } from '../../shared/time'
 
@@ -354,7 +355,7 @@ function createBackup(opts: UseBackupOptions) {
   async function bkRestore(b: any) {
     if (bkBusy.value) return
     const where = bkTab.value === 'local' ? '本地' : '远端'
-    if (!confirm(`确认从${where}备份恢复？\n\n${b.name}\n\n当前数据会先做快照，恢复失败将自动回滚。`)) return
+    if (!await askConfirm(`确认从${where}备份恢复？\n\n${b.name}\n\n当前数据会先做快照，恢复失败将自动回滚。`)) return
     bkBusy.value = true
     try {
       const source = bkTab.value === 'local'
@@ -613,7 +614,7 @@ function createBackup(opts: UseBackupOptions) {
     const pick = await window.tegula.backupPickRestoreFile()
     if (!pick.ok || !pick.path) return
     const name = String(pick.path).split(/[\\/]/).pop()
-    if (!confirm(
+    if (!await askConfirm(
       `确认从该文件恢复？\n\n${name}\n\n` +
       `恢复前会先做完整性校验；校验不通过则不会改动任何数据。\n` +
       `现有数据会自动打快照，替换失败会回滚。`

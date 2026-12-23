@@ -477,6 +477,31 @@ function main() {
     Array.from('字'.repeat(100)).length > FIRST_SCREEN_CAP
       && Array.from('字'.repeat(30)).length <= FIRST_SCREEN_CAP)
 
+  // ── I. 渲染层不许再调用原生 window.confirm（2026-12-23 · 卡 b2991aea）──
+  // 旧弹窗像另一个软件；统一走 AppConfirmDialog + askConfirm（应用内确认框）。
+  // 只查真正调用（注释里的 window.confirm 说明不算），避免误伤文档。
+  {
+    const hits = []
+    const walk = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, ent.name)
+        if (ent.isDirectory()) { walk(p); continue }
+        if (!/\.(vue|ts)$/.test(ent.name)) continue
+        const src = fs.readFileSync(p, 'utf-8')
+        const stripped = src
+          .replace(/<!--[\s\S]*?-->/g, '')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/(^|[^:])\/\/.*$/gm, '$1')
+        if (/(?<![\w.])confirm\s*\(/.test(stripped)) {
+          hits.push(path.relative(REPO, p).replace(/\\/g, '/'))
+        }
+      }
+    }
+    walk(path.join(REPO, 'desktop/src/renderer'))
+    check('★★ 渲染层不再调用原生 confirm（统一走 askConfirm 应用内确认框）',
+      hits.length === 0, hits.slice(0, 6).join(' | '))
+  }
+
   console.log(`\n通过 ${pass} / 失败 ${fail}`)
   if (fail) {
     console.log('失败项：')

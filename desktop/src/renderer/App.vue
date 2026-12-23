@@ -835,6 +835,9 @@
     <!-- 接力对话框（已搬进 components/RelayModal.vue） -->
     <RelayModal v-if="relay_" :ctl="relayCtl" />
 
+    <!-- 全站共享应用内确认框（2026-12-23 · 卡 b2991aea）：替代各页签原生 window.confirm -->
+    <AppConfirmDialog />
+
     <!-- 全组完成二次确认（2026-12-23）：照抄待办页 TodoConfirmDialog 的应用内确认框 -->
     <LogGroupConfirmDialog v-if="logGroupConfirm_" :ctl="logGroupConfirmCtl" />
 
@@ -945,6 +948,7 @@
 </template>
 
 <script setup lang="ts">
+import { askConfirm } from './appConfirm'
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick, provide } from 'vue'
 // parseCalDate 必须留着：openCalAssignTodo（在 App.vue，它开的是本文件的弹窗）用它把待办 due 转成日期。
 // ⚠ 2026-10-23 抽 composable 时把它一起删了 → 只在“点待办上的 📅”这条路径炸 ReferenceError，
@@ -1029,6 +1033,7 @@ import SMapModal from './components/SMapModal.vue'
 import ProjectNewModal from './components/ProjectNewModal.vue'
 import AiDocModal from './components/AiDocModal.vue'
 import CostConfirmModal from './components/CostConfirmModal.vue'
+import AppConfirmDialog from './components/AppConfirmDialog.vue'
 import LogGroupConfirmDialog from './components/LogGroupConfirmDialog.vue'
 import QuestionnaireModal from './components/QuestionnaireModal.vue'
 import PlansModal from './components/PlansModal.vue'
@@ -1342,7 +1347,7 @@ async function runArchiveOverdue(auto = false): Promise<void> {
   const d = Number(archiveDays.value)
   if (!(d > 0)) { if (!auto) showToast('保留天数填 0 = 功能关闭，不执行', 'info'); return }
   if (!auto && archiveOverdue.value.count > 0) {
-    const yes = confirm(
+    const yes = await askConfirm(
       `把 ${archiveOverdue.value.count} 个“已完成超过 ${d} 天没动过”的任务移进归档区？\n\n` +
       `· 文件移动到 task-data/archive/，可在“归档”视图看到、可随时还原\n` +
       `· 不删除任何东西`,
@@ -2914,7 +2919,7 @@ async function removeProject(p: any): Promise<void> {
     + `· 任务卡（${n} 张）全部保留 —— 只是变成“未归属项目”\n`
     + `· 方针卡与项目文件夹里的文件，一个字节都不动\n\n`
     + `（随时可以在项目页签“＋ 添加项目”重新登记回来）`
-  if (!confirm(msg)) return
+  if (!await askConfirm(msg)) return
   try {
     const res: any = await (window as any).tegula.registryRemoveProject(p.id)
     if (!res?.ok) { showToast('移除失败：' + (res?.error || '未知错误'), 'error'); return }
@@ -3202,7 +3207,7 @@ async function changeDataDir() {
   // 2026-09-22 数据分裂事故：仓库根与 %APPDATA% 各有一份数据时，
   // 覆盖式迁移会拿旧数据盖掉新数据 —— 必须给“仅切换”出路。
   if (!info.empty) {
-    if (confirm(`目标目录已有方寸数据（${info.taskCount} 个任务文件）。\n\n【确定】= 仅切换指向（推荐，两边数据都已各自保留，不复制不覆盖）\n【取消】= 返回，改用下方“覆盖式迁入”流程`)) {
+    if (await askConfirm(`目标目录已有方寸数据（${info.taskCount} 个任务文件）。\n\n【确定】= 仅切换指向（推荐，两边数据都已各自保留，不复制不覆盖）\n【取消】= 返回，改用下方“覆盖式迁入”流程`)) {
       try {
         const sr = await window.tegula.setDataDir(info.dir)
         if (!sr.ok) { showToast('切换失败：' + sr.error, 'error'); return }
@@ -3781,7 +3786,7 @@ function toggleArchiveSelectAll(): void {
 
 async function executeBatchArchive() {  const ids = [...selectedBatch.value]
   if (ids.length === 0) return
-  if (!confirm(`批量归档 ${ids.length} 个任务？`)) return
+  if (!await askConfirm(`批量归档 ${ids.length} 个任务？`)) return
   const result = await window.tegula.batchArchive(ids)
   if (result.fails.length === 0) {
     showToast(`已归档 ${result.ok} 个任务`, 'success')
@@ -3797,7 +3802,7 @@ async function executeBatchArchive() {  const ids = [...selectedBatch.value]
 async function executeBatchDelete() {
   const ids = [...selectedBatch.value]
   if (ids.length === 0) return
-  if (!confirm(`批量删除 ${ids.length} 个任务？\n\n会移进回收站（task-data/.trash），需要时能还原。`)) return
+  if (!await askConfirm(`批量删除 ${ids.length} 个任务？\n\n会移进回收站（task-data/.trash），需要时能还原。`)) return
   const result = await window.tegula.batchDelete(ids)
   if (result.fails.length === 0) {
     showToast(`已删除 ${result.ok} 个任务`, 'success')
@@ -3919,8 +3924,8 @@ function taskEditDirty(): boolean {
 }
 
 /** 关闭任务编辑器：**改过**才问（遮罩按下 @mousedown.self 也走这里）。 */
-function closeTaskEditor() {
-  if (taskEditDirty() && !confirm('编辑内容尚未保存，确定关闭并丢弃吗？')) return
+async function closeTaskEditor() {
+  if (taskEditDirty() && !await askConfirm('编辑内容尚未保存，确定关闭并丢弃吗？')) return
   editTask_.value = null
   taskEditSnap = null
 }
@@ -3931,20 +3936,20 @@ const projGuard = makeDirtyGuard()
 const appGuard = makeDirtyGuard()
 // todoGuard 已随待办编辑弹窗搬进 composables/useTodos.ts（2026-10-23）
 
-function closePolicyEditor() {
-  if (policyGuard.dirty(policyEdit_.value) && !confirm('方针卡尚未保存，确定关闭并丢弃吗？')) return
+async function closePolicyEditor() {
+  if (policyGuard.dirty(policyEdit_.value) && !await askConfirm('方针卡尚未保存，确定关闭并丢弃吗？')) return
   policyEdit_.value = null
   policyGuard.clear()
 }
 
-function closeProjForm() {
-  if (projGuard.dirty(projForm.value) && !confirm('项目信息尚未保存，确定关闭并丢弃吗？')) return
+async function closeProjForm() {
+  if (projGuard.dirty(projForm.value) && !await askConfirm('项目信息尚未保存，确定关闭并丢弃吗？')) return
   projForm.value = null
   projGuard.clear()
 }
 
-function closeAppEditor() {
-  if (appGuard.dirty(editApp_.value) && !confirm('应用信息尚未保存，确定关闭并丢弃吗？')) return
+async function closeAppEditor() {
+  if (appGuard.dirty(editApp_.value) && !await askConfirm('应用信息尚未保存，确定关闭并丢弃吗？')) return
   editApp_.value = null
   appGuard.clear()
 }
@@ -4129,7 +4134,7 @@ async function restoreTaskVersionItem(v: any): Promise<void> {
   if (!e?.id || !v?.file) return
   const when = v.at ? formatDateTime(v.at) : '这个版本'
   const dirtyTip = taskEditDirty() ? '\n\n⚠ 表单里还没保存的改动会被这一版覆盖。' : ''
-  if (!confirm(`恢复到“${v.title || '(无标题)'}”（${when}）？\n\n卡片字段与正文都会回到那一版。\n当前版本会先自动备份，撤错了可以再恢复回来。${dirtyTip}`)) return
+  if (!await askConfirm(`恢复到“${v.title || '(无标题)'}”（${when}）？\n\n卡片字段与正文都会回到那一版。\n当前版本会先自动备份，撤错了可以再恢复回来。${dirtyTip}`)) return
   try {
     const r: any = await window.tegula.tasksRestoreVersion(e.id, v.file)
     if (!r?.ok) { showToast(`恢复失败：${r?.error || '未知原因'}`, 'error'); return }
@@ -4146,7 +4151,7 @@ async function restoreTaskVersionItem(v: any): Promise<void> {
 }
 
 async function deleteTask(id: string) {
-  if (!confirm('确定删除此任务？\n会移入 task-data/.trash，可人工找回。')) return
+  if (!await askConfirm('确定删除此任务？\n会移入 task-data/.trash，可人工找回。')) return
   // 主进程这次可能抛异常（历史上：目标同名文件已存在于 .trash → renameSync 抛 →
   // 这里没有 try/catch → 按钮点了完全没反应，用户 2026-09-25 第 5 条）。
   // 任何失败都必须变成看得见的一句话 + 日志留痕。
@@ -4192,7 +4197,7 @@ async function deleteTask(id: string) {
 async function signAndApplySmap(t: Task): Promise<void> {
   if (!t?.id) return
   const wasDone = t.status === '完成'
-  const ok = confirm(wasDone
+  const ok = await askConfirm(wasDone
     ? `把这张卡里的结构地图写入「${t.project || '项目'}」方针卡？\n\n写前自动备份，写后读回校验；只替换「## 结构地图」一节。`
     : `签字并应用结构地图？\n\n这会先把这张卡标为「完成」（= 你的签字），再把地图写入「${t.project || '项目'}」方针卡；写前备份，写后读回校验。`)
   if (!ok) return
@@ -4214,7 +4219,7 @@ async function signAndApplySmap(t: Task): Promise<void> {
   await loadAll()
 }
 
-async function archiveTask(t: Task) {  if (!confirm(`确认归档“${t.title}”？\n归档后任务将进入归档视图，此操作不可自动逆转。`)) return
+async function archiveTask(t: Task) {  if (!await askConfirm(`确认归档“${t.title}”？\n归档后任务将进入归档视图，此操作不可自动逆转。`)) return
   const snap = snapOfTask(t.id)
   const result = await window.tegula.archiveTask(t.id)
   if (result.ok) {
@@ -4244,7 +4249,7 @@ async function forceCloseTask(t: Task, status: '完成' | '驳回') {
   // ⚠ 2026-10-25：原文案写“留痕于结果记录”——**这是假话**。本函数只调 moveStatus，
   // 结果记录一个字都不写（只有活动日志会记一条状态变更）。用户看不到结论栏有任何东西。
   // 现在如实说清：直达 = 不写结论；要留结论请走上面的“审批裁决 / 验收裁决”。
-  if (!confirm(`确认将“${t.title}”直接${word}？\n\n这是跳过裁决的直接改状态：不写结论、不填理由。\n要留下理由与依据，请用“审批裁决 / 验收裁决”。`)) return
+  if (!await askConfirm(`确认将“${t.title}”直接${word}？\n\n这是跳过裁决的直接改状态：不写结论、不填理由。\n要留下理由与依据，请用“审批裁决 / 验收裁决”。`)) return
   const snap = snapOfTask(t.id)
   const result = await window.tegula.moveStatus(t.id, status)
   if (result.ok) {
@@ -4268,7 +4273,7 @@ async function forceCloseTask(t: Task, status: '完成' | '驳回') {
 
 async function restoreTask(t: Task) {
   const wasRejected = t.status === '驳回' || !!String((t as any).reject_reason || (t as any).reject_at || '').trim()
-  if (!confirm(`确认还原“${t.title}”？\n任务将回到“待办”状态；若已归档，会一并移回活跃区。`)) return
+  if (!await askConfirm(`确认还原“${t.title}”？\n任务将回到“待办”状态；若已归档，会一并移回活跃区。`)) return
   const snap = snapOfTask(t.id)
   const result = await window.tegula.unarchiveTask(t.id)
   if (result.ok) {
@@ -5759,7 +5764,7 @@ function deleteTaskById(t: Task) {
 }
 
 async function copyTaskClick(id: string) {
-  if (!confirm('复制此任务？')) return
+  if (!await askConfirm('复制此任务？')) return
   const result = await window.tegula.copyTask(id)
   if (result.ok) {
     showToast('已复制', 'success')
@@ -8559,7 +8564,7 @@ function askRemoveApp(app: any): void {
 }
 
 async function removeApp(id: string, name?: string) {
-  if (!confirm(`删掉“${name || id}”这条登记？\n\n只删登记，磁盘上的应用文件不受影响。`)) return
+  if (!await askConfirm(`删掉“${name || id}”这条登记？\n\n只删登记，磁盘上的应用文件不受影响。`)) return
   await window.tegula.launchpadRemoveApp(id)
   editApp_.value = null
   showToast(`已删除登记：${name || id}`, 'success')
@@ -9178,7 +9183,7 @@ async function showAppLogFromSettings(): Promise<void> {
  */
 async function purgeLogs(days: number): Promise<void> {
   const what = days > 0 ? `${days} 天前的日志文件` : '全部日志（当天那份会被清空）'
-  if (!confirm(`清理${what}？\n\n只删方寸自己的运行日志，不动任务、备份和任何数据文件。`)) return
+  if (!await askConfirm(`清理${what}？\n\n只删方寸自己的运行日志，不动任务、备份和任何数据文件。`)) return
   try {
     const r: any = await window.tegula.applogPurge?.(days)
     if (r && r.ok) {

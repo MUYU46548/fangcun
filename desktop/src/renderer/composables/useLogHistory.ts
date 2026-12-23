@@ -6,6 +6,7 @@
  *
  * 依赖由调用方传入（logEdit_ / toast / 判脏 / 快照 / 刷新），不复制状态。
  */
+import { askConfirm } from '../appConfirm'
 import { ref, type Ref } from 'vue'
 import { formatDateTime } from '../../shared/time'
 
@@ -78,7 +79,7 @@ export function useLogHistory(deps: Deps) {
     if (!e?.id || !v?.file) return
     const when = v.at ? formatDateTime(v.at) : '这个版本'
     const dirtyTip = logEditDirty() ? '\n\n⚠ 表单里还没保存的改动会被这一版覆盖。' : ''
-    if (!confirm(`恢复到“${v.title || '(无标题)'}”（${when}）？\n\n标题 / 正文 / 下一步 / 状态都会回到那一版。\n当前版本会先自动备份，撤错了可以再恢复回来。${dirtyTip}`)) return
+    if (!await askConfirm(`恢复到“${v.title || '(无标题)'}”（${when}）？\n\n标题 / 正文 / 下一步 / 状态都会回到那一版。\n当前版本会先自动备份，撤错了可以再恢复回来。${dirtyTip}`)) return
     try {
       const r: any = await window.tegula.logsRestoreVersion(e.id, v.file)
       if (!r?.ok) { showToast(`恢复失败：${r?.error || '未知原因'}`, 'error'); return }

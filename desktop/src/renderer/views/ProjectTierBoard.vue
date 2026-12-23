@@ -93,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import { askConfirm } from '../appConfirm'
 import Button from '../components/ui/Button.vue'
 import { computed, onMounted, ref } from 'vue'
 // ⚠ 过桥必须给裸对象：`tiers.value` 是 Vue 响应式代理，contextBridge 走结构化克隆会抛
@@ -218,8 +219,8 @@ function addTier(): void {
   void save()
 }
 
-function removeTier(t: Tier): void {
-  if (!confirm(`删掉“${t.label}”这一档？\n\n档里的 ${t.items.length} 个项目会回到下面“未分档”，不会被删掉。`)) return
+async function removeTier(t: Tier): void {
+  if (!await askConfirm(`删掉“${t.label}”这一档？\n\n档里的 ${t.items.length} 个项目会回到下面“未分档”，不会被删掉。`)) return
   tiers.value = tiers.value.filter((x) => x.id !== t.id)
   void save()
 }

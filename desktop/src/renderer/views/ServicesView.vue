@@ -101,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+import { askConfirm } from '../appConfirm'
 import { onMounted, ref } from 'vue'
 
 interface ServiceRowUi {
@@ -169,7 +170,7 @@ async function loadServices(): Promise<void> {
    它是"启动一个启动台应用"的实现本体，e2e-ports 仍在测；只是不再有界面/IPC 入口。 */
 
 async function removeService(s: ServiceRowUi): Promise<void> {
-  if (!confirm(`取消登记“${s.name}”:${s.port}？\n\n只从手填清单里删掉这一条，不会动任何进程，也不会关掉正在跑的服务。`)) return
+  if (!await askConfirm(`取消登记“${s.name}”:${s.port}？\n\n只从手填清单里删掉这一条，不会动任何进程，也不会关掉正在跑的服务。`)) return
   const r: any = await window.tegula.servicesRemove(s.port)
   if (r && r.ok) { props.toast(`已取消登记 :${s.port}`, 'success'); await loadServices() }
   else props.toast(`取消失败：${(r && r.error) || '未知原因'}`, 'error')

@@ -22,6 +22,7 @@
   ⚠ 零网络：只走 window.tegula 上的 rice 系列通道（本地文件 IPC）。
 -->
 <script setup lang="ts">
+import { askConfirm } from '../appConfirm'
 import Button from '../components/ui/Button.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
@@ -310,7 +311,7 @@ function today() {
 
 /** 拍板是**用户动作**：页面按钮 = 用户点，agent 不代拍 */
 async function decide(it: RiceItem, cut: boolean) {
-  if (cut && !confirm(`把“${it.title}”记为“砍掉”？\n会在 decisions.md 记一张“已撤销”的决策卡，池里留痕不删。`)) return
+  if (cut && !await askConfirm(`把“${it.title}”记为“砍掉”？\n会在 decisions.md 记一张“已撤销”的决策卡，池里留痕不删。`)) return
   const status = cut ? '已撤销' : '有效'
   const r: any = await (window as any).tegula.riceDecide(
     toPlain([{ eid: it.eid, 状态: status }]),

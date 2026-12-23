@@ -13,6 +13,7 @@
  * ⚠ 依赖注入而不是把 pvView / pvCurrent 的声明搬进来：它们属于“项目页”本身
  *   （主从摆法 / 项目卡都用），在途一屏只是其中一种摆法。搬进来会让项目页反过来依赖这一屏。
  */
+import { askConfirm } from '../appConfirm'
 import { computed, ref, watch, type Ref } from 'vue'
 import { toPlain } from '../../shared/plain'
 import { readUiPref, saveUiPref } from '../prefs'
@@ -365,7 +366,7 @@ export function useTripBoard(deps: Deps) {
       + `写什么：一份空白契约（六个小节 + 五条通用条款）—— 里面的内容由你或 AI 之后填\n`
       + `安全：这个文件已经存在的话，方寸会直接拒绝，不会覆盖\n\n`
       + `确认创建吗？`
-    if (!confirm(msg)) return
+    if (!await askConfirm(msg)) return
     try {
       const res: any = await (window as any).tegula.tripInitContract(row.id)
       if (!res?.ok) { showToast('创建失败：' + (res?.error || '未知错误'), 'error'); return }

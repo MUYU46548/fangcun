@@ -9,6 +9,7 @@
  *
  * 仍在 App 的：日志编辑/互转。依赖由调用方传入，不复制状态。
  */
+import { askConfirm } from '../appConfirm'
 import type { Ref } from 'vue'
 import { classifyLogImport, classifySummary, type ImportItem } from '../logdedupe'
 
@@ -62,7 +63,7 @@ export function useLogImport(deps: Deps) {
       if (cls.dupTitle.length) lines.push(`同名：${sample(cls.dupTitle)}`)
       if (cls.dupContent.length) lines.push(`内容相同（只是改了名）：${sample(cls.dupContent)}`)
       if (cls.dupInBatch.length) lines.push(`同一批里重复：${sample(cls.dupInBatch)}`)
-      if (!confirm(`检测到 ${skipped} 个重复文件（按“文件名 + 正文内容指纹”判定）：\n${lines.join('\n')}\n\n重复的跳过，继续导入其余 ${cls.fresh.length} 个？`)) {
+      if (!await askConfirm(`检测到 ${skipped} 个重复文件（按“文件名 + 正文内容指纹”判定）：\n${lines.join('\n')}\n\n重复的跳过，继续导入其余 ${cls.fresh.length} 个？`)) {
         showToast('已取消导入', 'info')
         return 0
       }
