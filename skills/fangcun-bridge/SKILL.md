@@ -132,8 +132,8 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `decision_list` | READ-ONLY. |
 | `decision_propose` | PROPOSE a decision (决策卡). |
 | `project_charter` | READ-ONLY. |
-| `spec_get` | READ-ONLY. 项目硬规范（Spec，task-data/规范/<项目>.md）：版本 + S-xx 硬规范 + OUT-xx 明确不做 + 待拍板提议。用户专属，AI 不得直接改。 |
-| `spec_propose` | PROPOSE only: 提 Spec 变更提议（写待拍板提议，不改规范正文）；用户采纳后才生效。 |
+| `spec_get` | READ-ONLY. 项目技术规范（Spec，在项目仓库立项契约.md 的 `## 技术规范（Spec）` 节；旧 task-data/规范 仅兼容读）：版本 + S-xx 硬规范 + OUT-xx 明确不做 + 待拍板提议。用户专属，AI 不得直接改。 |
+| `spec_propose` | PROPOSE only: 提 Spec 变更提议（写待拍板提议，不改立项契约/规范正文）；用户采纳后才生效。 |
 | `memory_search` | READ-ONLY. |
 | `memory_read` | READ-ONLY. |
 | `memory_core` | READ-ONLY. |

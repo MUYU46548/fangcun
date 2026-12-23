@@ -79,6 +79,34 @@
         <div v-if="specMsg" class="po-note" data-planning-spec-msg>{{ specMsg }}</div>
       </Card>
 
+      <!-- 立项契约 + 项目方针（2026-12-23：不再孤例，规划页直接可读、可打开；Spec 已并回立项契约） -->
+      <div class="po-grid" data-planning-organ-context-docs>
+        <Card class="po-card" data-planning-organ-contract>
+          <div class="po-card-h">立项契约 <span class="po-muted">{{ data.contract.exists ? '项目宪法 · 技术规范在其里' : '还没有立项契约' }}</span></div>
+          <template v-if="data.contract.exists">
+            <div v-if="data.contract.endState" class="po-note">终态：{{ data.contract.endState }}</div>
+            <div v-if="data.contract.notWant" class="po-note">不要什么：{{ data.contract.notWant }}</div>
+            <div v-if="data.contract.choice" class="po-note">选型定死：{{ data.contract.choice }}</div>
+            <div class="po-actions">
+              <Button size="tool" variant="outline" @click="emit('open-file', data.contract.path)">打开立项契约</Button>
+            </div>
+          </template>
+          <div v-else class="po-note">这个项目还没有立项契约（repo 里没有立项契约.md）—— 技术规范会先落在旧规范文件，等有契约后再迁入。</div>
+        </Card>
+        <Card class="po-card" data-planning-organ-policy>
+          <div class="po-card-h">项目方针 <span class="po-muted">{{ data.policy.exists ? data.policy.relPath : '还没有方针卡' }}</span></div>
+          <template v-if="data.policy.exists">
+            <div v-if="data.policy.mission" class="po-note">使命：{{ data.policy.mission }}</div>
+            <div v-if="data.policy.goal" class="po-note">目标：{{ data.policy.goal }}</div>
+            <div v-if="data.policy.boundary" class="po-note">边界：{{ data.policy.boundary }}</div>
+            <div class="po-actions">
+              <Button size="tool" variant="outline" @click="emit('open-file', data.policy.path)">打开项目方针</Button>
+            </div>
+          </template>
+          <div v-else class="po-note">这个项目还没有方针卡 —— 规划对话里说的使命/目标/边界要落到方针卡才算长期约束。</div>
+        </Card>
+      </div>
+
       <!-- 判定器：只留候选 / 怎么验 + 7 天收敛（不加“该砍 / 净减”） -->
       <Card class="po-card" data-planning-organ-judge>
         <div class="po-card-h">判定器 <span class="po-muted">不调模型 · 候选 / 怎么验</span></div>
@@ -290,6 +318,24 @@ interface OrganData {
     green: number
     items: { id: string; title: string; state: string; date: string; source: string }[]
   }
+  contract: {
+    exists: boolean
+    path: string
+    repo: string
+    endState: string
+    acceptLine: string
+    notWant: string
+    choice: string
+  }
+  policy: {
+    exists: boolean
+    path: string
+    relPath: string
+    mission: string
+    goal: string
+    scenario: string
+    boundary: string
+  }
   spec: {
     exists: boolean
     ok: boolean
@@ -297,6 +343,7 @@ interface OrganData {
     updated: string
     path: string
     relPath: string
+    source?: string
     entries: { id: string; text: string }[]
     outOfScope: { id: string; text: string }[]
     proposals: {
@@ -336,16 +383,16 @@ const evidence = reactive<Record<string, string>>({})
 
 const pendingProposals = computed(() => (data.value?.spec?.proposals || []).filter((p) => p.status === 'pending'))
 
-function specSkeleton(pid: string): string {
+function specSkeleton(_pid: string): string {
   const d = new Date().toISOString().slice(0, 10)
   return [
-    `# 项目规范 · ${pid}`, '',
+    '## 技术规范（Spec）', '',
     '> 版本: v1', `> 更新: ${d}`,
-    '> 只有用户能修改本文件；AI 只能提议（spec_propose），由用户在规划页采纳或驳回。', '',
-    '## 硬规范',
+    '> 只有用户能修改本节；AI 只能提议（spec_propose），由用户在规划页采纳或驳回。', '',
+    '### 硬规范',
     '- S-01: （写清这个项目必须遵守的硬边界：目标边界 / 必须用的技术 / 不可违背的约束）',
     '- S-02: （继续写第二条；每条一个编号，任务卡与验收按编号引用）', '',
-    '## 明确不做',
+    '### 明确不做',
     '- OUT-01: （写清范围外与禁止事项：AI 不得自行添加的功能 / 依赖 / 架构）', '',
   ].join('\n')
 }

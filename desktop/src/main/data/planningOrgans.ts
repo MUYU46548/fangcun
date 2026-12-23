@@ -15,6 +15,8 @@ import { readResourceCalendar } from './resourceCalendar'
 import { readAcceptance, type AcceptanceEntry } from './acceptance'
 import { readProjectConfig } from './projectTemplates'
 import { specSummary, type SpecDoc, type SpecProposal } from './spec'
+import { getPolicy, policyPath } from '../services/policies'
+import { readContractFile, repoOfProject } from '../services/tripBoard'
 import {
   computePlanJudge, computeConvergence, extractPlanCriteria,
   type PlanJudgeCard, type PlanJudgeResult, type ConvergenceResult,
@@ -259,8 +261,28 @@ export interface PlanningOrgans {
     acceptance: AcceptanceEntry | null
   }[]
   current: PlanningCurrentTask
-  /** 项目硬规范（Spec；2026-12-23）+ 待拍板提议 */
+  /** 项目技术规范（Spec，已并回立项契约；2026-12-23）+ 待拍板提议 */
   spec: Omit<SpecDoc, 'text'> & { proposals: SpecProposal[] }
+  /** 立项契约（项目宪法，只读展示；规范节在 spec 里） */
+  contract: {
+    exists: boolean
+    path: string
+    repo: string
+    endState: string
+    acceptLine: string
+    notWant: string
+    choice: string
+  }
+  /** 项目方针（只读展示） */
+  policy: {
+    exists: boolean
+    path: string
+    relPath: string
+    mission: string
+    goal: string
+    scenario: string
+    boundary: string
+  }
   decisions: {
     total: number
     green: number
@@ -292,7 +314,9 @@ export function getPlanningOrgans(rawProject: string): PlanningOrgans {
     projectConfig: { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] },
     awaitingCards: [],
     current: { exists: false, id: '', title: '', status: '', updated: '' },
-    spec: { exists: false, ok: false, project, relPath: '', path: '', version: 0, updated: '', entries: [], outOfScope: [], proposals: [] },
+    spec: { exists: false, ok: false, project, relPath: '', path: '', source: 'none', version: 0, updated: '', entries: [], outOfScope: [], proposals: [] },
+    contract: { exists: false, path: '', repo: '', endState: '', acceptLine: '', notWant: '', choice: '' },
+    policy: { exists: false, path: '', relPath: '', mission: '', goal: '', scenario: '', boundary: '' },
     decisions: { total: 0, green: 0, items: [] },
   }
   if (!project) return empty
@@ -368,6 +392,31 @@ export function getPlanningOrgans(rawProject: string): PlanningOrgans {
       awaitingCards: awaiting,
       current: cur,
       spec: specSummary(project),
+      contract: (() => {
+        const repo = repoOfProject(project)
+        const c = readContractFile(repo)
+        return {
+          exists: !!c.exists, path: repo ? path.join(repo, '立项契约.md') : '', repo,
+          endState: String(c.endState || '').slice(0, 260),
+          acceptLine: String(c.acceptLine || '').slice(0, 260),
+          notWant: String(c.notWant || '').slice(0, 260),
+          choice: String(c.choice || '').slice(0, 260),
+        }
+      })(),
+      policy: (() => {
+        const p = getPolicy(project)
+        let file = ''
+        try { file = policyPath(project) } catch { file = '' }
+        return {
+          exists: !!p,
+          path: file,
+          relPath: `policies/${project}.md`,
+          mission: String(p?.mission || '').slice(0, 180),
+          goal: String(p?.goal || '').slice(0, 180),
+          scenario: String(p?.scenario || '').slice(0, 180),
+          boundary: String(p?.boundary || '').slice(0, 260),
+        }
+      })(),
       decisions: {
         total: items.length,
         green: items.filter((d) => d.state === 'green').length,

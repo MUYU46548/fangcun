@@ -28,18 +28,24 @@ function check(name, cond, detail = '') {
 
 const TMP = mkTmp('fc-spec-layer-')
 const DATA = path.join(TMP, 'data')
+const REPO_DIR = path.join(TMP, 'repo')
 process.env.FC_TEST_USERDATA = path.join(TMP, 'userdata')
 fs.mkdirSync(path.join(DATA, 'task-data'), { recursive: true })
+fs.mkdirSync(REPO_DIR, { recursive: true })
 fs.mkdirSync(path.join(DATA, 'policies'), { recursive: true })
 fs.mkdirSync(process.env.FC_TEST_USERDATA, { recursive: true })
 fs.writeFileSync(path.join(DATA, 'registry.yaml'), [
   'projects:',
   '  - id: spec-demo',
   '    name: 规范夹具',
+  `    repo: ${JSON.stringify(REPO_DIR)}`,
+  '  - id: spec-legacy',
+  '    name: 无契约旧项目',
   '    repo: ""',
   '',
 ].join('\n'), 'utf-8')
 
+fs.writeFileSync(path.join(REPO_DIR, '立项契约.md'), ['# 立项契约 · 规范夹具', '', '## ① 终态形态', '', '本地工具', '', '## REV 修订记录', '', '| REV | 日期 | 变更 | 依据 |', '|---|---|---|---|', '| REV-001 | 2026-12-01 | 初始 | 用户 |', ''].join('\n'), 'utf-8')
 const data = require(path.join(DIST, 'main', 'data', 'index.js'))
 data.setDataDir(DATA)
 const spec = require(path.join(DIST, 'main', 'data', 'spec.js'))
@@ -58,7 +64,7 @@ console.log('== 项目硬规范（Spec）最小闭环 ==')
   check('★ 没有 Spec：exists=false（不伪造空规范）', s0.exists === false && s0.ok === false)
   const block0 = spec.renderSpecForDispatch('spec-demo')
   check('★★ 没有 Spec 的派单块明确警告“不要自行新增功能/依赖/架构”',
-    /还没有生效的硬规范/.test(block0) && /不要自行新增功能/.test(block0))
+    /还没有生效的技术规范/.test(block0) && /不要自行新增功能/.test(block0))
 }
 
 // ② 保存校验
@@ -79,8 +85,9 @@ console.log('== 项目硬规范（Spec）最小闭环 ==')
     '- OUT-01: 不做云同步', '',
   ].join('\n')
   const ok = spec.saveSpecText('spec-demo', good)
-  check('★★ 用户保存合法规范 → 写盘成功 v1 + 解析出条目',
-    ok.ok === true && ok.spec && ok.spec.version === 1
+  check('★★ 用户保存合法规范 → 写回立项契约 + REV + 解析出条目',
+    ok.ok === true && ok.spec && ok.spec.version === 1 && ok.spec.source === 'contract'
+      && /立项契约\.md/.test(ok.spec.relPath) && /REV-002/.test(fs.readFileSync(path.join(REPO_DIR, '立项契约.md'), 'utf-8'))
       && ok.spec.entries.length === 2 && ok.spec.entries[0].id === 'S-01'
       && ok.spec.outOfScope.length === 1 && ok.spec.outOfScope[0].id === 'OUT-01',
     JSON.stringify(ok))
@@ -100,7 +107,8 @@ console.log('== 项目硬规范（Spec）最小闭环 ==')
   const g0 = parseTool(tools.handleMCPToolCall('spec_get', { project: 'spec-demo' }))
   check('★★ MCP spec_get 读到规范与版本', g0.ok !== false && g0.exists === true && g0.version === 1 && g0.entries.length === 2,
     JSON.stringify(g0).slice(0, 200))
-  const before = fs.readFileSync(spec.specFile('spec-demo'), 'utf-8')
+  const contractPath = path.join(REPO_DIR, '立项契约.md')
+  const before = fs.readFileSync(contractPath, 'utf-8')
 
   const pr = parseTool(tools.handleMCPToolCall('spec_propose', {
     project: 'spec-demo', title: '加一个 Redis 缓存', reason: '任务卡 task-x 需要',
@@ -108,7 +116,7 @@ console.log('== 项目硬规范（Spec）最小闭环 ==')
   }))
   check('★★ spec_propose 写提议成功且返回待拍板提示',
     pr.ok === true && pr.proposal && pr.proposal.id && /未改动规范正文/.test(pr.note || ''), JSON.stringify(pr).slice(0, 200))
-  const afterProp = fs.readFileSync(spec.specFile('spec-demo'), 'utf-8')
+  const afterProp = fs.readFileSync(contractPath, 'utf-8')
   check('★★★ AI 提议后规范正文逐字节未变（AI 改不了 Spec）', before === afterProp)
   const pending = spec.listSpecProposals('spec-demo').filter((x) => x.status === 'pending')
   check('★ 提议进入待拍板列表', pending.length === 1 && pending[0].title === '加一个 Redis 缓存')
@@ -116,7 +124,7 @@ console.log('== 项目硬规范（Spec）最小闭环 ==')
   const rej = spec.decideSpecProposal('spec-demo', pr.proposal.id, false)
   check('★ 驳回提议：状态 rejected，规范正文不变',
     rej.ok === true && rej.proposal.status === 'rejected'
-      && fs.readFileSync(spec.specFile('spec-demo'), 'utf-8') === before)
+      && fs.readFileSync(contractPath, 'utf-8') === before)
 
   const pr2 = parseTool(tools.handleMCPToolCall('spec_propose', {
     project: 'spec-demo', title: '再加一条', reason: '测试',

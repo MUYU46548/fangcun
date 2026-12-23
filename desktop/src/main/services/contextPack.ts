@@ -881,6 +881,33 @@ function buildPlanChatPack(pid: string, reg: any): ContextPack {
     + '`fangcun_tasks` / `fangcun_logs` / `fangcun_qn_list`，并读 task-data 下的文件。')
   out.push('> 下面只带最近执行日志的 id（正文用 `fangcun_log` 读）。')
   out.push('')
+  // 2026-12-23（用户：立项契约/项目方针太孤例，规划系统要联动）：规划对话首包带两者的摘要 + 路径。
+  const repo = repoOfProject(pid)
+  const contract = readContractFile(repo)
+  out.push('## 立项契约（用户所有 · 只读；Spec 在其 `## 技术规范（Spec）` 节，用 spec_get 读）')
+  if (contract.exists) {
+    out.push(`- 路径：\`${repo ? `${repo}/立项契约.md` : '立项契约.md'}\``)
+    if (contract.endState) out.push(`- 终态：${contract.endState.slice(0, 100)}`)
+    if (contract.acceptLine) out.push(`- 验收线：${contract.acceptLine.slice(0, 100)}`)
+    if (contract.notWant) out.push(`- 不要什么：${contract.notWant.slice(0, 100)}`)
+    if (contract.choice) out.push(`- 选型定死：${contract.choice.slice(0, 100)}`)
+  } else {
+    out.push(`- （这个项目还没有立项契约${repo ? `：${repo}` : '（也没登记工作目录）'}）`)
+    missing.push('立项契约')
+  }
+  out.push('')
+  out.push('## 项目方针（只读）')
+  const pol = getPolicy(pid)
+  if (pol) {
+    out.push(`- 路径：\`policies/${pid}.md\``)
+    if (pol.mission) out.push(`- 使命：${String(pol.mission).slice(0, 90)}`)
+    if (pol.goal) out.push(`- 目标：${String(pol.goal).slice(0, 90)}`)
+    if (pol.boundary) out.push(`- 边界：${String(pol.boundary).slice(0, 110)}`)
+  } else {
+    out.push('- （这个项目还没有方针卡）')
+    missing.push('方针')
+  }
+  out.push('')
   let recent: any[] = []
   try {
     recent = logs.listLogs({ project: pid })

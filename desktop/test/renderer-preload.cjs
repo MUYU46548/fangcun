@@ -4889,7 +4889,9 @@ contextBridge.exposeInMainWorld('tegula', {
       current: demo && store.planningCurrentTask && store.planningCurrentTask.exists
         ? { exists: true, id: store.planningCurrentTask.id, title: store.planningCurrentTask.title, status: store.planningCurrentTask.status, updated: store.planningCurrentTask.updated }
         : { exists: false, id: '', title: '', status: '', updated: '' },
-      spec: store.planningSpec || { exists: false, ok: false, version: 0, updated: '', path: '', relPath: '', entries: [], outOfScope: [], proposals: [] },
+      spec: store.planningSpec || { exists: false, ok: false, source: 'none', version: 0, updated: '', path: '', relPath: '', entries: [], outOfScope: [], proposals: [] },
+      contract: store.planningContract || { exists: false, path: '', repo: '', endState: '', acceptLine: '', notWant: '', choice: '' },
+      policy: store.planningPolicy || { exists: false, path: '', relPath: '', mission: '', goal: '', scenario: '', boundary: '' },
       decisions: {
         total: demo ? 2 : (pid === 'demo2' ? 1 : 0),
         green: demo ? 1 : (pid === 'demo2' ? 1 : 0),
@@ -4905,8 +4907,8 @@ contextBridge.exposeInMainWorld('tegula', {
   // 项目硬规范（Spec；2026-12-23）：假后端桩 —— 默认没有规范，测试按需注入 store.planningSpec
   specRead: (project) => {
     rec('specRead', [project])
-    const s = store.planningSpec || { exists: false, ok: false, version: 0, updated: '', path: '', relPath: '', entries: [], outOfScope: [], proposals: [] }
-    return Promise.resolve({ ...s, text: store.planningSpecText || (s.exists ? '# 项目规范\n' : '') })
+    const s = store.planningSpec || { exists: false, ok: false, source: 'none', version: 0, updated: '', path: '', relPath: '', entries: [], outOfScope: [], proposals: [] }
+    return Promise.resolve({ ...s, text: store.planningSpecText || (s.exists ? '## 技术规范（Spec）\n' : '') })
   },
   specSave: (project, text) => { rec('specSave', [project, text]); return Promise.resolve({ ok: true, spec: { exists: true, ok: true, version: 1 } }) },
   specAcceptProposal: (project, id) => { rec('specAcceptProposal', [project, id]); return Promise.resolve({ ok: true }) },
