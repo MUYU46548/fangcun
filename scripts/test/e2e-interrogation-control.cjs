@@ -48,6 +48,27 @@ function body(extraResult = '', acceptance = '- cmd: node -e "process.exit(0)"')
 const plan = CTRL.extractEvidencePlan(body())
 check('★★ 提取到 file: 证据口', plan.evidenceKeys.includes('file:desktop/src/main/mcp/tools.ts'), JSON.stringify(plan))
 check('★★ 提取到验收线 cmd: 判据', plan.criteria.some((x) => lower(x).startsWith('cmd:')), JSON.stringify(plan))
+
+// 2026-12-23 卡 406a2ff8：证据键遇到中文括号 / 反引号 / 引号必须截断，不能吞掉后面整句
+{
+  const punctBody = [
+    '## 结果记录',
+    '- evidence file:README.md）触发方寸主进程按新基准重开回合并直接',
+    '- card:拷问闸自锁…939f2069` 被连读（反引号紧跟在 key 后）',
+    '- 参考 quote:原文“引号里的内容”结束',
+  ].join('\n')
+  const pp = CTRL.extractEvidencePlan(punctBody)
+  const keys = pp.evidenceKeys
+  check('★★ file:README.md）… 截成干净 key（不带中文右括号及后文）',
+    keys.includes('file:README.md') && !keys.some((k) => k.includes('）') || k.includes('触发方寸')),
+    JSON.stringify(keys))
+  check('★★ card:<id>` 反引号前截断',
+    keys.includes('card:拷问闸自锁…939f2069') && !keys.some((k) => k.includes('`')),
+    JSON.stringify(keys))
+  check('★★ quote:原文“…” 中文引号前截断',
+    keys.includes('quote:原文') && !keys.some((k) => k.includes('“') || k.includes('引号里')),
+    JSON.stringify(keys))
+}
 check('★★ 不把开工拷问里的完成判据当判据跑（避免递归）',
   !plan.criteria.some((x) => x.includes('e2e-interrogation-control')), JSON.stringify(plan.criteria))
 function lower(s) { return String(s || '').toLowerCase() }

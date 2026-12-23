@@ -197,7 +197,9 @@ export function extractEvidencePlan(body: string, field?: string): Interrogation
   const text = normText(body)
   const resultText = parseResultRecord(text, field)
   const evidenceKeys: string[] = []
-  const keysRe = /\b(file|card|decision|quote|user|commit|run|criteria)\s*[:：]\s*([^\s，。；;、]+)/g
+  // 2026-12-23 卡 406a2ff8：停止符补中文/英文括号、引号、反引号 ——
+  // 否则 `file:README.md）触发…` / `card:x\`` 会把标点后的整句连进 key，产出假失败题。
+  const keysRe = /\b(file|card|decision|quote|user|commit|run|criteria)\s*[:：]\s*([^\s，。；;、（）()\[\]【】\u300c\u300d\u300e\u300f“”‘’"'\`<>]+)/g
   let km: RegExpExecArray | null
   while ((km = keysRe.exec(resultText)) !== null) {
     evidenceKeys.push(`${km[1]}:${String(km[2] || '').trim()}`)
