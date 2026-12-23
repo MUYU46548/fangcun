@@ -88,14 +88,14 @@ export const PRESETS: ViewPreset[] = [
     // 用户原话：「如果路线图真的变成规划，它值得这个位置」。
     // 位置紧跟在 `today`（推荐执行）之后 —— 两者都是"接下来干什么"，
     // 一个是今天做什么，一个是这个项目排到哪。
-    desc: '默认：12 个高频页签在外；问答 / 想法 / 阻塞 / 启动台 / 技能 / 插件 / 服务收进「更多」',
+    desc: '默认：12 个高频页签在外；想法 / 阻塞 / 启动台 / 技能 / 插件 / 服务收进“更多”',
     visible: ['active', 'todos', 'memory', 'logs', 'projects', 'today', 'roadmap', 'calendar', 'decisions', 'archive', 'trash', 'cost'],
   },
   {
     id: 'focus',
     label: '专注',
     desc: '只留干活那条线：卡 → 日志 → 项目，加一个每天第一眼看的东西。适合被任务压住的时候',
-    visible: ['active', 'logs', 'projects', 'todos', 'memory', 'blockers', 'ask'],
+    visible: ['active', 'logs', 'projects', 'todos', 'memory', 'blockers', 'ideas'],
   },
   {
     id: 'tidy',
@@ -142,7 +142,7 @@ export function defaultLayout(): ViewLayout {
  * ⚠ 与 `App.vue` 的 `views` 表同序 —— `e2e-view-layout` 有一条断言比对两边，
  *   加页签时漏改这里会当场红（而不是悄悄少一个）。
  */
-export const ALL_DEFAULT_IDS = ['active', 'ask', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects',
+export const ALL_DEFAULT_IDS = ['active', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects',
   // 2026-12-06：推荐执行插在「项目」之后（用户定：「放在项目和日历中间；第一位放看板是无懈可击的」）
   'today',
   'blockers', 'roadmap', 'calendar', 'archive',

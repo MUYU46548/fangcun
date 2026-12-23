@@ -517,6 +517,13 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
     ipcRenderer.invoke('shape:markTalking', id, sessionId),
   shapeExport: (id: string) => ipcRenderer.invoke('shape:export', id),
   shapeWorkPrompt: (id: string) => ipcRenderer.invoke('shape:workPrompt', id),
+  // 项目问答（2026-12-23）：一个问题一张卡；提问题交给后台 DSH agent
+  qaList: (project?: string) => ipcRenderer.invoke('qa:list', project),
+  qaRead: (id: string) => ipcRenderer.invoke('qa:read', id),
+  qaAsk: (project: string, question: string) => ipcRenderer.invoke('qa:ask', project, question),
+  qaRequery: (id: string) => ipcRenderer.invoke('qa:requery', id),
+  qaSeen: (id: string) => ipcRenderer.invoke('qa:seen', id),
+  qaClose: (id: string) => ipcRenderer.invoke('qa:close', id),
   /** 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。 */
   acceptanceSetVerdict: (project: string, sliceId: string, verdict: string, evidence: string) =>
     ipcRenderer.invoke('acceptance:setVerdict', project, sliceId, verdict, evidence),
@@ -561,16 +568,23 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 待办数据健康度（坏文件隔离留痕） */
   todosHealth: () => ipcRenderer.invoke('todos:health'),
 
-  // ── 想法（2026-10-22）：随手记一个念头，之后决定 做 / 搁置 / 不做 ──
-  // 只有 内容 / 记下的时间 / 四态。没有优先级、没有截止日、不归属项目。
+  // ── 想法（2026-12-23 重做）：速记 → 发起筹划 → 出稿回写 → 在方寸签收 ──
+  // 不自动立项、不建卡、不自动派活。
   ideasList: (filter?: any) => ipcRenderer.invoke('ideas:list', filter),
   ideasSummary: () => ipcRenderer.invoke('ideas:summary'),
-  ideasAdd: (text: string) => ipcRenderer.invoke('ideas:add', text),
+  ideasAdd: (text: string, opts?: any) => ipcRenderer.invoke('ideas:add', text, opts),
   ideasUpdateText: (id: string, text: string) => ipcRenderer.invoke('ideas:updateText', id, text),
-  ideasSetStatus: (id: string, status: string, note?: string) => ipcRenderer.invoke('ideas:setStatus', id, status, note),
-  /** 立项 = 真在待办里生出一条（不是只改个状态） */
-  ideasPromote: (id: string, opts?: any) => ipcRenderer.invoke('ideas:promote', id, opts),
-  ideasUnpromote: (id: string) => ipcRenderer.invoke('ideas:unpromote', id),
+  ideasSetProject: (id: string, project: string) => ipcRenderer.invoke('ideas:setProject', id, project),
+  /** 发起 / 继续筹划：创建或取回筹划记录，返回 shapeId */
+  ideasStartShape: (id: string) => ipcRenderer.invoke('ideas:startShape', id),
+  /** 记下派筹划是否发出去（成功清错误，失败留原因） */
+  ideasPlanResult: (id: string, ok: boolean, error?: string) => ipcRenderer.invoke('ideas:planResult', id, ok, error),
+  /** 在方寸签收：把筹划记录标 signed + 想法置已签收 */
+  ideasSign: (id: string) => ipcRenderer.invoke('ideas:sign', id),
+  /** 看稿：读这条想法对应的筹划记录 */
+  ideasShape: (id: string) => ipcRenderer.invoke('ideas:shape', id),
+  /** 丢弃（不是删除） */
+  ideasDiscard: (id: string) => ipcRenderer.invoke('ideas:discard', id),
   ideasDelete: (id: string) => ipcRenderer.invoke('ideas:delete', id),
   ideasRestore: (idea: any) => ipcRenderer.invoke('ideas:restore', idea),
   ideasHealth: () => ipcRenderer.invoke('ideas:health'),

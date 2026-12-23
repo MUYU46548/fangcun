@@ -296,8 +296,8 @@ export const MCP_TOOLS: MCPTool[] = [
   },
   {
     name: 'idea_add',
-    description: '记一条念头（2026-12-09）。念头的唯一必填是 text —— 一次性捕获，不打分、不分类、不建卡。'
-      + '重复内容且还在「新记」→ 不重复落盘（duplicate=true）。'
+    description: '记一条念头（2026-12-23 想法重做）。念头的唯一必填是 text —— 一次性捕获，不打分、不分类、不建卡、不自动立项。'
+      + '重复内容且还在“刚记下”→ 不重复落盘（duplicate=true）。'
       + '用途：对话里冒出来、当前不施工、但不想丢的话。要落成施工卡时另行用 create_task。',
     inputSchema: {
       type: 'object',
@@ -309,12 +309,12 @@ export const MCP_TOOLS: MCPTool[] = [
   },
   {
     name: 'idea_list',
-    description: '列出念头（只读）。按 status 筛：新记 / 已立项 / 已搁置 / 已否决。'
+    description: '列出念头（只读）。按 status 筛：刚记下 / 筹划中 / 有稿待签收 / 已签收 / 丢弃。'
       + '按记下时间倒序。返回条数 + 统计 + text 全文（念头本就短，原文不许被摘要）。',
     inputSchema: {
       type: 'object',
       properties: {
-        status: { type: 'string', enum: ['新记', '已立项', '已搁置', '已否决'], description: '可选：只看某一状态' },
+        status: { type: 'string', enum: ['刚记下', '筹划中', '有稿待签收', '已签收', '丢弃'], description: '可选：只看某一状态' },
       },
     },
   },
@@ -1609,14 +1609,14 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
       return { content: [{ type: 'text', text: JSON.stringify({
         ok: true, id: r.idea.id, status: r.idea.status,
         duplicate: r.duplicate,
-        hint: r.duplicate ? '这条已在「新记」，没重复落盘' : '已记下。要落成施工卡时用 create_task。',
+        hint: r.duplicate ? '这条已在“刚记下”，没重复落盘' : '已记下。想法是在“想法”页发起筹划，不会自动建卡。',
       }, null, 2) }] }
     }
 
     case 'idea_list': {
       // 只读口：与界面 ideas:list 同一个 service，不会出现"界面看到的和 agent 看到的不一样"。
       const status = String(args.status || '').trim()
-      const valid = ['新记', '已立项', '已搁置', '已否决']
+      const valid = ['刚记下', '筹划中', '有稿待签收', '已签收', '丢弃']
       if (status && !valid.includes(status)) {
         return { content: [{ type: 'text', text: JSON.stringify({
           ok: false, error: 'status 只能是 ' + valid.join(' / '),
@@ -1628,8 +1628,8 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
         ok: true, total: list.length, summary,
         ideas: list.map((i) => ({
           id: i.id, text: i.text, status: i.status, note: i.note,
-          createdAt: i.createdAt, decidedAt: i.decidedAt,
-          promoted: i.promoted,
+          project: i.project, shapeId: i.shapeId,
+          createdAt: i.createdAt, signedAt: i.signedAt,
         })),
       }, null, 2) }] }
     }

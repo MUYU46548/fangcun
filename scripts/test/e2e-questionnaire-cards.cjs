@@ -172,49 +172,31 @@ console.log('\n== ③ 答卷 → 任务卡：内容搬运与幂等 ==')
   check('★ 前情：作废前这卷是批准状态', !!log.approvedAt)
 }
 
-console.log('\n== ④ 想法 → 任务卡（不再是"立项即终点"）==')
+console.log('\n== ④ 想法 → 发起筹划 → 出稿待签收（2026-12-23 重做：不自动立项 / 建卡 / 派活）==')
 {
   const longText = '想法第一行是标题\n第二行是正文，里面有一句很关键的话：标签要挂在图层上随地图一起缩放。\n第三行'
+  const tasksBefore = data.loadTasks('all').length
   const add = ideas.addIdea(longText)
-  check('★ 前情：想法记下来了', add.ok === true, JSON.stringify(add))
+  check('★ 前情：想法记下来了（原文保存，状态“刚记下”）',
+    add.ok === true && add.idea.status === '刚记下' && add.idea.text === longText, JSON.stringify(add).slice(0, 160))
   const id = (add.idea && add.idea.id) || ''
 
-  const bad = ideas.promoteIdea(id, { target: 'task', project: '不存在的项目' })
-  check('★★ 反例：项目不存在 → 拒（与答卷落卡同一判据）', bad.ok === false && /registry/.test(bad.error || ''), bad.error)
+  const badProject = ideas.addIdea('标一个不存在的项目', { project: '不存在的项目' })
+  check('★★ 反例：项目不存在 → 拒（可选标项目也不能标错）',
+    badProject.ok === false && /registry/.test(badProject.error || ''), badProject.error)
 
-  const r = ideas.promoteIdea(id, { target: 'task' })
-  check('★★ 想法立项成真任务卡（promoted.kind = task）',
-    r.ok === true && !!r.taskId && r.idea.promoted && r.idea.promoted.kind === 'task',
-    JSON.stringify({ ok: r.ok, taskId: r.taskId, promoted: r.idea && r.idea.promoted, err: r.error }))
-
-  const card = data.loadTasks('all').find((t) => t.id === r.taskId)
-  check('★ 卡在 task-data 里，标签带「想法」', !!card && (card.fm.tags || []).includes('想法'),
-    JSON.stringify(card && card.fm.tags))
-  check('★★ 全文进正文（第二行那句关键话一个字都没丢 —— 此前"立项即永久丢失"）',
-    !!card && card.body.includes('标签要挂在图层上随地图一起缩放'), (card && card.body || '').slice(0, 160))
-  check('★ 正文带幂等标记 `[想法:<id>]`', !!card && card.body.includes(`[想法:${id}]`))
-  check('★ 标题只取第一行（卡 id 由标题生成，限长 60）',
-    !!card && String(card.fm.title).length <= 60 && !String(card.fm.title).includes('\n'),
-    JSON.stringify(card && card.fm.title))
-
-  const twice = ideas.promoteIdea(id, { target: 'task' })
-  check('★★ 反例：已立项的不能再立一次（不许长出第二张卡）', twice.ok === false && /已经立项/.test(twice.error || ''), twice.error)
-
-  // 改过的卡不许被"撤销立项"删掉
-  tasks.updateTask(r.taskId, { title: '[问卷] 改过的标题' })
-  const afterEdit = ideas.unpromoteIdea(id)
-  check('★★ 反例：卡被改过 → 撤销立项被拒（动过就是用户的东西）',
-    afterEdit.ok === false && /改过/.test(afterEdit.error || ''), afterEdit.error)
-
-  // 没改过的卡可以撤（删进回收站，想法退回"新记"）
-  const add2 = ideas.addIdea('第二条想法：只测撤销')
-  const p2 = ideas.promoteIdea(add2.idea.id, { target: 'task' })
-  const back = ideas.unpromoteIdea(add2.idea.id)
-  check('★ 没动过的卡 → 撤销立项成功、想法退回"新记"',
-    p2.ok && back.ok === true && back.idea.status === '新记' && back.idea.promoted === null,
-    JSON.stringify({ ok: back.ok, status: back.idea && back.idea.status }))
-  check('★ 撤销后那张卡从活跃区消失（进回收站，可还原）',
-    !data.loadTasks('active').some((t) => t.id === p2.taskId))
+  const started = ideas.startIdeaShape(id)
+  check('★★ 发起筹划 → 建筹划记录 + 想法变“筹划中”，原文带过去',
+    started.ok === true && !!started.shapeId && started.idea.status === '筹划中',
+    JSON.stringify(started).slice(0, 200))
+  check('★★ 想法不自动建卡 / 不自动立项（任务卡数一点没变）',
+    data.loadTasks('all').length === tasksBefore, String(data.loadTasks('all').length))
+  const earlySign = ideas.signIdea(id)
+  check('★★ 反例：没出稿不能签收', earlySign.ok === false && /还没出稿/.test(earlySign.error || ''), earlySign.error)
+  const discarded = ideas.discardIdea(id)
+  check('★ 丢弃 → 状态“丢弃”，原话还在（不删数据）',
+    discarded.ok === true && discarded.idea.status === '丢弃' && discarded.idea.text === longText,
+    JSON.stringify(discarded).slice(0, 160))
 }
 
 console.log('\n== ⑤ 卡完成/驳回 → 问卷侧回程（卡 task-20261107-004）==')

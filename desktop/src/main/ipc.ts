@@ -32,6 +32,7 @@ import { registerDecisionIpcHandlers } from './decision-ipc'
 import { registerQuestionnaireIpcHandlers } from './questionnaire-ipc'
 import { registerPlanningIpcHandlers } from './planning-ipc'
 import { registerShapeIpcHandlers } from './shape-ipc'
+import { registerQaIpcHandlers } from './qa-ipc'
 import { runBackup } from './backup'
 import * as launchpad from './launchpad'
 import * as policies from './services/policies'
@@ -188,6 +189,7 @@ export function registerIpcHandlers(): void {
   registerQuestionnaireIpcHandlers()
   registerPlanningIpcHandlers()
   registerShapeIpcHandlers()
+  registerQaIpcHandlers()
 
   // ── Startup self-check ────────────────────────────────────────────
   guardedHandle('selfCheck', () => {
@@ -1369,9 +1371,9 @@ export function registerIpcHandlers(): void {
     return todosService.todosHealth()
   })
 
-  // ── 想法（2026-10-22 · 念头没有家：待办/日志/任务都放不下）────────────────
-  // 刻意做得很轻：只有 内容 / 记下的时间 / 四态。没有优先级、没有截止日、不归属项目 ——
-  // 一旦有了这些它就又变成待办了（理由见 services/ideas.ts 头部）。
+  // ── 想法（2026-12-23 按用户签收的筹划重做）─────────────────────────────
+  // 一级“想法”页：速记 + 列表；状态 刚记下 / 筹划中 / 有稿待签收 / 丢弃。
+  // 发起筹划 → DSH 筹划面板；出稿自动回写；方寸签收。不自动立项、不建卡、不自动派活。
   guardedHandle('ideas:list', (_event, filter?: any) => {
     try {
       return ideasService.listIdeas(filter || undefined)
@@ -1384,13 +1386,13 @@ export function registerIpcHandlers(): void {
     try {
       return ideasService.ideasSummary()
     } catch {
-      return { 新记: 0, 已立项: 0, 已搁置: 0, 已否决: 0 }
+      return { 刚记下: 0, 筹划中: 0, 有稿待签收: 0, 已签收: 0, 丢弃: 0 }
     }
   })
 
-  guardedHandle('ideas:add', (_event, text: string) => {
+  guardedHandle('ideas:add', (_event, text: string, opts?: any) => {
     try {
-      return ideasService.addIdea(String(text ?? ''))
+      return ideasService.addIdea(String(text ?? ''), opts && typeof opts === 'object' ? opts : undefined)
     } catch (e: any) {
       return { ok: false, error: e?.message || String(e) }
     }
@@ -1404,25 +1406,49 @@ export function registerIpcHandlers(): void {
     }
   })
 
-  guardedHandle('ideas:setStatus', (_event, id: string, status: string, note?: string) => {
+  guardedHandle('ideas:setProject', (_event, id: string, project: string) => {
     try {
-      return ideasService.setIdeaStatus(String(id || ''), status as any, note)
+      return ideasService.setIdeaProject(String(id || ''), String(project || ''))
     } catch (e: any) {
       return { ok: false, error: e?.message || String(e) }
     }
   })
 
-  guardedHandle('ideas:promote', (_event, id: string, opts?: any) => {
+  guardedHandle('ideas:startShape', (_event, id: string) => {
     try {
-      return ideasService.promoteIdea(String(id || ''), opts || undefined)
+      return ideasService.startIdeaShape(String(id || ''))
     } catch (e: any) {
       return { ok: false, error: e?.message || String(e) }
     }
   })
 
-  guardedHandle('ideas:unpromote', (_event, id: string) => {
+  guardedHandle('ideas:planResult', (_event, id: string, ok: boolean, error?: string) => {
     try {
-      return ideasService.unpromoteIdea(String(id || ''))
+      return ideasService.noteIdeaPlanResult(String(id || ''), !!ok, error === undefined ? '' : String(error))
+    } catch (e: any) {
+      return { ok: false, error: e?.message || String(e) }
+    }
+  })
+
+  guardedHandle('ideas:sign', (_event, id: string) => {
+    try {
+      return ideasService.signIdea(String(id || ''))
+    } catch (e: any) {
+      return { ok: false, error: e?.message || String(e) }
+    }
+  })
+
+  guardedHandle('ideas:shape', (_event, id: string) => {
+    try {
+      return ideasService.readIdeaShape(String(id || ''))
+    } catch (e: any) {
+      return { ok: false, error: e?.message || String(e) }
+    }
+  })
+
+  guardedHandle('ideas:discard', (_event, id: string) => {
+    try {
+      return ideasService.discardIdea(String(id || ''))
     } catch (e: any) {
       return { ok: false, error: e?.message || String(e) }
     }

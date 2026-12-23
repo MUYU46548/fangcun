@@ -371,6 +371,9 @@
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openPolicyEdit(ctl.pvCurrent.id)">📋 {{ ctl.policyMap[ctl.pvCurrent.id] ? '方针' : '立方针' }}</Button>
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openStructMap()">🗺 结构地图</Button>
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openProjectTasks(ctl.pvCurrent)">📦 看任务</Button>
+              <!-- 2026-12-23：项目页“问答”入口 —— 问这个项目做到哪了 / 还差什么；
+                   后台 DSH agent 读真实产物，答案带证据贴回问题卡并标“新”。 -->
+              <Button class="oact" data-project-qa variant="ghost" size="tool" @click.stop="ctl.openProjectQa(ctl.pvCurrent)">？ 问答</Button>
               <!-- 开工简报（2026-11-16 · 治病①「没有记忆」的入口）。
                    卡 `最高优先级ai-施工的五种病…` 的验收线：跑一轮新入口，agent 必须能答对
                    「上次做到哪 / 这次先做什么 / 有哪些规矩别犯」，且 <= 8KB。
@@ -459,6 +462,8 @@
            但桌面端 0 个文件提到 competitor —— 没人知道 → 没人登记 → 永远没数据。
            这一刀把入口接上：登记过的竞品列表 + 生成采集任务单 + 显示 agent 回填结果。 -->
       <CompetitorView v-else-if="ctl.pvView === 'competitor'" />
+      <!-- ══ ⑪ 项目问答（2026-12-23 · 用户签收筹划 sh-20261222-5veoec）════════ -->
+      <ProjectQaView v-else-if="ctl.pvView === 'qa'" :ctl="ctl" />
     </main>
 </template>
 
@@ -473,6 +478,7 @@ import TripBoardView from './TripBoardView.vue'
 import PlanView from './PlanView.vue'
 import LayerProfileView from './LayerProfileView.vue'
 import CompetitorView from './CompetitorView.vue'
+import ProjectQaView from './ProjectQaView.vue'
 
 /**
  * 项目页（2026-11-03 · App.vue 拆分「视图刀」）

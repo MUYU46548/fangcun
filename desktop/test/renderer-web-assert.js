@@ -2342,53 +2342,33 @@
       clickText('看板'); await sleep(300)
     }
 
-    // ══ 想法（2026-10-22 · 暮雨：“随手记一个念头，之后决定做/不做/搁置，
-    //    现有待办、日志、任务都放不下”）══════════════════════════════════
-    // 这条功能的价值不在"能记"，而在**边界**：它不许影响待办/任务/逾期/阻塞。
-    // 所以断言分两半 —— 前半：能记、能决定；后半：点“做”之后**待办里真多了一条**
-    // （只改状态不算，那正是主进程刻意拦掉的那条假账路）。
-    check('★ “想法”页签可到达（顶栏或「更多」里；念头有地方去）', await openViewTab('想法'))
+    // ══ 想法（2026-12-23 重做 · 用户签收筹划 sh-20261222-5veoec）═════════════
+    // 记一句 → 全局列表 → 发起筹划 / 继续 / 看稿 / 丢弃 → 出稿回写 → 方寸签收。
+    // 不自动立项、不建卡、不自动派活。
+    const ideashapesBackup = window.__fcTest.shapes()
+    check('★ “想法”页签可到达（顶栏或“更多”里）', await openViewTab('想法'))
 
-    check('★★ 页面是**纵向单栏**（几何门禁：标题 / 输入区 / 待定区左边缘齐、上下依次排）', (() => {
-      // 与问答页同一个坑：`#board` 是 flex 横排，不显式 display:block 会排成三列挤在左边
+    check('★★ 页面是纵向单栏（标题 / 输入区 / 筛选行左边缘齐、上下依次排）', (() => {
       const h = $('#board.ideas-view .ideas-head')
       const b = $('#board.ideas-view .ideas-box')
-      const sec = $('#board.ideas-view .ideas-sec')
-      if (!h || !b || !sec) return false
-      const rh = h.getBoundingClientRect(), rb = b.getBoundingClientRect(), rs = sec.getBoundingClientRect()
-      return Math.abs(rh.left - rb.left) < 1 && Math.abs(rb.left - rs.left) < 1
-        && rb.top > rh.top && rs.top > rb.top
-    })(), '取的 .ideas-head / .ideas-box / .ideas-sec 三块')
-    check('★★ 三块**宽度也相同**且都够宽（被拆成并排几列时宽度会各不相同；上一条只验了左边缘）', (() => {
-      const els = ['#board.ideas-view .ideas-head', '#board.ideas-view .ideas-box', '#board.ideas-view .ideas-sec']
-        .map((sel) => $(sel))
-      if (els.some((e) => !e)) return false
-      const ws = els.map((e) => e.getBoundingClientRect().width)
-      // ws[0] > 200：防"三块都宽 0"（那样也相等，是假绿）
-      return ws[0] > 200 && ws.every((w) => Math.abs(w - ws[0]) < 1)
-    })(), (() => {
-      const ws = ['#board.ideas-view .ideas-head', '#board.ideas-view .ideas-box', '#board.ideas-view .ideas-sec']
-        .map((sel) => Math.round(((($(sel) || {}).getBoundingClientRect) ? $(sel).getBoundingClientRect().width : -1)))
-      return JSON.stringify(ws)
+      const f = $('#board.ideas-view .idea-filters')
+      if (!h || !b || !f) return false
+      const rh = h.getBoundingClientRect(), rb = b.getBoundingClientRect(), rf = f.getBoundingClientRect()
+      return Math.abs(rh.left - rb.left) < 1 && Math.abs(rb.left - rf.left) < 1
+        && rb.top > rh.top && rf.top > rb.top
     })())
-    check('★ 主角是那个输入框（随手记，不是填表）',
-      !!$('#board.ideas-view textarea.ideas-in'))
-    check('★★ 空输入时“记下来”是禁用的（不许存空念头）', (() => {
+    check('★ 主角是那个输入框（随手记）', !!$('#board.ideas-view textarea.ideas-in'))
+    check('★★ 空输入时“记下来”是禁用的', (() => {
       const b = $('#board.ideas-view .ideas-save')
       return !!b && b.disabled === true
     })())
-    check('★ 待定区/已决区分开：还没决定 1 条、已经有结论 2 条', (() => {
-      const heads = $$('#board.ideas-view .ideas-sec-h').map((x) => (x.textContent || '').replace(/\s+/g, ' '))
-      return heads.length === 2 && /还没决定\s*1/.test(heads[0]) && /已经有结论\s*2/.test(heads[1])
-    })(), JSON.stringify($$('#board.ideas-view .ideas-sec-h').map((x) => (x.textContent || '').replace(/\s+/g, ' '))))
-    check('★★ “已经有结论”默认收起（这一页的主角是还没决定的那堆，不是历史账）',
-      $$('#board.ideas-view .idea-decided').length === 0)
-    check('★ 念头上没有优先级、没有截止日（加了就又变待办了）', (() => {
-      const t = ($('#board.ideas-view .ideas-sec .idea') || {}).textContent || ''
-      return t.indexOf('优先级') < 0 && t.indexOf('截止') < 0 && t.indexOf('到期') < 0
-    })(), (($('#board.ideas-view .ideas-sec .idea') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 60))
+    check('★ 可按状态筛（全部 / 刚记下 / 筹划中 / 有稿待签收 / 已签收 / 丢弃）', (() => {
+      const chips = $$('#board.ideas-view .idea-filter').map((x) => (x.textContent || '').replace(/\s+/g, ' ').trim())
+      return chips.length >= 6 && chips.some((t) => t.indexOf('有稿待签收') >= 0)
+        && chips.some((t) => t.indexOf('刚记下') >= 0) && chips.some((t) => t.indexOf('丢弃') >= 0)
+    })())
 
-    // ── 记一条：真调通道 + 参数是原文 + 存下才清空输入 ──
+    // ── 记一条：真调 ideasAdd（原文去首尾空白）+ 存下才清空输入 ──
     const ideaRes = await (async () => {
       const ta = $('#board.ideas-view textarea.ideas-in')
       if (!ta) return { err: '没有输入框' }
@@ -2404,187 +2384,135 @@
       return { hit, wasDisabled, hintText, args: (window.__fcTest.calls().filter((c) => c.name === 'ideasAdd').pop() || {}).args }
     })()
     check('★ 有内容时“记下来”才可点', ideaRes.wasDisabled === false, JSON.stringify(ideaRes))
-    check('★ 字数上限用真实上限（默认 10000，不再写死 4000）',
-      String(ideaRes.hintText || '').indexOf('/ 10000 字') >= 0 && String(ideaRes.hintText || '').indexOf('4000') < 0,
-      ideaRes.hintText)
-    check('★★ 真调 ideasAdd，且传的是**去掉首尾空白的原文**（界面不替用户改写念头）',
+    check('★ 字数上限用真实上限（默认 10000）',
+      String(ideaRes.hintText || '').indexOf('/ 10000 字') >= 0, ideaRes.hintText)
+    check('★★ 真调 ideasAdd，且传的是去掉首尾空白的原文',
       ideaRes.hit && ideaRes.args && ideaRes.args[0] === '给想法页加个快捷键', JSON.stringify(ideaRes.args))
-    check('★★ 存下之后输入框清空（没清空 = 用户会以为没存上，或者连点存两条）',
-      await waitFor(() => $('#board.ideas-view textarea.ideas-in').value === '', 3000, '清空输入'),
-      JSON.stringify($('#board.ideas-view textarea.ideas-in').value))
-    check('  待定区跟着变 2 条（不是要刷新页面才看得到）',
-      await waitFor(() => $$('#board.ideas-view .ideas-sec .idea').length === 2, 4000, '待定 2 条'),
-      String($$('#board.ideas-view .ideas-sec .idea').length))
+    check('★★ 存下之后输入框清空', await waitFor(() => $('#board.ideas-view textarea.ideas-in').value === '', 3000, '清空输入'))
+    check('★ 列表里立刻出现刚记的那条（状态 刚记下）', await waitFor(() => {
+      const row = $$('#board.ideas-view .idea-row').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
+      return !!row && row.getAttribute('data-idea-status') === '刚记下'
+    }, 4000, '新想法'))
+    const newRow = $$('#board.ideas-view .idea-row').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
+    check('★ 刚记下的想法有 发起筹划 / 丢弃 / 改一句',
+      !!newRow && /发起筹划/.test(newRow.textContent || '') && /丢弃/.test(newRow.textContent || '') && /改一句/.test(newRow.textContent || ''))
 
-    // ── “做”= 立项 = 待办里**真多一条**（这一条是整块功能的核心）──
-    const doRes = await (async () => {
-      const todosBefore = window.__fcTest.todos().length
-      // 精确取"刚记的那条"的 id —— 断言要按 id 对，不能只判"传了个字符串"
-      // （`typeof args[0] === 'string'` 那种写法等于没验，任何 id 都能过）
-      const target = window.__fcTest.ideas().find((i) => i.text === '给想法页加个快捷键')
-      const row = $$('#board.ideas-view .ideas-sec .idea').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
-      if (!row || !target) return { err: '没找到刚记的那条' }
-      // 2026-10-31（暮雨第 6 条）：按钮文字从“做”改成“变成待办 →”（一个"做"字说不清做了什么）
-      const btn = Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').indexOf('变成待办') >= 0)
-      if (!btn) return { err: '这条上没有“变成待办”' }
-      // 2026-12-20（想法页重做）：真正能进看板的是“做成任务卡”→ 它升为 primary；
-      // “变成待办”降为 outline 轻提醒。高度由 .idea-acts button 统一到 28（触达底线）。
-      const taskBtn = row.querySelector('.idea-task')
-      const csTask = taskBtn ? getComputedStyle(taskBtn) : {}
-      const csIdea = getComputedStyle(btn)
-      const probeBg = (name) => {
-        const el = document.createElement('div')
-        el.style.background = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'transparent'
-        document.body.appendChild(el)
-        const c = getComputedStyle(el).backgroundColor
-        el.remove()
-        return c
-      }
-      const wantP = probeBg('--ui-primary')
-      const wantO = probeBg('--ui-card')
-      check('★★ 未决念头的主按钮是“做成任务卡”（primary），变成待办降为轻提醒（outline）',
-        !!taskBtn && (taskBtn.textContent || '').trim() === '做成任务卡'
-          && csTask.backgroundColor === wantP
-          && Math.abs(taskBtn.getBoundingClientRect().height - 28) < 0.6
-          && csIdea.backgroundColor === wantO
-          && Math.abs(btn.getBoundingClientRect().height - 28) < 0.6,
-        JSON.stringify({ taskBg: csTask.backgroundColor, wantP, doBg: csIdea.backgroundColor, wantO }))
-      const n0 = window.__fcTest.callCount('ideasPromote')
+    // ── 看稿 + 签收（夹具 idea-d 有稿待签收，shapeId=sh-demo-idea）──
+    const draftRes = await (async () => {
+      const row = $$('#board.ideas-view .idea-row').find((x) => x.getAttribute('data-idea-id') === 'idea-d')
+      if (!row) return { err: '没找到有稿待签收的夹具' }
+      const btn = Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '看稿')
+      if (!btn) return { err: '这条上没有“看稿”' }
       btn.click()
-      const hit = await waitFor(() => window.__fcTest.callCount('ideasPromote') > n0, 4000, 'ideasPromote')
+      const shown = await waitFor(() => {
+        const r = $$('#board.ideas-view .idea-row').find((x) => x.getAttribute('data-idea-id') === 'idea-d')
+        return !!r && !!r.querySelector('.idea-draft') && !!r.querySelector('.idea-sign')
+      }, 4000, '看稿')
+      if (!shown) return { err: '点了看稿没显示稿' }
+      const row2 = $$('#board.ideas-view .idea-row').find((x) => x.getAttribute('data-idea-id') === 'idea-d')
+      const tasksBefore = window.__fcTest.tasks().length
+      const todosBefore = window.__fcTest.todos().length
+      const sign = row2.querySelector('.idea-sign')
+      const n0 = window.__fcTest.callCount('ideasSign')
+      sign.click()
+      const hit = await waitFor(() => window.__fcTest.callCount('ideasSign') > n0, 4000, 'ideasSign')
       await sleep(300)
+      const row3 = $$('#board.ideas-view .idea-row').find((x) => x.getAttribute('data-idea-id') === 'idea-d')
       return {
         hit,
-        args: (window.__fcTest.calls().filter((c) => c.name === 'ideasPromote').pop() || {}).args,
-        todosBefore,
-        targetId: target.id,
-        todosAfter: window.__fcTest.todos().length,
-        added: window.__fcTest.todos().map((t) => String(t.title || '')).filter((t) => t.indexOf('给想法页加个快捷键') >= 0),
+        shown: true,
+        args: (window.__fcTest.calls().filter((c) => c.name === 'ideasSign').pop() || {}).args,
+        statusAfter: row3 ? row3.getAttribute('data-idea-status') : '',
+        tasksBefore, tasksAfter: window.__fcTest.tasks().length,
+        todosBefore, todosAfter: window.__fcTest.todos().length,
         toast: ($('#toast') || {}).textContent || '',
       }
     })()
-    check('★ 点“做”→ 真调 ideasPromote，且 id 是**这一条**（不是"随便一个字符串"）',
-      !doRes.err && doRes.hit && doRes.args && doRes.args[0] === doRes.targetId,
-      doRes.err || JSON.stringify({ got: doRes.args && doRes.args[0], want: doRes.targetId }))
-    check('★★★ 立项之后**待办里真多了一条**（只把状态改成“已立项”＝假账，主进程刻意拦了那条路）',
-      !doRes.err && doRes.todosAfter === doRes.todosBefore + 1,
-      doRes.err || `${doRes.todosBefore} → ${doRes.todosAfter}`)
-    check('★★ 新那条待办的标题就是念头的第一行（用户一眼能对上）',
-      !doRes.err && doRes.added.length === 1, JSON.stringify(doRes.added))
-    check('★★ toast 说清"去了哪"（只看到条目挪进已决区，用户会怀疑到底建没建）',
-      doRes.toast.indexOf('待办里多了一条') >= 0, doRes.toast.slice(0, 60))
-    check('★ 立项后挂撤销条（一步退得回）', await waitFor(() => {
-      const ub = $('#undo-bar')
-      return !!ub && (ub.textContent || '').indexOf('已立项') >= 0
-    }, 4000, '立项撤销条'), (($('#undo-bar') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 50))
+    check('★★ 点“看稿”→ 真读筹划记录并显示 说明+一眼表（.idea-draft）',
+      !draftRes.err && draftRes.shown, draftRes.err || '')
+    check('★★ 点“签收”→ 真调 ideasSign，状态变 已签收', !draftRes.err && draftRes.hit
+      && draftRes.args && draftRes.args[0] === 'idea-d' && draftRes.statusAfter === '已签收',
+      JSON.stringify(draftRes))
+    check('★★ 签收不自动立项 / 不建卡 / 不自动派活（任务卡与待办数量都不变）',
+      !draftRes.err && draftRes.tasksAfter === draftRes.tasksBefore && draftRes.todosAfter === draftRes.todosBefore,
+      JSON.stringify(draftRes))
 
-    // 撤销立项：待办那条一起撤（否则就是留了个孤儿待办）
-    check('★★ 点撤销 → 真调 ideasUnpromote，且待办数回到立项前', await (async () => {
-      const btn = Array.from($$('#undo-bar button')).find((b) => (b.textContent || '').indexOf('撤销') >= 0)
-      if (!btn) return false
-      const n0 = window.__fcTest.callCount('ideasUnpromote')
+    // ── 发起筹划：真调 ideasStartShape（之后走现有 DSH 派单；确认框出现就取消）──
+    const startRes = await (async () => {
+      const row = $$('#board.ideas-view .idea-row').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
+      const btn = row && Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '发起筹划')
+      if (!btn) return { err: '没有发起筹划按钮' }
+      const targetId = window.__fcTest.ideas().find((i) => i.text === '给想法页加个快捷键').id
+      const n0 = window.__fcTest.callCount('ideasStartShape')
       btn.click()
-      const hit = await waitFor(() => window.__fcTest.callCount('ideasUnpromote') > n0, 4000, 'ideasUnpromote')
-      if (!hit) return false
-      await sleep(250)
-      return window.__fcTest.todos().length === doRes.todosBefore
-    })(), String(window.__fcTest.todos().length))
-
-    // ── 2026-12-20（想法页重做）：主按钮“做成任务卡”走 target:'task'，真多一张任务卡；撤销把它带回 ──
-    const taskRes = await (async () => {
-      const target = window.__fcTest.ideas().find((i) => i.text === '给想法页加个快捷键')
-      const row = $$('#board.ideas-view .ideas-sec .idea').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
-      const btn = row && row.querySelector('.idea-task')
-      if (!target || !row || !btn) return { err: '没找到做成任务卡按钮' }
-      const beforeTasks = window.__fcTest.tasks().length
-      const n0 = window.__fcTest.callCount('ideasPromote')
-      btn.click()
-      const hit = await waitFor(() => window.__fcTest.callCount('ideasPromote') > n0, 4000, 'ideasPromote task')
+      const hit = await waitFor(() => window.__fcTest.callCount('ideasStartShape') > n0, 4000, 'ideasStartShape')
       await sleep(300)
-      const last = window.__fcTest.calls().filter((c) => c.name === 'ideasPromote').pop() || {}
-      const tasks = window.__fcTest.tasks()
-      const added = tasks.filter((t) => String(t.title || '').indexOf('给想法页加个快捷键') >= 0)
-      return { hit, args: last.args, targetId: target.id, beforeTasks, afterTasks: tasks.length, added, toast: ($('#toast') || {}).textContent || '' }
+      const dialog = $('[data-app-confirm]')
+      if (dialog) {
+        const cancel = dialog.querySelector('[data-confirm-cancel]')
+        if (cancel) cancel.click()
+      }
+      await sleep(200)
+      return { hit, targetId, args: (window.__fcTest.calls().filter((c) => c.name === 'ideasStartShape').pop() || {}).args }
     })()
-    check('★★ 点“做成任务卡”→ 真调 ideasPromote(这一条, {target:task})，任务夹具里多一张卡',
-      !taskRes.err && taskRes.hit && taskRes.args && taskRes.args[0] === taskRes.targetId
-        && taskRes.args[1] && taskRes.args[1].target === 'task'
-        && taskRes.afterTasks === taskRes.beforeTasks + 1 && taskRes.added.length === 1,
-      taskRes.err || JSON.stringify({ args: taskRes.args, before: taskRes.beforeTasks, after: taskRes.afterTasks }))
-    check('★★ 做成任务卡的 toast 说清去了哪（卡 id + 归属未定）',
-      !taskRes.err && taskRes.toast.indexOf('已做成任务卡') >= 0 && taskRes.toast.indexOf('归属未定') >= 0,
-      (taskRes.toast || '').slice(0, 80))
-    check('★★ 点撤销 → ideasUnpromote 撤回，任务夹具回到建卡前', await (async () => {
-      const ub = $('#undo-bar')
-      const btn = ub && Array.from(ub.querySelectorAll('button')).find((b) => (b.textContent || '').indexOf('撤销') >= 0)
-      if (!btn) return false
-      const n0 = window.__fcTest.callCount('ideasUnpromote')
-      btn.click()
-      const hit = await waitFor(() => window.__fcTest.callCount('ideasUnpromote') > n0, 4000, 'ideasUnpromote task')
-      if (!hit) return false
-      await sleep(250)
-      return window.__fcTest.tasks().length === taskRes.beforeTasks
-    })(), String(window.__fcTest.tasks().length))
+    check('★★ 点“发起筹划”→ 真调 ideasStartShape（这一条）',
+      !startRes.err && startRes.hit && startRes.args && startRes.args[0] === startRes.targetId,
+      JSON.stringify(startRes))
 
-    // ── “搁置”：改状态 + 挂撤销 ──
-    const holdRes = await (async () => {
-      const row = $$('#board.ideas-view .ideas-sec .idea').find((x) => (x.textContent || '').indexOf('给启动台加个搜索框') >= 0)
-      if (!row) return { err: '没找到新记的那条夹具' }
-      const btn = Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '搁置')
-      if (!btn) return { err: '这条上没有“搁置”' }
-      const n0 = window.__fcTest.callCount('ideasSetStatus')
+    // ── 丢弃 ──
+    const dropRes = await (async () => {
+      const row = $$('#board.ideas-view .idea-row').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
+      const btn = row && Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '丢弃')
+      if (!btn) return { err: '没有丢弃按钮' }
+      const n0 = window.__fcTest.callCount('ideasDiscard')
       btn.click()
-      const hit = await waitFor(() => window.__fcTest.callCount('ideasSetStatus') > n0, 4000, 'ideasSetStatus')
+      const hit = await waitFor(() => window.__fcTest.callCount('ideasDiscard') > n0, 4000, 'ideasDiscard')
       await sleep(250)
-      return { hit, args: (window.__fcTest.calls().filter((c) => c.name === 'ideasSetStatus').pop() || {}).args }
+      return { hit, args: (window.__fcTest.calls().filter((c) => c.name === 'ideasDiscard').pop() || {}).args }
     })()
-    check('★★ 点“搁置”→ 真调 ideasSetStatus(项目, “已搁置”)，不是只改本地状态',
-      !holdRes.err && holdRes.hit && holdRes.args && holdRes.args[0] === 'idea-a' && holdRes.args[1] === '已搁置',
-      JSON.stringify(holdRes))
-    check('★ 搁置也挂撤销条（三个决定都能退）', await waitFor(() => {
-      const ub = $('#undo-bar')
-      return !!ub && (ub.textContent || '').indexOf('搁置') >= 0
-    }, 4000, '搁置撤销条'))
+    check('★★ 点“丢弃”→ 真调 ideasDiscard（不删原话）',
+      !dropRes.err && dropRes.hit && dropRes.args && dropRes.args[0], JSON.stringify(dropRes))
 
-    // ── 已决区：展开才有，徽章与“撤销立项”都在 ──
-    check('★ 展开“已经有结论”→ 三种结论都看得见（徽章）', await (async () => {
-      const tog = $('#board.ideas-view .ideas-toggle')
-      if (!tog) return false
-      tog.click()
-      const ok = await waitFor(() => $$('#board.ideas-view .idea-decided').length >= 2, 4000, '已决展开')
-      if (!ok) return false
-      const badges = $$('#board.ideas-view .idea-badge').map((b) => (b.textContent || '').trim())
-      return badges.indexOf('已搁置') >= 0 && badges.indexOf('已立项') >= 0
-    })(), JSON.stringify($$('#board.ideas-view .idea-badge').map((b) => (b.textContent || '').trim())))
-    check('★ 已立项那条给的是“撤销立项”（不是"捡回来"——它已经有待办了）', await (async () => {
-      const row = $$('#board.ideas-view .idea-decided').find((x) => (x.textContent || '').indexOf('做个一键导出周报') >= 0)
-      if (!row) return false
-      const texts = Array.from(row.querySelectorAll('button')).map((b) => (b.textContent || '').trim())
-      return texts.indexOf('撤销立项') >= 0 && texts.indexOf('捡回来') < 0
-    })())
-    check('★ 已搁置那条给的是“捡回来”', await (async () => {
-      const row = $$('#board.ideas-view .idea-decided').find((x) => (x.textContent || '').indexOf('端口面板要不要合并') >= 0)
-      if (!row) return false
-      return Array.from(row.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === '捡回来')
-    })())
+    // ── 改一句（就地编辑）──
+    const editRes = await (async () => {
+      const row = $$('#board.ideas-view .idea-row').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
+      const open = row && Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '改一句')
+      if (!open) return { err: '没有改一句' }
+      open.click()
+      if (!(await waitFor(() => !!$('#board.ideas-view .idea-edit-in'), 3000, '编辑输入框'))) return { err: '没出编辑框' }
+      const ta = $('#board.ideas-view .idea-edit-in')
+      ta.value = '给想法页加个快捷键（补一句）'
+      ta.dispatchEvent(new Event('input', { bubbles: true }))
+      await sleep(80)
+      const editRow = ta.closest('.idea-row')
+      const save = editRow && Array.from(editRow.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '保存')
+      if (!save) return { err: '没有保存按钮' }
+      const n0 = window.__fcTest.callCount('ideasUpdateText')
+      save.click()
+      const hit = await waitFor(() => window.__fcTest.callCount('ideasUpdateText') > n0, 4000, 'ideasUpdateText')
+      await sleep(250)
+      const last = window.__fcTest.calls().filter((c) => c.name === 'ideasUpdateText').pop() || {}
+      return { hit, args: last.args, changed: !!window.__fcTest.ideas().find((i) => i.text === '给想法页加个快捷键（补一句）') }
+    })()
+    check('★★ 改一句 → 真调 ideasUpdateText，列表换成新文字',
+      !editRes.err && editRes.hit && editRes.args && editRes.args[1] === '给想法页加个快捷键（补一句）' && editRes.changed,
+      JSON.stringify(editRes))
 
-    // ── 删 + 撤销删除：原 id、原 createdAt 回来（当没删过）──
+    // ── 删除 + 撤销 ──
     const delRes = await (async () => {
-      const rows = $$('#board.ideas-view .idea')
-      const row = rows.find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
-      if (!row) return { err: '没找到要删的那条' }
-      const btn = Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '×')
+      const row = $$('#board.ideas-view .idea-row').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键（补一句）') >= 0)
+      const btn = row && Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '×')
       if (!btn) return { err: '这条上没有 ×' }
-      const before = window.__fcTest.ideas().filter((i) => i.text === '给想法页加个快捷键')[0]
+      const before = window.__fcTest.ideas().filter((i) => i.text === '给想法页加个快捷键（补一句）')[0]
       const n0 = window.__fcTest.callCount('ideasDelete')
       btn.click()
       const hit = await waitFor(() => window.__fcTest.callCount('ideasDelete') > n0, 4000, 'ideasDelete')
       await sleep(200)
-      return { hit, before, left: window.__fcTest.ideas().filter((i) => i.text === '给想法页加个快捷键').length }
+      return { hit, before, left: window.__fcTest.ideas().filter((i) => i.text === '给想法页加个快捷键（补一句）').length }
     })()
     check('★ 点 × → 真删掉（不是只从界面上藏起来）',
       !delRes.err && delRes.hit && delRes.left === 0, JSON.stringify(delRes))
-    check('★★ 撤销删除 → ideasRestore 收到的是**原样那条**（原 id 原 createdAt，当没删过）', await (async () => {
+    check('★★ 撤销删除 → ideasRestore 收到原样那条', await (async () => {
       const btn = Array.from($$('#undo-bar button')).find((b) => (b.textContent || '').indexOf('撤销') >= 0)
       if (!btn) return false
       const n0 = window.__fcTest.callCount('ideasRestore')
@@ -2593,39 +2521,9 @@
       if (!hit) return false
       const a = (window.__fcTest.calls().filter((c) => c.name === 'ideasRestore').pop() || {}).args[0] || {}
       return a.id === delRes.before.id && a.createdAt === delRes.before.createdAt
-    })(), JSON.stringify((window.__fcTest.calls().filter((c) => c.name === 'ideasRestore').pop() || {}).args))
-
-    // ── 2026-12-20（想法页重做）：就地编辑 —— 后端 ideasUpdateText 已有，界面上补入口 ──
-    const editRes = await (async () => {
-      const ready = await waitFor(
-        () => !!$$('#board.ideas-view .idea').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0),
-        3000, '待编辑的念头')
-      const row = ready && $$('#board.ideas-view .idea').find((x) => (x.textContent || '').indexOf('给想法页加个快捷键') >= 0)
-      if (!row) return { err: '没找到要编辑的念头' }
-      const open = Array.from(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '编辑')
-      if (!open) return { err: '这条上没有“编辑”' }
-      open.click()
-      if (!(await waitFor(() => !!$('#board.ideas-view .idea-edit-in'), 3000, '编辑输入框'))) return { err: '没出编辑框' }
-      const ta = $('#board.ideas-view .idea-edit-in')
-      ta.value = '给想法页加个快捷键（补一句）'
-      ta.dispatchEvent(new Event('input', { bubbles: true }))
-      await sleep(80)
-      const editRow = ta.closest('.idea')
-      const save = editRow && Array.from(editRow.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '保存')
-      if (!save) return { err: '没有保存按钮' }
-      const n0 = window.__fcTest.callCount('ideasUpdateText')
-      save.click()
-      const hit = await waitFor(() => window.__fcTest.callCount('ideasUpdateText') > n0, 4000, 'ideasUpdateText')
-      await sleep(250)
-      const last = window.__fcTest.calls().filter((c) => c.name === 'ideasUpdateText').pop() || {}
-      const changed = window.__fcTest.ideas().find((i) => i.text === '给想法页加个快捷键（补一句）')
-      const rowAfter = $$('#board.ideas-view .idea').find((x) => (x.textContent || '').indexOf('（补一句）') >= 0)
-      return { hit, args: last.args, changed: !!changed, rowAfter: !!rowAfter, editClosed: !$('#board.ideas-view .idea-edit-in') }
-    })()
-    check('★★ 点“编辑”→ 就地出输入框 → 保存真调 ideasUpdateText，列表立刻换成新文字',
-      !editRes.err && editRes.hit && editRes.args && editRes.args[1] === '给想法页加个快捷键（补一句）'
-        && editRes.changed && editRes.rowAfter && editRes.editClosed,
-      editRes.err || JSON.stringify({ args: editRes.args, changed: editRes.changed, row: editRes.rowAfter, closed: editRes.editClosed }))
+    })())
+    // 收尾：本块里“发起筹划”会在假 store 里多一条筹划记录；后面的筹划断言按原夹具计数，这里还原
+    window.__fcTest.setShapes(ideashapesBackup)
 
     // ══ 弹药库 · 复制为派工单（卡 031 六字段 schema）══════════════════════
     // 真点右键菜单 → 真读走主进程剪贴板通道 → 断言拼出来的文本。
@@ -9475,220 +9373,68 @@
         !plansBtn, plansBtn ? (plansBtn.textContent || '') : 'no old button')
     }
 
-    // ══ 随问（2026-10-22 · 施工单包 03 任务一）══════════════════════════════
-    // 判据：① 页签里有“问”；② 常用问题文案来自主进程（界面不许自己写一份）；
-    //      ③ 点预设 → 把**问题串原样**传下去；④ 结构化答案渲染结论/明细/来源；
-    //      ⑤ needsLlm=false 时**不给**“交给 AI”按钮（结构化能答就别把成本口子敞着）；
-    //      ⑥ needsLlm=true 才有，且**点了才**真调模型、花销当场印出来。
+    // ══ 项目问答（2026-12-23 · 用户签收筹划 sh-20261222-5veoec）══════════════════
+    // 打开某个项目 → 点“问答”→ 写一句 → 提交后即可离开 → 答案带证据回贴并标“新”
+    // → 证据可点开。不做全局问答入口（顶栏不再有“问答”页签）。
     {
-      const askOk = await openViewTab('问答')
-      check('★ “问答”页签可到达（两个字的说法才看得懂；一个“问”字会被当成"问号/帮助"）', askOk)
-      if (askOk) {
-        check('★ 点进“问答”→ 查询面渲染（输入框 + 常用问题）',
-          await waitFor(() => !!$('#board.ask-view .ask-in') && $$('#board.ask-view .ask-chip').length > 0, 4000, 'ask view'))
-        check('★★ 问答页是**纵向单栏**（几何门禁：标题/输入框区左边缘对齐、上下依次排）', (() => {
-          // 2026-10-22 目检踩过两次：#board 是 flex 横排，不显式改成 block 会把
-          // “输入框区 / 答案”排成三列、挤在左边 1/3；改成 column 又会因为
-          // 继承 align-items:flex-start 让各块按内容宽各排各的。只有 block 是确定的。
-          const h = $('#board.ask-view .ask-head')
-          const b = $('#board.ask-view .ask-box')
-          if (!h || !b) return false
-          const rh = h.getBoundingClientRect(), rb = b.getBoundingClientRect()
-          return Math.abs(rh.left - rb.left) < 1 && rb.top > rh.top
-        })(), '取的 .ask-head / .ask-box 两块')
-        // 2026-11-28 暮雨：「成本控制（AI 花销）藏在一个叫“问答”的东西里，简直有什么大病。」
-        // 搬走之后这一页**不许**再残留任何花销块 —— 否则就是“搬了一半”。
-        check('★★ 花销块**不在**问答页（月报表 / 用量概览 / 跨渠道都已搬去「成本」页）',
-          !$('#board.ask-view .ask-report') && !$('#board.ask-view [data-usage-chart]')
-          && !$('#board.ask-view .chan-report'))
-        check('★ 常用问题按组排（不是九个按钮挤一行、最后孤零零剩一个）',
-          $$('#board.ask-view .ask-group').length >= 2, String($$('#board.ask-view .ask-group').length))
-        check('  进视图就去主进程取常用问题（界面不自己写文案）',
-          window.__fcTest.callCount('askPresets') >= 1, String(window.__fcTest.callCount('askPresets')))
-        check('★ 常用问题够用（≥8 个快捷点选，03 单验收线）',
-          $$('#board.ask-view .ask-chip').length >= 8, String($$('#board.ask-view .ask-chip').length))
-        check('★ 空输入时“问”按钮是禁用的（不让点一个必然为空的查询）',
-          !!$('#board.ask-view .ask-go') && $('#board.ask-view .ask-go').disabled === true)
-        const oweChip = $$('#board.ask-view .ask-chip').find((b) => (b.textContent || '').trim() === '欠着什么')
-        check('  有“欠着什么”这个常用问题（最常用的一条）', !!oweChip)
-        if (oweChip) {
-          const n0 = window.__fcTest.callCount('askQuery')
-          oweChip.click()
-          const hit = await waitFor(() => window.__fcTest.callCount('askQuery') > n0, 4000, 'askQuery')
-          const last = window.__fcTest.calls().filter((c) => c.name === 'askQuery').pop()
-          check('★★ 点预设 → 真调 askQuery，且**原样**传问题串（不是传 label）',
-            hit && last && last.args[0] === '欠着什么',
-            hit ? JSON.stringify(last && last.args) : 'no call')
-          check('★ 结构化答案渲染出来：结论 + 明细 + 来源',
-            await waitFor(() => {
-              const a = $('#board.ask-view .ask-ans')
-              if (!a) return false
-              return !!a.querySelector('.ask-title') && a.querySelectorAll('.ask-item').length >= 1
-                && ((a.querySelector('.ask-src') || {}).textContent || '').indexOf('项目登记表') >= 0
-            }, 4000, 'answer'),
-            (($('#board.ask-view .ask-ans') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 60))
-          check('★★ needsLlm=false 的答案**不给**“交给 AI”按钮（能结构化答就别敞着成本口子）',
-            !$('#board.ask-view .ask-llm-btn:not(.ask-batch-btn)'))
-        }
-        const clipBefore = window.__fcTest.callCount('clipboardWriteText')
-        const askIn = $('#board.ask-view .ask-in')
-        askIn.value = '你觉得这个方向对不对'
-        askIn.dispatchEvent(new Event('input', { bubbles: true }))
-        await sleep(80)
-        $('#board.ask-view .ask-go').click()
-        check('★ 含糊句 → 出现“打包给 DSH（不调模型）”按钮',
-          await waitFor(() => {
-            const b = $('#board.ask-view .ask-llm-btn:not(.ask-batch-btn)')
-            return !!b && (b.textContent || '').indexOf('打包给 DSH') >= 0
-          }, 4000, 'package btn'),
-          (($('#board.ask-view .ask-ans') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 50))
-        check('★★ 光问不点 → 一次模型/剪贴板都没动（不再偷偷烧钱）',
-          window.__fcTest.callCount('llmAsk') === 0 && window.__fcTest.callCount('clipboardWriteText') === clipBefore,
-          'llm=' + window.__fcTest.callCount('llmAsk') + ' clip=' + window.__fcTest.callCount('clipboardWriteText'))
-        const pkgBtn = $('#board.ask-view .ask-llm-btn:not(.ask-batch-btn)')
-        if (pkgBtn) {
-          pkgBtn.click()
-          check('★★ 点「打包给 DSH」只写剪贴板，**不调** llm:ask（D-151）',
-            await waitFor(() => window.__fcTest.callCount('clipboardWriteText') > clipBefore, 4000, 'clipboardWriteText')
-            && window.__fcTest.callCount('llmAsk') === 0)
-          const lastCopy = window.__fcTest.calls().filter((c) => c.name === 'clipboardWriteText').pop()
-          const pkgText = String((lastCopy && lastCopy.args && lastCopy.args[0]) || '')
-          check('★★ 包里带原问题 + 结构化事实 + 来源（不是一句空话）',
-            pkgText.indexOf('你觉得这个方向对不对') >= 0
-            && pkgText.indexOf('结构化事实') >= 0
-            && pkgText.indexOf('来源') >= 0,
-            pkgText.slice(0, 160))
-        }
-        // ── 2026-12-01：问 AI 可选出「出问卷」—— 需求类问题不留在聊天里 ──
-        check('★★ 问 AI 选「出问卷」→ 派单消息明确要求 qn_propose（需求收敛回方寸）', await (async () => {
-          const ins = $$('#board.ask-view .ask-in')
-          const mode = $('#board.ask-view .ask-mode')
-          if (ins.length < 2 || !mode) return false
-          ins[0].value = '第一本小说先写哪一种'
-          ins[0].dispatchEvent(new Event('input', { bubbles: true }))
-          ins[1].value = 'demo'
-          ins[1].dispatchEvent(new Event('change', { bubbles: true }))
-          mode.value = 'deck'
-          mode.dispatchEvent(new Event('change', { bubbles: true }))
-          await sleep(120)
-          const btn = $$('#board.ask-view button').find((b) => /发给 DSH/.test(b.textContent || ''))
-          if (!btn) return false
-          const n0 = window.__fcTest.callCount('dispatchMessageDsh')
-          btn.click()
-          const hit = await waitFor(() => window.__fcTest.callCount('dispatchMessageDsh') > n0, 4000, 'ask deck')
-          const args = (window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').pop() || {}).args || []
-          const msg = String(args[2] || '')
-          return hit && /qn_propose/.test(msg) && /第一本小说先写哪一种/.test(msg) && /代价/.test(msg)
-        })(), JSON.stringify((window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').pop() || {}).args || []).slice(0, 160))
-
-        // ── 随纠（2026-10-22 · 03 任务二）：从答案直接改这个项目的方向 ──────
-        // 判据：有项目才有入口；一句话 → 真调 correctApply（参数齐全且不填表单）；
-        //      改完挂撤销条；撤销把**旧值**原样传回去；含糊句（无项目）→ 不给纠偏入口。
-        check('★ 答案命中了项目 → 出现“✎ 一句话改掉…”入口', await (async () => {
-          // 必须用**点名了项目**的问题：问“欠着什么”不指名时 projectId 为空 ——
-          // 那种情况下不给纠偏入口才对（没有目标就无从纠），所以这里走 progress 那条。
-          const ins = $$('#board.ask-view .ask-in')
-          if (!ins.length) return false
-          ins[0].value = '演示项目到哪了'
-          ins[0].dispatchEvent(new Event('input', { bubbles: true }))
+      check('★★ 顶栏不再有全局“问答”页签（问答只在项目页）', (() => {
+        const tabs = $$('#views .vbtn, .more-pop .more-opt').map((b) => (b.textContent || '').trim())
+        return !tabs.some((t) => t === '问答')
+      })())
+      clickText('项目'); await sleep(700)
+      const msTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('主从') >= 0)
+      if (msTab && !$('#board.pv .pv-ms')) { msTab.click(); await sleep(500) }
+      const msLi = $$('#board.pv .pv-ms .ms-li').find((x) => (x.textContent || '').indexOf('演示项目') >= 0)
+      if (msLi) { msLi.click(); await sleep(300) }
+      await waitFor(() => !!$('#board.pv .ms-detail .oacts'), 4000, '项目详情')
+      const qaBtn = $('#board.pv .ms-detail .oacts [data-project-qa]')
+      check('★ 项目详情有“问答”入口', !!qaBtn)
+      if (qaBtn) {
+        qaBtn.click()
+        check('★★ 点“问答”→ 项目问答视图渲染（输入框 + 项目问题卡）',
+          await waitFor(() => !!$('#board.qa-view textarea.qa-in') && $$('#board.qa-view .qa-card').length >= 1, 4000, 'qa view'))
+        check('★ 问题卡上有状态徽章与“新”标记（答案回贴并标新）', (() => {
+          const card = $$('#board.qa-view .qa-card').find((c) => c.getAttribute('data-qa-id') === 'qa-demo-1')
+          if (!card) return false
+          return /有答案/.test(card.textContent || '') && !!card.querySelector('[data-qa-new]')
+        })())
+        check('★ 点开问题卡 → 真调 qaSeen（标“新”只在看过以后清掉）', await (async () => {
+          const card = $$('#board.qa-view .qa-card').find((c) => c.getAttribute('data-qa-id') === 'qa-demo-1')
+          const head = card && card.querySelector('.qa-card-h')
+          if (!head) return false
+          const n0 = window.__fcTest.callCount('qaSeen')
+          head.click()
+          const hit = await waitFor(() => window.__fcTest.callCount('qaSeen') > n0, 4000, 'qaSeen')
+          const shown = await waitFor(() => {
+            const c = $$('#board.qa-view .qa-card').find((x) => x.getAttribute('data-qa-id') === 'qa-demo-1')
+            return !!c && !!c.querySelector('[data-qa-answer]') && !!c.querySelector('[data-qa-evidence]')
+          }, 4000, 'qa answer')
+          return hit && shown
+        })())
+        check('★★ 答案带证据，点证据 → 真调 openFile 打开原文（带项目仓库绝对路径）', await (async () => {
+          const c = $$('#board.qa-view .qa-card').find((x) => x.getAttribute('data-qa-id') === 'qa-demo-1')
+          const evBtn = c && c.querySelector('.qa-ev-item')
+          if (!evBtn) return false
+          const n0 = window.__fcTest.callCount('openFile')
+          evBtn.click()
+          const hit = await waitFor(() => window.__fcTest.callCount('openFile') > n0, 4000, 'openFile')
+          const args = (window.__fcTest.calls().filter((x) => x.name === 'openFile').pop() || {}).args || []
+          return hit && String(args[0] || '').indexOf('src/app.ts') >= 0
+        })())
+        check('★ 提交新问题 → 真调 qaAsk(项目, 问题)；空输入按钮禁用', await (async () => {
+          const ta = $('#board.qa-view textarea.qa-in')
+          const go = $('#board.qa-view .qa-go')
+          if (!ta || !go) return false
+          const disabledEmpty = go.disabled === true
+          ta.value = '还差哪几件？'
+          ta.dispatchEvent(new Event('input', { bubbles: true }))
           await sleep(80)
-          const go = $('#board.ask-view .ask-go')
-          if (!go) return false
+          const n0 = window.__fcTest.callCount('qaAsk')
           go.click()
-          return waitFor(() => {
-            const a = $('#board.ask-view .ask-ans')
-            return !!a && !!a.querySelector('.ask-correct-open')
-          }, 4000, '纠偏入口')
+          const hit = await waitFor(() => window.__fcTest.callCount('qaAsk') > n0, 4000, 'qaAsk')
+          const args = (window.__fcTest.calls().filter((x) => x.name === 'qaAsk').pop() || {}).args || []
+          return disabledEmpty && hit && args[0] === 'demo' && args[1] === '还差哪几件？'
         })())
-        check('★ 点入口 → 就地出输入框（不跳页、不弹窗）', await (async () => {
-          const b = $('#board.ask-view .ask-correct-open')
-          if (!b) return false
-          b.click()
-          return waitFor(() => !!$('#board.ask-view .ask-correct-row .ask-in'), 3000, '纠偏输入框')
-        })())
-        check('★ 空输入时“就这么改”是禁用的', await (async () => {
-          const btns = $$('#board.ask-view .ask-correct-row button')
-          const go = btns.find((b) => (b.textContent || '').indexOf('就这么改') >= 0)
-          return !!go && go.disabled === true
-        })())
-        const correctRes = await (async () => {
-          const ins = $$('#board.ask-view .ask-correct-row .ask-in')
-          if (!ins.length) return { err: '没有输入框' }
-          ins[0].value = '改 路线图 为 新路线（夹具）'
-          ins[0].dispatchEvent(new Event('input', { bubbles: true }))
-          await sleep(80)
-          const go = $$('#board.ask-view .ask-correct-row button').find((b) => (b.textContent || '').indexOf('就这么改') >= 0)
-          if (!go) return { err: '没有提交按钮' }
-          const n0 = window.__fcTest.callCount('correctApply')
-          go.click()
-          const hit = await waitFor(() => window.__fcTest.callCount('correctApply') > n0, 4000, 'correctApply')
-          return { hit, args: (window.__fcTest.calls().filter((c) => c.name === 'correctApply').pop() || {}).args }
-        })()
-        check('★★ 一句话 → 真调 correctApply，问题串原样 + 项目 id 一起传（不填表单）',
-          !correctRes.err && correctRes.hit && correctRes.args
-          && correctRes.args[0] === '改 路线图 为 新路线（夹具）' && correctRes.args[1] === 'demo',
-          JSON.stringify(correctRes))
-        check('★★ 改完挂撤销条，且写明改了什么', await waitFor(() => {
-          const ub = $('#undo-bar')
-          if (!ub) return false
-          const t = (ub.textContent || '').replace(/\s+/g, ' ')
-          return t.indexOf('已改') >= 0 && t.indexOf('路线图') >= 0
-        }, 4000, '纠偏撤销条'), (($('#undo-bar') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 60))
-        check('★★ 点撤销 → correctUndo 收到的是**旧值本身**（不是让主进程去猜）', await (async () => {
-          const btn = Array.from($$('#undo-bar button')).find((b) => (b.textContent || '').indexOf('撤销') >= 0)
-          if (!btn) return false
-          const n0 = window.__fcTest.callCount('correctUndo')
-          btn.click()
-          const hit = await waitFor(() => window.__fcTest.callCount('correctUndo') > n0, 4000, 'correctUndo')
-          if (!hit) return false
-          const a = (window.__fcTest.calls().filter((c) => c.name === 'correctUndo').pop() || {}).args[0] || {}
-          return a.projectId === 'demo' && a.field === '路线图' && a.before === '跑通第一单' && a.decisionId === 'dec-e2e-1'
-        })(), JSON.stringify((window.__fcTest.calls().filter((c) => c.name === 'correctUndo').pop() || {}).args))
-        // ── 出单（2026-10-22 · 03 任务三；2026-11-20 D-150 改 DSH 派单）──────
-        check('★ 有项目的答案 → 出现“出下一批任务卡”入口（标了会花 token）', await (async () => {
-          // 上一步改完撤销后 askQ 还是“演示项目到哪了”，答案带 projectId
-          return waitFor(() => {
-            const btn = $$('#board.ask-view .ask-foot button')
-              .find((b) => (b.textContent || '').indexOf('出下一批') >= 0)
-            return !!btn && (btn.textContent || '').indexOf('会计费') >= 0
-          }, 4000, '出单入口')
-        })())
-        check('★★ 点出单 → 走 dispatchMessageDsh（不再调 llmPlanBatch），项目 id 与任务书都对；toast 说清已派给 DSH', await (async () => {
-          const btn = $$('#board.ask-view .ask-foot button')
-            .find((b) => (b.textContent || '').indexOf('出下一批') >= 0)
-          if (!btn) return false
-          const n0 = window.__fcTest.callCount('dispatchMessageDsh')
-          btn.click()
-          const hit = await waitFor(() => window.__fcTest.callCount('dispatchMessageDsh') > n0, 4000, 'dispatchMessageDsh')
-          if (!hit) return false
-          const a = (window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').pop() || {}).args
-          if (!a || a[0] !== 'demo' || a[1] !== 'work') return false
-          const msg = String(a[2] || '')
-          if (msg.indexOf('3-8 张') < 0 || msg.indexOf('待审批') < 0) return false
-          return waitFor(() => {
-            const t = ($('#toast') || {}).textContent || ''
-            return t.indexOf('已把出单任务发给 DSH') >= 0
-          }, 4000, '出单 toast')
-        })(), (($('#toast') || {}).textContent || '').slice(0, 60))
-
-        // 含糊句（没有 projectId）→ 不许给纠偏入口（没有目标就无从纠）
-        const askIn2 = $('#board.ask-view .ask-in')
-        askIn2.value = '你觉得这个方向对不对'
-        askIn2.dispatchEvent(new Event('input', { bubbles: true }))
-        await sleep(80)
-        $('#board.ask-view .ask-go').click()
-        check('★ 含糊句（没命中项目）→ 不给纠偏入口（没有目标就无从纠）',
-          await waitFor(() => {
-            const a = $('#board.ask-view .ask-ans')
-            return !!a && (a.textContent || '').indexOf('答不了') >= 0
-          }, 4000, 'vague') && !$('#board.ask-view .ask-correct-open'))
-        check('★ 含糊句同样不给“出下一批”入口（出单得先说清给哪个项目出）',
-          !$('#board.ask-view .ask-batch-btn'))
-        // ⚠ 2026-11-28：花销相关的断言全部搬去下面的「成本」页那一块。
-        // 这一页只留“问答”自己的判据 —— 两件事混在一页正是这次要拆掉的病。
-
-        // 2026-11-20 BYOK 退场：账户口径/余额块随 Key/端点配置一起删除。
-        check('★★ 问答页不再有账户口径/余额块（BYOK 已退役）', !$('#board.ask-view .ask-acc'))
       }
     }
 

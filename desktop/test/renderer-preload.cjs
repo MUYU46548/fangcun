@@ -131,6 +131,19 @@ const SHAPE_DEMO_TALKING = {
   sources: [],
 }
 
+/** 想法 → 筹划 出稿待签收 的夹具（2026-12-23）：想法页“看稿 / 签收”用 */
+const SHAPE_DEMO_IDEA = (() => {
+  const base = JSON.parse(JSON.stringify(SHAPE_DEMO_PROJECT))
+  base.id = 'sh-demo-idea'
+  base.title = '给启动台加个搜索框'
+  base.idea = '给启动台加个搜索框'
+  base.status = 'ready'
+  base.project = ''
+  base.sessionId = 'shape-demo-idea-1'
+  base.updatedAt = '2026-12-23T02:00:00.000Z'
+  return base
+})()
+
 const shapeCopy = (v) => JSON.parse(JSON.stringify(v))
 const shapeSummaryOf = (r) => ({
   id: r.id,
@@ -357,12 +370,12 @@ const store = {
   syncResolve: null,
   // 顶栏“无法解析”红灯的夹具：两个坏文件（含一个带 ": " 的真坑）
   parseErrors: ['task-20261001-001.md', 'task-20261002-002.md'],
-  // 想法（2026-10-22）：三条覆盖三种状态 ——
-  //   新记（四个动作都能点）/ 已搁置（能“捡回来”）/ 已立项（能“撤销立项”且带 promoted）
+  // 想法（2026-12-23 重做）：覆盖 刚记下 / 丢弃 / 已签收 / 有稿待签收
   ideas: [
-    { id: 'idea-a', text: '给启动台加个搜索框', status: '新记', note: '', createdAt: '2026-10-21T10:00:00.000Z', updatedAt: '2026-10-21T10:00:00.000Z', decidedAt: '', promoted: null },
-    { id: 'idea-b', text: '端口面板要不要合并进服务页', status: '已搁置', note: '等启动台稳了再说', createdAt: '2026-10-19T10:00:00.000Z', updatedAt: '2026-10-20T10:00:00.000Z', decidedAt: '2026-10-20T10:00:00.000Z', promoted: null },
-    { id: 'idea-c', text: '做个一键导出周报', status: '已立项', note: '', createdAt: '2026-10-18T10:00:00.000Z', updatedAt: '2026-10-18T12:00:00.000Z', decidedAt: '2026-10-18T12:00:00.000Z', promoted: { kind: 'todo', id: 'todo-from-idea-c' } },
+    { id: 'idea-a', text: '给启动台加个搜索框', status: '刚记下', note: '', project: '', shapeId: '', createdAt: '2026-10-21T10:00:00.000Z', updatedAt: '2026-10-21T10:00:00.000Z', signedAt: '', discardedAt: '', planError: '' },
+    { id: 'idea-b', text: '端口面板要不要合并进服务页', status: '丢弃', note: '', project: '', shapeId: '', createdAt: '2026-10-19T10:00:00.000Z', updatedAt: '2026-10-20T10:00:00.000Z', signedAt: '', discardedAt: '2026-10-20T10:00:00.000Z', planError: '' },
+    { id: 'idea-c', text: '做个一键导出周报', status: '已签收', note: '', project: '', shapeId: '', createdAt: '2026-10-18T10:00:00.000Z', updatedAt: '2026-10-18T12:00:00.000Z', signedAt: '2026-10-18T12:00:00.000Z', discardedAt: '', planError: '' },
+    { id: 'idea-d', text: '给启动台加个搜索框（已出稿）', status: '有稿待签收', note: '', project: 'demo', shapeId: 'sh-demo-idea', createdAt: '2026-12-22T10:00:00.000Z', updatedAt: '2026-12-23T02:00:00.000Z', signedAt: '', discardedAt: '', planError: '' },
   ],
   // 规划管理（2026-10-16 第 1 项）：预置 1 条带 2 决策点的规划（1 已定 1 待定），
   // “🗂 规划”弹窗列表/详情/留痕三态都有东西可断言。
@@ -544,6 +557,26 @@ const store = {
   ],
   // 筹划（2026-12-22）：与主进程 task-data/筹划/<id>.json 同一形状。
   shapes: [SHAPE_DEMO_PROJECT, SHAPE_DEMO_TALKING],
+  // 项目问答（2026-12-23）：一条带证据的已答（标“新”）+ 一条在查
+  qa: [
+    {
+      version: 1, id: 'qa-demo-1', project: 'demo', question: '现在改到哪了？还差什么？',
+      status: '有答案', answer: '现在改到：登录与看板已完成，剩导出与夜间模式。\n依据见 src/app.ts 第 10-20 行。',
+      evidence: [
+        { kind: '文件', label: '看板入口', path: 'src/app.ts', lines: '10-20', quote: 'export function dashboard() { ... }' },
+      ],
+      error: '', isNew: true, closed: false,
+      createdAt: '2026-12-23T01:00:00.000Z', updatedAt: '2026-12-23T01:05:00.000Z',
+      dispatchedAt: '2026-12-23T01:00:10.000Z', answeredAt: '2026-12-23T01:05:00.000Z',
+      seenAt: '', sessionId: 'qa-sess-1',
+    },
+    {
+      version: 1, id: 'qa-demo-2', project: 'demo', question: '测试跑得过吗？',
+      status: '在查', answer: '', evidence: [], error: '', isNew: false, closed: false,
+      createdAt: '2026-12-23T01:10:00.000Z', updatedAt: '2026-12-23T01:10:00.000Z',
+      dispatchedAt: '2026-12-23T01:10:05.000Z', answeredAt: '', seenAt: '', sessionId: '',
+    },
+  ],
   // 架构图生成是否"挂住"（2026-11-05）：验生成中横幅用
   archHold: false,
   // 技能自动同步的留痕（2026-11-05）：默认"刚跑过、与当前版本一致"。
@@ -1665,8 +1698,8 @@ contextBridge.exposeInMainWorld('tegula', {
   },
   ideasSummary: () => {
     rec('ideasSummary')
-    const out = { 新记: 0, 已立项: 0, 已搁置: 0, 已否决: 0 }
-    for (const i of store.ideas) out[i.status] += 1
+    const out = { 刚记下: 0, 筹划中: 0, 有稿待签收: 0, 已签收: 0, 丢弃: 0 }
+    for (const i of store.ideas) if (out[i.status] !== undefined) out[i.status] += 1
     return out
   },
 
@@ -2106,29 +2139,28 @@ contextBridge.exposeInMainWorld('tegula', {
     return { ok: true }
   },
 
-  ideasAdd: (text) => {
-    rec('ideasAdd', [text])
+  ideasAdd: (text, opts) => {
+    rec('ideasAdd', [text, opts || null])
     const t = String(text || '').trim()
     if (!t) return { ok: false, error: '念头是空的 —— 写一句再存' }
-    const dup = store.ideas.find((i) => i.status === '新记' && i.text.trim() === t)
+    const project = String((opts && opts.project) || '').trim()
+    const dup = store.ideas.find((i) => i.status === '刚记下' && i.text.trim() === t && String(i.project || '') === project)
     if (dup) return { ok: true, idea: JSON.parse(JSON.stringify(dup)), duplicate: true }
     const now = new Date().toISOString()
-    const idea = { id: nextId('idea'), text: t, status: '新记', note: '', createdAt: now, updatedAt: now, decidedAt: '', promoted: null }
+    const idea = {
+      id: nextId('idea'), text: t, status: '刚记下', note: '', project, shapeId: '',
+      createdAt: now, updatedAt: now, signedAt: '', discardedAt: '', planError: '',
+    }
     store.ideas.push(idea)
     return { ok: true, idea: JSON.parse(JSON.stringify(idea)), duplicate: false }
   },
-  ideasSetStatus: (id, status, note) => {
-    rec('ideasSetStatus', [id, status, note])
-    if (status === '已立项') return { ok: false, error: '“立项”要走“做”那个动作' }
+  ideasSetProject: (id, project) => {
+    rec('ideasSetProject', [id, project])
     const i = store.ideas.find((x) => x.id === id)
     if (!i) return { ok: false, error: '没有这条想法（可能已经删了）' }
-    if (i.status === '已立项') return { ok: false, error: '这条已经立项了' }
-    const before = { status: i.status, note: i.note }
-    i.status = status
-    if (note !== undefined) i.note = String(note || '')
-    i.decidedAt = status === '新记' ? '' : (i.decidedAt || new Date().toISOString())
+    i.project = String(project || '').trim()
     i.updatedAt = new Date().toISOString()
-    return { ok: true, idea: JSON.parse(JSON.stringify(i)), before }
+    return { ok: true, idea: JSON.parse(JSON.stringify(i)) }
   },
   /** 2026-12-20（想法页重做）：就地改文字 —— 真主进程有 ideas:updateText，假桩照同一形状。 */
   ideasUpdateText: (id, text) => {
@@ -2141,61 +2173,78 @@ contextBridge.exposeInMainWorld('tegula', {
     i.updatedAt = new Date().toISOString()
     return { ok: true, idea: JSON.parse(JSON.stringify(i)) }
   },
-  ideasPromote: (id, opts) => {
-    // 2026-11-08：第二参 target 必须记下来 —— 真主进程支持 {target:'task'} 建任务卡，
-    // 假桩此前只认“变成待办”，于是“做成任务卡”这条路径**在渲染层等于没测**（踩过 6 次的同款坑）。
-    rec('ideasPromote', [id, opts || null])
+  /** 发起 / 继续筹划：落一条筹划记录（假 store），想法置 筹划中 */
+  ideasStartShape: (id) => {
+    rec('ideasStartShape', [id])
     const i = store.ideas.find((x) => x.id === id)
     if (!i) return { ok: false, error: '没有这条想法（可能已经删了）' }
-    if (i.status === '已立项') return { ok: false, error: '已经立项过了' }
-    const now = new Date().toISOString()
-    if (opts && opts.target === 'task') {
-      // 做成任务卡：真往任务夹具里塞一张（能进看板/阻塞链），与主进程 promoteIdea 同语义
-      const tid = nextId('task')
-      const title = i.text.split('\n')[0].trim()
-      store.tasks.push({
-        id: tid, title, status: '待办', priority: '中', project: '', tags: [], body: i.text,
-        created: now, updated: now,
-        fm: { id: tid, title, status: '待办', priority: '中', project: '' },
-        path: 'C:/mock/task-data/' + tid + '.md',
-      })
-      i.status = '已立项'
-      i.decidedAt = i.decidedAt || now
-      i.updatedAt = now
-      i.promoted = { kind: 'task', id: tid }
-      return { ok: true, idea: JSON.parse(JSON.stringify(i)), taskId: tid }
+    if (i.status === '已签收') return { ok: false, error: '这条已经签收了' }
+    if (i.status === '丢弃') return { ok: false, error: '这条已经丢弃了；想要就重新记一条' }
+    if (i.shapeId) {
+      const row = (store.shapes || []).find((x) => x.id === i.shapeId)
+      if (row) return { ok: true, idea: JSON.parse(JSON.stringify(i)), shapeId: i.shapeId, created: false }
     }
-    // 真往待办塞一条 —— 与主进程 promoteIdea 同语义
-    const todo = { id: nextId('todo'), title: i.text.split('\n')[0].trim(), done: false, priority: '中', createdAt: now, updatedAt: now }
-    store.todos.push(todo)
-    i.status = '已立项'
-    i.decidedAt = i.decidedAt || now
-    i.updatedAt = now
-    i.promoted = { kind: 'todo', id: todo.id }
-    return { ok: true, idea: JSON.parse(JSON.stringify(i)), todoId: todo.id }
+    const at = new Date().toISOString()
+    const sid = 'sh-mock-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
+    if (!Array.isArray(store.shapes)) store.shapes = []
+    store.shapes.unshift({
+      version: 1, id: sid, title: i.text, idea: i.text, status: 'draft', createdAt: at, updatedAt: at,
+      project: '', sessionId: '', rounds: [], rejected: [], open: [], doc: null, sheet: null, sources: [],
+    })
+    i.shapeId = sid
+    i.status = '筹划中'
+    i.planError = ''
+    i.updatedAt = at
+    return { ok: true, idea: JSON.parse(JSON.stringify(i)), shapeId: sid, created: true }
   },
-  ideasUnpromote: (id) => {
-    rec('ideasUnpromote', [id])
+  ideasPlanResult: (id, ok, error) => {
+    rec('ideasPlanResult', [id, ok, error])
     const i = store.ideas.find((x) => x.id === id)
     if (!i) return { ok: false, error: '没有这条想法' }
-    if (i.status !== '已立项' || !i.promoted) return { ok: false, error: '这条还没立项，没得撤' }
-    if (i.promoted.kind === 'task') {
-      const t = store.tasks.find((x) => x.id === i.promoted.id)
-      if (t) store.tasks = store.tasks.filter((x) => x.id !== t.id)
-      i.status = '新记'
-      i.decidedAt = ''
-      i.promoted = null
-      i.updatedAt = new Date().toISOString()
-      return { ok: true, idea: JSON.parse(JSON.stringify(i)) }
-    }
-    const t = store.todos.find((x) => x.id === i.promoted.id)
-    if (t && t.done) return { ok: false, error: '那条待办你已经做完了 —— 撤不了立项' }
-    if (t) store.todos = store.todos.filter((x) => x.id !== t.id)
-    i.status = '新记'
-    i.decidedAt = ''
-    i.promoted = null
+    i.planError = ok ? '' : String(error || '筹划分单没发出去')
     i.updatedAt = new Date().toISOString()
     return { ok: true, idea: JSON.parse(JSON.stringify(i)) }
+  },
+  ideasSign: (id) => {
+    rec('ideasSign', [id])
+    const i = store.ideas.find((x) => x.id === id)
+    if (!i) return { ok: false, error: '没有这条想法（可能已经删了）' }
+    if (i.status === '已签收') return { ok: true, idea: JSON.parse(JSON.stringify(i)), shapeStatus: 'signed' }
+    if (!i.shapeId) return { ok: false, error: '这条想法还没有筹划稿 —— 先点“发起筹划”' }
+    const row = i.shapeId === 'sh-demo-idea'
+      ? SHAPE_DEMO_IDEA
+      : (store.shapes || []).find((x) => x.id === i.shapeId)
+    if (!row) return { ok: false, error: '对应的筹划记录找不到了' }
+    if (!row.doc || !row.sheet || row.status === 'draft' || row.status === 'talking') {
+      return { ok: false, error: '筹划还没出稿 —— 先在 DSH 里聊到说“行了”，出稿后才能签收' }
+    }
+    if (row.status === 'ready') row.status = 'signed'
+    i.status = '已签收'
+    i.signedAt = new Date().toISOString()
+    i.updatedAt = i.signedAt
+    return { ok: true, idea: JSON.parse(JSON.stringify(i)), shapeStatus: String(row.status || 'signed') }
+  },
+  ideasShape: (id) => {
+    rec('ideasShape', [id])
+    const i = store.ideas.find((x) => x.id === id)
+    if (!i) return { ok: false, error: '没有这条想法（可能已经删了）' }
+    if (!i.shapeId) return { ok: false, error: '这条想法还没发起筹划' }
+    const row = i.shapeId === 'sh-demo-idea'
+      ? SHAPE_DEMO_IDEA
+      : (store.shapes || []).find((x) => x.id === i.shapeId)
+    if (!row) return { ok: false, error: '对应的筹划记录找不到了' }
+    return { ok: true, record: shapeCopy(row), relPath: 'task-data/筹划/' + row.id + '.json' }
+  },
+  ideasDiscard: (id) => {
+    rec('ideasDiscard', [id])
+    const i = store.ideas.find((x) => x.id === id)
+    if (!i) return { ok: false, error: '没有这条想法（可能已经删了）' }
+    if (i.status === '已签收') return { ok: false, error: '这条已经签收了 —— 不能再丢弃' }
+    const before = JSON.parse(JSON.stringify(i))
+    i.status = '丢弃'
+    i.discardedAt = new Date().toISOString()
+    i.updatedAt = i.discardedAt
+    return { ok: true, idea: JSON.parse(JSON.stringify(i)), before }
   },
   ideasDelete: (id) => {
     rec('ideasDelete', [id])
@@ -4489,6 +4538,75 @@ contextBridge.exposeInMainWorld('tegula', {
     if (!row) return { ok: false, error: '没有这条筹划' }
     if (!row.doc || !row.sheet) return { ok: false, error: '还没出稿，没有可导出的说明' }
     return { ok: true, path: 'E:/demo/task-data/筹划/' + rid + '.md', relPath: 'task-data/筹划/' + rid + '.md' }
+  },
+  // ── 项目问答（2026-12-23）：与主进程 qa-ipc.ts 同形状 ────────────────
+  qaList: (project) => {
+    rec('qaList', [project])
+    const pid = String(project || '').trim()
+    const records = (store.qa || []).filter((x) => !x.closed && (!pid || x.project === pid))
+    const summary = { 在查: 0, 有答案: 0, 查不了: 0, 没查完: 0 }
+    for (const x of records) if (summary[x.status] !== undefined) summary[x.status] += 1
+    return { ok: true, records: JSON.parse(JSON.stringify(records)), summary }
+  },
+  qaRead: (id) => {
+    rec('qaRead', [id])
+    const row = (store.qa || []).find((x) => x.id === id)
+    return row
+      ? { ok: true, exists: true, record: JSON.parse(JSON.stringify(row)), path: 'E:/demo/qa/' + id + '.json' }
+      : { ok: true, exists: false, path: 'E:/demo/qa/' + id + '.json' }
+  },
+  qaAsk: (project, question) => {
+    const pid = String(project || '').trim()
+    const q = String(question || '').trim()
+    rec('qaAsk', [pid, q])
+    if (!pid) return { ok: false, error: '缺项目 id' }
+    if (!q) return { ok: false, error: '问题是空的 —— 写一句再提交' }
+    const now = new Date().toISOString()
+    const duplicate = (store.qa || []).find((x) => !x.closed && x.project === pid && x.question === q && x.status !== '有答案' && x.status !== '查不了')
+    if (duplicate) return { ok: true, record: JSON.parse(JSON.stringify(duplicate)), duplicate: true }
+    const row = {
+      version: 1, id: 'qa-mock-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      project: pid, question: q, status: '在查', answer: '', evidence: [], error: '',
+      isNew: false, closed: false, createdAt: now, updatedAt: now, dispatchedAt: now,
+      answeredAt: '', seenAt: '', sessionId: '',
+    }
+    if (!Array.isArray(store.qa)) store.qa = []
+    store.qa.unshift(row)
+    return { ok: true, record: JSON.parse(JSON.stringify(row)), duplicate: false, dispatch: { ok: true } }
+  },
+  qaRequery: (id) => {
+    rec('qaRequery', [id])
+    const row = (store.qa || []).find((x) => x.id === id)
+    if (!row) return { ok: false, error: '没有这条问答' }
+    row.status = '在查'
+    row.answer = ''
+    row.evidence = []
+    row.error = ''
+    row.isNew = false
+    row.closed = false
+    row.answeredAt = ''
+    row.seenAt = ''
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, record: JSON.parse(JSON.stringify(row)), dispatch: { ok: true } }
+  },
+  qaSeen: (id) => {
+    rec('qaSeen', [id])
+    const row = (store.qa || []).find((x) => x.id === id)
+    if (!row) return { ok: false, error: '没有这条问答' }
+    if (row.isNew) {
+      row.isNew = false
+      row.seenAt = new Date().toISOString()
+      row.updatedAt = row.seenAt
+    }
+    return { ok: true, record: JSON.parse(JSON.stringify(row)) }
+  },
+  qaClose: (id) => {
+    rec('qaClose', [id])
+    const row = (store.qa || []).find((x) => x.id === id)
+    if (!row) return { ok: false, error: '没有这条问答' }
+    row.closed = true
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, record: JSON.parse(JSON.stringify(row)) }
   },
   resourceCalendarCreate: (project) => {
     const pid = String(project || '')

@@ -72,7 +72,7 @@ const text = '地图文本标注搭 B 卡的便车，别单开卡'
 const r1 = handleMCPToolCall('idea_add', { text })
 const p1 = JSON.parse(r1.content[0].text)
 check('② add 成功', p1.ok === true && !!p1.id, JSON.stringify(p1))
-check('② 新念头状态是 新记', p1.status === '新记')
+check('② 新念头状态是 刚记下', p1.status === '刚记下')
 
 const r2 = handleMCPToolCall('idea_add', { text })
 const p2 = JSON.parse(r2.content[0].text)
@@ -82,8 +82,8 @@ const r3 = handleMCPToolCall('idea_list', {})
 const p3 = JSON.parse(r3.content[0].text)
 check('② list 回包带 total / summary / ideas', p3.ok === true && p3.total === 1 && Array.isArray(p3.ideas), JSON.stringify(p3).slice(0, 200))
 check('② list 的 text 是原文（没被摘要）', p3.ideas?.[0]?.text === text)
-check('② list 按状态筛：新记 1 条', JSON.parse(handleMCPToolCall('idea_list', { status: '新记' }).content[0].text).total === 1)
-check('② list 按状态筛：已立项 0 条', JSON.parse(handleMCPToolCall('idea_list', { status: '已立项' }).content[0].text).total === 0)
+check('② list 按状态筛：刚记下 1 条', JSON.parse(handleMCPToolCall('idea_list', { status: '刚记下' }).content[0].text).total === 1)
+check('② list 按状态筛：已签收 0 条', JSON.parse(handleMCPToolCall('idea_list', { status: '已签收' }).content[0].text).total === 0)
 
 // ③ 非法 status 明确报错
 const bad = JSON.parse(handleMCPToolCall('idea_list', { status: '随便' }).content[0].text)

@@ -1623,7 +1623,11 @@ export function dispatchMessageToDsh(
   // 由 DSH 插件按筹划模式建会话。不先登记项目，也不把“没有项目”当失败。
   const shapeDispatch = kind === 'plan'
     && /<!--\s*fc-plan\s+v1[\s\S]*?^\s*mode:\s*shape\s*$/m.test(pre)
-  const r = shapeDispatch
+  // 2026-12-23：项目问答（mode: qa）—— 也不拼上下文包：答案只认真实产物（代码 / 仓库 /
+  // 测试 / 会话），任务卡、日志、决定不是这条线的输入。问题本体在问答记录里，由插件读。
+  const qaDispatch = kind === 'plan'
+    && /<!--\s*fc-plan\s+v1[\s\S]*?^\s*mode:\s*qa\s*$/m.test(pre)
+  const r = (shapeDispatch || qaDispatch)
     ? { ok: true, projectId: pid, projectName: '', text: pre, missing: [] as string[] }
     : buildContextPack(pid, logId
       ? {
@@ -1643,14 +1647,14 @@ export function dispatchMessageToDsh(
     const stamp = at.replace(/[-:T]/g, '').slice(0, 14)
     const p = path.join(dir, `dispatch-${String(r.projectId)}-${stamp}.md`)
     // 2026-12-05：规划派单 = 任务书 + 硬证据包 + 上下文包。证据包只在 plan 上，work 不塞。
-    const evidence = kind === 'plan' && !shapeDispatch ? buildPlanEvidence(String(r.projectId)) : ''
+    const evidence = kind === 'plan' && !shapeDispatch && !qaDispatch ? buildPlanEvidence(String(r.projectId)) : ''
     // 2026-12-15（卡 299b3560）：项目模板配置（工作规则 / 技能 / DSH 归属）随任务书下发；
     // 没有套过模板的项目返回空串，老行为逐字不变。
-    const projectConfig = shapeDispatch ? '' : renderProjectConfigForDispatch(String(r.projectId))
+    const projectConfig = (shapeDispatch || qaDispatch) ? '' : renderProjectConfigForDispatch(String(r.projectId))
     // 2026-12-23：项目硬规范（Spec）随每一单下发；没有 Spec 也带警告块（不让模型自行加功能）。
-    const projectSpec = shapeDispatch ? '' : renderSpecForDispatch(String(r.projectId))
-    const head = shapeDispatch ? '' : [pre, projectSpec, projectConfig, evidence].filter(Boolean).join('\n\n')
-    const baseText = shapeDispatch
+    const projectSpec = (shapeDispatch || qaDispatch) ? '' : renderSpecForDispatch(String(r.projectId))
+    const head = (shapeDispatch || qaDispatch) ? '' : [pre, projectSpec, projectConfig, evidence].filter(Boolean).join('\n\n')
+    const baseText = (shapeDispatch || qaDispatch)
       ? String(r.text)
       : (head ? `${head}\n\n---\n\n${String(r.text)}` : String(r.text))
     // 2026-11-29：任务书里要改的文件，如果工作区里已有未提交改动（通常是另一个 agent 的活），

@@ -2803,26 +2803,26 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
       return { ok: true, disabled: !!b.disabled, tag: b.tagName, cls: String(b.className || '') }
     })()`
 
-  // ① 想法页「做成任务卡」
+  // ① 想法页“看稿”（2026-12-23 重做：想法 → 筹划 → 出稿 → 方寸签收）
   await openViewTab('想法')
   await sleep(800)
-  const ideaBtn = await js(findByText('button', '做成任务卡'))
-  check('★★ 三块① · 想法页「做成任务卡」按钮真渲染出来（迁基座后没丢）',
+  const ideaBtn = await js(findByText('button', '看稿'))
+  check('★★ 三块① · 想法页“看稿”按钮真渲染出来',
     ideaBtn && ideaBtn.ok, JSON.stringify(ideaBtn))
-  await shot('01-想法页-做成任务卡')
-  const promoBefore = await js(`window.__fcTest.callCount('ideasPromote')`)
+  await shot('01-想法页-看稿')
+  const promoBefore = await js(`window.__fcTest.callCount('ideasShape')`)
   const clickedIdea = await js(`(() => {
-    const b = [...document.querySelectorAll('button')].find(x => (x.textContent || '').trim() === '做成任务卡')
+    const b = [...document.querySelectorAll('button')].find(x => (x.textContent || '').trim() === '看稿')
     if (!b || b.disabled) return false
     b.click(); return true
   })()`)
   await sleep(700)
-  const promoAfter = await js(`window.__fcTest.callCount('ideasPromote')`)
-  check('★★ 三块① · 点它有反应（走 ideasPromote，不是死按钮）',
+  const promoAfter = await js(`window.__fcTest.callCount('ideasShape')`)
+  check('★★ 三块① · 点它有反应（走 ideasShape，不是死按钮）',
     clickedIdea && promoAfter > promoBefore, `before=${promoBefore} after=${promoAfter}`)
-  const promoArgs = await js(`JSON.stringify((window.__fcTest.calls() || []).filter(c => c.name === 'ideasPromote').slice(-1))`)
-  check('★ 三块① · 走的是 target=task（做成任务卡，不是“变成待办”）',
-    String(promoArgs).indexOf('"task"') >= 0, promoArgs.slice(0, 220))
+  const promoArgs = await js(`JSON.stringify((window.__fcTest.calls() || []).filter(c => c.name === 'ideasShape').slice(-1))`)
+  check('★ 三块① · 看稿真去读那条想法的筹划记录',
+    String(promoArgs).indexOf('idea-d') >= 0, promoArgs.slice(0, 220))
 
   // ② 问卷 · 待校验「仍成立 / 已被推翻」+ ③ 汇总「落成任务卡」
   {

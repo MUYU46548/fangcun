@@ -48,8 +48,8 @@ function compile() {
 
 const V = compile()
 
-/** 与 App.vue 的 `views` 表同序的 19 个页签（这里独立写一份，防"实现改了测试跟着改"的自证循环） */
-const ALL = ['active', 'ask', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects',
+/** 与 App.vue 的 `views` 表同序的 18 个页签（2026-12-23 去掉全局“问答”页签：问答只在项目页） */
+const ALL = ['active', 'cost', 'todos', 'ideas', 'memory', 'logs', 'projects',
   // 2026-12-06：推荐执行插在「项目」之后（用户定的位置）
   'today',
   'blockers', 'roadmap', 'calendar', 'archive', 'trash', 'launchpad', 'decisions', 'skills',
@@ -195,9 +195,9 @@ console.log('\n=== 四、toggleVisible：越界给人话，不是默默不改 ==
 console.log('\n=== 五、顺序：不重不漏，用户排的在前 ===')
 {
   const seq = V.resolveOrder({ order: ['logs', 'active'], hidden: [], preset: 'custom' }, ALL)
-  // 没提到的按源码顺序跟：源码表首项仍是 `active`，所以 logs/active 之后第一个未被排过的就是 `ask`。
+  // 没提到的按源码顺序跟：源码表首项仍是 `active`，所以 logs/active 之后第一个未被排过的就是 `cost`。
   check('★★ 用户排过的在前、没提到的按源码顺序跟在后面',
-    seq[0] === 'logs' && seq[1] === 'active' && seq[2] === 'ask', seq.slice(0, 4).join(','))
+    seq[0] === 'logs' && seq[1] === 'active' && seq[2] === 'cost', seq.slice(0, 4).join(','))
   check('★★ 结果不重不漏（长度等于全部页签数）', seq.length === ALL.length, seq.length + ' vs ' + ALL.length)
   check('  结果是全集的排列', new Set(seq).size === seq.length)
 
@@ -211,9 +211,9 @@ console.log('\n=== 五、顺序：不重不漏，用户排的在前 ===')
   const moved = V.moveView({ order: [], hidden: [], preset: 'custom' }, 'services', 0, ALL)
   check('★★ moveView 把块拖到第一位真的生效', moved.order[0] === 'services', moved.order[0])
   check('★★ moveView 之后仍然不重不漏', new Set(moved.order).size === ALL.length)
-  const outOfRange = V.moveView({ order: [], hidden: [], preset: 'custom' }, 'ask', 999, ALL)
+  const outOfRange = V.moveView({ order: [], hidden: [], preset: 'custom' }, 'ideas', 999, ALL)
   check('★ 目标下标越界 → 夹到末尾而不是插进 undefined 里',
-    outOfRange.order[outOfRange.order.length - 1] === 'ask', outOfRange.order.slice(-3).join(','))
+    outOfRange.order[outOfRange.order.length - 1] === 'ideas', outOfRange.order.slice(-3).join(','))
   const unknownMove = V.moveView({ order: [], hidden: [], preset: 'custom' }, 'nope', 0, ALL)
   check('★ 拖一个不存在的块 → 布局原样返回，不抛', JSON.stringify(unknownMove.hidden) === '[]')
 }

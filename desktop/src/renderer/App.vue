@@ -557,13 +557,6 @@
       @toggle-review="reviewOpen = !reviewOpen" @hide-review="reviewHidden = true"
       @accept-card="reviewVerdict($event, 'accept')" @reject-card="reviewVerdict($event, 'reject')" />
 
-    <!-- 随问（2026-10-22 · 施工单包 03 任务一）——“控制台”的查询面。
-         这一页**不调模型**：答案全从 registry / 任务卡 / 执行日志 / ai-trace 直接算出来。
-         结构化确实算不出来的，右下才给一个“交给 AI 答”的口子 —— 点它才花 token，
-         而且花销当场印在回答头上（03 单成本红线：AI 只进模糊问答与批次出单两处）。
-         ⚠ 独立 v-if、不接在别人家的 v-else-if 链上：插在链中间会让后面整片视图不渲染。 -->
-    <AskView v-if="curView === 'ask'" :key="viewEpoch" :ctl="askCtl" />
-
     <!-- 成本（2026-11-28）：单开一页。原来是问答页最底下那张报表 —— 用户找账要翻到底，
          问答页也被报表撑长。数据/口径仍走同一个 composable（`askCtl`），只是换个页放。 -->
     <CostView v-if="curView === 'cost'" :key="viewEpoch" :ctl="askCtl" />
@@ -959,7 +952,7 @@ import { parseCalDate, calISO, dayStart, addDays, rangeLabel, shiftRange } from 
 import { toPlain } from '../shared/plain'
 // 2026-12-05（卡 `续作单上下文再精简…703cee59`）：日志续作单的正文规则（纯函数，可机判）
 import { buildLogDispatchMessage } from '../shared/logDispatchMessage'
-import { buildShapeWorkPrompt } from '../shared/shapePlanning'
+import { buildShapeWorkPrompt, SHAPE_DOC_SECTIONS } from '../shared/shapePlanning'
 // 2026-12-21（拷问第二刀）：用户点“深入拷问”才拼这份任务书并开单独 DSH 会话（二次意见）
 import { buildDeepInterrogationPrompt } from '../shared/interrogationDeep'
 // UI 基座 Button（2026-11-17 A1）：老 .ghost 的默认档 = size "tool"（28/8/12px/内距 14）
@@ -1064,7 +1057,6 @@ import CancelledView from './views/CancelledView.vue'
 // 视图刀（2026-11-03）：项目页 / 问答 / 念头 / 启动台四块模板各自成组件。
 // 内部子视图（在途 / 作战计划 / 梯度榜 / 对不上 / 需求矩阵）由 ProjectsView 自己引。
 import ProjectsView from './views/ProjectsView.vue'
-import AskView from './views/AskView.vue'
 // 成本（2026-11-28）：AI 花销 / 用量 / 预算 / 跨渠道从问答页搬出来单开一页。
 // 暮雨：「成本控制（AI 花销）藏在一个叫“问答”的东西里，简直有什么大病。」
 import CostView from './views/CostView.vue'
@@ -1869,10 +1861,10 @@ const todoView = ref<'list' | 'grid'>(readUiPref<'list' | 'grid'>(TODO_VIEW_KEY,
 // 项目页签的摆法（2026-09-29 用户口径：“项目页签两种视图都要，做成用户可自选切换选项”；
 //   2026-10-05 Q2 新增第四种“在途一屏”—— 立项契约 ② 验收线之①）。
 // ⚠ 默认仍是**旧的项目墙** —— 方寸铁律“加视图一律新增可选、旧的保留、旧视图永远是默认”。
-const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'layer' | 'competitor' | 'plan'>(
+const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'layer' | 'competitor' | 'plan' | 'qa'>(
   readUiPref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'layer' | 'competitor'>(PV_VIEW_KEY, 'tiles'))
 /** 项目页签全部摆法的合法取值（切视图时校验用；顺带让 setViewMode 保持紧凑） */
-const PV_VIEWS: string[] = ['tiles', 'overview', 'master', 'trip', 'tier', 'mismatch', 'rice', 'layer', 'competitor']
+const PV_VIEWS: string[] = ['tiles', 'overview', 'master', 'trip', 'tier', 'mismatch', 'rice', 'layer', 'competitor', 'qa']
 const PLAN_MODE_KEY = 'fc_plan_mode'
 // 2026-12-22 用户拍板：筹划是规划页首个子页签（默认）；原“选项目 + 让 DSH 做规划”收进第二个子页签“项目规划”。
 const planMode = ref<'shape' | 'project'>(readUiPref<'shape' | 'project'>(PLAN_MODE_KEY, 'shape'))
@@ -1911,6 +1903,9 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
     { v: 'layer', label: '▤ 层厚度', hint: '只读扫盘：十几个项目横着比（谁在写业务、谁在堆测试），单项目看「层 → 文件数 → 行数 → 占比」，并回答「号称是 A 但 88% 在 B」；排除了什么全部摊开写' },
     // 2026-11-17：第 10 种摆法 —— 竞品。此前只有 CLI、没有界面（用户根本不知道有这功能）。
     { v: 'competitor', label: '⚔ 竞品', hint: '按项目登记「看谁、看它的什么」；方寸不联网，点「生成采集任务单」交给 agent 去采，采完放回目录就会出现在这里' },
+    // 2026-12-23：项目问答 —— 问这个项目做到哪了 / 还差什么；后台 DSH agent 读真实产物，
+    // 答案带证据贴回问题卡并标“新”。不做全局问答入口（用户签收筹划 sh-20261222-5veoec）。
+    { v: 'qa', label: '？ 问答', hint: '问这个项目做到哪了 / 还差什么；后台 DSH agent 读真实代码、仓库、测试、会话，答案带证据贴回问题卡并标“新”' },
   ]
   if (curView.value === 'roadmap') return [
     { v: 'shape', label: '✎ 筹划', hint: '说一句话，把想法问清楚；对话在 DSH，这里接说明、表、签收和派单。' },
@@ -2587,8 +2582,6 @@ async function savePrices(): Promise<void> {
 
 const views = [
   { id: 'active', label: '看板' },
-  // “问”一个字没人看得懂（2026-10-22 暮雨原话）—— 两个字的“问答”才一眼明白这页是干什么的
-  { id: 'ask', label: '问答' },
   // 成本（2026-11-28 · 暮雨：「成本控制（AI 花销）藏在一个叫“问答”的东西里，简直有什么大病。
   // 这种东西才值得单开一个页签」）—— 花销是用量的事，不是查询的事；两件事混在一页，
   // 用户既找不到账，也读不懂问答那一屏为什么那么长。
@@ -3287,8 +3280,6 @@ function loadViewData(v: string) {
     //   （同 help / decisions / services 那几条教训：显式列出来，别掉到 else。）
   } else if (v === 'logs') {
     loadLogs()
-  } else if (v === 'ask') {
-    // 问答页的数据由 AskView 自己 onMounted 拉（常用问题）—— 花销已搬去成本页
   } else if (v === 'cost') {
     // 成本页的数据由 CostView 自己 onMounted 拉（月报表 / 跨渠道）——
     // 显式列出来，别掉到 else 白跑一次全量扫描（同 help / decisions / memory 那条教训）。
@@ -6259,25 +6250,61 @@ async function doCalReschedule(p: { id: string; kind: 'task' | 'todo' | 'log'; d
   }
 }
 
-// ── 想法（2026-10-22 · “随手记一个念头，之后决定做/不做/搁置”）────────────
-// 界面这一层只做一件事：把“想法”和“待办/任务”的边界守住 —— 它**不参与**任何
-// 筛选、排序、逾期、阻塞的口径。四态与排序的真相都在主进程 services/ideas.ts。
+// ── 想法（2026-12-23 重做 · 按用户签收的筹划 sh-20261222-5veoec）──────────
+// 状态与动作的真相在主进程 services/ideas.ts：刚记下 / 筹划中 / 有稿待签收 / 已签收 / 丢弃。
+// 筹划在 DSH 面板做；出稿自动回写这条想法；签收只签这条，不自动立项 / 建卡 / 派活。
 const ideas = ref<any[]>([])
 const ideaDraft = ref('')
 const ideaBusy = ref(false)
-/** 2026-12-20（想法页重做）：就地改文字 —— 后端 updateIdeaText 早已有，界面一直没有入口。 */
+const ideaProject = ref('')
 const ideaEditId = ref('')
 const ideaEditText = ref('')
 const ideaEditBusy = ref(false)
-/** “已经有结论”默认收起：这一页的主角是"还没决定的那堆"，不是历史账 */
-const ideasShowDecided = ref(false)
+const ideaFilter = ref('')
+const ideaOpenId = ref('')
+const ideaShape = ref<any>(null)
+const ideaDetailBusy = ref(false)
+const ideaDetailError = ref('')
+const projectOptions = computed(() => projectStats.value.map((p: any) => ({ id: p.id, name: p.name || p.id })))
+const IDEA_FILTERS = ['刚记下', '筹划中', '有稿待签收', '已签收', '丢弃']
+const IDEA_SHAPE_LABEL: Record<string, string> = {
+  draft: '还没发起', talking: '已发起（在 DSH 里问）', ready: '出稿待签收',
+  signed: '已签收', project: '已立项', dispatched: '已派单',
+}
 
-const ideasOpen = computed(() => ideas.value.filter((i) => i.status === '新记'))
-const ideasDecided = computed(() => ideas.value.filter((i) => i.status !== '新记'))
+const ideaFilterOptions = computed(() => {
+  const counts: Record<string, number> = {}
+  for (const i of ideas.value) counts[i.status] = (counts[i.status] || 0) + 1
+  return [
+    { value: '', label: '全部', count: ideas.value.length },
+    ...IDEA_FILTERS.map((s) => ({ value: s, label: s, count: counts[s] || 0 })),
+  ]
+})
+const ideasShown = computed(() => (ideaFilter.value
+  ? ideas.value.filter((i) => i.status === ideaFilter.value)
+  : ideas.value))
 
-/** 状态 → CSS 后缀（四态各一个色，不许在模板里现编映射） */
+const ideaShapeView = computed(() => {
+  const r = ideaShape.value
+  if (!r) return null
+  const answered = (Array.isArray(r.rounds) ? r.rounds : [])
+    .filter((x: any) => x && x.answer && x.answer.kind).length
+  const doc = r.doc || null
+  return {
+    ...r,
+    roundsAnswered: answered,
+    statusLabel: IDEA_SHAPE_LABEL[String(r.status || '')] || String(r.status || ''),
+    docSections: doc
+      ? SHAPE_DOC_SECTIONS.map((s: any) => ({ title: s.title, body: String(doc[s.key] || '').trim() }))
+      : [],
+    openItems: Array.isArray(r.open) ? r.open : [],
+  }
+})
+const ideaShapeReady = computed(() => !!(ideaShape.value && ideaShape.value.doc && ideaShape.value.sheet))
+
+/** 状态 → CSS 后缀（不许在模板里现编映射） */
 function ideaStatusKey(s: string): string {
-  return ({ 已立项: 'done', 已搁置: 'hold', 已否决: 'no' } as Record<string, string>)[s] || 'new'
+  return ({ 筹划中: 'plan', 有稿待签收: 'ready', 已签收: 'done', 丢弃: 'drop' } as Record<string, string>)[s] || 'new'
 }
 
 async function loadIdeas(): Promise<void> {
@@ -6294,7 +6321,7 @@ async function saveIdea(): Promise<void> {
   if (!t || ideaBusy.value) return
   ideaBusy.value = true
   try {
-    const r: any = await window.tegula.ideasAdd(t)
+    const r: any = await window.tegula.ideasAdd(t, ideaProject.value ? { project: ideaProject.value } : undefined)
     if (!r || r.ok === false) {
       showToast(`没记上：${(r && r.error) || '未知原因'}`, 'error')
       return
@@ -6311,23 +6338,22 @@ async function saveIdea(): Promise<void> {
   }
 }
 
-/** 改状态 + 挂撤销（一条动作一步退得回，与全站的撤销条同一套） */
-async function setIdeaState(i: any, status: string, note: string, label: string): Promise<void> {
+function setIdeaFilter(v: string): void {
+  ideaFilter.value = v
+}
+
+/** 丢弃（不删数据；原话与筹划关联都保留）。 */
+async function discardIdea(i: any): Promise<void> {
   if (ideaBusy.value) return
   ideaBusy.value = true
   try {
-    const r: any = await window.tegula.ideasSetStatus(toPlain(i.id), status, note)
+    const r: any = await window.tegula.ideasDiscard(toPlain(i.id))
     if (!r || r.ok === false) {
-      showToast(`没改成：${(r && r.error) || '未知原因'}`, 'error')
+      showToast(`没丢弃：${(r && r.error) || '未知原因'}`, 'error')
       return
     }
     await loadIdeas()
-    const before = r.before || {}
-    offerUndo(`“${firstLineOf(i.text)}”→ ${label}`, async () => {
-      const back: any = await window.tegula.ideasSetStatus(toPlain(i.id), before.status, before.note || '')
-      if (!back || back.ok === false) throw new Error(back?.error || '改不回去了')
-      await loadIdeas()
-    })
+    showToast('已丢弃（原话还在，只是不再管它）', 'success')
   } catch (e: any) {
     showToast('改动异常：' + (e?.message || e), 'error')
   } finally {
@@ -6335,97 +6361,90 @@ async function setIdeaState(i: any, status: string, note: string, label: string)
   }
 }
 
-function holdIdea(i: any): void {
-  return void setIdeaState(i, '已搁置', i.note || '', '搁置')
+/** 读这条想法对应的筹划记录（看稿 / 看进度用；真相只有筹划记录一份）。 */
+async function loadIdeaShape(i: any): Promise<void> {
+  ideaDetailError.value = ''
+  if (!i || !i.shapeId) { ideaShape.value = null; return }
+  try {
+    const r: any = await window.tegula.ideasShape(toPlain(i.id))
+    if (r && r.ok) ideaShape.value = r.record || null
+    else { ideaShape.value = null; ideaDetailError.value = (r && r.error) || '读不到筹划记录' }
+  } catch (e: any) {
+    ideaShape.value = null
+    ideaDetailError.value = e?.message || String(e)
+  }
 }
-function dropIdea(i: any): void {
-  return void setIdeaState(i, '已否决', i.note || '', '不做')
-}
-/** 从"已决"退回"还没决定"—— 搁置的念头本来就可能被捡回来 */
-function reviveIdea(i: any): void {
-  return void setIdeaState(i, '新记', '', '捡回来')
+
+/** 点开详情：看原话、筹划进度与稿入口。 */
+async function openIdea(i: any): Promise<void> {
+  if (ideaOpenId.value === i.id) { ideaOpenId.value = ''; return }
+  ideaOpenId.value = String(i.id || '')
+  ideaShape.value = null
+  ideaDetailBusy.value = true
+  try { await loadIdeaShape(i) } finally { ideaDetailBusy.value = false }
 }
 
 /**
- * “做”= 立项 = **真在待办里生出一条**。
- *
- * 界面上这里必须把"去了哪"说出来（toast 里点明待办），否则用户点完只看到这条挪到
- * 了“已经有结论”里，会怀疑到底有没有真建出来 —— 而"看起来成功了"正是最该避免的状态。
+ * 发起 / 继续筹划：先落一条筹划记录（task-data/筹划/<id>.json），
+ * 再走现有 DSH 派单管开筹划会话（带上想法原文）；对话在 DSH 面板里。
  */
-async function doIdea(i: any): Promise<void> {
+async function startIdea(i: any): Promise<void> {
   if (ideaBusy.value) return
   ideaBusy.value = true
   try {
-    const r: any = await window.tegula.ideasPromote(toPlain(i.id))
-    if (!r || r.ok === false) {
-      showToast(`没法立项：${(r && r.error) || '未知原因'}`, 'error')
+    const started: any = await window.tegula.ideasStartShape(toPlain(i.id))
+    if (!started || started.ok === false) {
+      showToast(`没法发起筹划：${(started && started.error) || '未知原因'}`, 'error')
       return
     }
-    await loadIdeas()
-    // 待办数变了 → 让待办页与看板旁边的计数跟着刷新（否则切过去看是旧的）
-    void loadTodos()
-    showToast(`已立项 → 待办里多了一条“${firstLineOf(i.text)}”`, 'success')
-    offerUndo(`“${firstLineOf(i.text)}”→ 已立项`, async () => {
-      const back: any = await window.tegula.ideasUnpromote(toPlain(i.id))
-      if (!back || back.ok === false) throw new Error(back?.error || '撤不回来了')
+    const shapeId = String(started.shapeId || '')
+    let rec: any = null
+    try {
+      const sr: any = await (window.tegula as any).shapeRead?.(shapeId)
+      rec = sr && sr.ok ? sr.record : null
+    } catch { rec = null }
+    if (rec && (rec.status === 'ready' || rec.status === 'signed' || rec.status === 'project' || rec.status === 'dispatched')) {
       await loadIdeas()
-      void loadTodos()
-    })
+      ideaOpenId.value = String(i.id || '')
+      ideaShape.value = rec
+      return
+    }
+    if (!rec) {
+      try { await (window.tegula as any).ideasPlanResult?.(toPlain(i.id), false, '筹划记录读不到，没开 DSH 会话') } catch { /* 记不上不影响结果 */ }
+      showToast('筹划记录读不到，没开 DSH 会话', 'error')
+      return
+    }
+    const ok = await dispatchShape(rec)
+    try {
+      await (window.tegula as any).ideasPlanResult?.(toPlain(i.id), ok, ok ? '' : '筹划分单没发出去（可能取消了费用确认，或 DSH 派单总闸关着）')
+    } catch { /* 记不上不影响结果 */ }
+    await loadIdeas()
+    ideaOpenId.value = String(i.id || '')
+    ideaShape.value = rec
+    if (ok) showToast('已交给 DSH 筹划 —— 在面板里答到“行了”才出稿', 'success')
+    else showToast('筹划记录已建好，但 DSH 会话没开出去 —— 修好后点“继续”', 'error')
   } catch (e: any) {
-    showToast('立项异常：' + (e?.message || e), 'error')
+    showToast('发起筹划异常：' + (e?.message || e), 'error')
   } finally {
     ideaBusy.value = false
   }
 }
 
-/** 撤销立项：待办那条一起撤（主进程负责判断"已被做完就不许撤"） */
-/**
- * 做成任务卡（2026-11-07）。
- *
- * 为什么单独一个动作：待办（todos）是方寸里没人走的支线 —— next / 阻塞链 / 看板 / 派活
- * 全读 task-data 的任务卡。想法只进待办 = 立项即终点。
- * 这条走 `target: 'task'`：真写一张卡（标题取首行，**全文进正文**），归属先留空
- * （不逼用户当场编项目），他在卡上改。
- */
-async function ideaToTask(i: any): Promise<void> {
+/** 在方寸签收：只签这条想法 + 对应筹划记录；不挂项目 / 不建卡 / 不派活。 */
+async function signIdea(i: any): Promise<void> {
   if (ideaBusy.value) return
   ideaBusy.value = true
   try {
-    const r: any = await window.tegula.ideasPromote(toPlain(i.id), { target: 'task' })
+    const r: any = await window.tegula.ideasSign(toPlain(i.id))
     if (!r || r.ok === false) {
-      showToast(`没法做成任务卡：${(r && r.error) || '未知原因'}`, 'error')
+      showToast(`没法签收：${(r && r.error) || '未知原因'}`, 'error')
       return
     }
     await loadIdeas()
-    await loadAll()
-    showToast(`已做成任务卡 ${r.taskId || ''}（归属未定，去卡上选项目）`, 'success')
-    offerUndo(`“${firstLineOf(i.text)}” → 已建卡`, async () => {
-      const back: any = await window.tegula.ideasUnpromote(toPlain(i.id))
-      if (!back || back.ok === false) throw new Error(back?.error || '撤不回来了')
-      await loadIdeas()
-      await loadAll()
-    })
+    await loadIdeaShape(r.idea || i)
+    showToast('已签收（只签这条想法，没有自动立项 / 建卡 / 派活）', 'success')
   } catch (e: any) {
-    showToast('做卡异常：' + (e?.message || e), 'error')
-  } finally {
-    ideaBusy.value = false
-  }
-}
-
-async function undoDoIdea(i: any): Promise<void> {
-  if (ideaBusy.value) return
-  ideaBusy.value = true
-  try {
-    const r: any = await window.tegula.ideasUnpromote(toPlain(i.id))
-    if (!r || r.ok === false) {
-      showToast(`没撤成：${(r && r.error) || '未知原因'}`, 'error')
-      return
-    }
-    await loadIdeas()
-    void loadTodos()
-    showToast('已撤回，想法回到“还没决定”', 'success')
-  } catch (e: any) {
-    showToast('撤销异常：' + (e?.message || e), 'error')
+    showToast('签收异常：' + (e?.message || e), 'error')
   } finally {
     ideaBusy.value = false
   }
@@ -6492,6 +6511,136 @@ async function saveEditIdea(i: any): Promise<void> {
     showToast('改动异常：' + (e?.message || e), 'error')
   } finally {
     ideaEditBusy.value = false
+  }
+}
+
+// ── 项目问答（2026-12-23 · 用户签收筹划 sh-20261222-5veoec）──────────────
+// 在项目页“问答”区提问；记录落盘，后台 DSH agent 查完写回；答案标“新”，证据可点开。
+const qaList = ref<any[]>([])
+const qaDraft = ref('')
+const qaBusy = ref(false)
+const qaError = ref('')
+const qaOpenId = ref('')
+let qaPollTimer: any = null
+
+function qaStatusKey(s: string): string {
+  return ({ 在查: 'wait', 有答案: 'answer', 查不了: 'fail', 没查完: 'partial' } as Record<string, string>)[s] || 'wait'
+}
+
+async function loadQa(): Promise<void> {
+  const pid = String(pvCurrent.value?.id || '')
+  if (!pid) { qaList.value = []; return }
+  try {
+    const r: any = await window.tegula.qaList(pid)
+    if (r && r.ok !== false) qaList.value = Array.isArray(r.records) ? r.records : []
+  } catch { /* 读不到先保留旧列表，下一拍再读 */ }
+}
+
+function openProjectQa(p: any): void {
+  if (!p || !p.id) return
+  pvSelected.value = String(p.id)
+  pvView.value = 'qa'
+  void loadQa()
+}
+
+watch([pvView, pvSelected], ([v]) => {
+  if (curView.value === 'projects' && v === 'qa') void loadQa()
+})
+
+async function qaAsk(): Promise<void> {
+  const q = qaDraft.value.trim()
+  const pid = String(pvCurrent.value?.id || '')
+  if (!q || !pid || qaBusy.value) return
+  qaBusy.value = true
+  qaError.value = ''
+  try {
+    const r: any = await window.tegula.qaAsk(pid, q)
+    if (!r || r.ok === false) {
+      qaError.value = (r && r.error) || '提交失败'
+      showToast('没提交上：' + qaError.value, 'error')
+      return
+    }
+    qaDraft.value = ''
+    await loadQa()
+    const rec = r.record || {}
+    qaOpenId.value = String(rec.id || '')
+    if (rec.status === '没查完') {
+      showToast('问题记下了，但没交给 DSH：' + (rec.error || '派单没发出去') + '（展开点“重查”）', 'error')
+    } else if (r.dispatch && r.dispatch.ok === false) {
+      showToast('问题记下了，但派单没发出去：' + (r.dispatch.error || '未知原因'), 'error')
+    } else {
+      showToast('已提交，后台在查 —— 可以离开，答案回来会标“新”', 'success')
+    }
+  } catch (e: any) {
+    qaError.value = e?.message || String(e)
+    showToast('提交异常：' + qaError.value, 'error')
+  } finally {
+    qaBusy.value = false
+  }
+}
+
+async function qaToggle(q: any): Promise<void> {
+  if (!q || !q.id) return
+  if (qaOpenId.value === q.id) { qaOpenId.value = ''; return }
+  qaOpenId.value = String(q.id)
+  if (q.isNew) {
+    try {
+      const r: any = await window.tegula.qaSeen(toPlain(q.id))
+      if (r && r.ok !== false) await loadQa()
+    } catch { /* 标不上“已看”不影响看答案 */ }
+  }
+}
+
+async function qaRequery(q: any): Promise<void> {
+  if (!q || !q.id || qaBusy.value) return
+  qaBusy.value = true
+  try {
+    const r: any = await window.tegula.qaRequery(toPlain(q.id))
+    if (!r || r.ok === false) {
+      showToast('重查失败：' + ((r && r.error) || '未知原因'), 'error')
+      return
+    }
+    await loadQa()
+    const rec = r.record || {}
+    if (rec.status === '没查完') showToast('又没交给 DSH：' + (rec.error || '派单没发出去'), 'error')
+    else showToast('已重新交给后台 agent 查', 'success')
+  } catch (e: any) {
+    showToast('重查异常：' + (e?.message || e), 'error')
+  } finally {
+    qaBusy.value = false
+  }
+}
+
+async function qaDismiss(q: any): Promise<void> {
+  if (!q || !q.id) return
+  try {
+    const r: any = await window.tegula.qaClose(toPlain(q.id))
+    if (r && r.ok === false) { showToast('关闭失败：' + (r.error || '未知原因'), 'error'); return }
+    await loadQa()
+  } catch (e: any) {
+    showToast('关闭异常：' + (e?.message || e), 'error')
+  }
+}
+
+/** 点证据 → 打开原文（文件按项目仓库根解析）；没有文件路径的只给文字提示。 */
+async function qaOpenEvidence(q: any, ev: any): Promise<void> {
+  const p = String(ev?.path || '').trim()
+  if (!p) {
+    const text = String(ev?.quote || ev?.commit || ev?.cmd || ev?.note || ev?.label || '').trim()
+    if (text) showToast('这条证据没有文件路径：' + text.slice(0, 120), 'info')
+    return
+  }
+  let target = p
+  if (!/^[A-Za-z]:[\\/]|^\//.test(p)) {
+    const proj = (projectStats.value || []).find((x: any) => String(x.id) === String(q?.project || ''))
+    const repo = String((proj && proj.repo) || '').trim()
+    if (repo) target = repo.replace(/[\\/]+$/, '') + '/' + p
+  }
+  try {
+    const r: any = await window.tegula.openFile(target)
+    if (r && r.ok === false) showToast('打不开：' + (r.error || r.hint || '未知原因'), 'error')
+  } catch (e: any) {
+    showToast('打不开：' + (e?.message || e), 'error')
   }
 }
 
@@ -9701,24 +9850,42 @@ const projectsCtl = reactive({
   dispatchEnabled, dispatchDisabledHint,
   copyBrief, switchView,
   tripBoardCtl,
+  // 2026-12-23：项目页“问答”子视图（后台 DSH agent 答项目现状）
+  openProjectQa,
+  get qaList() { return qaList.value },
+  get qaDraft() { return qaDraft.value },
+  set qaDraft(v: string) { qaDraft.value = v },
+  get qaBusy() { return qaBusy.value },
+  get qaError() { return qaError.value },
+  get qaOpenId() { return qaOpenId.value },
+  qaStatusKey,
+  qaAsk, qaToggle, qaRequery, qaDismiss, qaOpenEvidence,
 })
 
-/** 念头页（视图刀）：状态与四个动作仍在 App，模板在 views/IdeasView.vue */
+/** 想法页（2026-12-23 重做）：状态与动作仍在 App，模板在 views/IdeasView.vue */
 const ideasCtl = reactive({
   get ideaDraft() { return ideaDraft.value },
   set ideaDraft(v: string) { ideaDraft.value = v },
   get ideaBusy() { return ideaBusy.value },
+  get ideaProject() { return ideaProject.value },
+  set ideaProject(v: string) { ideaProject.value = v },
   get ideaMaxChars() { return ideaMaxChars.value },
   get ideaEditId() { return ideaEditId.value },
   get ideaEditText() { return ideaEditText.value },
   set ideaEditText(v: string) { ideaEditText.value = v },
   get ideaEditBusy() { return ideaEditBusy.value },
-  get ideasOpen() { return ideasOpen.value },
-  get ideasDecided() { return ideasDecided.value },
-  get ideasShowDecided() { return ideasShowDecided.value },
-  set ideasShowDecided(v: boolean) { ideasShowDecided.value = v },
+  get ideaFilter() { return ideaFilter.value },
+  get ideaFilterOptions() { return ideaFilterOptions.value },
+  setIdeaFilter,
+  get ideasShown() { return ideasShown.value },
+  get ideaOpenId() { return ideaOpenId.value },
+  get ideaShape() { return ideaShapeView.value },
+  get ideaShapeReady() { return ideaShapeReady.value },
+  get ideaDetailBusy() { return ideaDetailBusy.value },
+  get ideaDetailError() { return ideaDetailError.value },
+  get projectOptions() { return projectOptions.value },
   relativeTime, ideaStatusKey,
-  saveIdea, doIdea, ideaToTask, holdIdea, dropIdea, removeIdea, undoDoIdea, reviveIdea,
+  saveIdea, discardIdea, openIdea, startIdea, signIdea, removeIdea,
   startEditIdea, saveEditIdea, cancelEditIdea,
 })
 
@@ -9852,6 +10019,10 @@ onMounted(() => {
   // 2026-12-05：8 秒一拍，与插件取件的节拍一致 —— 被取走后最多一拍就把日志标「进行中」，
   // 用户不用等 20 秒才看见状态变。
   pendingDispatchTimer = setInterval(() => { void refreshPendingDispatches() }, 8000)
+  // 2026-12-23：项目问答 —— 停在“问答”页时 5 秒一拍，后台 agent 写回后自动出现“新”。
+  qaPollTimer = setInterval(() => {
+    if (curView.value === 'projects' && pvView.value === 'qa') void loadQa()
+  }, 5000)
   // 待我处理（2026-12-03）：规划备忘数进应用先读一次；它变得最少（agent 写备忘才变），60 秒一次够
   void refreshMemoPending()
   setInterval(() => { void refreshMemoPending() }, 60000)

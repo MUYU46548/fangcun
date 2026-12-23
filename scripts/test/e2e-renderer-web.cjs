@@ -516,14 +516,14 @@ function main() {
       ['看板', '列视图', 'notifications', 'nc'],      // 2026-10-22 · 03 控制台：随问页的空态与"问出一屏答案"态各留一张（目检用）
       // 想法（2026-10-22 · 念头没有家）
       ['想法', '', 'ideas', 'ideas'],
-      ['问答', '', 'ask'],
-      ['问答', '', 'ask-answer', 'askans'],
+      // 2026-12-23：想法重做 —— 点开有稿待签收的那条，看 说明+一眼表+签收
+      ['想法', '', 'ideas-draft', 'ideasdraft'],
+      ['想法', '', 'ideas-draft-bottom', 'ideasdraftbottom'],
+      // 2026-12-23：项目问答（项目页子视图）—— 问项目现状，答案带证据贴回并标“新”
+      ['项目', '主从', 'project-qa', 'projqa'],
       // 2026-11-21：token 预算环 + 近 14 天柱（暮雨“自设预算可以图像化”）。
-      // 这张要拍**设了预算**的形态：环、百分比、14 根柱都在画面里。
-      ['问答', '', 'ask-budget', 'askbudget'],
-      // 2026-10-25 卡 005：账户口径（余额差值）—— 截图要同时看见“月报表(token)”和
-      // “账户口径(真钱)”两块，并且能读到“归不到具体某一次调用”那句。
-      ['问答', '', 'ask-account', 'askacc'],
+      // 2026-12-23：问答页去掉后改从独立“成本”页进入（原 ask-budget 只是路过设预算）。
+      ['成本', '', 'cost-budget', 'askbudget'],
       // 2026-12-03（暮雨第 1 条：成本页「字号等问题一堆」）——
       // 成本页此前**一张截图都没有**（askbudget 只是路过它去设预算），
       // 也就是 0.9.1 改的两个页面里有一个从没被任何人看过一眼。三个子页签各补一张。
@@ -1829,6 +1829,42 @@ const SHOT_PRIOR = {
     if (mb) { mb.click(); await sleep(400) }
     const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('想法') >= 0)
     if (opt) { opt.click(); await sleep(800) }
+  }
+` : ''}
+  ${extra === 'ideasdraft' ? `
+  // 2026-12-23：想法重做 —— 点开有稿待签收的那条，拍 说明+一眼表+签收
+  {
+    const mb = document.querySelector('#views .more-btn')
+    if (mb) { mb.click(); await sleep(400) }
+    const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('想法') >= 0)
+    if (opt) { opt.click(); await sleep(800) }
+    const row = all('#board.ideas-view .idea-row').find((r) => r.getAttribute('data-idea-id') === 'idea-d')
+    const btn = row && Array.prototype.slice.call(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '看稿')
+    if (btn) { btn.click(); await sleep(700) }
+  }
+` : ''}
+  ${extra === 'ideasdraftbottom' ? `
+  // 2026-12-23：想法重做 —— 滚到说明后半段 + 签收按钮
+  {
+    const mb = document.querySelector('#views .more-btn')
+    if (mb) { mb.click(); await sleep(400) }
+    const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('想法') >= 0)
+    if (opt) { opt.click(); await sleep(800) }
+    const row = all('#board.ideas-view .idea-row').find((r) => r.getAttribute('data-idea-id') === 'idea-d')
+    const btn = row && Array.prototype.slice.call(row.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '看稿')
+    if (btn) { btn.click(); await sleep(700) }
+    const signRow = document.querySelector('#board.ideas-view .idea-sign-row')
+    if (signRow) signRow.scrollIntoView({ block: 'center' })
+    await sleep(500)
+  }
+` : ''}
+  ${extra === 'projqa' ? `
+  // 2026-12-23：项目问答子视图 —— 选中演示项目后点“问答”
+  {
+    const li = all('#board.pv .pv-ms .ms-li').find((x) => (x.textContent || '').indexOf('演示项目') >= 0)
+    if (li) { li.click(); await sleep(400) }
+    const qb = document.querySelector('#board.pv .ms-detail .oacts [data-project-qa]')
+    if (qb) { qb.click(); await sleep(800) }
   }
 ` : ''}
   ${extra === 'membatch' ? `

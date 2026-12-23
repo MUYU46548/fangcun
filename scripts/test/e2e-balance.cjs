@@ -20,6 +20,7 @@ console.log('== 账户口径 · 余额差值退场 ==')
 const ipc = read('desktop/src/main/llm-ipc.ts')
 const preload = read('desktop/src/preload/index.ts')
 const ask = read('desktop/src/renderer/views/AskView.vue')
+const cost = read('desktop/src/renderer/views/CostView.vue')
 const useAsk = read('desktop/src/renderer/composables/useAsk.ts')
 
 check('llm-ipc 不再注册 llm:balanceStatus / llm:balanceObserve',
@@ -32,8 +33,8 @@ check('useAsk 不再读取余额 / 观测余额',
   !/balanceStatus|balanceObserving|refreshBalance|llmBalance/.test(useAsk))
 check('llm-ipc 仍保留用量 / 单价',
   /llm:usageStats/.test(ipc) && /llm:getPrices/.test(ipc))
-check('问答页仍保留 token 月报 / 渠道对比',
-  /usageMonths/.test(ask) || /chanReport/.test(ask))
+check('成本页仍保留 token 月报 / 渠道对比（2026-11-28 已搬去独立成本页）',
+  /usageMonths/.test(cost) || /chanReport/.test(cost))
 
 console.log('')
 console.log(`RESULT ${pass} / ${fail}`)
