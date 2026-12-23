@@ -166,21 +166,22 @@ check('★★ 生成规划任务书也先刷新现状包，并写明只读边界
   artifactBookFresh.slice(0, 500))
 check('★★ 生成规划任务书不把仓库回归测试数当切片主验收线',
   /不要把仓库回归测试数/.test(artifactBookFresh) && /整套测试只能算支撑证据/.test(artifactBookFresh))
-// 2026-12-16（用户：流程不顺）：需求先挡在出题/生成文档之前，别等到批准才拒。
-const planViewSrc = read('desktop/src/renderer/views/PlanningView.vue')
-check('★★ 需求未就绪时先挡出题/生成规划（不是最后批准才拒）',
-  /function requirementBlock/.test(planViewSrc)
-    && /if \(!o\.requirements\.exists \|\| !o\.requirements\.ready\)/.test(planViewSrc)
-    && /if \(reqBlock\)/.test(planViewSrc))
+// 2026-12-23（旧规划链物理退场）：旧 PlanningView.vue 已删，需求门槛由
+// PlanningHomeView 里的 RequirementsInterview + 规划对话承接（旧出题/生成文档页退场）。
+const OLD_PLANNING_VIEW = path.join(ROOT, 'desktop/src/renderer/views/PlanningView.vue')
+check('★★ 旧 PlanningView.vue 已物理删除（旧出题 / 生成规划文档页退场）',
+  !fs.existsSync(OLD_PLANNING_VIEW), OLD_PLANNING_VIEW)
+check('★★ 新规划页保留需求访谈组件（需求门槛在新线承接）',
+  /<RequirementsInterview\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue')))
 check('★★ 项目页旧“让 DSH 做规划…”入口已物理移除（规划入口只剩顶部规划页唯一入口）',
   !/ctl\.openPlanDialog\(ctl\.pvCurrent\)/.test(read('desktop/src/renderer/views/ProjectsView.vue'))
     && !/plp-legacy-plan-entry/.test(read('desktop/src/renderer/views/ProjectsView.vue'))
     && /data-planning-chat-start/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
     && !/<PlanningView\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
     && !/<PlanningControlConsole\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue')))
-check('★★ 模型题复核后“下一步”能指第二轮出卷（不再直接跳到生成规划文档）',
-  /o\.soft\.exists && o\.soft\.reviewed && !o\.soft\.merged/.test(planViewSrc)
-    && /action: '让 DSH 出卷'/.test(planViewSrc))
+check('★★ 新规划页的对话入口只发 mode: chat（老出题/软问卷链随旧页退场）',
+  /mode: chat/.test(read('desktop/src/renderer/App.vue'))
+    && !fs.existsSync(OLD_PLANNING_VIEW))
 check('★★ ask.py 出卷成功后才把 soft.json 标 merged（不靠模型口头说已完成）',
   /def mark_soft_merged\(/.test(read('scripts/ask.py'))
     && /mark_soft_merged\(args\.soft, stem\)/.test(read('scripts/ask.py')))
@@ -194,17 +195,11 @@ check('★★ 数据层给出本轮问答门槛 roundQa（模型题复核 / 第�
   /export interface PlanningRoundQa/.test(planDataSrc)
     && /function evaluateRoundQa/.test(planDataSrc)
     && /roundQa/.test(planDataSrc))
-const generatePlanBody = (planViewSrc.match(/function generatePlan\(\): void \{[\s\S]*?\n\}/) || [''])[0]
-check('★★ 规划页 generatePlan 在派单前挡本轮问答没走完',
-  /roundQaBlocked/.test(planViewSrc)
-    && /const qaBlock = roundQaBlocked\.value/.test(generatePlanBody)
-    && /if \(qaBlock\)/.test(generatePlanBody))
-const nextStepBody = (planViewSrc.match(/const nextStep = computed\(\(\) => \{[\s\S]*?\n\}\)/) || [''])[0]
-const idxApprovedNext = nextStepBody.indexOf('if (o.plan.exists && o.plan.approved)')
-const idxReqNext = nextStepBody.indexOf('if (!o.requirements.exists || !o.requirements.ready)')
-check('★★ nextStep 已批准 / 施工态排在需求与问卷链之前（旧问卷态不卡已批准项目）',
-  idxApprovedNext >= 0 && idxReqNext > idxApprovedNext,
-  'approved=' + idxApprovedNext + ' req=' + idxReqNext)
+// 旧页的 generatePlan / nextStep 链已随 PlanningView.vue 删除；新规划页只保留
+// 对话入口 + 需求访谈 + 活器官，不再有旧问卷门槛分叉。
+check('★★ 新规划页不再引用旧页函数（generatePlan / roundQaBlocked / nextStep）',
+  !/roundQaBlocked|function generatePlan\(|const nextStep = computed/.test(
+    read('desktop/src/renderer/views/PlanningHomeView.vue')))
 const appSrcForPlan = read('desktop/src/renderer/App.vue')
 const sendPlanBody = (appSrcForPlan.match(/async function sendPlanDispatch\([\s\S]*?\n\}/) || [''])[0]
 check('★★ App.sendPlanDispatch 对 artifact 模式复核本轮问答门槛',
@@ -233,8 +228,8 @@ check('★★ 生成规划文档任务书与另外三个模式同住 shared/plan
 check('★★ 旧“生成规划文档”项目页入口已退场（规划页不再有旧弹窗第二入口）',
   !/@dispatch-plan=/.test(read('desktop/src/renderer/App.vue'))
     && !/<PlanningView\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue')))
-check('★★ 规划页不再有 dispatch-artifact 第二跳',
-  !/dispatch-artifact/.test(read('desktop/src/renderer/views/PlanningView.vue'))
+check('★★ 旧规划页已删且没有 dispatch-artifact 第二跳',
+  !fs.existsSync(OLD_PLANNING_VIEW)
     && !/@dispatch-artifact/.test(read('desktop/src/renderer/App.vue')))
 // 2026-12-12（卡 `事故--规划页派单绕开通用确认闸…1f3f9a08`）：
 // 旧判据只问"App.vue 里出现过 confirmed: true" —— 于是规划页三个按钮硬传 `{confirmed: true}`、

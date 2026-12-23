@@ -19,7 +19,11 @@ const path = require('path')
 const repo = path.resolve(__dirname, '..', '..')
 const read = (rel) => fs.readFileSync(path.join(repo, rel), 'utf8')
 const app = read('desktop/src/renderer/App.vue')
-const pv = read('desktop/src/renderer/views/PlanningView.vue')
+// 2026-12-23（旧规划链物理退场）：旧 PlanningView.vue / PlanningControlConsole.vue 已删除；
+// 守卫改为先断言文件不存在，再只扫新规划页（PlanningHomeView）。
+const oldPlanningViewPath = path.join(repo, 'desktop/src/renderer/views/PlanningView.vue')
+const oldConsolePath = path.join(repo, 'desktop/src/renderer/components/planning/PlanningControlConsole.vue')
+const pv = ''
 const phv = read('desktop/src/renderer/views/PlanningHomeView.vue')
 const dlg = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
 const planPy = read('scripts/plan.py')
@@ -38,7 +42,7 @@ function n(re, text) { return (text.match(re) || []).length }
 /** 纯扫描：反向样例也能复用同一口径。 */
 function scan({ appText, pvText, phvText }) {
   const views = pvText + '\n' + phvText
-  const bareLines = pvText.split('\n').filter((line) => line.includes('<button')
+  const bareLines = (pvText + '\n' + phvText).split('\n').filter((line) => line.includes('<button')
     && !/role="tab"|plp-task-tab|plp-deck|plp-opt/.test(line))
   return {
     dialogUses: n(/<PlanDispatchDialog\b/g, appText),
@@ -49,9 +53,9 @@ function scan({ appText, pvText, phvText }) {
     emits: n(/emit\('dispatch-plan'/g, views),
     confirmed: n(/confirmed:\s*true/g, appText),
     bareButtons: bareLines.length,
-    buttonComponents: n(/<Button\b/g, pvText),
-    toolButtons: n(/size="tool"/g, pvText),
-    smButtons: n(/size="sm"/g, pvText),
+    buttonComponents: n(/<Button\b/g, phvText),
+    toolButtons: n(/size="tool"/g, phvText),
+    smButtons: n(/size="sm"/g, phvText),
   }
 }
 
@@ -63,12 +67,14 @@ console.log(`  规划视图 emit('dispatch-plan') ${actual.emits} 处 · confirm
 console.log(`  规划页动作 Button ${actual.buttonComponents} 个 · 动作裸 button ${actual.bareButtons} 个`)
 console.log('')
 
+check('★★ 旧 PlanningView.vue 已物理删除（旧 9 页签 / 旧直发不再有文件）', !fs.existsSync(oldPlanningViewPath), oldPlanningViewPath)
+check('★★ 旧 PlanningControlConsole.vue 已物理删除（旧 v0.2 控制台不回来）', !fs.existsSync(oldConsolePath), oldConsolePath)
 check('★★ 全仓只有一个 PlanDispatchDialog', actual.dialogUses === 1, String(actual.dialogUses))
 check('★★ 全仓只有一个 sendPlanDispatch', actual.sendDefs === 1, String(actual.sendDefs))
-check('★★ 规划视图不许自己直发（只能 emit dispatch-plan）', actual.direct === 0, String(actual.direct))
+check('★★ 规划视图不许自己直发（PlanningHomeView 只 emit plan-chat）', actual.direct === 0, String(actual.direct))
 check('★★ 旧直发函数没有回来（newPlanPrompt / dispatchPlanArtifact）', actual.oldFuncs === 0, String(actual.oldFuncs))
 check('★ 旧规划页入口桥 dispatchNewPlanning 已物理移除', actual.bridge === 0, String(actual.bridge))
-check('★ 规划页的出题 / 生成文档都 emit 到同一个通道', actual.emits >= 2, String(actual.emits))
+check('★ 新规划页只留一个对话入口（data-planning-chat-start）', /data-planning-chat-start/.test(phv), '')
 check('★★ confirmed:true 只出现一次（只在确认弹窗发送处）', actual.confirmed === 1, String(actual.confirmed))
 check('★★ 规划页动作按钮全部用共享 Button，没有新的裸按钮', actual.bareButtons === 0, String(actual.bareButtons))
 check('★★ 规划页动作按钮用 tool 档（28px，与老 .pri/.ghost 零像素差）', actual.toolButtons > 0 && actual.smButtons === 0,

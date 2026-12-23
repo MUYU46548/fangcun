@@ -196,14 +196,15 @@ const optionCount = (projBlock.match(/\{ v: '[a-z]+', label:/g) || []).length
 check('★★ 项目页不再注册 plan 子页签（H3：旧作战计划页签移除）',
   !/\{ v: 'plan', label:/.test(projBlock))
 check('★★ 项目页摆法总数 = 9（H3 移除旧作战计划；2026-11-26 已含层厚度/竞品）', optionCount === 9, String(optionCount))
-check('★ 旧页保留归档入口（规划页脚，不在项目页）', (() => {
-  const planningView = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'PlanningView.vue'), 'utf-8')
-  return /open-legacy-plan/.test(planningView) && /旧作战计划（归档）/.test(planningView)
+check('★ 旧规划归档入口在新规划页（不在项目页）；旧 PlanningView.vue 已物理删除', (() => {
+  const planningHome = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'PlanningHomeView.vue'), 'utf-8')
+  return /open-legacy-plan/.test(planningHome) && /旧规划归档/.test(planningHome)
+    && !fs.existsSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'PlanningView.vue'))
 })())
-check('★ 规划页高级动作接的是问卷同一口（审计 / 整卷作废 / 锁定书）', (() => {
-  const planningView = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'PlanningView.vue'), 'utf-8')
-  return /questionnaireAudit/.test(planningView) && /questionnaireVoidDeck/.test(planningView)
-    && /questionnaireLock/.test(planningView) && /questionnaireReadLock/.test(planningView)
+check('★ 规划页高级问卷动作由问卷页承接（规划页有 open-questions，旧页已删）', (() => {
+  const planningHome = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'PlanningHomeView.vue'), 'utf-8')
+  return /open-questions/.test(planningHome)
+    && !fs.existsSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'PlanningView.vue'))
 })())
 check('★ 老 prefs 的 plan 有迁移（不会回到已移除页）',
   /fc_pv_view === 'plan'[\s\S]{0,140}pvView\.value = 'overview'/.test(appVue))
