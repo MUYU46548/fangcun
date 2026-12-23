@@ -73,7 +73,9 @@ check('★ memoryUsagePath 落在临时数据根（没碰真库）',
 const p = usage.memoryUsagePath()
 fs.mkdirSync(path.dirname(p), { recursive: true })
 
-const now = Date.parse('2026-11-25T12:00:00+08:00')
+// 相对“此刻”造夹具（2026-12-23 修正）：原来写死 2026-11-25 的“现在”，
+// 过了 30 天窗口后 1–4 天前的事件全都落到窗口外，测试随日历变红。
+const now = Date.now()
 const at = (days) => new Date(now - days * 86400000).toISOString()
 const events = [
   { at: at(1), tool: 'core', ids: ['A', 'B'], n: 2 },

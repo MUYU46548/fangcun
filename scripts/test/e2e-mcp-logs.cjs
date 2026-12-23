@@ -27,9 +27,14 @@ const path = require('path')
 const REPO = path.resolve(__dirname, '..', '..')
 const TMP = mkTmp('mcp-logs-')
 const DATA = path.join(TMP, 'data')
+const DEMO_REPO = path.join(TMP, 'demo-repo')
 fs.mkdirSync(path.join(DATA, 'task-data'), { recursive: true })
+fs.mkdirSync(DEMO_REPO, { recursive: true })
+fs.writeFileSync(path.join(DEMO_REPO, 'proof.txt'), 'ok\n', 'utf-8')
+// 项目仓库用空夹具目录：不能指到真仓 —— 真仓有立项契约与生效技术规范（Spec），
+// 会把 move → 待验收 拦成 spec-required，测的就不再是「日志只读契约」了。
 fs.writeFileSync(path.join(DATA, 'registry.yaml'),
-  'members: []\nprojects:\n  - id: fm-demo\n    name: 契约演示\n    repo: ' + JSON.stringify(REPO.replace(/\\/g, '/')) + '\nreleased: []\n', 'utf-8')
+  'members: []\nprojects:\n  - id: fm-demo\n    name: 契约演示\n    repo: ' + JSON.stringify(DEMO_REPO.replace(/\\/g, '/')) + '\nreleased: []\n', 'utf-8')
 
 const DRIVER = `
 const D = ${JSON.stringify(path.join(REPO, 'desktop'))}
@@ -144,7 +149,7 @@ check('★★ 日志读口仍在（list_logs / search_logs / get_log / inject_lo
       '- 替代方案：不建卡直接测 move_status → 没有卡可移，不行',
       '',
       '## 结果记录',
-      '- 结果：夹具卡；cmd: node -e 0；文件 scripts/test/e2e-mcp-logs.cjs',
+      '- 结果：夹具卡；cmd: node -e 0；文件 file:proof.txt',
     ].join(String.fromCharCode(10)),
   })
   const tid = String(nt.id || '')
