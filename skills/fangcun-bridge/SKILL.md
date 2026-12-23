@@ -129,7 +129,7 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `scan_services` | Scan running services declared in registry |
 | `get_roadmap` | Get project roadmap with progress |
 | `get_data_dir` | Get current data directory path |
-| `planning_taskbook` | 只读：读方寸对这个项目的“生成规划文档”任务书。 |
+
 | `planning_session_get` | READ-ONLY. |
 | `planning_round_open` | Open the next v0.2 planning round (plan / gate / delivery) if and only if the control plane nextAction is plan… |
 | `planning_round_submit` | Validate and apply one v0.2 planning round transaction. |

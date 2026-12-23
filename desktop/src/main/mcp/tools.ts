@@ -70,8 +70,6 @@ import { applySmapFromTask } from '../services/smapApply'
 import { listPlanFiles, readPlan, proposeStage, parkedPlanSummary } from '../data/plans'
 // 2026-12-16（用户：方寸内部调度与 DSH 插件别再演化成两条分支）：
 // 规划产物任务书只在这里生成一份；DSH 插件通过只读 MCP 拿同一份，不在插件里另写提示词。
-import { getPlanningOverview } from '../data/planning'
-import { buildPlanTaskBook } from '../../shared/planDispatch'
 // 2026-12-18 · 规划控制面 v0.2 第二刀 A-1：会话状态与回合事务走这一层（不绕旧 roundQa）。
 import * as planningSessions from '../data/planningSessions'
 // 拷问系统第一刀（2026-12-21）：进“待验收”必须有 accepted 的拷问回合；证据真核、判据真跑。
@@ -582,20 +580,6 @@ export const MCP_TOOLS: MCPTool[] = [
     name: 'get_data_dir',
     description: 'Get current data directory path',
     inputSchema: { type: 'object', properties: {} },
-  },
-  {
-    name: 'planning_taskbook',
-    description:
-      '只读：读方寸对这个项目的“生成规划文档”任务书。只有需求就绪且本轮问答已走通'
-      + '（现状包 + 模型题复核 + 第二轮出卷已并入 + 本轮问卷提交批准）时才返回；否则说明卡在哪一步。'
-      + '不派单、不写文件、不批准规划。DSH 的规划入口用它取同一份任务书，避免方寸与插件各写一套。',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        project: { type: 'string', description: '项目 id（registry.yaml 里登记的，如 fangcun-base）' },
-      },
-      required: ['project'],
-    },
   },
   {
     name: 'planning_session_get',
@@ -2589,82 +2573,8 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
     }
 
-    case 'planning_taskbook': {
-      const pid = String(args.project || '').trim()
-      const fail = (error: string, extra: Record<string, any> = {}) => ({
-        content: [{ type: 'text' as const, text: JSON.stringify({ ok: false, project: pid, error, ...extra }, null, 2) }],
-        isError: true,
-      })
-      if (!pid) return fail('project 必填（方寸项目 id）')
-      const proj = (parseRegistry() || []).find((p: any) => String(p && p.id || '') === pid)
-      if (!proj) return fail('没登记过项目「' + pid + '」—— 先在方寸登记项目')
-      const ov = getPlanningOverview(pid)
-      if (!ov || ov.ok === false) {
-        return fail('读不到这个项目的规划状态：' + String((ov && ov.error) || '未知错误'))
-      }
-      const req = ov.requirements || ({} as any)
-      if (!req.exists) {
-        return fail('还没有需求文件：先到方寸规划页“需求”页签写成功标准 / 最小成品 / 机检 / 人检，再来生成规划', { stage: 'requirements' })
-      }
-      if (!req.ready) {
-        const detail = Array.isArray(req.issues) && req.issues.length
-          ? req.issues.join('；')
-          : (Array.isArray(req.missingSections) && req.missingSections.length ? '缺节 ' + req.missingSections.join(' / ') : '未就绪')
-        return fail('需求还没就绪：' + detail + ' —— 先到方寸规划页“需求”页签补完', { stage: 'requirements' })
-      }
-      if (!ov.roundQa || ov.roundQa.ready !== true) {
-        return fail(String((ov.roundQa && ov.roundQa.reason) || '本轮问答还没走完：先让 DSH 出题并答完问卷、提交批准，再生成规划'), {
-          stage: String((ov.roundQa && ov.roundQa.step) || 'roundQa'),
-          approvedDeck: '',
-        })
-      }
-      let appVersion = ''
-      let appExe = ''
-      try {
-        // 动态取：electron-stub 在纯 Node 测试里也提供 app.getVersion / app.getPath('exe')。
-        const electron = require('electron')
-        if (electron && electron.app) {
-          appVersion = String(electron.app.getVersion?.() || '')
-          appExe = String(electron.app.getPath?.('exe') || '')
-        }
-      } catch { /* 取不到就让任务书如实写“应用未自报”，不编版本 */ }
-      let taskBook = ''
-      try {
-        taskBook = buildPlanTaskBook({
-          project: pid,
-          projectName: String((proj as any).name || ''),
-          mode: 'artifact',
-          appVersion,
-          appExe,
-          // 2026-12-17（卡 25c2efd4 / 5657e326）：判定器 + 收敛账随任务书进 DSH，模型不许绕开
-          judge: ov.judge,
-          convergence: ov.convergence,
-        })
-      } catch (e: any) {
-        return fail('没生成规划任务书：' + String((e && e.message) || e))
-      }
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            ok: true,
-            project: pid,
-            taskBook,
-            approvedDeck: String((ov.roundQa && ov.roundQa.approvedDeck) || ''),
-            mergedDeck: String((ov.soft && ov.soft.mergedDeck) || ''),
-            judge: ov.judge ? {
-              total: ov.judge.total, cutCount: ov.judge.cutCount,
-              candidateTotal: ov.judge.candidateTotal, cutByReason: ov.judge.cutByReason,
-            } : null,
-            convergence: ov.convergence ? {
-              windowDays: ov.convergence.windowDays, open: ov.convergence.open,
-              added: ov.convergence.added, closed: ov.convergence.closed,
-              net: ov.convergence.net, recurrence: ov.convergence.recurrence,
-            } : null,
-          }, null, 2),
-        }],
-      }
-    }
+    // 2026-12-23（旧规划链第三刀 · 卡 6a9f8c49）：旧 MCP 口 planning_taskbook 已物理退场。
+    // DSH 插件 0.7.30+ 不再取它（改走 mode: chat 派单 + 规划对话）；旧四模式弹窗与旧 roundQa 也已退场。
 
     case 'mission_draft': {
       // 2026-11-14 · 长 Loop P1-2：7 个项目的使命是空的，但其中 6 个的 README

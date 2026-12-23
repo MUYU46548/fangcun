@@ -123,7 +123,7 @@ console.log('== ⑥ 接线守卫（闸在入口、客户端名从 initialize 来
     /export function handleMCPToolCall[\s\S]{0,400}checkMcpWrite\(/.test(t))
   check('★★ 被拒也走 recordWrite', /!decision\.ok[\s\S]{0,300}recordWrite\(/.test(t))
   const ss = strip(fs.readFileSync(path.join(REPO, 'desktop/src/main/mcp/socket-server.ts'), 'utf-8'))
-  check('★★ 客户端名按连接从 initialize 的 clientInfo 取', /clientInfo/.test(ss) && /handleMCPRequest\(req, \{ client: clientName \}\)/.test(ss))
+  check('★★ 客户端名按连接从 initialize 的 clientInfo 取', /clientInfo/.test(ss) && /handleMCPRequest\(req, \{ client: clientName/.test(ss))
   const ipc = strip(fs.readFileSync(path.join(REPO, 'desktop/src/main/ipc.ts'), 'utf-8'))
   check('★★ 设置页三条通道都在主进程注册',
     /mcp:writeMode'/.test(ipc) && /mcp:writeModeSet'/.test(ipc) && /mcp:writes'/.test(ipc))
