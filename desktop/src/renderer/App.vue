@@ -1074,7 +1074,7 @@ import { taskPick } from '../shared/taskPick'
 import { syncCapsuleText, syncDoneText, syncPhaseLabel, isSyncPhase } from '../shared/syncPhase'
 import { buildDispatchResult, arsenalStatus } from '../shared/arsenal'
 import { clarifyOf } from '../shared/clarify'
-import { buildPlanTaskBook } from '../shared/planDispatch'
+import { buildPlanTaskBook, planAttachmentsSection, type PlanAttachmentRef } from '../shared/planDispatch'
 // 2026-12-06（P22）：卷批准后「继续上次规划」—— 记录键与 14 天口径在 shared 一处
 // 2026-12-06（P23）：已冻结阶段卡 → 这一格的施工单（只带这一格，纯文本生成）
 import { buildStageTaskBook } from '../shared/stageDispatch'
@@ -5036,7 +5036,7 @@ async function dispatchToDsh(
  * 用 fangcun_write 写成任务卡或待审批决定。方寸这边不控制回合、不显示待答、不等回答。
  * 用户想先问什么，就作为 `focus` 一起带过去（单行、≤500 字；剥掉会破坏标记的字符）。
  */
-async function dispatchPlanningChat(p: { id: string; name?: string; question?: string }): Promise<void> {
+async function dispatchPlanningChat(p: { id: string; name?: string; question?: string; attachments?: PlanAttachmentRef[] }): Promise<void> {
   if (!p?.id) return
   const pid = String(p.id)
   const question = String(p.question || '')
@@ -5051,7 +5051,10 @@ async function dispatchPlanningChat(p: { id: string; name?: string; question?: s
     ...(question ? [`focus: ${question}`] : []),
     '-->',
   ].join('\n')
-  await dispatchToDsh({ id: pid, name: p.name || pid }, 'plan', marker, { confirmed: false })
+  // 2026-12-23（补回附件选择器）：附件段接在标记之后，插件剥标记后留在 preface 里进 DSH 首条消息。
+  const attachSection = planAttachmentsSection(Array.isArray(p.attachments) ? p.attachments : [])
+  const pre = attachSection ? `${marker}\n\n${attachSection}` : marker
+  await dispatchToDsh({ id: pid, name: p.name || pid }, 'plan', pre, { confirmed: false })
 }
 
 /**

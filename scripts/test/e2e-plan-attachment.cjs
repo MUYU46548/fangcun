@@ -129,13 +129,21 @@ function main() {
   check('★★ 缺失行说明“盘上没了”，不是静默省略', /盘上没了/.test(section), section)
   check('★ 没有附件时整节不出现', planAttachmentsSection([]) === '')
 
-  // ── ⑥ 旧弹窗退场 + gitignore ──────────────────────────────────────
-  // 2026-12-23：旧 PlanDispatchDialog 已物理删除，它的附件 UI 随之退场；
-  // 附件落盘/安全/任务书段服务与共享模块保留（供将来新入口复用）。
+  // ── ⑥ 新规划页三条入口 + 派单正文 + gitignore ─────────────────────
+  // 2026-12-23：附件选择器从旧 PlanDispatchDialog 迁回新规划页（选择 / 拖入 / 粘贴）。
   const oldDialog = path.join(REPO, 'desktop', 'src', 'renderer', 'components', 'PlanDispatchDialog.vue')
-  check('★★ 旧 PlanDispatchDialog 已物理删除（旧附件 UI 随旧弹窗退场）', !fs.existsSync(oldDialog))
+  check('★★ 旧 PlanDispatchDialog 仍保持物理删除（没有把旧弹窗搬回来）', !fs.existsSync(oldDialog))
+  const home = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'PlanningHomeView.vue'), 'utf-8')
+  check('★★ 新规划页有选择附件入口（planAttachmentPick + 共享 Button）',
+    /planAttachmentPick/.test(home) && /data-planning-attach-pick/.test(home) && /<Button\b/.test(home))
+  check('★★ 新规划页有拖入入口', /@drop\.prevent="onDrop"/.test(home) && /function onDrop/.test(home))
+  check('★★ 新规划页有粘贴入口', /@paste="onPaste"/.test(home) && /function onPaste/.test(home))
   const app = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue'), 'utf-8')
-  check('★ App 不再引用旧附件 payload', !/payload\.attachments/.test(app))
+  check('★★ App 把 attachments 带进规划对话派单正文（planAttachmentsSection 接在标记后）',
+    /planAttachmentsSection\(/.test(app) && /attachments\?: PlanAttachmentRef\[\]/.test(app)
+    && /const pre = attachSection \? `\$\{marker\}\\n\\n\$\{attachSection\}` : marker/.test(app))
+  check('★ 附件段格式是“绝对路径 + 未读/已读/缺失”，不带 base64',
+    planAttachmentsSection(items).includes('C:/data/a.png') && !/base64,[A-Za-z0-9+/=]{20}/.test(planAttachmentsSection(items)))
   const ignore = fs.readFileSync(path.join(REPO, '.gitignore'), 'utf-8')
   check('★★ .gitignore 显式忽略规划附件目录', /task-data\/plans\/_attachments\//.test(ignore))
 

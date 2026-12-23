@@ -8605,6 +8605,14 @@
         check('★ 套用后回显已套用配置（task-data/项目配置/demo.md）',
           await waitFor(() => !!$('[data-planning-template-applied]') && /产品需求全流程/.test(String(($('[data-planning-template-applied]') || {}).textContent || '')), 3000, '模板回显'))
       }
+      // 2026-12-23（补回附件选择器）：点“选择文件”真调 planAttachmentPick，附件行显示，派单正文带附件段
+      const pickAtt = $('[data-planning-attach-pick]')
+      if (pickAtt) pickAtt.click()
+      check('★★ 点“选择文件”真调 planAttachmentPick',
+        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planAttachmentPick'), 3000, 'planAttachmentPick'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planAttachmentPick').slice(-1)[0] || {}))
+      check('★ 附件行显示出来（文件名 + 大小，可移除）',
+        await waitFor(() => /参考截图\.png/.test(String(($('[data-planning-attach]') || {}).textContent || '')), 3000, '附件回显'))
       const qInput = $('[data-planning-question]')
       if (qInput) {
         qInput.value = '这个项目现在最该先做什么？'
@@ -8624,6 +8632,9 @@
         /<!-- fc-plan v1/.test(planBody) && /mode: chat/.test(planBody), planBody.slice(0, 120))
       check('★ 用户填的那句话原样进了派单（方寸替用户把问题带给 AI）',
         /focus: 这个项目现在最该先做什么？/.test(planBody), planBody.slice(0, 200))
+      check('★★ 附件段随派单正文进 DSH（绝对路径 + 未读标记，不是只放界面）',
+        /## 附件（/.test(planBody) && /\[未读\] C:\/mock-data\/task-data\/plans\/_attachments\/plan-demo-/.test(planBody),
+        planBody.slice(0, 700))
       check('★★ 点完不出现“请在这里回答 / 请在这里等 DSH / 确认 / 导出”（对话在 DSH 里）',
         !$('[data-planning-control-answer]') && !$('[data-planning-control-continue]')
           && !$('[data-planning-control-confirm]') && !$('[data-planning-control-export]'))
@@ -8636,6 +8647,8 @@
         const qAfter = $('[data-planning-question]')
         check('★ 换项目后输入框清空（不会把上一个项目的问题带给另一个项目）',
           !qAfter || String(qAfter.value || '') === '', qAfter ? qAfter.value : 'no input')
+        check('★ 换项目后附件列表也清空（不会把上一个项目的附件带给另一个项目）',
+          !$('[data-planning-attach-row]'), String(($('[data-planning-attach]') || {}).textContent || ''))
         // 2026-12-20：绿色决定的“执行”按钮（在另一个项目上测，避免刚派过规划单的冷却）
         const otherId = other.getAttribute('data-planning-project') || ''
         await waitFor(() => !!$('[data-planning-organ-decisions] button'), 3000, '决定执行按钮')

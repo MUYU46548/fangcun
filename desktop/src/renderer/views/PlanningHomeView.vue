@@ -50,7 +50,9 @@
         </div>
       </Card>
 
-      <Card class="ph-chat" data-planning-chat>
+      <Card class="ph-chat" :class="{ 'is-drag': dragOver }" data-planning-chat
+        @paste="onPaste" @dragenter.prevent="onDragEnter" @dragleave.prevent="onDragLeave"
+        @dragover.prevent @drop.prevent="onDrop">
         <div class="ph-chat-h">让 DSH 做规划</div>
         <p class="ph-chat-note">
           DSH 会在一个规划会话里读这个项目的现状，用大白话问你，一次只问一件；你只在 DSH 会话里回答。
@@ -66,6 +68,23 @@
           />
           <Button size="tool" variant="primary" data-planning-chat-start @click="startChat">让 DSH 做规划</Button>
         </div>
+
+        <!-- 规划附件（2026-12-23 补回新规划页 · 从旧弹窗迁回）：选择 / 拖入 / 粘贴三条入口。
+             复制进 task-data/plans/_attachments/<planId>/，派单正文带绝对路径。 -->
+        <div class="ph-attach" :class="{ on: dragOver }" data-planning-attach>
+          <div class="ph-attach-h">
+            <span class="ph-attach-title">附件（可选）</span>
+            <Button size="tool" variant="ghost" data-planning-attach-pick @click="pickAttach">选择文件</Button>
+            <span class="ph-chat-hint">拖文件到这张卡片 / 在里面 Ctrl+V 粘贴截图；会复制进方寸数据目录，规划对话里给 DSH 绝对路径。</span>
+          </div>
+          <p v-if="attachError" class="ph-attach-err" data-planning-attach-error>{{ attachError }}</p>
+          <div v-for="a in attachments" :key="a.rel" class="ph-attach-row" :data-planning-attach-row="a.rel">
+            <span class="ph-attach-name" :class="{ bad: a.missing }" :title="a.abs">{{ a.name || a.rel }}</span>
+            <span class="ph-chat-hint">{{ a.missing ? '缺失' : sizeText(a.size) }}</span>
+            <Button size="tool" variant="ghost" @click="removeAttach(a.rel)">移除</Button>
+          </div>
+        </div>
+
         <div class="ph-chat-hint">点了会先过方寸的 DSH 派单总闸和费用确认；会开 DSH 会话并产生真实模型费用。</div>
       </Card>
 
@@ -111,6 +130,7 @@ import PageHeader from '../components/ui/PageHeader.vue'
 import ShapeView from './ShapeView.vue'
 import RequirementsInterview from '../components/planning/RequirementsInterview.vue'
 import PlanningOrgans from '../components/planning/PlanningOrgans.vue'
+import type { PlanAttachmentRef } from '../../shared/planDispatch'
 
 interface ProjectBrief {
   id: string
@@ -126,7 +146,7 @@ interface ProjectBrief {
 
 const props = defineProps<{ projects: ProjectBrief[]; mode: 'shape' | 'project'; ctl: any }>()
 const emit = defineEmits<{
-  (e: 'plan-chat', p: { id: string; name?: string; question?: string }): void
+  (e: 'plan-chat', p: { id: string; name?: string; question?: string; attachments?: PlanAttachmentRef[] }): void
   (e: 'open-questions'): void
   (e: 'open-legacy-plan', id: string): void
   (e: 'open-task', id: string): void
@@ -164,12 +184,123 @@ function statClass(p: ProjectBrief): string {
   return 'is-none'
 }
 
+// ── 规划附件（2026-12-23 补回新规划页 · 迁自旧 PlanDispatchDialog）────────────
+// 落盘与路径安全全在主进程 services/planAttachments；这里只做三条入口（选择 / 拖入 / 粘贴）与展示。
+const planId = ref('')
+const attachments = ref<PlanAttachmentRef[]>([])
+const attachError = ref('')
+const dragOver = ref(false)
+let dragDepth = 0
+const tg = () => (window as any).tegula
+
+function newPlanId(): string {
+  return `plan-${String(selectedId.value || 'p').replace(/[^\w.-]/g, '_')}-${Date.now().toString(36)}`
+}
+function resetAttach(): void {
+  attachments.value = []
+  attachError.value = ''
+  dragOver.value = false
+  dragDepth = 0
+  planId.value = newPlanId()
+}
+function sizeText(n?: number): string {
+  const v = Number(n) || 0
+  if (v < 1024) return `${v} B`
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(1)} KB`
+  return `${(v / 1024 / 1024).toFixed(1)} MB`
+}
+function mergeItems(items: any[]): void {
+  const byRel = new Map(attachments.value.map((x) => [x.rel, x]))
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it?.rel) continue
+    byRel.set(String(it.rel), {
+      rel: String(it.rel),
+      abs: String(it.abs || ''),
+      name: String(it.name || ''),
+      size: Number(it.size) || 0,
+      missing: !!it.missing,
+    })
+  }
+  attachments.value = [...byRel.values()]
+}
+async function pickAttach(): Promise<void> {
+  if (!selectedId.value) return
+  if (!planId.value) planId.value = newPlanId()
+  attachError.value = ''
+  try {
+    const r: any = await tg()?.planAttachmentPick?.(planId.value)
+    if (r?.error === 'canceled') return
+    if (!r?.ok && !(r?.items || []).length) { attachError.value = `选择失败：${r?.error || '未知原因'}`; return }
+    mergeItems(r?.items || [])
+    if (Array.isArray(r?.errors) && r.errors.length) attachError.value = r.errors.join('；')
+  } catch (e: any) {
+    attachError.value = `选择失败：${e?.message || e}`
+  }
+}
+function readDataUrl(f: File): Promise<{ name: string; dataUrl: string } | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve({ name: f.name || `粘贴-${Date.now()}`, dataUrl: String(reader.result || '') })
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(f)
+  })
+}
+async function acceptFiles(files: File[], word: string): Promise<void> {
+  if (!files.length || !selectedId.value) return
+  if (!planId.value) planId.value = newPlanId()
+  attachError.value = ''
+  const items = (await Promise.all(files.map(readDataUrl))).filter(Boolean) as Array<{ name: string; dataUrl: string }>
+  if (!items.length) { attachError.value = `${word}的文件读不出来（可能太大）`; return }
+  try {
+    const r: any = await tg()?.planAttachmentPaste?.(planId.value, items)
+    mergeItems(r?.items || [])
+    if (Array.isArray(r?.errors) && r.errors.length) attachError.value = r.errors.join('；')
+  } catch (e: any) {
+    attachError.value = `${word}失败：${e?.message || e}`
+  }
+}
+function onDragEnter(): void {
+  dragDepth++
+  dragOver.value = true
+}
+function onDragLeave(): void {
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (!dragDepth) dragOver.value = false
+}
+function onDrop(ev: DragEvent): void {
+  dragDepth = 0
+  dragOver.value = false
+  const files = Array.from(ev.dataTransfer?.files || [])
+  if (files.length) void acceptFiles(files, '拖入')
+}
+function onPaste(ev: ClipboardEvent): void {
+  const files = Array.from(ev.clipboardData?.files || [])
+  if (!files.length) return // 粘文字照常走默认行为
+  ev.preventDefault()
+  void acceptFiles(files, '粘贴')
+}
+async function removeAttach(rel: string): Promise<void> {
+  attachError.value = ''
+  try {
+    const r: any = await tg()?.planAttachmentRemove?.(planId.value, rel)
+    if (!r?.ok) { attachError.value = `移除失败：${r?.error || '未知原因'}`; return }
+    attachments.value = attachments.value.filter((x) => x.rel !== rel)
+  } catch (e: any) {
+    attachError.value = `移除失败：${e?.message || e}`
+  }
+}
+
 function startChat(): void {
   if (!selectedId.value) return
   emit('plan-chat', {
     id: selectedId.value,
     name: selectedName.value,
     question: question.value.trim(),
+    // 只传裸对象：Vue 响应式代理过 contextBridge 会抛 clone 错误（本仓已栽过）
+    attachments: attachments.value.map((x) => ({
+      rel: String(x.rel), abs: String(x.abs), name: String(x.name || ''),
+      size: Number(x.size) || 0, missing: !!x.missing,
+    })),
   })
 }
 
@@ -177,7 +308,7 @@ function onNotify(msg: string, kind?: 'success' | 'error' | 'info'): void {
   emit('notify', msg, kind)
 }
 
-function onPlanChat(p: { id: string; name?: string; question?: string }): void {
+function onPlanChat(p: { id: string; name?: string; question?: string; attachments?: PlanAttachmentRef[] }): void {
   if (!p?.id) return
   emit('plan-chat', p)
 }
@@ -196,7 +327,7 @@ function pickDefault(): void {
 
 pickDefault()
 watch(() => props.projects.map((p) => p.id).join(','), pickDefault)
-watch(selectedId, () => { question.value = '' })
+watch(selectedId, () => { question.value = ''; resetAttach() }, { immediate: true })
 </script>
 
 <style scoped>
@@ -223,6 +354,15 @@ watch(selectedId, () => { question.value = '' })
 .ph-chat-input { flex: 1 1 auto; min-width: 0; }
 .ph-chat-row :deep(button) { flex: none; }
 .ph-chat-hint { font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.ph-chat.is-drag { outline: 1px dashed var(--ui-primary); outline-offset: 1px; }
+.ph-attach { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px dashed var(--ui-border); border-radius: 6px; }
+.ph-attach.on { border-color: var(--ui-primary); background: var(--ui-accent); }
+.ph-attach-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ph-attach-title { font-size: 12px; font-weight: 600; color: var(--ui-foreground); }
+.ph-attach-err { margin: 0; font-size: 12px; line-height: 1.6; color: var(--ui-destructive); }
+.ph-attach-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.ph-attach-name { color: var(--ui-foreground); overflow-wrap: anywhere; }
+.ph-attach-name.bad { color: var(--ui-destructive); }
 .ph-archive { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; }
 .ph-archive-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ph-archive-h { font-size: 14px; font-weight: 600; color: var(--ui-foreground); }
