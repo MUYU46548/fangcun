@@ -52,6 +52,7 @@ import { describeDispatchDelivery, shouldMarkLogRunning } from '../../shared/dis
 // 不依赖某次轮询刚好看见它（插件秒级取走时，快照里可能从没出现过这份文件）。
 import { notePrunedDispatch, noteDispatchedFile } from './dispatchTakeover'
 import { renderProjectConfigForDispatch } from '../data/projectTemplates'
+import { renderSpecForDispatch } from '../data/spec'
 // 2026-12-23（硬骨头 1 · 输入层）：已定案旧题进输入包；要问新问题前用 input_gate 查重 / 查冲突。
 import { oldAnswerBlock } from './inputGate'
 // 开工前安全闸（2026-11-29 · 卡 真实项目开工前安全闸）：派工流程里自动跑，不再靠人记得
@@ -1619,7 +1620,9 @@ export function dispatchMessageToDsh(
     // 2026-12-15（卡 299b3560）：项目模板配置（工作规则 / 技能 / DSH 归属）随任务书下发；
     // 没有套过模板的项目返回空串，老行为逐字不变。
     const projectConfig = shapeDispatch ? '' : renderProjectConfigForDispatch(String(r.projectId))
-    const head = shapeDispatch ? '' : [pre, projectConfig, evidence].filter(Boolean).join('\n\n')
+    // 2026-12-23：项目硬规范（Spec）随每一单下发；没有 Spec 也带警告块（不让模型自行加功能）。
+    const projectSpec = shapeDispatch ? '' : renderSpecForDispatch(String(r.projectId))
+    const head = shapeDispatch ? '' : [pre, projectSpec, projectConfig, evidence].filter(Boolean).join('\n\n')
     const baseText = shapeDispatch
       ? String(r.text)
       : (head ? `${head}\n\n---\n\n${String(r.text)}` : String(r.text))

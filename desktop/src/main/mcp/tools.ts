@@ -65,6 +65,7 @@ import {
   DECISION_PENDING, AGENT_WRITABLE_DECISION_STATUSES,
 } from '../data/decisions'
 import { getPolicy, savePolicy } from '../services/policies'
+import { readSpec, specSummary, proposeSpecChange, cardSpecRefError } from '../data/spec'
 import * as notifier from '../services/notifier'
 import { applySmapFromTask } from '../services/smapApply'
 import { listPlanFiles, readPlan, proposeStage, parkedPlanSummary } from '../data/plans'
@@ -636,6 +637,48 @@ export const MCP_TOOLS: MCPTool[] = [
       type: 'object',
       properties: { project: { type: 'string', description: 'Project id, e.g. fangcun-base' } },
       required: ['project'],
+    },
+  },
+  {
+    name: 'spec_get',
+    description: 'READ-ONLY. Read the project hard spec (task-data/规范/<project>.md): version, numbered '
+      + '硬规范 entries (S-xx), 明确不做 entries (OUT-xx), and pending change proposals. '
+      + 'The spec is user-owned: agents must not edit it; propose changes with spec_propose.',
+    inputSchema: {
+      type: 'object',
+      properties: { project: { type: 'string', description: 'Project id, e.g. fangcun-base' } },
+      required: ['project'],
+    },
+  },
+  {
+    name: 'spec_propose',
+    description: 'Propose a change to the project hard spec (never edits the spec itself). '
+      + 'Writes a pending proposal for the user to accept/reject in 方寸规划页. '
+      + 'Use this when a task needs a feature/dependency/architecture outside the current spec.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id' },
+        title: { type: 'string', description: 'One-line title of the proposed spec change' },
+        reason: { type: 'string', description: 'Why the change is needed (evidence / task id)' },
+        entries: {
+          type: 'array',
+          items: { type: 'object', properties: {
+            id: { type: 'string', description: 'Entry id like S-07 (new or existing)' },
+            text: { type: 'string', description: 'Spec text' },
+          }, required: ['id', 'text'] },
+          description: 'Proposed additions/changes to 硬规范 (S-xx)',
+        },
+        outOfScope: {
+          type: 'array',
+          items: { type: 'object', properties: {
+            id: { type: 'string', description: 'Entry id like OUT-03' },
+            text: { type: 'string', description: 'Explicitly-not-doing text' },
+          }, required: ['id', 'text'] },
+          description: 'Proposed additions/changes to 明确不做 (OUT-xx)',
+        },
+      },
+      required: ['project', 'title', 'reason'],
     },
   },
   {
@@ -1900,6 +1943,18 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
             weak: gate.weak,
           }) }], isError: true }
         }
+        // 项目硬规范（2026-12-23）：项目已有生效 Spec 时，卡正文必须引用 Spec 条目
+        {
+          const rawProj = (cur?.fm as any)?.project
+          const proj = Array.isArray(rawProj) ? String(rawProj[0] || '') : String(rawProj || '')
+          const specErr = cardSpecRefError(proj, nextBody)
+          if (specErr.required && !specErr.ok) {
+            return { content: [{ type: 'text', text: JSON.stringify({
+              ok: false, code: 'spec-required', error: specErr.error,
+              hint: '在卡正文写清 Spec: S-01（或引用多条）；要改规范只能让用户改，或调 spec_propose 提议。',
+            }) }], isError: true }
+          }
+        }
         // 收工闸（2026-11-29）：进「待验收」必须有结果记录 + 可查证据（不是"搞定了"三个字）
         if (nextFields.status === '待验收') {
           const cg = closureGate('待验收', nextBody, String((cur?.fm as any)?.['结果记录'] ?? ''))
@@ -2013,6 +2068,18 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
               missing: gate.missing,
               weak: gate.weak,
             }) }], isError: true }
+          }
+          // 项目硬规范（2026-12-23）：项目已有生效 Spec 时，进进行中/待验收的卡必须引用 Spec 条目
+          {
+            const rawProj = (cur.fm as any)?.project
+            const proj = Array.isArray(rawProj) ? String(rawProj[0] || '') : String(rawProj || '')
+            const specErr = cardSpecRefError(proj, cur.body)
+            if (specErr.required && !specErr.ok) {
+              return { content: [{ type: 'text', text: JSON.stringify({
+                ok: false, code: 'spec-required', error: specErr.error,
+                hint: '在卡正文写清 Spec: S-01（或引用多条）；要改规范只能让用户改，或调 spec_propose 提议。',
+              }) }], isError: true }
+            }
           }
           // 收工闸（2026-11-29）：进「待验收」必须有结果记录 + 可查证据
           if (want === '待验收') {
@@ -2524,6 +2591,25 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
       }
     }
 
+    case 'spec_get': {
+      const id = String(args.project || '').trim()
+      if (!id) return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'project 必填' }) }], isError: true }
+      const s = readSpec(id)
+      return { content: [{ type: 'text', text: JSON.stringify({
+        ...specSummary(id),
+        text: s.text,
+        note: s.exists ? 'Spec 只读；要改只能 spec_propose 由用户拍板。' : '项目还没有生效 Spec —— 不要替用户编。',
+      }) }] }
+    }
+    case 'spec_propose': {
+      const r = proposeSpecChange(args || {})
+      if (!r.ok) return { content: [{ type: 'text', text: JSON.stringify(r) }], isError: true }
+      return { content: [{ type: 'text', text: JSON.stringify({
+        ok: true,
+        proposal: r.proposal,
+        note: '只写了待拍板提议，未改动规范正文；等用户在方寸规划页采纳/驳回。',
+      }) }] }
+    }
     case 'project_charter': {
       const id = String(args.project || '').trim()
       if (!id) return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'project 必填' }) }], isError: true }

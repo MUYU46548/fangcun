@@ -12,12 +12,27 @@ import { applyProjectTemplate } from './data/projectTemplates'
 import { createResourceCalendarSkeleton } from './data/resourceCalendar'
 import { addRequirementQuestion, readRequirements, saveRequirementsSections, setRequirementQuestionStatus } from './data/requirements'
 import { setCardVerdict, setSliceVerdict } from './data/acceptance'
+import { readSpec, saveSpecText, decideSpecProposal, specSummary } from './data/spec'
 
 export function registerPlanningIpcHandlers(): void {
   // 新规划页活器官读口（2026-12-20 · 卡 212dd88b）：判定器 / 资源日历 / 验收 /
   // 项目配置 / 待验收卡 / 绿色决定 —— 不返回旧规划产物与旧控制面。
   guardedHandle('planning:organs', (_event: any, project: string) => {
     return getPlanningOrgans(String(project || ''))
+  })
+  // 项目硬规范（Spec；2026-12-23）：只有界面（用户）能写；AI 走 MCP spec_propose 提议。
+  guardedHandle('spec:read', (_event: any, project: string) => {
+    const s = readSpec(String(project || ''))
+    return { ...specSummary(String(project || '')), text: s.text }
+  })
+  guardedHandle('spec:save', (_event: any, project: string, text: string) => {
+    return saveSpecText(String(project || ''), String(text || ''))
+  })
+  guardedHandle('spec:acceptProposal', (_event: any, project: string, proposalId: string) => {
+    return decideSpecProposal(String(project || ''), String(proposalId || ''), true)
+  })
+  guardedHandle('spec:rejectProposal', (_event: any, project: string, proposalId: string) => {
+    return decideSpecProposal(String(project || ''), String(proposalId || ''), false)
   })
   // S-01 IBIS 第一版（2026-12-13）：只读议题文件，列表展示；不做图、不在界面里改。
   guardedHandle('ibis:list', (_event: any, project: string) => {

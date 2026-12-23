@@ -488,6 +488,11 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   decisionNotifyPending: () => ipcRenderer.invoke('decisionNotifyPending'),
   /** 新规划页活器官读口（2026-12-20）：判定器 / 资源日历 / 验收 / 模板配置 / 待验收卡 / 绿色决定 */
   planningOrgans: (project: string) => ipcRenderer.invoke('planning:organs', project),
+  /** 项目硬规范（Spec；2026-12-23）：用户读写 + 提议拍板；AI 走 MCP spec_propose 提议 */
+  specRead: (project: string) => ipcRenderer.invoke('spec:read', project),
+  specSave: (project: string, text: string) => ipcRenderer.invoke('spec:save', project, text),
+  specAcceptProposal: (project: string, proposalId: string) => ipcRenderer.invoke('spec:acceptProposal', project, proposalId),
+  specRejectProposal: (project: string, proposalId: string) => ipcRenderer.invoke('spec:rejectProposal', project, proposalId),
   /** S-01 IBIS（2026-12-13）：只读议题文件，列表展示；第一版不做图。 */
   ibisList: (project: string) => ipcRenderer.invoke('ibis:list', project),
   /** S-03 模板（2026-12-13）：套用到 task-data/模板/<项目>/<模板>.md；已存在不覆盖。 */

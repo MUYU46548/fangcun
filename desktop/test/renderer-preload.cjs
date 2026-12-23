@@ -4889,6 +4889,7 @@ contextBridge.exposeInMainWorld('tegula', {
       current: demo && store.planningCurrentTask && store.planningCurrentTask.exists
         ? { exists: true, id: store.planningCurrentTask.id, title: store.planningCurrentTask.title, status: store.planningCurrentTask.status, updated: store.planningCurrentTask.updated }
         : { exists: false, id: '', title: '', status: '', updated: '' },
+      spec: store.planningSpec || { exists: false, ok: false, version: 0, updated: '', path: '', relPath: '', entries: [], outOfScope: [], proposals: [] },
       decisions: {
         total: demo ? 2 : (pid === 'demo2' ? 1 : 0),
         green: demo ? 1 : (pid === 'demo2' ? 1 : 0),
@@ -4901,6 +4902,15 @@ contextBridge.exposeInMainWorld('tegula', {
       },
     }
   },
+  // 项目硬规范（Spec；2026-12-23）：假后端桩 —— 默认没有规范，测试按需注入 store.planningSpec
+  specRead: (project) => {
+    rec('specRead', [project])
+    const s = store.planningSpec || { exists: false, ok: false, version: 0, updated: '', path: '', relPath: '', entries: [], outOfScope: [], proposals: [] }
+    return Promise.resolve({ ...s, text: store.planningSpecText || (s.exists ? '# 项目规范\n' : '') })
+  },
+  specSave: (project, text) => { rec('specSave', [project, text]); return Promise.resolve({ ok: true, spec: { exists: true, ok: true, version: 1 } }) },
+  specAcceptProposal: (project, id) => { rec('specAcceptProposal', [project, id]); return Promise.resolve({ ok: true }) },
+  specRejectProposal: (project, id) => { rec('specRejectProposal', [project, id]); return Promise.resolve({ ok: true }) },
   // 决策卡（2026-10-12）：本地 CRUD 桩，假数据供视图用例断言
   // ⚠ 2026-10-14：三条各自带上“项目”（含一条刻意留空）—— 项目筛选与项目字段的断言靠它
   decisionList: () => {

@@ -132,6 +132,8 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `decision_list` | READ-ONLY. |
 | `decision_propose` | PROPOSE a decision (决策卡). |
 | `project_charter` | READ-ONLY. |
+| `spec_get` | READ-ONLY. 项目硬规范（Spec，task-data/规范/<项目>.md）：版本 + S-xx 硬规范 + OUT-xx 明确不做 + 待拍板提议。用户专属，AI 不得直接改。 |
+| `spec_propose` | PROPOSE only: 提 Spec 变更提议（写待拍板提议，不改规范正文）；用户采纳后才生效。 |
 | `memory_search` | READ-ONLY. |
 | `memory_read` | READ-ONLY. |
 | `memory_core` | READ-ONLY. |
@@ -224,6 +226,8 @@ find_blockers  { project: "<项目>" }            # 我这张卡被谁挡着
 ```
 decision_list    { project: "<项目>", status: "有效" }      # 已经定过什么 —— 别翻案
 project_charter  { project: "<项目>" }                      # 使命/目标/边界 + 结构地图
+spec_get         { project: "<项目>" }                      # 项目硬规范（Spec）：S-xx / OUT-xx / 版本
+spec_propose     { project, title, reason, entries: [{ id: "S-07", text: "..." }] }  # 只能提变更提议，用户拍板
 stage_plan_get   { file: "<项目>.md" }                      # 概览：几格 / 几格待裁决
 stage_plan_get   { file: "<项目>.md", stageId: "P3" }       # 那一格的三块正文
 ```

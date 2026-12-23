@@ -14,6 +14,7 @@ import { getTaskDir, loadTasks } from './index'
 import { readResourceCalendar } from './resourceCalendar'
 import { readAcceptance, type AcceptanceEntry } from './acceptance'
 import { readProjectConfig } from './projectTemplates'
+import { specSummary, type SpecDoc, type SpecProposal } from './spec'
 import {
   computePlanJudge, computeConvergence, extractPlanCriteria,
   type PlanJudgeCard, type PlanJudgeResult, type ConvergenceResult,
@@ -258,6 +259,8 @@ export interface PlanningOrgans {
     acceptance: AcceptanceEntry | null
   }[]
   current: PlanningCurrentTask
+  /** 项目硬规范（Spec；2026-12-23）+ 待拍板提议 */
+  spec: Omit<SpecDoc, 'text'> & { proposals: SpecProposal[] }
   decisions: {
     total: number
     green: number
@@ -289,6 +292,7 @@ export function getPlanningOrgans(rawProject: string): PlanningOrgans {
     projectConfig: { exists: false, path: '', relPath: '', templateId: '', templateName: '', summary: '', workRules: [], skills: [] },
     awaitingCards: [],
     current: { exists: false, id: '', title: '', status: '', updated: '' },
+    spec: { exists: false, ok: false, project, relPath: '', path: '', version: 0, updated: '', entries: [], outOfScope: [], proposals: [] },
     decisions: { total: 0, green: 0, items: [] },
   }
   if (!project) return empty
@@ -363,6 +367,7 @@ export function getPlanningOrgans(rawProject: string): PlanningOrgans {
       },
       awaitingCards: awaiting,
       current: cur,
+      spec: specSummary(project),
       decisions: {
         total: items.length,
         green: items.filter((d) => d.state === 'green').length,

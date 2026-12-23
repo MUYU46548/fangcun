@@ -12,6 +12,73 @@
     <div v-if="loading" class="po-empty">正在读规划器官…</div>
     <div v-else-if="error" class="po-empty po-err">{{ error }}</div>
     <template v-else-if="data">
+      <!-- 项目硬规范（Spec；2026-12-23）：用户专属可改；AI 只能提议 -->
+      <Card class="po-card po-wide" data-planning-organ-spec>
+        <div class="po-card-h">项目硬规范（Spec）
+          <span class="po-muted" v-if="data.spec.exists">v{{ data.spec.version }} · {{ data.spec.relPath }}</span>
+          <span class="po-muted" v-else>还没有生效规范 · 用户专属，AI 只能提变更提议</span>
+        </div>
+        <template v-if="!specEditing">
+          <template v-if="data.spec.exists">
+            <div v-if="data.spec.entries.length" class="po-list" data-planning-spec-entries>
+              <div v-for="e in data.spec.entries" :key="e.id" class="po-spec-ent">
+                <span class="po-chip">{{ e.id }}</span><span>{{ e.text }}</span>
+              </div>
+            </div>
+            <div v-if="data.spec.outOfScope.length" class="po-note">明确不做：
+              <div v-for="e in data.spec.outOfScope" :key="e.id" class="po-spec-ent">
+                <span class="po-chip">{{ e.id }}</span><span>{{ e.text }}</span>
+              </div>
+            </div>
+            <div class="po-actions">
+              <Button size="tool" variant="outline" data-planning-spec-edit @click="openSpecEditor">编辑规范</Button>
+              <Button size="tool" variant="ghost" @click="emit('open-file', data.spec.path)">打开文件</Button>
+            </div>
+          </template>
+          <template v-else>
+            <div class="po-note">还没有项目硬规范 —— 先由你写清目标边界 / 必须用的技术 / 明确不做；没有 Spec 的派单会收到“不要自行加功能”的警告。</div>
+            <div class="po-actions">
+              <Button size="tool" variant="primary" data-planning-spec-new @click="openSpecEditor">新建规范</Button>
+            </div>
+          </template>
+          <div v-if="pendingProposals.length" class="po-spec-props" data-planning-spec-proposals>
+            <div class="po-card-h !mb-1">AI 提的规范变更（等你拍板）</div>
+            <div v-for="p in pendingProposals" :key="p.id" class="po-spec-prop">
+              <div class="po-row">
+                <b class="po-row-title">{{ p.title }}</b>
+                <span class="po-muted">{{ p.id }}</span>
+              </div>
+              <div v-if="p.reason" class="po-note !mt-0">理由：{{ p.reason }}</div>
+              <div v-for="e in p.entries" :key="e.id" class="po-spec-ent">
+                <span class="po-chip">{{ e.id }}</span><span>{{ e.text }}</span>
+              </div>
+              <div v-for="e in p.outOfScope" :key="e.id" class="po-spec-ent">
+                <span class="po-chip">{{ e.id }}</span><span>{{ e.text }}</span>
+              </div>
+              <div class="po-actions">
+                <Button size="tool" variant="primary" :disabled="proposalBusy === p.id" :data-planning-spec-accept="p.id"
+                  @click="decideProposal(p, true)">采纳</Button>
+                <Button size="tool" variant="ghost" :disabled="proposalBusy === p.id" :data-planning-spec-reject="p.id"
+                  @click="decideProposal(p, false)">驳回</Button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="po-note">AI 想改规范只能走 `spec_propose` 提提议，这里会列出来给你采纳 / 驳回；AI 不能直接改。</div>
+        </template>
+        <template v-else>
+          <div class="po-note">只有你能改这份规范；保存会版本 +1 并自动备份旧版。条目写成 `- S-01: ...` / `- OUT-01: ...`。</div>
+          <textarea v-model="specDraft" class="po-spec-area" rows="14" data-planning-spec-text
+            aria-label="项目硬规范正文"></textarea>
+          <div class="po-actions">
+            <Button size="tool" variant="primary" :disabled="specBusy" data-planning-spec-save @click="saveSpec">
+              {{ specBusy ? '保存中…' : '保存规范' }}
+            </Button>
+            <Button size="tool" variant="ghost" :disabled="specBusy" @click="specEditing = false">取消</Button>
+          </div>
+        </template>
+        <div v-if="specMsg" class="po-note" data-planning-spec-msg>{{ specMsg }}</div>
+      </Card>
+
       <!-- 判定器：只留候选 / 怎么验 + 7 天收敛（不加“该砍 / 净减”） -->
       <Card class="po-card" data-planning-organ-judge>
         <div class="po-card-h">判定器 <span class="po-muted">不调模型 · 候选 / 怎么验</span></div>
@@ -223,6 +290,25 @@ interface OrganData {
     green: number
     items: { id: string; title: string; state: string; date: string; source: string }[]
   }
+  spec: {
+    exists: boolean
+    ok: boolean
+    version: number
+    updated: string
+    path: string
+    relPath: string
+    entries: { id: string; text: string }[]
+    outOfScope: { id: string; text: string }[]
+    proposals: {
+      id: string
+      title: string
+      reason: string
+      entries: { id: string; text: string }[]
+      outOfScope: { id: string; text: string }[]
+      status: string
+      at: string
+    }[]
+  }
 }
 
 const props = defineProps<{ project: string; projectName?: string }>()
@@ -241,7 +327,91 @@ const busyId = ref('')
 const calBusy = ref(false)
 const templateBusy = ref('')
 const templateMsg = ref('')
+const specEditing = ref(false)
+const specDraft = ref('')
+const specBusy = ref(false)
+const specMsg = ref('')
+const proposalBusy = ref('')
 const evidence = reactive<Record<string, string>>({})
+
+const pendingProposals = computed(() => (data.value?.spec?.proposals || []).filter((p) => p.status === 'pending'))
+
+function specSkeleton(pid: string): string {
+  const d = new Date().toISOString().slice(0, 10)
+  return [
+    `# 项目规范 · ${pid}`, '',
+    '> 版本: v1', `> 更新: ${d}`,
+    '> 只有用户能修改本文件；AI 只能提议（spec_propose），由用户在规划页采纳或驳回。', '',
+    '## 硬规范',
+    '- S-01: （写清这个项目必须遵守的硬边界：目标边界 / 必须用的技术 / 不可违背的约束）',
+    '- S-02: （继续写第二条；每条一个编号，任务卡与验收按编号引用）', '',
+    '## 明确不做',
+    '- OUT-01: （写清范围外与禁止事项：AI 不得自行添加的功能 / 依赖 / 架构）', '',
+  ].join('\n')
+}
+
+async function openSpecEditor(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid) return
+  specMsg.value = ''
+  try {
+    const r: any = await (window as any).tegula?.specRead?.(pid)
+    specDraft.value = r?.exists ? String(r.text || '') : specSkeleton(pid)
+  } catch (e: any) {
+    specDraft.value = specSkeleton(pid)
+  }
+  specEditing.value = true
+}
+
+async function saveSpec(): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || specBusy.value) return
+  specBusy.value = true
+  specMsg.value = ''
+  try {
+    const r: any = await (window as any).tegula?.specSave?.(pid, specDraft.value)
+    if (!r || r.ok === false) {
+      specMsg.value = String(r?.error || '规范没保存进去')
+      emit('notify', specMsg.value, 'error')
+    } else {
+      specMsg.value = `已保存规范 v${r.spec?.version || ''}`
+      emit('notify', specMsg.value, 'success')
+      specEditing.value = false
+      await load()
+    }
+  } catch (e: any) {
+    specMsg.value = '保存规范失败：' + String(e?.message || e)
+    emit('notify', specMsg.value, 'error')
+  } finally {
+    specBusy.value = false
+  }
+}
+
+async function decideProposal(p: { id: string; title: string }, accept: boolean): Promise<void> {
+  const pid = String(props.project || '').trim()
+  if (!pid || proposalBusy.value) return
+  proposalBusy.value = p.id
+  specMsg.value = ''
+  try {
+    const api: any = (window as any).tegula
+    const r: any = accept
+      ? await api?.specAcceptProposal?.(pid, p.id)
+      : await api?.specRejectProposal?.(pid, p.id)
+    if (!r || r.ok === false) {
+      specMsg.value = String(r?.error || '提议处理失败')
+      emit('notify', specMsg.value, 'error')
+    } else {
+      specMsg.value = accept ? `已采纳规范提议：${p.title}` : `已驳回规范提议：${p.title}`
+      emit('notify', specMsg.value, 'success')
+      await load()
+    }
+  } catch (e: any) {
+    specMsg.value = '提议处理失败：' + String(e?.message || e)
+    emit('notify', specMsg.value, 'error')
+  } finally {
+    proposalBusy.value = ''
+  }
+}
 
 const templates = PROJECT_TEMPLATES
 const ibisIssues = computed(() => flattenIbis(ibis.value?.issues || []))
@@ -359,7 +529,7 @@ function executeDecision(d: { id: string; title: string }): void {
 }
 
 onMounted(() => { void load() })
-watch(() => props.project, () => { templateMsg.value = ''; void load() })
+watch(() => props.project, () => { templateMsg.value = ''; specEditing.value = false; specMsg.value = ''; void load() })
 </script>
 
 <style scoped>
@@ -401,6 +571,12 @@ watch(() => props.project, () => { templateMsg.value = ''; void load() })
 .po-arg-tag { display: inline-block; margin-right: 4px; font-weight: 600; }
 .po-arg.is-pro .po-arg-tag { color: var(--ui-success, var(--ui-primary)); }
 .po-arg.is-con .po-arg-tag { color: var(--ui-destructive, var(--ui-muted-foreground)); }
+.po-spec-ent { display: flex; align-items: baseline; gap: 8px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.po-spec-props { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--ui-border); }
+.po-spec-prop { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--ui-border); }
+.po-spec-prop:last-child { border-bottom: 0; }
+.po-spec-area { width: 100%; min-height: 220px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: 6px; background: var(--ui-background, transparent); color: var(--ui-foreground); font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
+.po-spec-area:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
 @media (max-width: 720px) {
   .po-grid { grid-template-columns: 1fr; }
   .po-tpl { flex-wrap: wrap; }

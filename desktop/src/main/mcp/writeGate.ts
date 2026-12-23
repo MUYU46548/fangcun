@@ -50,7 +50,7 @@ export type ToolTier = 'read' | 'write' | 'destructive'
 const READ_TOOLS = new Set([
   'list_tasks', 'get_task', 'search_tasks',
   'list_projects', 'get_project_status', 'find_blockers', 'scan_services', 'get_roadmap', 'get_data_dir',
-  'decision_list', 'project_charter',
+  'decision_list', 'project_charter', 'spec_get',
   // 拷问系统第一刀（2026-12-21）：只读看当前回合；交证据的 interrogation_answer_submit 是写。
   'interrogation_round_state',
   'stage_plan_get', 'qn_list', 'rice_pool_list',
@@ -81,6 +81,8 @@ const PROPOSE_TOOLS = new Set([
   // 拷问回答：只能把回答与证据写入旁路回合记录，不能改卡状态 / 不能自批 accepted；
   // 与 proposal 同一档（默认“读写”就能用），真正的状态闸在 tools.ts 的待验收写路径上。
   'interrogation_answer_submit',
+  // 项目硬规范提议：只写待拍板提议，永远不改规范正文。
+  'spec_propose',
 ])
 
 export function tierOf(name: string, args?: any): ToolTier {
