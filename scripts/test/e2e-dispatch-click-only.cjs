@@ -61,18 +61,17 @@ let sawChannelCall = false
  * 少一条就红 —— 否则这个白名单会把真正的自动派单也洗白。
  */
 const ALLOW_CALL_FN = new Map([
-  ['sendPlanDispatch', '规划派单弹窗：用户点「发送规划」才走到这里'],
-  // 2026-12-12（卡 `事故--规划页派单绕开通用确认闸…1f3f9a08`）：白名单原来只有 sendPlanDispatch，
-  // 于是 12-06 之后新增的几个**用户点击**入口全被判成“无人点击的派单”——这条守卫一直红着，
-  // 却没人看（红守卫 = 没有守卫）。补进来，但每个名字都配一条模板接线断言（见下面 ③），
-  // 不是“写个名字就放行”：名字不在模板上点击出现，照样红。
-  // 2026-12-19（卡 40e612b6 续作）：旧规划页入口桥 `dispatchNewPlanning` / `dispatchDecision`
-  // 已随规划页真正重做从 App 与模板移除，不再进白名单。
+  // 2026-12-23（旧规划链第二刀）：旧 PlanDispatchDialog / sendPlanDispatch 已物理删除；
+  // 白名单只留活路径的**用户点击**入口，每个都要在下面 ③ 有模板/按钮接线断言。
   ['dispatchPlanningChat', '规划页“让 DSH 做规划”：@plan-chat（用户只点按钮）'],
   ['dispatchPlanningDecision', '规划页决定“执行”：@execute-decision（用户只点按钮，过费用确认）'],
   ['continuePlanFromDeck', '已批准问卷“继续上次规划”：@continue-plan'],
   ['dispatchTaskToDsh', '阻塞页“派单”：@dispatch-task'],
   ['dispatchStage', '作战计划阶段“派单”：ProjectsView @dispatch-stage="ctl.dispatchStage"'],
+  ['dispatchShape', '规划页筹划“开始对话”：ShapeView 按钮 → ctl.dispatchShape'],
+  ['dispatchShapeWork', '规划页筹划“派给 DSH 开工”：ShapeView 按钮 → ctl.dispatchShapeWork'],
+  ['startDeepInterrogation', '卡详情“深入拷问”：TaskPreview 按钮 @click'],
+  ['copyTaskAsDispatch', '卡详情“派工单”：TaskPreview 按钮 @click'],
 ])
 
 /**
@@ -154,13 +153,11 @@ check('静态守卫 · 找到了派单函数定义（否则本守卫是空转）
 check('静态守卫 · 模板里至少有一处 @click 派单入口（否则守卫是空转）', templateSites >= 1, 'sites=' + templateSites)
 check('静态守卫 · 没有任何"无人点击"的派单调用点', badSites.length === 0, badSites.join(' | '))
 
-// 白名单不是"写个名字就放行"：它必须真被扫到，而且两跳接线都在。
+// 白名单不是"写个名字就放行"：它必须真被扫到；旧规划弹窗已物理删除。
 {
-  const appSrc = fs.readFileSync(path.join(RENDERER, 'App.vue'), 'utf8')
-  const dlgSrc = fs.readFileSync(path.join(RENDERER, 'components', 'PlanDispatchDialog.vue'), 'utf8')
-  check('★ 规划派单的第二跳真的被扫到（白名单不是空登记）', allowedCallSites >= 1, `sites=${allowedCallSites}`)
-  check('★★ 第二跳确实由弹窗按钮触发（弹窗有 @click="send" + emit(send) + App 有 @send）',
-    /@click="send"/.test(dlgSrc) && /emit\('send'/.test(dlgSrc) && /@send="sendPlanDispatch"/.test(appSrc))
+  check('★ 白名单里的点击入口真被扫到（不是空登记）', allowedCallSites >= 1, `sites=${allowedCallSites}`)
+  check('★★ 旧 PlanDispatchDialog.vue 已物理删除（规划只剩 mode: chat 一条路）',
+    !fs.existsSync(path.join(RENDERER, 'components', 'PlanDispatchDialog.vue')))
 }
 
 // ③ 白名单里的每个名字都必须能指回一个**模板上的点击接线**。
@@ -180,6 +177,15 @@ check('静态守卫 · 没有任何"无人点击"的派单调用点', badSites.l
   const projectsSrc = fs.readFileSync(path.join(RENDERER, 'views', 'ProjectsView.vue'), 'utf8')
   check('★★ 白名单 dispatchStage 真有模板点击接线（ProjectsView → ctl.dispatchStage）',
     /@dispatch-stage="ctl\.dispatchStage"/.test(projectsSrc))
+  const shapeSrc = fs.readFileSync(path.join(RENDERER, 'views', 'ShapeView.vue'), 'utf8')
+  check('★★ 白名单 dispatchShape / dispatchShapeWork 真有按钮接线（ShapeView 按钮 → ctl）',
+    /data-shape-start[\s\S]{0,200}@click="startShape"/.test(shapeSrc)
+    && /@click="talk\(detail\)"/.test(shapeSrc) && /ctl\.dispatchShape\?\.\(rec\)/.test(shapeSrc)
+    && /@click="work\(detail\)"/.test(shapeSrc) && /ctl\.dispatchShapeWork\?\.\(rec\)/.test(shapeSrc))
+  const previewSrc = fs.readFileSync(path.join(RENDERER, 'components', 'TaskPreview.vue'), 'utf8')
+  check('★★ 白名单 startDeepInterrogation / copyTaskAsDispatch 真有按钮接线（TaskPreview @click）',
+    /@click="startDeepInterrogation\(previewTask\)"/.test(previewSrc)
+    && /@click="copyTaskAsDispatch\(previewTask\)"/.test(previewSrc))
 }
 
 const preloadSrc = fs.readFileSync(path.join(DESKTOP, 'test', 'renderer-preload.cjs'), 'utf8')

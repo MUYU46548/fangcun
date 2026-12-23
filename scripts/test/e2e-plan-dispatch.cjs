@@ -118,11 +118,10 @@ check('备忘状态只改 plan_memo_status（不借任务状态）', /plan_memo_
 const planView = read('desktop/src/renderer/views/PlanView.vue')
 check('作战计划页真渲染「规划备忘」段', /data-plan-memos/.test(planView) && /plansMemos/.test(planView))
 check('备忘行有采纳/过期/标回待读', /setMemoStatus\(m\.id, '已采纳'\)/.test(planView) && /setMemoStatus\(m\.id, '已过期'\)/.test(planView))
-const dialog = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
-// 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：出题并入同一个弹窗。
-// 2026-12-16（用户：流程不顺）：项目页与规划页都默认新主线的 asks，不再默认定向。
-check('规划弹窗无预选时默认只出题（新主线），全项目/定向仍可手选',
-  /const mode = ref<PlanMode>\(props\.initialMode \|\| 'asks'\)/.test(dialog))
+// 2026-12-23（旧规划链第二刀）：旧 PlanDispatchDialog.vue 已物理删除，旧四模式弹窗退场。
+const OLD_PLAN_DIALOG = path.join(ROOT, 'desktop/src/renderer/components/PlanDispatchDialog.vue')
+check('★★ 旧 PlanDispatchDialog.vue 已物理删除（旧四模式弹窗退场，规划只剩对话入口）',
+  !fs.existsSync(OLD_PLAN_DIALOG), OLD_PLAN_DIALOG)
 check('★★ 规划页旧“让 DSH 出题”入口已退场：不再走旧弹窗，规划页只留“让 DSH 做规划”一个入口',
   !/async function dispatchNewPlanning\b/.test(read('desktop/src/renderer/App.vue'))
     && !/@dispatch-plan=/.test(read('desktop/src/renderer/App.vue'))
@@ -201,20 +200,12 @@ check('★★ 新规划页不再引用旧页函数（generatePlan / roundQaBlock
   !/roundQaBlocked|function generatePlan\(|const nextStep = computed/.test(
     read('desktop/src/renderer/views/PlanningHomeView.vue')))
 const appSrcForPlan = read('desktop/src/renderer/App.vue')
-const sendPlanBody = (appSrcForPlan.match(/async function sendPlanDispatch\([\s\S]*?\n\}/) || [''])[0]
-check('★★ App.sendPlanDispatch 对 artifact 模式复核本轮问答门槛',
-  /payload\.mode === 'artifact'/.test(sendPlanBody)
-    && /planningOverview/.test(sendPlanBody)
-    && /roundQa/.test(sendPlanBody))
-check('★★ 规划弹窗打开时把 roundQa.reason 传给 artifact 专用阻断',
-  /planDlgArtifactPreflight/.test(appSrcForPlan)
-    && /artifact-blocked-reason/.test(appSrcForPlan)
-    && /roundQa/.test(appSrcForPlan))
-const dialogGateSrc = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
-check('★★ 规划弹窗 artifact 模式显示阻断原因并禁用发送',
-  /artifactBlockedReason/.test(dialogGateSrc)
-    && /effectiveBlocked/.test(dialogGateSrc)
-    && /mode\.value === 'artifact'/.test(dialogGateSrc))
+// 旧弹窗的发送/预检/阻断代码已随 PlanDispatchDialog 一起退场；保留共享任务书模块（问卷“继续上次规划”仍在用 full）。
+check('★★ App 不再留有旧弹窗的 planDlg / sendPlanDispatch / openPlanDialog 死代码',
+  !/const planDlg\s*=|async function sendPlanDispatch\b|function openPlanDialog\b/.test(appSrcForPlan)
+    && !fs.existsSync(OLD_PLAN_DIALOG))
+check('★★ 共享任务书构建器仍保留（问卷“继续上次规划”继续可用）',
+  /buildPlanTaskBook\(/.test(appSrcForPlan))
 const askPySrc = read('scripts/ask.py')
 check('★★ ask.py 记下本轮卷名 mergedDeck（方寸据此认本轮已批问卷）',
   /def mark_soft_merged\(path, deck=''\)/.test(askPySrc)
@@ -236,18 +227,10 @@ check('★★ 旧规划页已删且没有 dispatch-artifact 第二跳',
 // 把 costAsk 整个短路时，它照样是绿的（用户已经为这一绿点真花过钱）。
 // 现在改成：全仓只许**一处**，且必须落在真正的确认界面（规划弹窗的 sendPlanDispatch）里。
 const appSrc = read('desktop/src/renderer/App.vue')
-check('★★ 派单任务书构建前读取应用自报的安装版 / 可执行文件（不让 agent 猜）',
-  /getAppVersion/.test(appSrc) && /\.appMode\?\.\(\)/.test(appSrc)
-    && /appVersion,/.test(appSrc) && /appExe,/.test(appSrc))
 const confirmSites = [...appSrc.matchAll(/confirmed:\s*true/g)].map((m) => m.index)
-const fnAt = (src, idx) => {
-  const m = [...src.slice(0, idx).matchAll(/(?:async\s+)?function\s+([A-Za-z0-9_]+)\s*\(/g)].pop()
-  return m ? m[1] : ''
-}
-check('★★ confirmed:true 全仓只剩一处（再多一处就是又绕过了 costAsk）', confirmSites.length === 1, 'sites=' + confirmSites.length)
-check('★★ 那一处就在 sendPlanDispatch（规划弹窗自己就是确认界面）',
-  confirmSites.length === 1 && fnAt(appSrc, confirmSites[0]) === 'sendPlanDispatch',
-  confirmSites.length === 1 ? fnAt(appSrc, confirmSites[0]) : '')
+check('★★ confirmed:true 已随旧弹窗退场（渲染层不再直传；花钱确认统一走 dispatchToDsh 的 costAsk）',
+  confirmSites.length === 0, 'sites=' + confirmSites.length)
+check('★★ 旧 sendPlanDispatch 定义已删除', !/(?:async\s+)?function\s+sendPlanDispatch\b/.test(appSrc))
 // 2026-12-19（规划重做）：规划页只剩一个入口 dispatchPlanningChat —— 不传 confirmed（先过费用确认）；
 // 正文带 fc-plan mode:chat，插件据此开规划对话会话（不开回合、不写旧任务书）。
 {

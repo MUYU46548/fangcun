@@ -864,16 +864,6 @@
          决策点选定即留痕（选项+时间落任务文件）；再点其他选项=改选，留痕覆盖（decidedAt 刷新）。 -->
     <PlansModal v-if="plansModal" :ctl="plansCtl" />
 
-    <!-- 规划派单（2026-11-26）：把「让 DSH 做规划」从"点一下直接发全项目"改成
-         先选定向 / 全项目、写清范围。弹窗本身就是花钱确认，不再叠 CostConfirmModal。 -->
-    <PlanDispatchDialog v-if="planDlg" :project="planDlg.project" :project-name="planDlg.name"
-      :initial-mode="planDlg.mode"
-      :initial-focus="planDlg.focus || ''" :initial-decision="planDlg.decision || ''" :initial-better="planDlg.better || ''"
-      :deck-state="planDlgDeckState" :approved-decks="planDlgDecks"
-      :sending="!!dispatchSending[planDlg.project]" :blocked-reason="planDlgBlocked"
-      :artifact-blocked-reason="planDlgArtifactPreflight"
-      @close="closePlanDialog" @send="sendPlanDispatch" />
-
     <AppEditModal v-if="editApp_" :ctl="appEditCtl" />
 
     <!-- 免责与知情声明（2026-10-16 暮雨第 1 条）。
@@ -1038,7 +1028,6 @@ import AiDocModal from './components/AiDocModal.vue'
 import CostConfirmModal from './components/CostConfirmModal.vue'
 import QuestionnaireModal from './components/QuestionnaireModal.vue'
 import PlansModal from './components/PlansModal.vue'
-import PlanDispatchDialog from './components/PlanDispatchDialog.vue'
 import AppEditModal from './components/AppEditModal.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import type { ArchGraph, ArchMode } from '../shared/archGraph'
@@ -1085,9 +1074,8 @@ import { taskPick } from '../shared/taskPick'
 import { syncCapsuleText, syncDoneText, syncPhaseLabel, isSyncPhase } from '../shared/syncPhase'
 import { buildDispatchResult, arsenalStatus } from '../shared/arsenal'
 import { clarifyOf } from '../shared/clarify'
-import { buildPlanTaskBook, type PlanMode } from '../shared/planDispatch'
+import { buildPlanTaskBook } from '../shared/planDispatch'
 // 2026-12-06（P22）：卷批准后「继续上次规划」—— 记录键与 14 天口径在 shared 一处
-import { planLastKey } from '../shared/planContinue'
 // 2026-12-06（P23）：已冻结阶段卡 → 这一格的施工单（只带这一格，纯文本生成）
 import { buildStageTaskBook } from '../shared/stageDispatch'
 // 2026-12-06（P25）：阶段单带「项目记忆 / 已拍板」——决策归属与主进程同一份判法
@@ -5192,179 +5180,14 @@ function openPlanningFile(path: string): void {
   }
 }
 
-// ── 2026-12-19（卡 40e612b6 续作）：旧规划页入口桥已随规划页真正重做移除 ─────────
-// 旧 `dispatchNewPlanning` / `dispatchDecision` 两个桥只服务旧 `PlanningView` 的旧入口；
-// 规划页现在只渲染 `PlanningControlConsole`（开始 → `dispatchPlanningControl`、回答、
-// 继续、确认、导出都走控制面）。旧 `PlanDispatchDialog` / `openPlanDialog` 代码的
-// 物理退场归 6a9f8c49 / 12016826，本轮不再从任何模板接线。
+// ── 旧规划页 / 旧派单弹窗退场（2026-12-23 · 卡 6a9f8c49 第二刀）────────────────
+// 旧 `PlanningView.vue`、`PlanningControlConsole.vue`、`PlanDispatchDialog.vue` 的
+// 入口/状态/发送函数已全部物理移除；规划页现在只有“让 DSH 做规划”→ mode: chat 一条路。
 
 /** 项目页「规划」→「去问卷页」：打开问卷弹窗（列表里能看到这个项目的卷）。 */
 function openQuestionnaire(): void {
   qnFocusDeck.value = ''
   qnOpen.value = true
-}
-
-// ── 规划派单弹窗（2026-11-26）────────────────────────────────────────────
-// 用户 2026-11-26 对设计卡三问的答复，直接决定了三件事：
-//   ① 定向规划要有「规划备忘」这个家（不是任务卡）；
-//   ② 全项目规划没已批准澄清卷时**先出卷**（不是落任务卡等补卷）；
-//   ③ 全项目规划的阶段**一开始就逐格提成**（不是先攒整份草案）。
-// 这些规则写进任务书（shared/planDispatch），由 DSH 里的 agent 执行。
-const planDlg = ref<{
-  project: string; name: string; mode: PlanMode
-  focus?: string; decision?: string; better?: string
-} | null>(null)
-const planDlgDecks = ref<string[]>([])
-const planDlgDeckState = ref<'loading' | 'ready'>('ready')
-const planDlgPreflight = ref('')
-/** 2026-12-16（卡 1c244cc2）：artifact 专用闸 —— 本轮问答没走完就不许发“生成规划文档”。 */
-const planDlgArtifactPreflight = ref('')
-
-/** `mode` = 打开时预选的派单模式（主线默认 asks；生成规划文档由规划页或弹窗里选）。 */
-function openPlanDialog(p: any, mode: PlanMode = 'asks', prefill?: { focus?: string; decision?: string; better?: string }): void {
-  if (!p?.id) return
-  // 总闸 / 冷却 / 在途先在场外说清（不要等弹窗填完才发现发不出去）
-  if (!dispatchEnabled.value) {
-    showToast(dispatchDisabledHint(), 'error')
-    void refreshDispatchGate()
-    return
-  }
-  const left = dispatchCoolLeft(p)
-  if (left > 0) {
-    showToast(`「${p.name || p.id}」还在冷却：${left} 秒后才能再派`, 'error')
-    return
-  }
-  planDlg.value = {
-    project: String(p.id), name: String(p.name || p.id), mode,
-    focus: String(prefill?.focus || ''), decision: String(prefill?.decision || ''), better: String(prefill?.better || ''),
-  }
-  planDlgDecks.value = []
-  planDlgDeckState.value = 'loading'
-  // 2026-12-16（用户：流程断点）：需求是规划与问卷的根；派单弹窗打开时先核对需求，别等填完才报错。
-  planDlgPreflight.value = ''
-  planDlgArtifactPreflight.value = ''
-  void loadPlanDialogDecks(String(p.id))
-  void loadPlanDialogPreflight(String(p.id))
-}
-
-function closePlanDialog(): void {
-  planDlg.value = null
-  planDlgDecks.value = []
-  planDlgDeckState.value = 'ready'
-  planDlgPreflight.value = ''
-  planDlgArtifactPreflight.value = ''
-}
-
-/** 弹窗打开前先核对需求与 artifact 的本轮问答门槛：未过时把发送按钮挡住并说清下一步。 */
-async function loadPlanDialogPreflight(pid: string): Promise<void> {
-  let reason = ''
-  let artifactReason = ''
-  try {
-    const r: any = await (window as any).tegula?.planningOverview?.(pid)
-    if (!r || r.ok === false) {
-      reason = '读不到这个项目的规划状态（需求 / 问卷），先别派单'
-    } else if (!r.requirements?.exists) {
-      reason = '还没有需求文件：先到规划页“需求”页签写成功标准 / 最小成品 / 机检 / 人检，再来派单'
-    } else if (!r.requirements?.ready) {
-      reason = '需求还没就绪：先到规划页“需求”页签补完缺的节，再来派单'
-    } else if (!r.roundQa || !r.roundQa.ready) {
-      artifactReason = String(r.roundQa?.reason || '本轮问答还没完成：先让 DSH 出题并答完问卷、提交批准，再生成规划文档')
-    }
-  } catch {
-    reason = '读不到这个项目的规划状态（需求 / 问卷），先别派单'
-  }
-  if (planDlg.value?.project === pid) {
-    planDlgPreflight.value = reason
-    planDlgArtifactPreflight.value = artifactReason
-  }
-}
-
-/** 只查「这个项目、已批准、未作废、未被取代」的卷 —— 与 qnGate 的口径一致 */
-async function loadPlanDialogDecks(pid: string): Promise<void> {
-  try {
-    const r: any = await (window as any).tegula.questionnaireList()
-    const rows: any[] = Array.isArray(r?.decks) ? r.decks : []
-    planDlgDecks.value = rows
-      .filter((d) => String(d?.project || '') === pid && d?.approved && !d?.voided && !d?.replacedBy)
-      .map((d) => String(d?.deck || ''))
-      .filter(Boolean)
-  } catch {
-    planDlgDecks.value = []
-  } finally {
-    planDlgDeckState.value = 'ready'
-  }
-}
-
-/** 弹窗里的发送：任务书生成失败（引导词不合法等）当场说，不静默发一份坏派单 */
-async function sendPlanDispatch(payload: { mode: PlanMode; focus: string; decision: string; better: string; attachments?: any[] }): Promise<void> {
-  const d = planDlg.value
-  if (!d) return
-  // 2026-12-17（卡 25c2efd4 / 5657e326）：artifact 任务书带上方寸判定器 + 收敛账（确定性，不调模型）
-  let planOverview: any = null
-  // 2026-12-16（卡 1c244cc2）：artifact 派单前复核本轮问答门槛（不靠弹窗状态，直接问数据层）。
-  if (payload.mode === 'artifact') {
-    try {
-      const r: any = await (window as any).tegula?.planningOverview?.(d.project)
-      if (!r || r.ok === false) {
-        showToast('读不到这个项目的规划状态（需求 / 本轮问答），先别生成规划文档', 'error')
-        return
-      }
-      planOverview = r
-      if (!r.requirements?.exists || !r.requirements?.ready) {
-        showToast('需求还没就绪：先到规划页“需求”页签补完，再生成规划文档', 'error')
-        return
-      }
-      if (!r.roundQa || !r.roundQa.ready) {
-        showToast(String(r.roundQa?.reason || '本轮问答还没完成：先让 DSH 出题并答完问卷、提交批准，再生成规划文档'), 'error')
-        return
-      }
-    } catch (e: any) {
-      showToast('读不到这个项目的规划状态（需求 / 本轮问答），先别生成规划文档：' + (e?.message || e), 'error')
-      return
-    }
-  }
-  let taskBook = ''
-  // 2026-12-16（卡 ds-ed489b94）：任务书带应用自报的安装版与环境，不让 agent 猜“还没装”。
-  let appVersion = ''
-  let appExe = ''
-  try { appVersion = String(await (window as any).tegula?.getAppVersion?.() || '') } catch { appVersion = '' }
-  try {
-    const mode: any = await (window as any).tegula?.appMode?.()
-    appExe = String(mode?.exePath || '')
-  } catch { appExe = '' }
-  try {
-    taskBook = buildPlanTaskBook({
-      project: d.project, projectName: d.name, mode: payload.mode, focus: payload.focus,
-      // 2026-12-05（抄 WorkBuddy 规划入口）：两问进任务书，不再让 agent 自己猜"这次为什么规划"
-      decision: payload.decision, better: payload.better,
-      // 2026-12-06（卡 51fab4c5）：附件绝对路径进任务书；缺失的也必须写出来
-      attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
-      appVersion,
-      appExe,
-      judge: planOverview?.judge,
-      convergence: planOverview?.convergence,
-    })
-  } catch (e: any) {
-    showToast('没生成任务书：' + (e?.message || e), 'error')
-    return
-  }
-  const ok = await dispatchToDsh({ id: d.project, name: d.name }, 'plan', taskBook, { confirmed: true })
-  if (ok) {
-    // P22（2026-12-06 · 问卷 S3=A）：记住这次规划的靶子，问卷批准后可以「继续上次规划」。
-    // 只记两问 + 时间，不新建数据文件；写失败最多是按钮不出现，不影响派单本身。
-    // 2026-12-13：生成规划文档没有靶子两问，不该覆盖上一次真正规划记下的靶子。
-    if (payload.mode !== 'artifact') {
-      try {
-        window.tegula.prefsSet(planLastKey(d.project), {
-          decision: String(payload.decision || '').trim(),
-          better: String(payload.better || '').trim(),
-          mode: payload.mode,
-          at: Date.now(),
-        })?.catch?.(() => {})
-      } catch { /* 记不上就不显示按钮，不冒充"能继续" */ }
-    }
-    closePlanDialog()
-  }
 }
 
 /**
@@ -5457,17 +5280,6 @@ async function dispatchStage(payload: { file?: string; project?: string; stage?:
   const receiptOpt = { receipt: { stageId: String(stage.id), planFile: String(payload?.file || '') } }
   await dispatchToDsh({ id: project, name: project }, 'work', book, receiptOpt)
 }
-
-/** 弹窗打开后闸门可能变（冷却计时 / 总闸被关）—— 发送按钮的禁用理由要跟着走 */
-const planDlgBlocked = computed(() => {
-  if (!dispatchEnabled.value) return dispatchDisabledHint()
-  const d = planDlg.value
-  if (!d) return ''
-  if (planDlgPreflight.value) return planDlgPreflight.value
-  if (dispatchSending[d.project]) return '上一单还在发送，别连点 —— 一次只开一个会话'
-  const left = dispatchCoolLeft({ id: d.project })
-  return left > 0 ? `还在冷却：${left} 秒后才能再派` : ''
-})
 
 /**
  * 日志页「发送给 DSH」（2026-11-21 暮雨：「后续在日志里加个按钮我顺手测就行」）。
@@ -9863,7 +9675,6 @@ const projectsCtl = reactive({
   saveNoteEdit, cancelNoteEdit, openNoteEdit, toggleDoc, loadTripBoard, openProjectLogs,
   openAiDoc, openPlans, copyContextPack, dispatchToDsh,
   // 规划派单弹窗（2026-11-26）：定向 / 全项目二选一，不再一点就发全项目
-  openPlanDialog,
   // 阶段卡派工（2026-12-06 · P23）：只带这一格的施工单
   dispatchStage,
   openTaskById,

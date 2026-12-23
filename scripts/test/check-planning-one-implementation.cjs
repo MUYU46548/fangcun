@@ -25,7 +25,8 @@ const oldPlanningViewPath = path.join(repo, 'desktop/src/renderer/views/Planning
 const oldConsolePath = path.join(repo, 'desktop/src/renderer/components/planning/PlanningControlConsole.vue')
 const pv = ''
 const phv = read('desktop/src/renderer/views/PlanningHomeView.vue')
-const dlg = read('desktop/src/renderer/components/PlanDispatchDialog.vue')
+const oldDialogPath = path.join(repo, 'desktop/src/renderer/components/PlanDispatchDialog.vue')
+const dlg = fs.existsSync(oldDialogPath) ? read('desktop/src/renderer/components/PlanDispatchDialog.vue') : ''
 const planPy = read('scripts/plan.py')
 const convergePy = read('scripts/converge.py')
 const judgeCli = read('desktop/src/main/checks/plan-judge-cli.ts')
@@ -69,17 +70,16 @@ console.log('')
 
 check('★★ 旧 PlanningView.vue 已物理删除（旧 9 页签 / 旧直发不再有文件）', !fs.existsSync(oldPlanningViewPath), oldPlanningViewPath)
 check('★★ 旧 PlanningControlConsole.vue 已物理删除（旧 v0.2 控制台不回来）', !fs.existsSync(oldConsolePath), oldConsolePath)
-check('★★ 全仓只有一个 PlanDispatchDialog', actual.dialogUses === 1, String(actual.dialogUses))
-check('★★ 全仓只有一个 sendPlanDispatch', actual.sendDefs === 1, String(actual.sendDefs))
+check('★★ 旧 PlanDispatchDialog 已物理删除且 App 不再挂它', !fs.existsSync(oldDialogPath) && actual.dialogUses === 0, `file=${fs.existsSync(oldDialogPath)} uses=${actual.dialogUses}`)
+check('★★ 旧 sendPlanDispatch 已删除（规划派单只剩 mode: chat 一条路）', actual.sendDefs === 0, String(actual.sendDefs))
 check('★★ 规划视图不许自己直发（PlanningHomeView 只 emit plan-chat）', actual.direct === 0, String(actual.direct))
 check('★★ 旧直发函数没有回来（newPlanPrompt / dispatchPlanArtifact）', actual.oldFuncs === 0, String(actual.oldFuncs))
 check('★ 旧规划页入口桥 dispatchNewPlanning 已物理移除', actual.bridge === 0, String(actual.bridge))
 check('★ 新规划页只留一个对话入口（data-planning-chat-start）', /data-planning-chat-start/.test(phv), '')
-check('★★ confirmed:true 只出现一次（只在确认弹窗发送处）', actual.confirmed === 1, String(actual.confirmed))
+check('★★ 渲染层不再直传 confirmed:true（旧弹窗退场；花钱确认统一走 dispatchToDsh 的 costAsk）', actual.confirmed === 0, String(actual.confirmed))
 check('★★ 规划页动作按钮全部用共享 Button，没有新的裸按钮', actual.bareButtons === 0, String(actual.bareButtons))
 check('★★ 规划页动作按钮用 tool 档（28px，与老 .pri/.ghost 零像素差）', actual.toolButtons > 0 && actual.smButtons === 0,
   `tool=${actual.toolButtons} sm=${actual.smButtons}`)
-check('★ 弹窗组件确实是那一个文件', /让 DSH 做规划/.test(dlg) && /sendPlanDispatch|emit\('send'/.test(dlg))
 
 // 2026-12-17（卡 1217 收尾）：判定器 / 收敛账只有一份实现 —— TS 判定器；Python 只读脚本只委托。
 check('★★ 判定器 / 收敛账只剩一份实现：Python 只委托 plan-judge-cli.cjs',

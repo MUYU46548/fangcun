@@ -24,11 +24,9 @@ import { PLAN_INTERROGATION_BRIEF } from './interrogation'
 import { buildPlanTeamBrief } from './planTeam'
 import type { PlanJudgeResult, ConvergenceResult } from './planJudge'
 
-// 2026-12-12（用户：“规划按钮还是两套不同的路径不同的实现”）：把规划页那套“出题”也并进
-// 同一个派单入口 —— 三个模式共用一张对话框、一条 sendPlanDispatch、一套确认。
-// 2026-12-13（用户：“还是有两种按钮，点进去是两种不同的东西”）：规划页“生成规划文档”
-// 原来自己直发一单（另一份任务书、绕过弹窗确认）。现在并成第 4 个模式 —— 全仓只有
-// `openPlanDialog` + `sendPlanDispatch` 这一条派单管线。
+// 2026-12-23（旧规划链第二刀）：旧 PlanDispatchDialog / sendPlanDispatch / openPlanDialog
+// 已物理删除，规划页只剩“让 DSH 做规划”→ mode: chat 一条路。本模块的四模式任务书构建器
+// 继续保留：问卷“继续上次规划”仍用 buildPlanTaskBook({ mode:'full' })；不要再把旧弹窗接回来。
 export const PLAN_MODES = ['asks', 'targeted', 'full', 'artifact'] as const
 export type PlanMode = typeof PLAN_MODES[number]
 

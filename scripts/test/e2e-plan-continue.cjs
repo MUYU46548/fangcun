@@ -60,8 +60,11 @@ const now = Date.parse('2026-12-06T10:00:00+08:00')
     /parsePlanLast\(/.test(qmUse) && /planLastKey\(/.test(qmUse) && !/PLAN_LAST_MAX_DAYS/.test(qmUse))
   check('★ 打开卷时按列表行的 project 取记录', /deckProject\.value = String\(\(brief && brief\.project\) \|\| ''\)/.test(qmUse))
   const app = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue'), 'utf8')
-  check('★★ 规划派单成功后写记录（值来自这次填的两问）',
-    /if \(ok\) \{[\s\S]{0,600}prefsSet\(planLastKey\(d\.project\)[\s\S]{0,300}decision: String\(payload\.decision/.test(app))
+  // 2026-12-23：旧 PlanDispatchDialog 已物理删除；新规划页走 mode: chat，不再写旧靶子记录。
+  // 问卷页的“继续上次规划”仍可读取旧记录（14 天内的历史数据），不再有新的写入入口。
+  check('★ 旧规划弹窗已删：新对话入口不写旧靶子（历史记录仍可继续）',
+    !fs.existsSync(path.join(REPO, 'desktop', 'src', 'renderer', 'components', 'PlanDispatchDialog.vue'))
+    && !/prefsSet\(planLastKey/.test(app))
   check('★★ 继续规划仍走 dispatchToDsh / kind=plan / mode=full',
     /async function continuePlanFromDeck[\s\S]{0,1200}buildPlanTaskBook\(\{ project: pid[\s\S]{0,200}mode: 'full'[\s\S]{0,400}dispatchToDsh\(\{ id: pid, name: pid \}, 'plan'/.test(app))
   check('★ 问卷弹窗把 continue-plan 接到 App', /@continue-plan="continuePlanFromDeck"/.test(app))

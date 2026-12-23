@@ -129,13 +129,13 @@ function main() {
   check('★★ 缺失行说明“盘上没了”，不是静默省略', /盘上没了/.test(section), section)
   check('★ 没有附件时整节不出现', planAttachmentsSection([]) === '')
 
-  // ── ⑥ 界面三条入口 + gitignore ────────────────────────────────────
-  const dlg = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'components', 'PlanDispatchDialog.vue'), 'utf-8')
-  check('★★ 有选择入口', /planAttachmentPick/.test(dlg))
-  check('★★ 有拖入入口', /@drop\.prevent="onDrop"/.test(dlg) && /function onDrop/.test(dlg))
-  check('★★ 有粘贴入口', /@paste="onPaste"/.test(dlg) && /function onPaste/.test(dlg))
+  // ── ⑥ 旧弹窗退场 + gitignore ──────────────────────────────────────
+  // 2026-12-23：旧 PlanDispatchDialog 已物理删除，它的附件 UI 随之退场；
+  // 附件落盘/安全/任务书段服务与共享模块保留（供将来新入口复用）。
+  const oldDialog = path.join(REPO, 'desktop', 'src', 'renderer', 'components', 'PlanDispatchDialog.vue')
+  check('★★ 旧 PlanDispatchDialog 已物理删除（旧附件 UI 随旧弹窗退场）', !fs.existsSync(oldDialog))
   const app = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue'), 'utf-8')
-  check('★★ App 把 attachments 传进任务书', /attachments:\s*Array\.isArray\(payload\.attachments\)/.test(app))
+  check('★ App 不再引用旧附件 payload', !/payload\.attachments/.test(app))
   const ignore = fs.readFileSync(path.join(REPO, '.gitignore'), 'utf-8')
   check('★★ .gitignore 显式忽略规划附件目录', /task-data\/plans\/_attachments\//.test(ignore))
 
