@@ -486,35 +486,12 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   decisionDelete: (id: string) => ipcRenderer.invoke('decision:delete', id),
   /** 决策待审批通知：按真实待审批数同步一次（2026-12-09 · 卡 bc08cefc） */
   decisionNotifyPending: () => ipcRenderer.invoke('decisionNotifyPending'),
-  /** 新规划总览（2026-12-11）：现状包 / 问卷 / 决定 / 已排除，只读 */
-  planningOverview: (project: string) => ipcRenderer.invoke('planning:overview', project),
-  planningOverviewAll: (projects: string[]) => ipcRenderer.invoke('planning:overviewAll', projects),
   /** 新规划页活器官读口（2026-12-20）：判定器 / 资源日历 / 验收 / 模板配置 / 待验收卡 / 绿色决定 */
   planningOrgans: (project: string) => ipcRenderer.invoke('planning:organs', project),
   /** S-01 IBIS（2026-12-13）：只读议题文件，列表展示；第一版不做图。 */
   ibisList: (project: string) => ipcRenderer.invoke('ibis:list', project),
   /** S-03 模板（2026-12-13）：套用到 task-data/模板/<项目>/<模板>.md；已存在不覆盖。 */
   templateApply: (project: string, templateId: string) => ipcRenderer.invoke('template:apply', project, templateId),
-  planningApprove: (project: string) => ipcRenderer.invoke('planning:approve', project),
-  /** 2026-12-16（用户：批准后要能撤回）：只去掉批准状态行，规划正文不动。 */
-  planningWithdraw: (project: string) => ipcRenderer.invoke('planning:withdraw', project),
-  /** 规划产物编辑 / 否决（2026-12-16）：用户可以直接改规划文档或写理由否决。 */
-  planningReadArtifact: (project: string) => ipcRenderer.invoke('planning:readArtifact', project),
-  planningSaveArtifact: (project: string, text: string) => ipcRenderer.invoke('planning:saveArtifact', project, text),
-  planningReject: (project: string, reason: string) => ipcRenderer.invoke('planning:reject', project, reason),
-  /** 执行链（2026-12-15）：批准后从“## 下一步”建当前施工卡；已有未结卡则返回那张。 */
-  planningCurrentTaskCreate: (project: string) => ipcRenderer.invoke('planning:currentTaskCreate', project),
-  planningApproveSoft: (project: string) => ipcRenderer.invoke('planning:approveSoft', project),
-  /** 规划控制面 v0.2 最小控制台（2026-12-19）：只读状态 + 用户动作（改行 / 确认 / 恢复 / 导出） */
-  planningControlState: (project: string) => ipcRenderer.invoke('planning:controlState', project),
-  planningControlEdit: (project: string, op: any) => ipcRenderer.invoke('planning:controlEdit', project, op),
-  planningControlConfirm: (project: string) => ipcRenderer.invoke('planning:controlConfirm', project),
-  planningControlResume: (project: string) => ipcRenderer.invoke('planning:controlResume', project),
-  planningControlExport: (project: string) => ipcRenderer.invoke('planning:controlExport', project),
-  planningControlAnswer: (project: string, rowId: string, answer: string) =>
-    ipcRenderer.invoke('planning:controlAnswer', project, rowId, answer),
-  planningControlContinue: (project: string, opts?: any) =>
-    ipcRenderer.invoke('planning:controlContinue', project, opts),
   /** 资源日历（2026-12-15）：只落空骨架；成员 / 可用时间由用户填。 */
   resourceCalendarCreate: (project: string) => ipcRenderer.invoke('planning:resourceCalendarCreate', project),
   /** 需求写入口（2026-12-15 · 卡 72c9db7d 第四刀）：开工访谈表单 / 加问题 / 改问题状态。 */

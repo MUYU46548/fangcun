@@ -413,22 +413,29 @@ interface LogsSnapshot {
   /** 目录签名：文件名 + mtimeMs + size，任一不符即失效 */
   sig: string
   entries: LogEntry[]
+  /** 每文件解析缓存：只重读变过的那几份（2026-12-23 卡顿修复） */
+  byFile: Map<string, { mtimeMs: number; size: number; entry: LogEntry | null }>
 }
 let _logsSnap: LogsSnapshot | null = null
 
-/** 算目录签名（只 stat，不读内容） */
-function logsDirSignature(dir: string, files: string[]): string {
+interface LogFileStamp { fn: string; mtimeMs: number; size: number; gone?: boolean }
+
+/** 算目录签名（只 stat，不读内容）；同一趟顺手把每个文件的 mtime/size 带回来给增量缓存用 */
+function logsDirSignature(dir: string, files: string[]): { sig: string; stamps: LogFileStamp[] } {
   const parts: string[] = []
+  const stamps: LogFileStamp[] = []
   for (const fn of files) {
     try {
       const st = fs.statSync(path.join(dir, fn))
       parts.push(`${fn}:${st.mtimeMs}:${st.size}`)
+      stamps.push({ fn, mtimeMs: st.mtimeMs, size: st.size })
     } catch {
       // 文件在被 stat 的同时被删 → 直接让签名对不上，下一轮重扫
       parts.push(`${fn}:gone`)
+      stamps.push({ fn, mtimeMs: 0, size: 0, gone: true })
     }
   }
-  return parts.join('|')
+  return { sig: parts.join('|'), stamps }
 }
 
 /** 清空快照（测试 / 数据目录切换 / 备份还原后需要时调） */
@@ -436,19 +443,28 @@ export function invalidateLogsCache(): void {
   _logsSnap = null
 }
 
-/** 读出全部日志（走快照；没有变化就不重解析） */
+/** 读出全部日志（走快照；目录没变直接复用，变了只重解析改动过的文件） */
 function loadAllLogs(): LogEntry[] {
   const dir = getLogsDir()
   if (!fs.existsSync(dir)) return []
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort().reverse()
-  const sig = logsDirSignature(dir, files)
+  const { sig, stamps } = logsDirSignature(dir, files)
   if (_logsSnap && _logsSnap.sig === sig) return _logsSnap.entries
+  const prev = _logsSnap?.byFile
+  const byFile = new Map<string, { mtimeMs: number; size: number; entry: LogEntry | null }>()
   const entries: LogEntry[] = []
-  for (const fn of files) {
-    const entry = parseLogFile(path.join(dir, fn))
+  for (const st of stamps) {
+    let entry: LogEntry | null = null
+    const hit = prev?.get(st.fn)
+    if (!st.gone && hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+      entry = hit.entry
+    } else if (!st.gone) {
+      entry = parseLogFile(path.join(dir, st.fn))
+    }
+    byFile.set(st.fn, { mtimeMs: st.mtimeMs, size: st.size, entry })
     if (entry) entries.push(entry)
   }
-  _logsSnap = { sig, entries }
+  _logsSnap = { sig, entries, byFile }
   return entries
 }
 

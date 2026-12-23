@@ -293,8 +293,29 @@ export function useLogGroups(deps: Deps) {
     }
   }
 
-  /** 一键全完成（跳过已完成/已归档） */
-  async function completeLogGroupItem(main: any): Promise<void> {
+  /**
+   * 全组完成二次确认（2026-12-23 · 暮雨：整组完成按钮要确认，照抄待办页应用内确认框
+   * TodoConfirmDialog 的形状，不用原生 window.confirm）。
+   * 点“全组完成”先挂起请求，确认后才真正调 logsGroupComplete。
+   */
+  const logGroupConfirm_ = ref<{ title: string; message: string; confirmText: string; main: any } | null>(null)
+
+  function completeLogGroupItem(main: any): void {
+    if (!main || main.status === 'archived') return
+    const n = Math.max(0, (Array.isArray(main.attached) ? main.attached.length : 0))
+    logGroupConfirm_.value = {
+      title: '全组完成',
+      message: `把“${main.title || main.id}”和${n ? `全部 ${n} 条附属日志` : '这条日志'}一起标为完成？\n已完成 / 已归档的会跳过；完成后可点撤销条撤回。`,
+      confirmText: '确认完成',
+      main,
+    }
+  }
+
+  async function resolveLogGroupComplete(yes: boolean): Promise<void> {
+    const req = logGroupConfirm_.value
+    logGroupConfirm_.value = null
+    if (!yes || !req?.main) return
+    const main = req.main
     const ids = logGroupMemberIds(main)
     const snaps = await snapLogsById(ids)
     const days = logRetainDefault.value
@@ -327,5 +348,6 @@ export function useLogGroups(deps: Deps) {
     openLogAttach, toggleLogAttachPick, selectAllLogAttachFiltered, clearLogAttachPick,
     clearLogAttachFilters, saveLogAttach,
     logGroupMemberIds, toggleLogGroupRunning, completeLogGroupItem, copyLogGroupAsPrompt,
+    logGroupConfirm_, resolveLogGroupComplete,
   }
 }

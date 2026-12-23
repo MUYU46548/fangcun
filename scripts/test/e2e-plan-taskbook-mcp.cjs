@@ -43,9 +43,15 @@ try {
   const text = String(r && r.content && r.content[0] && r.content[0].text || '')
   check('★★ 调用 planning_taskbook 返回 Unknown tool（旧口退场，不是静默降级）',
     !!r && r.isError === true && /Unknown tool: planning_taskbook/.test(text), text.slice(0, 160))
-  check('★ 工具表仍保留规划对话所需的规划口（没有把整组规划工具删光）',
-    ['project_charter', 'decision_list', 'planning_session_get', 'qn_list', 'input_gate'].every(
+  check('★ 工具表仍保留规划对话所需的读口（没有把整组规划工具删光）',
+    ['project_charter', 'decision_list', 'qn_list', 'input_gate'].every(
       (n) => tools.MCP_TOOLS.some((t) => t.name === n)))
+  const oldNames = ['planning_session_get', 'planning_round_open', 'planning_round_submit',
+    'planning_user_answer', 'planning_user_edit', 'planning_user_confirm', 'planning_user_resume',
+    'planning_export', 'plan_list', 'plan_get', 'plan_pending', 'gate_list']
+  check('★★ 旧 v0.2 控制面 8 口 + 旧 plan/gate 4 口都已物理退场',
+    oldNames.every((n) => !tools.MCP_TOOLS.some((t) => t.name === n)),
+    oldNames.filter((n) => tools.MCP_TOOLS.some((t) => t.name === n)).join(','))
 } catch (e) {
   fail++
   failures.push('exception: ' + (e && e.stack || e))

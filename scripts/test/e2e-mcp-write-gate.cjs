@@ -138,23 +138,6 @@ console.log('== ⑥ 接线守卫（闸在入口、客户端名从 initialize 来
     /w\.result|w\?\.result/.test(ui))
 }
 
-console.log('== ⑦ gate_list 读同一个盘文件（评审抓到：桌面 MCP 曾恒回 []）==')
-{
-  const gates = {
-    'g-1': { title: '门一', items: ['a'], status: 'open', conclusion: null },
-    'g-2': { title: '门二', items: ['b'], status: 'closed', conclusion: 'closed' },
-  }
-  fs.writeFileSync(path.join(DATA, 'task-data', '.gates.json'), JSON.stringify(gates), 'utf-8')
-  const g = call('gate_list', {})
-  const rows = (() => { try { return JSON.parse(g.text) } catch { return null } })()
-  check('★★ 桌面 MCP 的 gate_list 读得到 Python 落的 .gates.json',
-    Array.isArray(rows) && rows.length === 2 && rows.some((r) => r && r.title === '门一'), g.text.slice(0, 200))
-  // 文件不存在 → 空数组（不是“读不到”那种错误）
-  fs.unlinkSync(path.join(DATA, 'task-data', '.gates.json'))
-  const g2 = call('gate_list', {})
-  check('★ 没有门控文件 → 空数组（不是错误）', g2.isError === false && String(g2.text).trim() === '[]', g2.text)
-}
-
 console.log(`\nRESULT ${pass} / ${fail}`)
 if (fail) { console.log('失败明细：'); failures.forEach((f) => console.log('  · ' + f)) }
 process.exit(fail === 0 ? 0 : 1)

@@ -17,7 +17,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { setDataDir, loadTasks } from '../data'
-import { getPlanningDigest, type PlanningDigestOptions } from '../data/planning'
+import { getPlanningDigest, type PlanningDigestOptions } from '../data/planningOrgans'
 import type { PlanJudgeResult, ConvergenceResult } from '../../shared/planJudge'
 
 function argOf(argv: string[], name: string, fallback = ''): string {

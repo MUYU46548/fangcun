@@ -15,7 +15,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { createHash } from 'crypto'
-import { execFileSync } from 'child_process'
 import { atomicWrite, getDataDir, getTaskDir, parseRegistry } from './index'
 import * as tasks from './tasks'
 import { verifyPlanningEvidenceKey, verifyPlanningEvidenceKeyAsync } from './planningEvidence'
@@ -84,14 +83,45 @@ function repoRootOfProject(project: string): string {
   } catch { return '' }
 }
 
+/**
+ * 读仓库 HEAD commit（2026-12-23 卡顿修复）：直接读 .git/HEAD + refs / packed-refs，
+ * 不 spawn 同步 git。此前每次拷问闸（MCP 写卡都会走）都在主线程 execFileSync('git')，
+ * Windows 上单次几十到几百毫秒，连续写卡就感觉方寸一卡一卡的。
+ * 解析不出（worktree 异常 / 空仓）就返回空串，与原逻辑“git 失败返回空串”同口径。
+ */
 function repoHeadOf(project: string): string {
   const repo = repoRootOfProject(project)
   if (!repo) return ''
+  const hex = /^[0-9a-f]{40}$/i
   try {
-    return String(execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], {
-      stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000, windowsHide: true,
-    }) || '').trim().toLowerCase()
-  } catch { return '' }
+    const dotGit = path.join(repo, '.git')
+    let gitDir = dotGit
+    if (fs.statSync(dotGit).isFile()) {
+      const line = fs.readFileSync(dotGit, 'utf8')
+      const m = /^gitdir:\s*(.+)$/m.exec(line)
+      if (!m) return ''
+      gitDir = path.resolve(repo, m[1].trim())
+    }
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim()
+    if (hex.test(head)) return head.toLowerCase()
+    const rm = /^ref:\s*(.+)$/.exec(head)
+    if (!rm) return ''
+    const ref = rm[1].trim()
+    try {
+      const v = fs.readFileSync(path.join(gitDir, ...ref.split('/')), 'utf8').trim()
+      if (hex.test(v)) return v.toLowerCase()
+    } catch { /* 可能在 packed-refs 里 */ }
+    try {
+      const packed = fs.readFileSync(path.join(gitDir, 'packed-refs'), 'utf8')
+      for (const raw of packed.split(/\r?\n/)) {
+        const line = raw.trim()
+        if (!line || line.startsWith('#') || line.startsWith('^')) continue
+        const parts = line.split(/\s+/)
+        if (parts.length >= 2 && parts[1] === ref && hex.test(parts[0])) return parts[0].toLowerCase()
+      }
+    } catch { /* 没有 packed-refs */ }
+  } catch { /* 读不到按空串（与原 git 失败同口径） */ }
+  return ''
 }
 
 function fieldText(task: any): string {
@@ -165,6 +195,16 @@ export function verifyInterrogationPlan(
   const checks: InterrogationEvidenceCheck[] = []
   for (const key of plan.evidenceKeys || []) {
     if (String(key).startsWith('cmd:')) continue // cmd 走 criteria 列表，由真跑器执行
+    // swift（真 MCP 路径）：commit 证据要 spawn git，不在主线程同步等；标 unknown，
+    // 由 interrogation_answer_submit 的异步路径（verifyPlanningEvidenceKeyAsync）真核。
+    if (opts.swift && /^(?:record\s*[:：])?commit\s*[:：]/i.test(String(key).trim())) {
+      checks.push({
+        key: String(key),
+        state: 'unknown',
+        reason: 'commit 证据不在主线程同步跑 git（会冻结窗口/断管道）；请用 interrogation_answer_submit 提交它（异步真核）',
+      })
+      continue
+    }
     let r: { ok: boolean; reason?: string }
     try { r = verifyPlanningEvidenceKey(project, key) } catch (e: any) { r = { ok: false, reason: String((e && e.message) || e) } }
     checks.push({ key: String(key), state: r.ok ? 'pass' : 'fail', reason: r.reason || (r.ok ? '证据口核到' : '证据口核不到') })

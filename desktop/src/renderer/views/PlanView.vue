@@ -2,7 +2,7 @@
   作战计划（0.6.0 P1）—— 项目页第 8 种摆法
 
   **这一页只服务一个决策**：这张阶段卡**能不能冻结**（冻结了才允许往下推）。
-  所以三块必须同时在场：技术方案 / 照抄点表 / 判据；缺一块就报红，且**不给"通过"**。
+  所以三块必须同时在场：技术方案 / 参照点表 / 判据；缺一块就报红，且**不给"通过"**。
 
   三个动作（P1 判据写死，恰好三个、没有第四态）：
     通过   → 写 `状态: 已冻结` + `裁决: 通过 · 日期`
@@ -38,7 +38,7 @@
          2026-12-06（用户：「作战计划要深度重做，我可以看懂而且真正有用，不要天天判据判据判据」）：
          默认视图改成**现在 / 接下来 / 以后**三栏（照抄 `docs/小样-推荐执行-20261206.html`）：
          每张卡只写「做什么 / 为什么 / 做完算什么样」；判据收进「AI 自检」药丸；
-         技术方案 / 照抄点 / 判据原文退到下面的「全部阶段」，不展开就看不到。 -->
+         技术方案 / 参照点 / 判据原文退到下面的“全部阶段”，不展开就看不到。 -->
     <div class="plan-lanes" data-plan-now data-plan-lanes>
       <p class="plan-lead">这一页干什么：告诉你现在做哪段、下一步点哪。判据是 AI 的自检，不用你读。</p>
 
@@ -55,7 +55,7 @@
           <p class="plan-card-line"><b>为什么现在</b>{{ nowFull.why }}</p>
           <p class="plan-card-line"><b>做完算什么样</b>{{ doneText(nowFull) }}</p>
           <div v-if="nowFull.stage.missing.length" class="plan-card-miss">
-            这段还缺 {{ nowFull.stage.missing.join(' / ') }} —— 先补齐才能通过
+            这段还缺 {{ missLabel(nowFull.stage.missing) }} —— 先补齐才能通过
           </div>
           <div class="plan-hero-acts plan-acts">
             <Button v-if="nowFull.isPending" variant="success" size="tool" class="plan-act-pass"
@@ -102,7 +102,7 @@
         <div class="plan-lane-h"><span class="plan-lane-dot"></span>接下来</div>
         <article v-for="p in nextStages" :key="p.doc.file + '::' + p.s.id" class="plan-card plan-card-sm"
           role="button" tabindex="0" :data-plan-next="p.s.id"
-          title="点开这一段的技术方案 / 照抄点 / 判据"
+          title="点开这一段的技术方案 / 参照点 / 判据"
           @click="openStage(p.doc, p.s)"
           @keydown.enter.prevent="openStage(p.doc, p.s)"
           @keydown.space.prevent="openStage(p.doc, p.s)">
@@ -152,7 +152,7 @@
          ⚠ 收起 ≠ 删掉：里面三块全都还在 DOM 里（v-show），展开就齐。
          ⚠ 「待裁决清单」**不进来**：那是动作，不是参考，它留在阶段卡前面。 -->
     <!-- 规划备忘（2026-11-26 · 用户拍板"定向规划需要规划备忘，任务卡承载不了"）：
-         定向规划的产物不是阶段卡（硬塞会逼出假照抄点/判据），也不该沉在 310 张任务卡里。
+         定向规划的产物不是阶段卡（硬塞会逼出假参照点/判据），也不该沉在 310 张任务卡里。
          数据仍是 task-data/ 下的任务卡（不新开存储），但用 type=plan-memo / 标签「规划备忘」认出来，
          任务列表默认过滤；这里单独成段，阅读状态走 plan_memo_status（不借任务状态）。
 
@@ -270,20 +270,20 @@
               <span v-if="pdMissing(d, s).length" class="pd-miss">缺 {{ pdMissing(d, s).join(' / ') }} —— 不能提</span>
               <span v-else class="pd-ok">三块齐全</span>
               <Button variant="ghost" size="tool" :disabled="draftBusy"
-                :title="editingKey === pdKey(d, s) ? '收起编辑框（改过的内容留着，提成时才生效）' : '展开编辑框：提成前就地改技术方案 / 照抄点 / 判据'"
+                :title="editingKey === pdKey(d, s) ? '收起编辑框（改过的内容留着，提成时才生效）' : '展开编辑框：提成前就地改技术方案 / 参照点 / 判据'"
                 @click="toggleDraftEdit(d, s)">{{ editingKey === pdKey(d, s) ? '收起' : '✎ 改一下' }}</Button>
               <Button v-if="!pdMissing(d, s).length" variant="ghost" size="tool" :disabled="draftBusy"
                 :title="'把这一格提成「待裁决」阶段卡（走 proposeStage 同一条闸）'" @click="proposeDraft(d, s)">提成阶段卡 →</Button>
               <span v-if="pdChangedNote(d, s)" class="pd-changed">{{ pdChangedNote(d, s) }}</span>
             </div>
-            <!-- 编辑框（2026-11-12）：三块各一个文本框；照抄点用文件里同样的 `| a | b |` 写法 -->
+            <!-- 编辑框（2026-11-12）：三块各一个文本框；参照点用文件里同样的 `| a | b |` 写法 -->
             <div v-for="s in d.stages" :key="'ed-' + s.id" v-show="editingKey === pdKey(d, s)"
               class="pd-edit" :data-pd-edit="s.id">
           <label class="pd-edit-l">技术方案<span class="pd-edit-hint">一行一条</span>
             <textarea class="pd-ta font-[inherit]" rows="4" :value="pdBuffer(d, s, 'approach')"
               @input="onDraftInput(d, s, 'approach', $event)"></textarea>
           </label>
-          <label class="pd-edit-l">照抄点<span class="pd-edit-hint">表格：| 项 | 来源 | 原文 |，第一行是表头</span>
+          <label class="pd-edit-l">参照点<span class="pd-edit-hint">表格：| 项 | 来源 | 原文 |，第一行是表头</span>
             <textarea class="pd-ta font-[inherit]" rows="5" :value="pdBuffer(d, s, 'copyRows')"
               @input="onDraftInput(d, s, 'copyRows', $event)"></textarea>
           </label>
@@ -367,7 +367,7 @@
         <button v-for="p in pendingStages" :key="p.key" class="plan-pending-item" @click="scrollToStage(p.key)">
           <span class="plan-pending-id">{{ p.stageId }}</span>
           <span class="plan-pending-title">{{ p.title }}</span>
-          <span v-if="p.missing" class="plan-pending-miss">缺 {{ p.missing }}</span>
+          <span v-if="p.missing" class="plan-pending-miss">缺 {{ missLabel(String(p.missing).split(' / ')) }}</span>
         </button>
       </div>
     </div>
@@ -411,7 +411,7 @@
              而用户点的是**标题那一行** —— 那里没有事件，点下去毫无反应。
              整行标题现在都可点（含折叠箭头的视觉提示），展开后点它也能收回。 -->
         <div class="plan-stage-head" role="button" tabindex="0"
-          :title="isExpanded(doc, s) ? '收起这一段' : '点开看这一段的技术方案 / 照抄点 / 判据'"
+          :title="isExpanded(doc, s) ? '收起这一段' : '点开看这一段的技术方案 / 参照点 / 判据'"
           @click="toggleStageOrDone(doc, s)"
           @keydown.enter.prevent="toggleStageOrDone(doc, s)"
           @keydown.space.prevent="toggleStageOrDone(doc, s)">
@@ -422,7 +422,7 @@
           <!-- 2026-11-15（暮雨第三次说"界面依然很不美观"）：
                真数据 12 张卡里 10 张是「完成 + 三块齐全」，于是**同一个词在屏幕上重复十遍**。
                重复的"正常"会把"不正常"淹掉 —— 现在只在**缺块时**说话，齐全的沉默。 -->
-          <span v-if="s.missing.length" class="plan-miss">缺 {{ s.missing.join(' / ') }} —— 不能通过</span>
+          <span v-if="s.missing.length" class="plan-miss">缺 {{ missLabel(s.missing) }} —— 不能通过</span>
         </div>
 
         <!-- 已完成 = 默认只留这一行（2026-11-08 第 8 条）。
@@ -439,7 +439,7 @@
              ⚠ 用 `foldKey` 记展开状态（`file::id`），与 `showDone` 那套分开 ——
                它们是两个维度（"完成了没" vs "这一张我展开看没看"）。 -->
         <div v-else-if="!isExpanded(doc, s)" class="plan-fold-hint" role="button" tabindex="0" @click="toggleStage(doc, s)" @keydown.enter.prevent="toggleStage(doc, s)" @keydown.space.prevent="toggleStage(doc, s)">
-          {{ s.what ? String(s.what).slice(0, 60) + (String(s.what).length > 60 ? '…' : '') : '点开看技术方案 / 照抄点 / 判据' }}
+          {{ s.what ? String(s.what).slice(0, 60) + (String(s.what).length > 60 ? '…' : '') : '点开看技术方案 / 参照点 / 判据' }}
         </div>
 
         <template v-else>
@@ -453,7 +453,7 @@
         </div>
 
         <div class="plan-block">
-          <div class="plan-block-h">照抄点<span v-if="s.copyRows.length < 3" class="plan-block-miss">缺</span></div>
+          <div class="plan-block-h">参照点<span v-if="s.copyRows.length < 3" class="plan-block-miss">缺</span></div>
           <table v-if="s.copyRows.length >= 3" class="plan-table">
             <thead>
               <tr><th v-for="(c, i) in s.copyRows[0]" :key="'h' + i">{{ c }}</th></tr>
@@ -491,7 +491,7 @@
 
         <div class="plan-acts">
           <!-- P23（2026-12-06 · 问卷 S2=A）：已冻结的格子一键交给 DSH 开工。
-               任务书只带这一格（范围 / 技术方案 / 照抄点 / 判据），不重抄整份计划；
+               任务书只带这一格（范围 / 技术方案 / 参照点 / 判据），不重抄整份计划；
                派单仍走项目页同一条通道（冷却 / 费用确认 / 总闸 / 写前快照都在 App.dispatchToDsh）。 -->
           <Button v-if="canDispatchStage(s)" class="plan-dispatch-stage" variant="primary" size="sm"
             :disabled="busy"
@@ -1220,7 +1220,7 @@ function pdChangedBlocks(d: any, s: any): string[] {
   const now = pdMerged(s, buf)
   const out: string[] = []
   if (!sameList(now.approach, (s?.approach || []).map((x: string) => String(x)))) out.push('技术方案')
-  if (!sameRows(now.copyRows, s?.copyRows || [])) out.push('照抄点')
+  if (!sameRows(now.copyRows, s?.copyRows || [])) out.push('参照点')
   if (!sameList(now.criteria, (s?.criteria || []).map((x: string) => String(x)))) out.push('判据')
   return out
 }
@@ -1256,7 +1256,7 @@ function pdPatch(d: any, s: any): { approach?: string[]; copyRows?: string[][]; 
   const now = pdMerged(s, bufOf(d, s))
   const out: { approach?: string[]; copyRows?: string[][]; criteria?: string[] } = {}
   if (changed.includes('技术方案')) out.approach = now.approach
-  if (changed.includes('照抄点')) out.copyRows = now.copyRows
+  if (changed.includes('参照点')) out.copyRows = now.copyRows
   if (changed.includes('判据')) out.criteria = now.criteria
   return out
 }
@@ -1303,6 +1303,9 @@ async function proposeDraft(d: any, s: any): Promise<void> {
   }
 }
 
+/** 显示层把数据字段旧名“照抄点”换成参照点（解析器仍兼容旧名） */
+const missLabel = (arr: string[] | undefined) => (arr || []).map((x) => x === '照抄点' ? '参照点' : x).join(' / ')
+
 const missCount = (doc: Doc) => doc.stages.filter((s) => s.missing.length).length
 
 /** 等你裁决的阶段卡（2026-11-02）—— 与 `shared/dailyBand` 的 PENDING 同一套词。
@@ -1318,7 +1321,7 @@ const pendingStages = computed(() => {
           key: d.file + '::' + s.id,
           stageId: s.id,
           title: s.title || '(无标题)',
-          missing: (s.missing || []).join(' / '),
+          missing: (s.missing || []).map(x => missLabel([x])).join(' / '),
         })
       }
     }

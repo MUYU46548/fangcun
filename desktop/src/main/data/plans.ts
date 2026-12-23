@@ -159,7 +159,7 @@ function parseStage(id: string, title: string, lines: string[]): PlanStage {
     if (/^-\s*证据\s*[:：]/.test(t)) { stage.evidence = t.split(/[:：]/).slice(1).join(':').trim(); mode = ''; continue }
     if (/^-\s*澄清\s*[:：]/.test(t)) { stage.clarify = t.split(/[:：]/).slice(1).join(':').trim(); mode = ''; continue }
     if (/^-\s*技术方案\s*[:：]\s*$/.test(t)) { mode = 'approach'; continue }
-    if (/^-\s*照抄点\s*[:：]?\s*$/.test(t)) { mode = 'copy'; continue }
+    if (/^-\s*(照抄点|参照点)\s*[:：]?\s*$/.test(t)) { mode = 'copy'; continue }
     if (/^-\s*判据\s*[:：]?\s*$/.test(t)) { mode = 'criteria'; continue }
     if (mode === 'approach' && /^\s+-\s+/.test(line)) { stage.approach.push(t.replace(/^-\s+/, '')); continue }
     if (mode === 'criteria' && /^\s+-\s+/.test(line)) { stage.criteria.push(t.replace(/^-\s+/, '')); continue }

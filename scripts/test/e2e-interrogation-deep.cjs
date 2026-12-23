@@ -37,8 +37,8 @@ check('★★ 第一行就是 fc-interrogate card:<id> 标记', msg.startsWith('
 check('★★ 标明二次意见、不是独立裁决', /二次意见/.test(msg) && /不是独立裁决/.test(msg))
 check('★★ 明确只读：不能改文件 / 不能改卡状态 / 不能接受回合',
   /改任何文件/.test(msg) && /不能改卡状态/.test(msg) && /不能把任何回合置为 accepted/.test(msg))
-check('★★ 禁止写口点名 fangcun_write / answer_submit / planning submit',
-  /fangcun_write/.test(msg) && /interrogation_answer_submit/.test(msg) && /planning_round_submit/.test(msg))
+check('★★ 禁止写口点名 fangcun_write / answer_submit / 问卷与决策提议',
+  /fangcun_write/.test(msg) && /interrogation_answer_submit/.test(msg) && /qn_propose/.test(msg))
 check('★★ 带卡正文与状态', msg.includes('深入拷问演示卡') && msg.includes('待验收') && msg.includes('desktop/src/main/mcp/tools.ts'))
 check('★★ 要求每条问题带定位且有输出上限', /最多 5 条问题/.test(msg) && /文件:行/.test(msg))
 check('★★ 要求对账：声称 vs 真实证据 / 冲突决策 / 未验证措辞',

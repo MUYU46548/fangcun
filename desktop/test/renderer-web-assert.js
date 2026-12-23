@@ -4970,6 +4970,11 @@
         const t = $$('#relay-modal .acts button').map(b => (b.textContent || '').trim())
         return t.indexOf('取消') >= 0 && t.indexOf('创建') >= 0 && t.indexOf('创建并开跑') >= 0
       })(), $$('#relay-modal .acts button').map(b => b.textContent.trim()).join('|'))
+    check('★ Ctrl+S 默认保存为待处理：“创建”是主按钮，创建并开跑不是',
+      (() => {
+        const pri = $('#relay-modal .acts button.pri')
+        return !!pri && (pri.textContent || '').trim() === '创建'
+      })(), (($('#relay-modal .acts button.pri') || {}).textContent || 'MISSING').trim())
     // 2026-10-02：先测“带入”再关 —— 带入的内容同样受防丢保护，顺带把这一点断言掉
     const bringBtn = $('#relay-modal .relay-bring')
     if (bringBtn) bringBtn.click()
@@ -6306,7 +6311,13 @@
       const mainCard3 = $('.logs-view .log-card[data-log-id="log-multi-a"]')
       const groupDone = mainCard3 && btns(mainCard3).find(b => (b.textContent || '').indexOf('全组完成') >= 0)
       if (groupDone) groupDone.click()
-      check('★★ 一键“全组完成”真走 logsGroupComplete', await waitFor(() => window.__fcTest.callCount('logsGroupComplete') > 0, 3000, 'logsGroupComplete'),
+      check('★★ 点“全组完成”先出应用内二次确认框（不直接调 logsGroupComplete）',
+        await waitFor(() => !!$('#log-group-confirm-modal'), 2000, '全组完成确认框')
+          && window.__fcTest.callCount('logsGroupComplete') === 0,
+        'modal=' + !!$('#log-group-confirm-modal') + ' calls=' + JSON.stringify(window.__fcTest.calls().map(c => c.name)))
+      const groupDoneYes = $$('#log-group-confirm-modal button').find(b => (b.textContent || '').trim() === '确认完成')
+      if (groupDoneYes) groupDoneYes.click()
+      check('★★ 确认后“全组完成”真走 logsGroupComplete', await waitFor(() => window.__fcTest.callCount('logsGroupComplete') > 0, 3000, 'logsGroupComplete'),
         JSON.stringify(window.__fcTest.calls().map(c => c.name)))
       await sleep(400)
       const mainCard4 = $('.logs-view .log-card[data-log-id="log-multi-a"]')

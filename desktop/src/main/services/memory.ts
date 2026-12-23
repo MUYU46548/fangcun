@@ -377,6 +377,26 @@ function isEvidenceFm(fm: Record<string, any>): boolean {
   return String(fm['格式'] || '') === '证据'
 }
 
+/**
+ * 扫描缓存（2026-12-23 卡顿修复）：notifier 每 5s、界面每 10s 都调 memoryOverview →
+ * scanEntries；此前每次都重读重解析 600+ 份 md（同步 IO 卡主进程）。
+ * 按每个文件的 mtime/size/ctime 增量复用；目录/文件一变就对不上、自动重读。
+ */
+interface MemoryScanStamp { mtimeMs: number; size: number; ctimeMs: number }
+let _scanFileCache = new Map<string, { stamp: MemoryScanStamp; entry: MemoryEntry | null }>()
+let _evidenceFileCache = new Map<string, { stamp: MemoryScanStamp; isEvidence: boolean }>()
+
+function fileStamp(p: string): MemoryScanStamp | null {
+  try {
+    const st = fs.statSync(p)
+    return { mtimeMs: st.mtimeMs, size: st.size, ctimeMs: st.ctimeMs }
+  } catch { return null }
+}
+
+function sameStamp(a: MemoryScanStamp | undefined, b: MemoryScanStamp | null): boolean {
+  return !!a && !!b && a.mtimeMs === b.mtimeMs && a.size === b.size && a.ctimeMs === b.ctimeMs
+}
+
 /** 从磁盘扫真实文件（索引是派生数据，这是真相） */
 export function scanEntries(): MemoryEntry[] {
   const root = memoryDir()
@@ -384,22 +404,34 @@ export function scanEntries(): MemoryEntry[] {
   walkMd(root, files)
   const dataRoot = getDataDir()
   const rows: MemoryEntry[] = []
+  const nextCache = new Map<string, { stamp: MemoryScanStamp; entry: MemoryEntry | null }>()
   for (const p of files) {
     // 2026-12-11：`memory/projects/` 是“每项目一页项目记忆”，不是原子 claim。
     // 它不是一条一条的事实，不能进 claim 检索/索引；否则会被当成 v1 格式拖红体检。
     const relToMemory = path.relative(root, p).replace(/\\/g, '/')
     if (relToMemory.startsWith('projects/')) continue
+    const stamp = fileStamp(p)
+    const cached = stamp ? _scanFileCache.get(p) : undefined
+    if (stamp && cached && sameStamp(cached.stamp, stamp)) {
+      nextCache.set(p, cached)
+      if (cached.entry) rows.push(cached.entry)
+      continue
+    }
     let text = ''
     try {
       text = fs.readFileSync(p, 'utf-8')
     } catch (e: any) {
-      // 坏文件要出现，不能静默消失
+      // 坏文件要出现，不能静默消失（读报错不缓存，下一拍再试）
       rows.push(blankEntry(path.relative(dataRoot, p).replace(/\\/g, '/'),
         `（读不到：${String(e?.message || e)}）`))
       continue
     }
     const { fm, body } = parseFrontmatter(text)
-    if (isEvidenceFm(fm)) continue // 证据层不参与检索/计数
+    if (isEvidenceFm(fm)) {
+      // 证据层不参与检索/计数
+      if (stamp) nextCache.set(p, { stamp, entry: null })
+      continue
+    }
 
     const claimSec = section(body, '记忆')
     const legacy = String(fm['格式'] || '') !== '2' && !claimSec
@@ -451,8 +483,10 @@ export function scanEntries(): MemoryEntry[] {
       scopeV3: formatScope(scopeOfEntry(fm)),
       legacy,
     }
+    if (stamp) nextCache.set(p, { stamp, entry: hit })
     rows.push(hit)
   }
+  _scanFileCache = nextCache
   // 时间倒序；认不出的排后面（**不当 0** —— 当 0 会显示成 1970）
   rows.sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')))
   return rows
@@ -476,12 +510,23 @@ function countEvidence(): number {
   // 跳掉它会让证据数凭空少几条 —— 见 walkMd 的注释。
   walkMd(memoryDir(), files, false)
   let n = 0
+  const nextCache = new Map<string, { stamp: MemoryScanStamp; isEvidence: boolean }>()
   for (const p of files) {
+    const stamp = fileStamp(p)
+    const cached = stamp ? _evidenceFileCache.get(p) : undefined
+    if (stamp && cached && sameStamp(cached.stamp, stamp)) {
+      nextCache.set(p, cached)
+      if (cached.isEvidence) n++
+      continue
+    }
     try {
       const { fm } = parseFrontmatter(fs.readFileSync(p, 'utf-8'))
-      if (isEvidenceFm(fm)) n++
+      const isEvidence = isEvidenceFm(fm)
+      if (stamp) nextCache.set(p, { stamp, isEvidence })
+      if (isEvidence) n++
     } catch { /* 读不到的不算，不假装 */ }
   }
+  _evidenceFileCache = nextCache
   return n
 }
 

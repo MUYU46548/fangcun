@@ -144,11 +144,11 @@ export function readDraft(rel: string): DraftDoc | null {
       continue
     }
     if (cur) {
-      const key = /^\s*-\s*(技术方案|照抄点|判据|做什么)\s*[:：]\s*(.*)$/.exec(line)
+      const key = /^\s*-\s*(技术方案|照抄点|参照点|判据|做什么)\s*[:：]\s*(.*)$/.exec(line)
       if (key) {
         const k = key[1]
         if (k === '做什么') cur.what = key[2].trim()
-        mode = k === '技术方案' ? 'approach' : k === '照抄点' ? 'copy' : k === '判据' ? 'criteria' : ''
+        mode = k === '技术方案' ? 'approach' : (k === '照抄点' || k === '参照点') ? 'copy' : k === '判据' ? 'criteria' : ''
         continue
       }
       if (mode === 'copy') {

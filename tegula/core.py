@@ -6939,7 +6939,7 @@ def _parse_stage_block(sid, title, lines):
         if re.match(r"^-\s*技术方案\s*[:：]\s*$", t):
             mode = "approach"
             continue
-        if re.match(r"^-\s*照抄点\s*[:：]?\s*$", t):
+        if re.match(r"^-\s*(照抄点|参照点)\s*[:：]?\s*$", t):
             mode = "copy"
             continue
         if re.match(r"^-\s*判据\s*[:：]?\s*$", t):

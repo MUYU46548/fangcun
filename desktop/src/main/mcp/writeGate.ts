@@ -50,8 +50,7 @@ export type ToolTier = 'read' | 'write' | 'destructive'
 const READ_TOOLS = new Set([
   'list_tasks', 'get_task', 'search_tasks',
   'list_projects', 'get_project_status', 'find_blockers', 'scan_services', 'get_roadmap', 'get_data_dir',
-  'plan_list', 'plan_get', 'plan_pending', 'gate_list', 'decision_list', 'project_charter',
-  'planning_session_get',
+  'decision_list', 'project_charter',
   // 拷问系统第一刀（2026-12-21）：只读看当前回合；交证据的 interrogation_answer_submit 是写。
   'interrogation_round_state',
   'stage_plan_get', 'qn_list', 'rice_pool_list',

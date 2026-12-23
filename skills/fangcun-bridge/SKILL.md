@@ -129,19 +129,6 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `scan_services` | Scan running services declared in registry |
 | `get_roadmap` | Get project roadmap with progress |
 | `get_data_dir` | Get current data directory path |
-
-| `planning_session_get` | READ-ONLY. |
-| `planning_round_open` | Open the next v0.2 planning round (plan / gate / delivery) if and only if the control plane nextAction is plan… |
-| `planning_round_submit` | Validate and apply one v0.2 planning round transaction. |
-| `planning_user_answer` | USER ACTION (not for agents): answer the single open want row selected by the planning control plane (nextActi… |
-| `planning_user_edit` | USER ACTION (not for agents): directly edit one brief row on the user's behalf. |
-| `planning_user_confirm` | USER ACTION (not for agents): the user's explicit "confirm" of a planning session. |
-| `planning_user_resume` | USER ACTION (not for agents): resume a blocked planning session back to active on the user's explicit request. |
-| `planning_export` | CONTROL-PLANE EXPORT (not for agents): turn a user-confirmed planning session into construction task cards (on… |
-| `plan_list` | List all plans |
-| `plan_get` | Get a single plan by task ID |
-| `plan_pending` | List plans with pending decisions |
-| `gate_list` | List all acceptance gates |
 | `decision_list` | READ-ONLY. |
 | `decision_propose` | PROPOSE a decision (决策卡). |
 | `project_charter` | READ-ONLY. |
@@ -215,14 +202,12 @@ get_log        { id: "log_20261028140158_yo07jt" }             # 单条；附件
 这三样不是装饰，是**决定你该不该动手**的依据。每次开工花 30 秒跑一遍：
 
 ```
-plan_pending   {}                              # 规划卡（type: plan）里 draft/active 的
-stage_plan_get {}                              # 作战计划的阶段卡：几格 / 几格待裁决（另一套数据）
+stage_plan_get {}                              # 作战计划的阶段卡：几格 / 几格待裁决
 find_blockers  { project: "<项目>" }            # 我这张卡被谁挡着
 ```
 
-> ⚠ **`plan_pending` 与 `stage_plan_get` 是两套数据**（2026-11-08 联测 P2-2）：
-> 前者查的是**规划卡**里的决策点，后者查的是 `task-data/plans/*.md` 里的**阶段卡**。
-> 只调 `plan_pending` 就报“没有待裁决”，很可能还有一堆阶段卡在等你 —— 两个都要看。
+> 2026-12-23：旧规划控制面（`planning_*`）与旧 `plan_list / plan_get / plan_pending / gate_list`
+> 已物理退场；立项与规划走方寸界面里的“筹划 / 项目规划”对话，阶段卡仍看 `stage_plan_get`。
 
 - `stage_plan_get {}` 里 `pending > 0` → **先说一句**“还有 N 张阶段卡等你裁决，冻结前这格推不动”，
   不要自己挑一格就开始干。用户不知道有卡在等他，才是这些功能“形同虚设”的真因。

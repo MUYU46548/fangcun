@@ -53,7 +53,7 @@ function copyTable(rows: string[][]): string {
   const clean = (rows || [])
     .filter((r) => Array.isArray(r) && r.some((c) => String(c || '').trim()))
     .map((r) => r.map(cellText))
-  if (!clean.length) return '（这张卡没写照抄点 —— 先回计划卡补，别自己编）'
+  if (!clean.length) return '（这张卡没写参照点 —— 先回计划卡补，别自己编）'
   const hasHeader = looksLikeHeader(clean[0])
   const head = hasHeader ? clean[0] : ['项', '来源', '原文']
   const body = (hasHeader ? clean.slice(1) : clean).filter((r) => !looksLikeSeparator(r))
@@ -114,7 +114,7 @@ export function buildStageTaskBook(input: StageDispatchInput): string {
   if (approach.length) for (const a of approach) lines.push(`- ${a}`)
   else lines.push('（计划卡没写技术方案 —— 先回卡补，不要自己发明一套）')
   lines.push('')
-  lines.push('## 照抄点（原文，别只写「参考」）')
+  lines.push('## 参照点（原文，别只写“参考”）')
   lines.push(copyTable(input?.copyRows || []))
   lines.push('')
   lines.push('## 边界')

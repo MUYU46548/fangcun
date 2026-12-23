@@ -78,7 +78,7 @@
               <template v-else>没派过</template>
             </span>
             <Button v-if="canDispatchStage(s)" class="rm-stage-go" variant="primary" size="sm"
-              :title="'只带这一格（范围/技术方案/照抄点/判据）+ 项目记忆 + 已拍板，派给 DSH 做'"
+              :title="'只带这一格（范围/技术方案/参照点/判据）+ 项目记忆 + 已拍板，派给 DSH 做'"
               @click="emit('dispatch-stage', { file: doc.file, project: projectOfDoc(doc), stage: s })">
               ▶ 派给 DSH 做这一格
             </Button>

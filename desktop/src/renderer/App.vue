@@ -835,6 +835,9 @@
     <!-- 接力对话框（已搬进 components/RelayModal.vue） -->
     <RelayModal v-if="relay_" :ctl="relayCtl" />
 
+    <!-- 全组完成二次确认（2026-12-23）：照抄待办页 TodoConfirmDialog 的应用内确认框 -->
+    <LogGroupConfirmDialog v-if="logGroupConfirm_" :ctl="logGroupConfirmCtl" />
+
     <!-- 指派时间（2026-09-22，用户第 6 条）：任务可设开始+截止时间段，待办只有到期日 -->
     <CalAssignModal v-if="calAssign_" :ctl="calCtl" />
 
@@ -1026,6 +1029,7 @@ import SMapModal from './components/SMapModal.vue'
 import ProjectNewModal from './components/ProjectNewModal.vue'
 import AiDocModal from './components/AiDocModal.vue'
 import CostConfirmModal from './components/CostConfirmModal.vue'
+import LogGroupConfirmDialog from './components/LogGroupConfirmDialog.vue'
 import QuestionnaireModal from './components/QuestionnaireModal.vue'
 import PlansModal from './components/PlansModal.vue'
 import AppEditModal from './components/AppEditModal.vue'
@@ -6871,6 +6875,7 @@ const {
   openLogAttach, toggleLogAttachPick, selectAllLogAttachFiltered, clearLogAttachPick,
   clearLogAttachFilters, saveLogAttach,
   logGroupMemberIds, toggleLogGroupRunning, completeLogGroupItem, copyLogGroupAsPrompt,
+  logGroupConfirm_, resolveLogGroupComplete,
 } = useLogGroups({
   logs, projects, agentPresets, showToast, loadLogs, offerUndo, logRetainDefault, copyLogsAsPrompt,
 })
@@ -9514,6 +9519,13 @@ const reviewCtl = reactive({
   get reviewReason() { return reviewReason.value },
   set reviewReason(v: string) { reviewReason.value = v },
   reviewPresets, acceptTask, rejectTask,
+})
+
+/** 全组完成二次确认（状态在 useLogGroups） */
+const logGroupConfirmCtl = reactive({
+  get logGroupConfirm_() { return logGroupConfirm_.value },
+  set logGroupConfirm_(v: any) { logGroupConfirm_.value = v },
+  resolveLogGroupComplete,
 })
 
 /** 绑定附属日志（状态全在 useLogGroups） */

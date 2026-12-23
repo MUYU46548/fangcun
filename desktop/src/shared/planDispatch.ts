@@ -237,7 +237,7 @@ export function buildFullPlanTaskBook(input: PlanDispatchInput): string {
     '2. **逐格提成**：每想清一个阶段，就**立刻**用 `fangcun_write action=stage_plan_propose` 提一格（带 deck）。',
     '   **不要先把 2–5 个阶段攒成一份草案再提交** —— 一次只想清一格就落一格，丢也只丢最后那一格；',
     '   等全部想清再写，中间发现的东西会整块丢掉（用户 2026-11-26 的原话："只会遗失信息，只会丢东西"）。',
-    '3. 每格三块齐全：技术方案 `approach` / 照抄点 `copyRows`（`| 项 | 来源 | 原文 |`）/ 判据 `criteria`',
+    '3. 每格三块齐全：技术方案 `approach` / 参照点 `copyRows`（`| 项 | 来源 | 原文 |`）/ 判据 `criteria`',
     '   （每条以 `cmd:` / `str:` / `num:` / `file:` 开头）。写不出判据的条目不要提；',
     '   依据引不出就写"缺依据"，不要编。',
     '4. 每提一格就告诉用户「P? 已落成待裁决，等你点通过（冻结）」；**不要自称已通过**。',

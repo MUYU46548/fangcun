@@ -184,16 +184,11 @@ check('★★ 新规划页的对话入口只发 mode: chat（老出题/软问卷
 check('★★ ask.py 出卷成功后才把 soft.json 标 merged（不靠模型口头说已完成）',
   /def mark_soft_merged\(/.test(read('scripts/ask.py'))
     && /mark_soft_merged\(args\.soft, stem\)/.test(read('scripts/ask.py')))
-// 2026-12-16（卡 1c244cc2）：旧 soft 缺 merged 不再当已并入；artifact 派单要有本轮问答门槛。
-const planDataSrc = read('desktop/src/main/data/planning.ts')
-check('★★ 旧 soft.json 缺 merged 不再兼容成已并入（mergedMissing / 需补出卷）',
-  /mergedMissing/.test(planDataSrc)
-    && /merged: hasMerged \? obj\.merged === true : false/.test(planDataSrc)
-    && !/旧 soft\.json 没有 merged 字段：按“已并入”兼容/.test(planDataSrc))
-check('★★ 数据层给出本轮问答门槛 roundQa（模型题复核 / 第二轮出卷 / 问卷提交批准）',
-  /export interface PlanningRoundQa/.test(planDataSrc)
-    && /function evaluateRoundQa/.test(planDataSrc)
-    && /roundQa/.test(planDataSrc))
+// 2026-12-23（旧规划审批链物理退场）：旧 planning.ts / roundQa 已删除；新规划页只读活器官。
+const planDataSrc = read('desktop/src/main/data/planningOrgans.ts')
+check('★★ 旧规划后端 planning.ts 已物理退场（新规划页只读 planningOrgans）',
+  !fs.existsSync(path.join(ROOT, 'desktop/src/main/data/planning.ts'))
+    && /getPlanningOrgans/.test(planDataSrc) && !/PlanningRoundQa|evaluateRoundQa/.test(planDataSrc))
 // 旧页的 generatePlan / nextStep 链已随 PlanningView.vue 删除；新规划页只保留
 // 对话入口 + 需求访谈 + 活器官，不再有旧问卷门槛分叉。
 check('★★ 新规划页不再引用旧页函数（generatePlan / roundQaBlocked / nextStep）',

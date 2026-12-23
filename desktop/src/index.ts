@@ -19,7 +19,6 @@ import { startIdleReminder, stopIdleReminder } from './main/services/idleReminde
 import { syncSelfRepoOnBoot } from './main/services/selfSync'
 import { autoCheckSkills } from './main/services/skillInstaller'
 import { installLogAutoClose } from './main/services/logAutoClose'
-import { installPlanningReceiptHook } from './main/data/planningSessions'
 import { planWindowBoot, planSecondInstance } from './shared/windowBoot'
 import * as appLog from './main/services/appLog'
 
@@ -59,9 +58,6 @@ appLog.installProcessHandlers()
 // 不这么做，日志会一直留在「待处理」，下一轮开工又把过时的“下一步”当交接单读。
 // 只挂回调、不 import 日志实现到 data 层（避免成环），失败也不影响任务写盘。
 installLogAutoClose()
-// 规划控制面 delivery 来源（2026-12-19）：导出的施工任务卡走到待验收 / 完成 → 自动收执行回执。
-// 只挂数据层的状态钩子；回执落盘失败不影响任务写盘。
-installPlanningReceiptHook()
 
 // ── 关掉 Windows 原生遮挡检测（2026-10-10，用户复报“对话框偶发无法输入”）────
 // 复现描述：编辑框点不动/打不进字，**点一下别的窗口再回来就好了**。

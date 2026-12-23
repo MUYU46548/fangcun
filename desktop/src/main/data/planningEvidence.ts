@@ -25,10 +25,9 @@ import { execFile, execFileSync } from 'child_process'
 import { getDataDir, getTaskDir, loadAllTasksRaw, parseRegistry } from './index'
 import { loadDecisions } from './decisions'
 import { parseCheckLine } from '../../shared/checkSpec'
-import type { PlanningSession } from '../../shared/planningControl'
-
 export interface PlanningEvidenceOptions {
-  session?: PlanningSession | null
+  /** 旧控制面已退场（2026-12-23）：只保留可选字段供旧调用点为空；新路径不再传会话。 */
+  session?: any | null
 }
 
 export interface EvidenceVerifyResult {
@@ -190,7 +189,7 @@ function verifyQuestionDeck(rest: string, roots: RepoRoots, kind: 'question' | '
   return { ok: true }
 }
 
-function verifyReceipt(id: string, session?: PlanningSession | null): EvidenceVerifyResult {
+function verifyReceipt(id: string, session?: any | null): EvidenceVerifyResult {
   if (session?.lastReceipt && String(session.lastReceipt.id || '') === id) return { ok: true }
   if (session?.lastDelivery && String(session.lastDelivery.receiptId || '') === id) return { ok: true }
   return { ok: false, reason: '没有这份执行回执：' + id }
@@ -287,7 +286,7 @@ function dispatchReceiptExists(id: string, roots: RepoRoots): boolean {
   return false
 }
 
-function verifyRun(id: string, roots: RepoRoots, session?: PlanningSession | null): EvidenceVerifyResult {
+function verifyRun(id: string, roots: RepoRoots, session?: any | null): EvidenceVerifyResult {
   if (session?.lastReceipt && String(session.lastReceipt.id || '') === id) return { ok: true }
   if (dispatchReceiptExists(id, roots)) return { ok: true }
   return { ok: false, reason: '找不到执行记录：' + id }

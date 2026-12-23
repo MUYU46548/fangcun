@@ -52,7 +52,7 @@ export function buildDeepInterrogationPrompt(task: DeepInterrogationTaskLike): s
     '',
     '## 你的权限与边界',
     '- 只能：读仓库、看 git diff/日志、跑测试或命令核对事实、用 fangcun_card / fangcun_tasks / fangcun_context 读项目。',
-    '- 禁止：改任何文件；调用 fangcun_write 的 create/update/move；调用 interrogation_answer_submit / fangcun_interrogation_answer；调用 planning_round_submit / fangcun_plan_submit；调用 qn_propose / decision_propose / stage_plan_propose / smap_propose。',
+    '- 禁止：改任何文件；调用 fangcun_write 的 create/update/move；调用 interrogation_answer_submit / fangcun_interrogation_answer；调用 qn_propose / decision_propose / stage_plan_propose / smap_propose。',
     '- 你的产物只是“二次意见”，不是独立裁决；你不能把任何回合置为 accepted，也不能改卡状态。',
     '- 不要新建付费会话、不要派单、不要改 DSH 配置。',
     '',
