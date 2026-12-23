@@ -7,7 +7,11 @@
   不问模式、不让用户填规划范围、不显示回合/待答/确认/导出 —— 那些都是把 DSH 会话搬回方寸，不做。
 -->
 <template>
-  <main id="board" class="ph-view" data-planning-home>
+  <main id="board" class="ph-view" data-planning-home :data-planning-mode="mode">
+    <!-- 2026-12-22：筹划从项目页移回规划页（它本来就是规划功能的一部分），
+         与“选项目做规划”并列；筹划是第一子页签（默认），原内容收在“项目规划”。 -->
+    <ShapeView v-if="mode === 'shape'" :ctl="ctl" />
+    <template v-else>
     <PageHeader
       title="规划"
       description="选一个项目，点“让 DSH 做规划”。它会在 DSH 会话里读这个项目、直接问你；聊清楚后把要做的事写成任务卡。对话在 DSH 里，这里不用等。"
@@ -94,6 +98,7 @@
       </Card>
     </template>
     <div v-else class="ph-empty">还没有登记项目。</div>
+    </template>
   </main>
 </template>
 
@@ -103,6 +108,7 @@ import Button from '../components/ui/Button.vue'
 import Card from '../components/ui/Card.vue'
 import Input from '../components/ui/Input.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
+import ShapeView from './ShapeView.vue'
 import RequirementsInterview from '../components/planning/RequirementsInterview.vue'
 import PlanningOrgans from '../components/planning/PlanningOrgans.vue'
 
@@ -118,7 +124,7 @@ interface ProjectBrief {
   completedTasks?: number
 }
 
-const props = defineProps<{ projects: ProjectBrief[] }>()
+const props = defineProps<{ projects: ProjectBrief[]; mode: 'shape' | 'project'; ctl: any }>()
 const emit = defineEmits<{
   (e: 'plan-chat', p: { id: string; name?: string; question?: string }): void
   (e: 'open-questions'): void

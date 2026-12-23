@@ -523,6 +523,17 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   requirementsAddQuestion: (project: string, input: any) => ipcRenderer.invoke('requirements:addQuestion', project, input),
   requirementsSetQuestionStatus: (project: string, id: string, status: string) =>
     ipcRenderer.invoke('requirements:setQuestionStatus', project, id, status),
+  /** 筹划记录（2026-12-22）：独立于任务卡 / 问卷 / 决定；新项目从零也能有一条 */
+  shapeList: () => ipcRenderer.invoke('shape:list'),
+  shapeRead: (id: string) => ipcRenderer.invoke('shape:read', id),
+  shapeStart: (input: { idea: string; title?: string }) => ipcRenderer.invoke('shape:start', input),
+  shapeSign: (id: string) => ipcRenderer.invoke('shape:sign', id),
+  shapeLinkProject: (id: string, projectId: string) => ipcRenderer.invoke('shape:linkProject', id, projectId),
+  shapeMarkDispatched: (id: string, sessionId?: string) =>
+    ipcRenderer.invoke('shape:markDispatched', id, sessionId),
+  shapeMarkTalking: (id: string, sessionId?: string) =>
+    ipcRenderer.invoke('shape:markTalking', id, sessionId),
+  shapeExport: (id: string) => ipcRenderer.invoke('shape:export', id),
   /** 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。 */
   acceptanceSetVerdict: (project: string, sliceId: string, verdict: string, evidence: string) =>
     ipcRenderer.invoke('acceptance:setVerdict', project, sliceId, verdict, evidence),

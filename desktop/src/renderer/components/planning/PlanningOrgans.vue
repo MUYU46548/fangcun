@@ -258,7 +258,7 @@ function decisionStateText(s: string): string {
   if (s === 'green') return '已验绿'
   if (s === 'red') return '未通过'
   if (s === 'manual') return '人工判定'
-  return '未判'
+  return '还没有判定'
 }
 
 async function load(): Promise<void> {

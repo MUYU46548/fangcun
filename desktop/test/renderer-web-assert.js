@@ -354,7 +354,7 @@
           check('★ 旧作战计划首屏点名“规划备忘待读”并给一跳',
             $$('.plan-view .plan-jump').length > 0,
             $$('.plan-view .plan-jump').map((b) => (b.textContent || '').trim()).join(' | ').slice(0, 120))
-          // ⚠ 必须把视图状态还原：否则后面「默认仍是旧的项目墙」这类断言会被这一跳污染成假红
+          // ⚠ 必须把视图状态还原：否则后面“默认仍是旧的项目墙”这类断言会被这一跳污染成假红
           // ⚠ 页签文字带前缀字形（「▦ 项目墙」），只能 indexOf，不能全等
           const tilesTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('项目墙') >= 0)
           if (tilesTab) tilesTab.click()
@@ -3034,6 +3034,17 @@
     // 003 卡原话“只是个大号看板入口，不是项目管理”。三个摆法（含旧的项目墙）互斥渲染。
     check('能切到“项目”页签', clickText('项目'))
     await sleep(700)
+    // 2026-12-22 用户否掉“把筹划放项目页”：它属于规划页，项目页恢复项目墙默认。
+    {
+      const firstTabs = $$('.pagehead button.vsb')
+        .map((b) => ({ t: (b.textContent || '').trim(), on: b.classList.contains('on') }))
+      check('★★ 项目页不再有“筹划”子页签（它已移到规划页）',
+        !firstTabs.some((x) => x.t.indexOf('筹划') >= 0), JSON.stringify(firstTabs.slice(0, 3)))
+      check('★★ 项目页恢复默认项目墙（打开项目页还是项目墙）',
+        firstTabs.some((x) => x.t.indexOf('项目墙') >= 0 && x.on)
+          && $$('#board.pv .pvgrid').length === 1 && !$('[data-shape-view]'),
+        JSON.stringify(firstTabs.slice(0, 3)))
+    }
     // ══ 项目页“新建项目 / 删除项目”入口（2026-10-17 暮雨第 6 条）══
     // 原话：“项目里面不能新建项目，点进去是新建任务……我至少提过两次”。
     // 真因是新建项目弹窗与 confirmNewProject 早就写好，**但项目页没有任何按钮去打开它**。
@@ -4705,7 +4716,7 @@
         !!row && !!row.querySelector('[data-dispatch-cancel]'),
         row ? (row.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '没有排队条目')
       check('★ 行里写清项目 / 用途 / 已等多久',
-        !!row && /demo/.test(row.textContent || '') && /开工/.test(row.textContent || '')
+        !!row && /演示项目|demo/.test(row.textContent || '') && /开工/.test(row.textContent || '')
           && /25 分钟/.test(row.textContent || ''),
         row ? (row.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '')
       const cancelBtn = row ? row.querySelector('[data-dispatch-cancel]') : null
@@ -7826,8 +7837,9 @@
       && !!mcpBox.querySelector('.agent-row') && !/检测中…/.test(mcpBox.textContent || ''),
       mcpBox ? (mcpBox.textContent || '').replace(/\s+/g, ' ').slice(0, 60) : '(没有 .mcp-connect)')
     const mcpRows = mcpBox ? Array.prototype.slice.call(mcpBox.querySelectorAll('.agent-row')) : []
-    check('★ MCP 区按本机检测结果列目标（检测到的 + 没检测到的都在，没检测到的标灰）',
-      mcpRows.length === 3 && mcpRows.some((r) => r.className.indexOf('agent-off') >= 0),
+    check('★ MCP 区按本机检测结果列目标（检测到的 + 没检测到的都在，没检测到的标灰；含千问办公）',
+      mcpRows.length === 4 && mcpRows.some((r) => r.className.indexOf('agent-off') >= 0)
+        && mcpRows.some((r) => /千问办公/.test(r.textContent || '')),
       'rows=' + mcpRows.length)
 
     // 2026-11-06 暮雨：“方寸已有专属 DSH 插件，但技能页签中完全无体现。”
@@ -7846,7 +7858,7 @@
       JSON.stringify(mcpRows.map((r) => ({ off: r.className.indexOf('agent-off') >= 0, link: !!r.querySelector('.agent-link') }))))
 
     const entryBtns = mcpBox ? Array.prototype.slice.call(mcpBox.querySelectorAll('.mcp-entry-pick button')) : []
-    check('★★ 入口切换按可用性禁用（B 不可用就是 disabled，不做成"点了没反应"的死按钮）',
+    check('★★ 入口切换按可用性禁用（C 不可用就是 disabled，不做成"点了没反应"的死按钮；旧的 B 入口已摘掉）',
       entryBtns.length === 2 && !!entryBtns.find((b) => b.disabled === true)
       && !!entryBtns.find((b) => b.disabled === false),
       JSON.stringify(entryBtns.map((b) => ({ t: (b.textContent || '').trim(), d: b.disabled }))))
@@ -8426,6 +8438,20 @@
     await sleep(1200)
     check('★★ 规划页是新页面（不是旧路线图 / 阶段卡空壳）',
       !!$('[data-planning-home]') && !$('.roadmap-view') && !$('.rms-strip') && !$('.rp-trend'))
+    // 2026-12-22：筹划移回规划页，成为规划页首个子页签（默认）；原项目规划内容收到第二个子页签。
+    {
+      const homeTabs = $$('.pagehead button.vsb')
+        .map((b) => ({ t: (b.textContent || '').trim(), on: b.classList.contains('on') }))
+      check('★★ 规划页首个子页签是“筹划”（默认落点；筹划本来就是规划功能的一部分）',
+        homeTabs.length === 2 && homeTabs[0].t.indexOf('筹划') >= 0 && homeTabs[0].on
+          && await waitFor(() => !!$('[data-shape-view]'), 4000, '规划页默认筹划视图')
+          && !$('[data-planning-project]') && !$('[data-planning-chat]'),
+        JSON.stringify(homeTabs))
+      const planProjectTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('项目规划') >= 0)
+      check('★ 规划页第二个子页签是“项目规划”（选项目做规划的原内容还在）', !!planProjectTab,
+        $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim()).join(' | '))
+      if (planProjectTab) { planProjectTab.click(); await sleep(900) }
+    }
     check('★★ 规划页有项目列表，默认选中一个有事的项目',
       $$('[data-planning-project]').length >= 2 && !!$('[data-planning-project].on'),
       'projects=' + $$('[data-planning-project]').length)
@@ -13037,7 +13063,10 @@
       check('★★ 项目记忆有“重新生成草稿”按钮（不用回终端跑脚本）',
         !!refreshBtn, refreshBtn ? 'disabled=' + refreshBtn.disabled : 'no button')
       if (refreshBtn) {
+        // 2026-12-22：可见文案改走 projectLabel（未登记的项目会带“（未登记项目）”后缀），
+        // 断言要的是真实项目 id —— 把显示后缀剥掉再比。
         const pmProject = String((($('.pm-dtitle .pm-id') || {}).textContent) || '').trim()
+          .replace(/（未登记项目）$/, '')
         refreshBtn.click()
         await sleep(300)
         let refreshAsk = $('[data-pm-refresh-ask]')
@@ -13106,6 +13135,187 @@
       const inp2 = gsInput()
       if (inp2) inp2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
       check('★ Esc 关闭搜索面板（不用鼠标）', await waitFor(() => !gsDialog(), 2000, 'gs esc'))
+    }
+
+    // ══ 筹划（2026-12-22）：规划页首个子页签 —— 独立于任务卡 / 问卷 / 决定 ══
+    {
+      const origShapes = window.__fcTest.shapes()
+      await openViewTab('规划')
+      await sleep(700)
+      const planTabs = $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim())
+      const shapeTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('筹划') >= 0)
+      check('★★ 规划页有“筹划”子页签（且排在第一个）',
+        !!shapeTab && planTabs[0].indexOf('筹划') >= 0, planTabs.join(' | '))
+      if (shapeTab) { shapeTab.click(); await sleep(900) }
+      check('★★ 筹划视图渲染出来（独立于任务卡）',
+        await waitFor(() => !!$('[data-shape-view]'), 4000, 'shape view'))
+      check('★★ 说一句话就行：只有一个输入框，没有表单字段',
+        $$('[data-shape-view] textarea').length === 1
+          && $$('[data-shape-view] input, [data-shape-view] select, [data-shape-view] form').length === 0,
+        'textarea=' + $$('[data-shape-view] textarea').length
+          + ' inputs=' + $$('[data-shape-view] input').length
+          + ' selects=' + $$('[data-shape-view] select').length)
+      check('★★ 列表与详情都从筹划记录读（shapeList / shapeRead），不是死夹具',
+        window.__fcTest.callCount('shapeList') > 0 && window.__fcTest.callCount('shapeRead') > 0,
+        JSON.stringify({ list: window.__fcTest.callCount('shapeList'), read: window.__fcTest.callCount('shapeRead') }))
+      await waitFor(() => $$('[data-shape-record]').length === 2, 4000, 'shape records')
+      check('★★ 筹划列表两条（已立项 + 在聊）', $$('[data-shape-record]').length === 2,
+        $$('[data-shape-record]').map((x) => x.getAttribute('data-shape-record')).join(', '))
+      await waitFor(() => /施工调度小工具/.test(String(($('[data-shape-detail-title]') || {}).textContent || '')), 4000, 'shape detail')
+      const shapeDetailText = String(($('[data-shape-detail]') || {}).textContent || '')
+      check('★★ 说明 + 一眼全的表都在（含技术选型 / 未定 / 被否）',
+        shapeDetailText.indexOf('施工调度小工具') >= 0
+          && shapeDetailText.indexOf('一眼全') >= 0
+          && shapeDetailText.indexOf('技术选型') >= 0
+          && shapeDetailText.indexOf('先做成一份本地网页') >= 0
+          && shapeDetailText.indexOf('要不要支持导出 Excel？') >= 0
+          && shapeDetailText.indexOf('班组长：只盯自己今天的活') >= 0,
+        shapeDetailText.slice(0, 200))
+      check('★ 已立项的筹划才有“派给 DSH 开工”，不会误出签收 / 新建项目按钮',
+        !!$('[data-shape-work]') && !$('[data-shape-sign]') && !$('[data-shape-new-project]'))
+
+      // 按筹划开工：真走 work 派单，任务书带说明文件 + 验收标准 + “不许做什么”
+      const workBtn = $('[data-shape-work]')
+      if (workBtn) workBtn.click()
+      check('★★ 点“派给 DSH 开工”真导出说明并走 work 派单',
+        await waitFor(() => {
+          const calls = window.__fcTest.calls()
+          return calls.some((c) => c.name === 'shapeExport' && c.args && c.args[0] === 'sh-20261222-demo')
+            && calls.some((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[0] === 'demo2' && c.args[1] === 'work')
+        }, 5000, 'shape work dispatch'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0] || {}))
+      const workArgs = (window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'work').slice(-1)[0] || {}).args || []
+      const workMsg = String(workArgs[2] || '')
+      check('★★ 开工任务书带已签收的筹划说明、验收标准和目标项目',
+        workArgs[0] === 'demo2' && workArgs[1] === 'work'
+          && /按筹划开工/.test(workMsg)
+          && /task-data\/筹划\/sh-20261222-demo\.md/.test(workMsg)
+          && /验收标准/.test(workMsg)
+          && /不要修改|不许做什么|不要改/.test(workMsg),
+        workMsg.slice(0, 240))
+      check('★★ 派完后记录标成已派单（shapeMarkDispatched）',
+        await waitFor(() => {
+          const calls = window.__fcTest.calls()
+          const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+          return calls.some((c) => c.name === 'shapeMarkDispatched' && c.args && c.args[0] === 'sh-20261222-demo')
+            && row && row.status === 'dispatched'
+        }, 4000, 'shape mark dispatched'))
+
+      // 切到还在聊的那条：不摆文档 / 表格；对话在 DSH 里
+      const shapeRows = $$('[data-shape-record]')
+      if (shapeRows[1]) { shapeRows[1].click(); await sleep(500) }
+      await waitFor(() => /给管理台加个导出/.test(String(($('[data-shape-detail-title]') || {}).textContent || '')), 4000, 'shape talking detail')
+      const talkText = String(($('[data-shape-detail]') || {}).textContent || '')
+      check('★★ 还在聊的筹划：显示“已发起”和对话在 DSH 里；不出说明 / 表 / 派单按钮',
+        talkText.indexOf('已发起') >= 0 && talkText.indexOf('对话在 DSH 里') >= 0
+          && !$('[data-shape-detail] .sh-sheet') && !$('[data-shape-work]') && !$('[data-shape-sign]'),
+        talkText.slice(0, 160))
+
+      // 签收：把第一条切到“待签收”，点签收后真调 shapeSign，并出现“挂到已有项目 / 新建项目”
+      const readyShapes = JSON.parse(JSON.stringify(origShapes))
+      readyShapes[0].status = 'ready'
+      readyShapes[0].project = ''
+      window.__fcTest.setShapes(readyShapes)
+      const rec1 = $('[data-shape-record="sh-20261222-demo2"]')
+      if (rec1) { rec1.click(); await sleep(350) }
+      const rec0 = $('[data-shape-record="sh-20261222-demo"]')
+      if (rec0) { rec0.click(); await sleep(400) }
+      check('★★ 待签收的筹划出现“签收这份筹划”（已派单后不能再签）',
+        await waitFor(() => !!$('[data-shape-sign]') && !$('[data-shape-work]'), 4000, 'shape sign button'))
+      const signBtn = $('[data-shape-sign]')
+      if (signBtn) signBtn.click()
+      check('★★ 点签收真调 shapeSign，记录从待签收变已签收',
+        await waitFor(() => {
+          const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+          return window.__fcTest.calls().some((c) => c.name === 'shapeSign' && c.args && c.args[0] === 'sh-20261222-demo')
+            && row && row.status === 'signed'
+        }, 5000, 'shape sign'),
+        JSON.stringify(window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}))
+      check('★★ 签收后出现“挂到已有项目 / 新建项目”（不预先派人开工）',
+        await waitFor(() => !!$('[data-shape-link-open]') && !!$('[data-shape-new-project]') && !$('[data-shape-work]'), 4000, 'shape project buttons'))
+      const newProjectBtn = $('[data-shape-new-project]')
+      if (newProjectBtn) newProjectBtn.click()
+      await sleep(300)
+      const newProjModal = $('#proj-new-modal')
+      check('★★ 从筹划新建项目复用同一张登记弹窗：ID / 名称 / 说明已预填',
+        !!newProjModal
+          && String((($('#proj-new-modal [data-proj-field="id"]') || {}).value) || '') === 'sh-20261222-demo'
+          && String((($('#proj-new-modal [data-proj-field="name"]') || {}).value) || '').indexOf('施工调度小工具') >= 0
+          && String((($('#proj-new-modal [data-proj-field="description"]') || {}).value) || '').indexOf('施工进度') >= 0,
+        newProjModal ? String(newProjModal.textContent || '').slice(0, 120) : '(没有 [proj-new-modal])')
+      const cancelNew = $$('#proj-new-modal button').find((b) => (b.textContent || '').trim() === '取消')
+      if (cancelNew) { cancelNew.click(); await sleep(300) }
+
+      // 挂到已有项目：不是只能新建。列表来自已登记项目，搜得到、选得中、一键挂上后才出“派给 DSH 开工”
+      const linkOpenBtn = $('[data-shape-link-open]')
+      if (linkOpenBtn) linkOpenBtn.click()
+      await sleep(250)
+      const linkModal = $('[data-shape-link-modal]')
+      check('★★ 点“挂到已有项目”弹出已有项目列表（不用再新建一个重复项目）',
+        !!linkModal && $$('[data-shape-link-modal] [data-shape-link-project]').length >= 2,
+        linkModal ? String(linkModal.textContent || '').slice(0, 160) : '(没有 [data-shape-link-modal])')
+      const linkSearch = $('[data-shape-link-search]')
+      const linkConfirm = $('[data-shape-link-confirm]')
+      check('★ 已有项目可搜；没选中时确认键是禁用的',
+        !!linkSearch && !!linkConfirm && linkConfirm.disabled === true)
+      const linkRow = $('[data-shape-link-modal] [data-shape-link-project="demo"]')
+      if (linkRow) linkRow.click()
+      await sleep(150)
+      const linkRowAfter = $('[data-shape-link-modal] [data-shape-link-project="demo"]')
+      const linkConfirmAfter = $('[data-shape-link-confirm]')
+      check('★★ 点一行项目 → 选中 → 确认键亮（挂到哪个看得到）',
+        !!linkRowAfter && linkRowAfter.getAttribute('aria-selected') === 'true'
+          && !!linkConfirmAfter && linkConfirmAfter.disabled === false)
+      if (linkConfirmAfter) linkConfirmAfter.click()
+      check('★★ 点确认真调 shapeLinkProject，记录挂到已有项目并进入已立项',
+        await waitFor(() => {
+          const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+          return window.__fcTest.calls().some((c) => c.name === 'shapeLinkProject' && c.args && c.args[0] === 'sh-20261222-demo' && c.args[1] === 'demo')
+            && row && row.status === 'project' && row.project === 'demo'
+        }, 5000, 'shape link existing project'),
+        JSON.stringify(window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}))
+      check('★★ 挂上已有项目后不用再登记，直接出现“派给 DSH 开工”',
+        await waitFor(() => !!$('[data-shape-work]') && !$('[data-shape-link-modal]') && /已立项/.test(String(($('[data-shape-detail]') || {}).textContent || '')), 4000, 'shape linked project work button'))
+
+      // 说一句话 → 建筹划记录 → 走同一个 DSH 派单闸，标记 mode: shape（不读卡、不读问卷）
+      const ideaText = '做一个把施工日程一屏看全的小工具'
+      const ideaTa = $('[data-shape-view] textarea')
+      if (ideaTa) {
+        ideaTa.value = ideaText
+        ideaTa.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await sleep(150)
+      const startShapeBtn = $('[data-shape-start]')
+      check('★ 输入一句话后“开始筹划”可点（不用先建项目 / 建卡）', !!startShapeBtn && !startShapeBtn.disabled)
+      if (startShapeBtn) startShapeBtn.click()
+      check('★★ 点“开始筹划”真建筹划记录（shapeStart，带用户原话）',
+        await waitFor(() => {
+          const call = window.__fcTest.calls().filter((c) => c.name === 'shapeStart').slice(-1)[0]
+          return call && call.args && call.args[0] && call.args[0].idea === ideaText
+            && window.__fcTest.shapes().some((s) => s.idea === ideaText)
+        }, 5000, 'shapeStart'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'shapeStart').slice(-1)[0] || {}))
+      const startedShape = window.__fcTest.shapes().find((s) => s.idea === ideaText)
+      check('★★ 新筹划走现有 DSH 派单（kind=plan，正文带 fc-plan mode:shape，记录 id 原样带上）',
+        await waitFor(() => {
+          const call = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0]
+          const msg = String((call && call.args && call.args[2]) || '')
+          return call && call.args && startedShape && call.args[0] === startedShape.id
+            && call.args[1] === 'plan' && /fc-plan v1/.test(msg) && /mode: shape/.test(msg)
+        }, 5000, 'shape dispatch'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0] || {}).slice(0, 240))
+      check('★★ 发起后记录状态变“已发起”（shapeMarkTalking），不是停在草稿',
+        await waitFor(() => {
+          const row = window.__fcTest.shapes().find((s) => s.idea === ideaText)
+          return row && row.status === 'talking'
+        }, 4000, 'shape talking status'))
+      check('★★ 新筹划立刻出现在侧栏并被选中（不用刷新整页）',
+        await waitFor(() => $$('[data-shape-record]').length === 3
+          && new RegExp(ideaText.slice(0, 8)).test(String(($('[data-shape-detail-title]') || {}).textContent || ''))
+          && /已发起/.test(String(($('[data-shape-status]') || {}).textContent || '')), 5000, 'shape new record'))
+      // 收尾：若费用确认弹窗被带出来，关掉，别污染最后的未捕获错误检查
+      const leftoverCancel = $$('button').find((b) => (b.textContent || '').trim() === '取消')
+      if (leftoverCancel) { leftoverCancel.click(); await sleep(250) }
     }
 
     check('渲染层没有未捕获错误（顶部错误条为空）', $$('.errbar').length === 0,

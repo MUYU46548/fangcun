@@ -4,7 +4,8 @@
  *
  * 钉住：
  *   ① 插件识别“待验收”状态转换（move_status / update_task / fangcun_write move）；
- *   ② 没有 accepted 回合 → 纯判定 deny；有 accepted → allow；stale/blocked → deny；
+ *   ② 没有 accepted 回合 → 纯判定 deny；有 accepted → allow；open/blocked → deny；
+ *      stale（基准变化）放给方寸主进程按新基准开新回合；
  *   ③ sessionGate 真的在 tools/pre-execute 调它，读不到状态 fail-closed（deny）；
  *   ④ 工具表里有 fangcun_interrogation_state / fangcun_interrogation_answer，且只白名单转发。
  * 运行：node scripts/test/e2e-interrogation-plugin.cjs
@@ -67,7 +68,8 @@ const wrap = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value)
     tool: 'update_task', args: { id: 'c2', fields: { status: '待验收' } },
     state: { ok: true, accepted: false, stale: true, status: 'stale' },
   })
-  check('★★ 基准变化 → deny interrogation-stale', stale.kind === 'deny' && stale.info.code === 'interrogation-stale')
+  check('★★ 基准变化（stale）→ 放给方寸主进程按新基准开新回合',
+    stale.kind === 'allow' && stale.info.code === 'interrogation-base-changed', JSON.stringify(stale))
   const noState = mod.interrogationGateDecision({ tool: 'move_status', args: { id: 'c1', status: '待验收' }, state: null })
   check('★★ 读不到状态（null）→ deny（fail-closed）', noState.kind === 'deny' && noState.info.code === 'interrogation-required')
   const notOpened = mod.interrogationGateDecision({ tool: 'move_status', args: { id: 'c1', status: '待验收' }, state: { ok: true, exists: false, accepted: false } })

@@ -52,6 +52,8 @@ import { describeDispatchDelivery, shouldMarkLogRunning } from '../../shared/dis
 // 不依赖某次轮询刚好看见它（插件秒级取走时，快照里可能从没出现过这份文件）。
 import { notePrunedDispatch, noteDispatchedFile } from './dispatchTakeover'
 import { renderProjectConfigForDispatch } from '../data/projectTemplates'
+// 2026-12-23（硬骨头 1 · 输入层）：已定案旧题进输入包；要问新问题前用 input_gate 查重 / 查冲突。
+import { oldAnswerBlock } from './inputGate'
 // 开工前安全闸（2026-11-29 · 卡 真实项目开工前安全闸）：派工流程里自动跑，不再靠人记得
 import { preflightProject, preflightDispatchBlockText, type PreflightResult } from './preflightProject'
 // 写前快照（2026-11-29 · 同一张卡判据 #3）：非 git 项目/数据根不能被 agent 空手改
@@ -655,6 +657,21 @@ export function buildContextPack(
   } else {
     out.push('- （没有记过有效决策 —— 这不等于"没有约定"，可能是没人记）')
     missing.push('有效决策卡')
+  }
+  out.push('')
+
+  // ── ④b 旧答：题库里已经定过案的题（用前检索，别重问）─────────────
+  out.push('## 4b. 旧答（已答过的问卷题 · 不要再问；来源：题库存档）')
+  try {
+    const oldBlock = oldAnswerBlock(pid, 8)
+    if (oldBlock.total === 0) {
+      out.push('- （题库里还没有已答 / 否决 / 你自判的旧题 —— 不是“没有历史”，是题库里没有已定案条目）')
+    } else {
+      out.push(...oldBlock.lines)
+    }
+    out.push('- 问新问题之前先查：`input_gate`（或插件 `fangcun_input_gate`）传 project + ask；同一道已答题会返回旧答且 `blocked=true`，不重问、不拿新答案覆盖旧答。')
+  } catch (e: any) {
+    out.push('- （旧答读不出：' + String((e && e.message) || e) + ' —— 不是“没有旧答”；先别重问）')
   }
   out.push('')
 
@@ -1558,13 +1575,20 @@ export function dispatchMessageToDsh(
   // 与上下文包全量模式不动。
   const planChat = kind === 'plan'
     && /<!--\s*fc-plan\s+v1[\s\S]*?^\s*mode:\s*chat\s*$/m.test(pre)
-  const r = buildContextPack(pid, logId
-    ? {
-      mode: 'continuation',
-      taskIds: (logEntry && logEntry.taskIds) || [],
-      cardTitleHint: titleHint,
-    }
-    : { mode: planChat ? 'plan-chat' : 'full' })
+  // 2026-12-22：筹划（mode: shape）从一句话起家，还没有项目登记、也没有卡 / 问卷。
+  // 它不读上下文包（更不读卡）—— 记录就是 task-data/筹划/<id>.json；正文只带标记，
+  // 由 DSH 插件按筹划模式建会话。不先登记项目，也不把“没有项目”当失败。
+  const shapeDispatch = kind === 'plan'
+    && /<!--\s*fc-plan\s+v1[\s\S]*?^\s*mode:\s*shape\s*$/m.test(pre)
+  const r = shapeDispatch
+    ? { ok: true, projectId: pid, projectName: '', text: pre, missing: [] as string[] }
+    : buildContextPack(pid, logId
+      ? {
+        mode: 'continuation',
+        taskIds: (logEntry && logEntry.taskIds) || [],
+        cardTitleHint: titleHint,
+      }
+      : { mode: planChat ? 'plan-chat' : 'full' })
   if (!r.ok) return { ok: false, error: r.error || '上下文包没生成出来' }
 
   try {
@@ -1576,12 +1600,14 @@ export function dispatchMessageToDsh(
     const stamp = at.replace(/[-:T]/g, '').slice(0, 14)
     const p = path.join(dir, `dispatch-${String(r.projectId)}-${stamp}.md`)
     // 2026-12-05：规划派单 = 任务书 + 硬证据包 + 上下文包。证据包只在 plan 上，work 不塞。
-    const evidence = kind === 'plan' ? buildPlanEvidence(String(r.projectId)) : ''
+    const evidence = kind === 'plan' && !shapeDispatch ? buildPlanEvidence(String(r.projectId)) : ''
     // 2026-12-15（卡 299b3560）：项目模板配置（工作规则 / 技能 / DSH 归属）随任务书下发；
     // 没有套过模板的项目返回空串，老行为逐字不变。
-    const projectConfig = renderProjectConfigForDispatch(String(r.projectId))
-    const head = [pre, projectConfig, evidence].filter(Boolean).join('\n\n')
-    const baseText = head ? `${head}\n\n---\n\n${String(r.text)}` : String(r.text)
+    const projectConfig = shapeDispatch ? '' : renderProjectConfigForDispatch(String(r.projectId))
+    const head = shapeDispatch ? '' : [pre, projectConfig, evidence].filter(Boolean).join('\n\n')
+    const baseText = shapeDispatch
+      ? String(r.text)
+      : (head ? `${head}\n\n---\n\n${String(r.text)}` : String(r.text))
     // 2026-11-29：任务书里要改的文件，如果工作区里已有未提交改动（通常是另一个 agent 的活），
     // 在任务书开头点名，别让第二个人 `git add -A` 把别人的改动一起带走。
     const fileOverlap = gateResult.dirty && gateResult.dirty.length

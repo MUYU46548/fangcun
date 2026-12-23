@@ -7,8 +7,9 @@
  * 3. 提供 installSkills IPC 通道（供设置页手动触发）
  *
  * 数据来源：应用 resources/skills/（随安装包分发的真源）
- * 安装目标：**可直装目标**——Hermes（%LOCALAPPDATA%\hermes\skills）与
- *           DSH（~/.dsh/skills，2026-10-03 卡 task-20261003-011 纳入）。
+ * 安装目标：**可直装目标**——Hermes（%LOCALAPPDATA%\hermes\skills）、
+ *           DSH（~/.dsh/skills，2026-10-03 卡 task-20261003-011 纳入）、
+ *           千问办公（~/.qwenworkcn/skills，2026-12-23 纳入；目录按用户 home 动态解析）。
  *           两家落点都是**实测过**的：方寸技能卡已被这两个 agent 各装进去一份。
  *           其余 agent（WorkBuddy 等）目录不可知 → 只给文件 + 自装指令，不写。
  */
@@ -18,7 +19,7 @@ import * as path from 'path'
 import * as crypto from 'crypto'
 import { app, shell } from 'electron'
 import * as appLog from './appLog'
-import { dshHome } from './probe'
+import { dshHome, qwenworkHome } from './probe'
 import { FALLBACK_SKILL_DIRS, readSkillIdsFromDir, judgeSkillSyncStale } from '../../shared/skillSync'
 
 /**
@@ -124,6 +125,8 @@ interface InstallTargetDef {
 export const INSTALL_TARGETS: InstallTargetDef[] = [
   { id: 'hermes', name: 'Hermes', dir: () => getHermesSkillsDir(), present: () => true },
   { id: 'dsh', name: 'DSH', dir: () => getDshSkillsDir(), present: () => fs.existsSync(dshHome()) },
+  // 千问办公（QwenWorkCN）：技能目录实测在 ~/.qwenworkcn/skills；只有数据根存在才算在场，不凭空造目录。
+  { id: 'qwenwork', name: '千问办公', dir: () => path.join(qwenworkHome(), 'skills'), present: () => fs.existsSync(qwenworkHome()) },
 ]
 
 function findTarget(id: string): InstallTargetDef | undefined {
@@ -646,16 +649,19 @@ export interface SkillsUiPayload {
 }
 
 function buildInstallPrompt(it: { id: string; target: string; absPath: string }): string {
+  // 2026-12-23：补上千问办公的确定落点（~/.qwenworkcn/skills/<id>/SKILL.md），并改掉旧的
+  // Hermes 示例（~/.hermes 是错的 —— 实测 HERMES_HOME=%LOCALAPPDATA%/hermes）；
+  // 同时把“复制 → 读回比对 → 要不要新开会话”写清楚，省掉 agent 自己猜目录的来回。
   return [
-    `请把方寸（tegula）的“${it.id}”这个技能装到你自己身上：`,
+    `请把方寸（tegula）的“${it.id}”这个技能装到你自己身上（原样复制，不要改写、不要总结）：`,
     `- 技能 ID：${it.id}（manifest 里标注的目标 agent：${it.target}）`,
     `- 技能文件（绝对路径）：${it.absPath}`,
-    '',
-    '做法：先读这个文件，再按你自己的技能机制把它装好',
-    '（例如 DSH 是 ~/.dsh/skills/<技能ID>/SKILL.md，Hermes 是 ~/.hermes/skills/<技能ID>/SKILL.md），',
-    '装完告诉我落在哪个路径、要不要重载会话。内容不要改写、不要总结。',
-    '',
-    '说明：技能本质只是模块化提示词，不是插件。',
+    `- 落点：你自己的技能目录下 ${it.id}/SKILL.md，例如：`,
+    `    千问办公 ~/.qwenworkcn/skills/${it.id}/SKILL.md（也可在方寸“技能”页点“⚡ 装到 千问办公”直装）`,
+    `    DSH ~/.dsh/skills/${it.id}/SKILL.md`,
+    `    Hermes %LOCALAPPDATA%/hermes/skills/${it.id}/SKILL.md`,
+    '做法：先读技能文件 → 复制到落点 → 读回确认字节一致 → 告诉用户落在哪、要不要新开会话（千问办公的技能清单是会话启动时的快照，新会话才加载）。',
+    '落点目录不存在就停下问用户，别自己造目录。',
   ].join('\n')
 }
 

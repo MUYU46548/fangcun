@@ -149,8 +149,8 @@ function interpolations(text) {
   check('B4 回收站项目筛的选项走 projectLabel',
     /in trashProjects[\s\S]{0,160}projectLabel\(p\)/.test(trash))
 
-  const qn = read('desktop/src/renderer/components/QuestionnaireModal.vue')
-  check('B5 问卷项目筛的选项走 projectLabel',
+  const qn = read('desktop/src/renderer/components/QnDeckList.vue')
+  check('B5 问卷项目筛的选项走 projectLabel（选项已迁到 QnDeckList）',
     /in deckProjects[\s\S]{0,200}projectLabel\(p\)/.test(qn))
 }
 

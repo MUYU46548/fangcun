@@ -45,11 +45,10 @@ function main() {
 
   // ── ① 入口解析 ─────────────────────────────────────────────────
   const entries = mod.listMcpEntries()
-  check('listMcpEntries 返回 A/C/B 三个入口（A=exe node 模式主力，C=本机 node 备选，B=python 只读）',
-    entries.length === 3 && entries.map(e => e.id).join('') === 'ACB',
+  check('listMcpEntries 只剩 A/C 两个入口（B=python 只读已从界面摘掉；C=本机 node 备选）',
+    entries.length === 2 && entries.map(e => e.id).join('') === 'AC',
     JSON.stringify(entries.map(e => e.id)))
   const entryA = entries.find(e => e.id === 'A')
-  const entryB = entries.find(e => e.id === 'B')
   const entryC = entries.find(e => e.id === 'C')
   // ── 入口 A（2026-10-18 三次重做后的最终形态）────────────────────────────
   // 老写法 `node …app.asar.unpacked/dist/cli/tegula-mcp.js`：安装版从来不可用
@@ -93,18 +92,14 @@ function main() {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(DIST, '../../package.json'), 'utf-8'))
     check('★ package.json main 指向 boot.js（真入口分流层）', pkg.main === 'dist/boot.js', String(pkg.main))
   }
-  check('入口 B 可用（仓库根 tegula.py）', entryB.available === true, entryB.detail)
-  check('入口 B args = [绝对路径 tegula.py, mcp]',
-    entryB.available && path.isAbsolute(entryB.args[0]) && entryB.args[1] === 'mcp' && fs.existsSync(entryB.args[0]),
-    JSON.stringify(entryB.args))
   check('配置段不带 cwd（三个入口均实测 cwd 无关）',
     entries.every(e => !('cwd' in e)), JSON.stringify(entries))
 
   // ── ② 六家目标 + 官方格式 ───────────────────────────────────────
   const targets = mod.detectMcpTargets()
   const ids = targets.map(t => t.id)
-  check('七家目标齐全（六家官方落点 + WorkBuddy）',
-    ['dsh', 'claudecode', 'cursor', 'codex', 'opencode', 'hermes', 'workbuddy'].every(x => ids.includes(x)),
+  check('八家目标齐全（六家官方落点 + WorkBuddy + 千问办公）',
+    ['dsh', 'claudecode', 'cursor', 'codex', 'opencode', 'hermes', 'workbuddy', 'qwenwork'].every(x => ids.includes(x)),
     ids.join(','))
   const dsh = targets.find(t => t.id === 'dsh')
   check('DSH 本机检测到（~/.dsh/profiles/<p>/cordis.patch.yml 真实存在）',
@@ -129,6 +124,53 @@ function main() {
       p.ok ? p.prompt.split('\n').slice(6, 9).join(' | ') : p.message)
   }
 
+  // ── 千问办公（QwenWorkCN，2026-12-23）：连接器管理自定义 MCP；方寸只给材料/自装指令 ──
+  //    实机结论：当前版本禁止自动写入 stdio MCP（连接器管理 add → OPERATION_FAILED，不许重试），
+  //    唯一生效路径 = 人手动到“技能·扩展 → 连接器 → 添加”粘贴 JSON。
+  //    所以配置段直接给可粘贴的 mcpServers JSON；自装指令明说“别自动加、把 JSON 交用户粘”。
+  {
+    const qw = targets.find(t => t.id === 'qwenwork')
+    check('★ 千问办公在目标清单里（用户要的接入选项）', !!qw, '')
+    check('★ 千问办公 configPath 必须是 undefined（连接器配置由它自己管：不猜、不写）',
+      qw && qw.configPath === undefined, JSON.stringify(qw && qw.configPath))
+    check('★ 千问办公的 howTo 点名生效路径“技能·扩展 → 连接器 → 添加”（不是已经跑不通的自动 add）',
+      qw && /技能·扩展/.test(qw.howTo) && /连接器/.test(qw.howTo) && /粘贴/.test(qw.howTo),
+      qw && qw.howTo.slice(0, 80))
+    const snip = mod.buildMcpSnippet('qwenwork', 'A')
+    let parsed = null
+    try { parsed = JSON.parse(snip.snippet) } catch { /* 下面断言会红 */ }
+    const fq = parsed && parsed.mcpServers && parsed.mcpServers.fangcun
+    check('★ 千问办公配置段 = 可粘贴的 mcpServers JSON（不再是会被安全策略拒的 qw_action 伪代码）',
+      snip.ok && !!fq && fq.command === entryA.command
+        && Array.isArray(fq.args) && fq.args[0] === entryA.args[0]
+        && fq.env && fq.env.ELECTRON_RUN_AS_NODE === '1',
+      snip.snippet.slice(0, 240))
+    const p = mod.buildSelfInstallPrompt('qwenwork', 'A')
+    const normP = p.ok ? p.prompt.replace(/\\\\/g, '\\') : ''
+    check('★ 千问办公自装指令：技能卡落到 ~/.qwenworkcn/skills/<名>/SKILL.md（绝对路径，不让它猜）',
+      p.ok && /源文件：.+fangcun-bridge[\\/]+SKILL\.md/.test(p.prompt)
+        && /\.qwenworkcn[\\/]+skills[\\/]+fangcun-bridge[\\/]+SKILL\.md/.test(normP),
+      p.ok ? p.prompt.split('\n').slice(0, 8).join(' | ') : p.message)
+    check('★ 千问办公自装指令：给出正确的粘贴 JSON 与菜单路径，并明说不要尝试自动添加',
+      p.ok && p.prompt.includes('"mcpServers"') && p.prompt.includes('技能·扩展 → 连接器 → 添加')
+        && /不要尝试自动添加|禁止自动写入/.test(p.prompt) && /OPERATION_FAILED/.test(p.prompt)
+        && /自检/.test(p.prompt) && /汇报/.test(p.prompt) && /新开会话|新会话/.test(p.prompt),
+      p.ok ? p.prompt.split('\n').slice(10, 18).join(' | ') : p.message)
+  }
+
+  // ── 防回归：外部应用的安装路径不许写死（改用 probeExternalApp 从环境根探测）──
+  {
+    const mcTs = fs.readFileSync(path.join(DIST, '..', '..', 'src', 'main', 'services', 'mcpConnect.ts'), 'utf-8')
+    const agTs = fs.readFileSync(path.join(DIST, '..', '..', 'src', 'main', 'services', 'agents.ts'), 'utf-8')
+    check('★★ 不写死 WorkBuddy 路径（mcpConnect / agents 都用 probeWorkBuddy，不出现 WorkBuddy.exe 字面路径）',
+      /probeWorkBuddy\(\)/.test(mcTs) && /probeWorkBuddy\(\)/.test(agTs)
+        && !mcTs.includes('WorkBuddy.exe') && !agTs.includes('WorkBuddy.exe'),
+      '')
+    check('★★ 千问办公走 probeQwenWork / qwenworkHome（不写死任何用户目录）',
+      /probeQwenWork\(\)/.test(mcTs) && /qwenworkHome\(\)/.test(mcTs) && /probeQwenWork\(\)/.test(agTs),
+      '')
+  }
+
   const expect = (tid, eid, ...subs) => {
     const r = mod.buildMcpSnippet(tid, eid)
     check(`[${tid} × ${eid}] 生成成功`, r.ok === true, r.message)
@@ -140,7 +182,6 @@ function main() {
 
   expect('dsh', 'A', '- id: mcp-fangcun', "name: '@deepseek-ai/dsh-mcp-client'", 'serverName: fangcun',
     'transport: stdio', 'failOnStartupError: false')
-  expect('dsh', 'B', 'command: "python"', '"mcp"', 'serverName: fangcun')
   // ── 卡009（2026-10-03 · DSH 自装实测反馈）：insert: 形式（裸行会被静默跳过）──
   {
     const dshA = mod.buildMcpSnippet('dsh', 'A')
@@ -157,7 +198,6 @@ function main() {
   expect('claudecode', 'A', '"mcpServers"', '"fangcun"', '"command"', '"env"', 'ELECTRON_RUN_AS_NODE')
   expect('cursor', 'A', '"mcpServers"', '"fangcun"')
   expect('codex', 'A', '[mcp_servers.fangcun]', 'command = ')
-  expect('codex', 'B', '[mcp_servers.fangcun]', 'tegula.py')
   expect('opencode', 'A', '"mcp"', '"fangcun"', '"type": "local"', '"environment"', 'ELECTRON_RUN_AS_NODE')
   expect('hermes', 'A', 'mcp_servers:', '  fangcun:', 'env:', 'ELECTRON_RUN_AS_NODE')
 

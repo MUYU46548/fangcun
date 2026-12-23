@@ -6,7 +6,7 @@
  *    其实用户要的是**目标列表**：Hermes 之外，还有别的 agent 可装。
  *
  * 事实（本机实测，别再猜）：
- *   · `C:\\Program Files\\WorkBuddy\\WorkBuddy.exe` 存在，是打包过的 Electron 应用，
+ *   · WorkBuddy 是打包过的 Electron 应用（本体位置按环境安装根探测，不写死路径），
  *     它的技能目录**不在** `%APPDATA%\\WorkBuddy`（那个目录是空的），我们无从得知、也不能瞎写；
  *   · 用户自己贴的 WorkBuddy 面板口径：接受“文件夹或 .zip（需含 SKILL.md）”或“.md（需带 YAML）”；
  *   · Hermes 真实技能目录 = `%LOCALAPPDATA%\\hermes\\skills`（**不是** `~/.hermes/skills`）；
@@ -27,7 +27,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { cliRuns, configHasFangcun, dshHome, probeClaudeCode } from './probe'
+import { cliRuns, configHasFangcun, dshHome, probeClaudeCode, probeWorkBuddy, probeQwenWork, qwenworkHome } from './probe'
 import { detectMcpTargets } from './mcpConnect'
 
 export interface AgentTarget {
@@ -108,17 +108,31 @@ export function detectAgentTargets(hermesSkillsDir: string): AgentTarget[] {
     howTo: '技能卡点“⚡ 装到 DSH”写进 ~/.dsh/skills/<名>/SKILL.md；MCP 接入见下方“接入 MCP”的 DSH 行（配置段贴进 cordis.patch.yml，保存即热加载、无需重启）。',
   })
 
-  // ③ WorkBuddy：第三方打包应用，只给“显示文件 + 打开它”
-  const wb = 'C:\\Program Files\\WorkBuddy\\WorkBuddy.exe'
+  // ③ WorkBuddy：第三方打包应用，只给“显示文件 + 打开它”；本体位置按环境根动态探测，不写死用户路径
+  const wb = probeWorkBuddy()
   out.push({
     id: 'workbuddy',
     name: 'WorkBuddy',
     mode: 'manual',
-    detected: isFile(wb),
-    evidence: wb,
-    openPath: wb,
+    detected: wb.detected,
+    evidence: wb.evidence,
+    openPath: wb.exe,
     howTo: '点“📂 显示 SKILL.md”把文件在资源管理器里亮出来 → 打开 WorkBuddy 的“导入技能”面板 → 把 SKILL.md（或整个技能文件夹）拖进去。',
   })
+
+  // ③b 千问办公（QwenWorkCN）：技能目录实测在 ~/.qwenworkcn/skills，可直装
+  {
+    const qw = probeQwenWork()
+    out.push({
+      id: 'qwenwork',
+      name: '千问办公',
+      mode: 'installable',
+      detected: qw.detected,
+      evidence: qw.evidence,
+      skillsDir: path.join(qwenworkHome(), 'skills'),
+      howTo: '点“⚡ 装到千问办公”写进 ~/.qwenworkcn/skills/<名>/SKILL.md（技能清单是会话启动快照，新会话才加载）。MCP 接入见“插件”页的千问办公行：当前版本禁止自动写入 stdio MCP，需到 技能·扩展 → 连接器 → 添加 → 粘贴 JSON 保存。',
+    })
+  }
 
   // ④ Claude Code：判据与 MCP 接入区**同一份**（probeClaudeCode）——
   //    此处旧写法是 `isDir(~/.claude)`，于是"别的工具往 .claude/skills 里塞了几个技能"

@@ -187,8 +187,12 @@ function main() {
   check('E14 项目页签摆法能写入真身并落盘',
     prefs.getPref('fc_pv_view') === 'master'
     && JSON.parse(fs.readFileSync(prefs.getPrefsPath(), 'utf-8')).fc_pv_view === 'master')
-  check('E15 ★ syncBoardPrefs 白名单读 fc_pv_view（只认三个已知值 —— prefs.json 是可以手改的）',
-    /fc_pv_view === 'tiles' \|\| p\?\.fc_pv_view === 'overview' \|\| p\?\.fc_pv_view === 'master'/.test(vueSrc))
+  check('E15 ★ syncBoardPrefs 白名单读 fc_pv_view（走 PV_VIEWS，不认未知值 —— prefs.json 是可以手改的）',
+    /\(PV_VIEWS as string\[\]\)\.includes\(p\.fc_pv_view\)/.test(vueSrc))
+  check('E15b ★ 项目页默认是项目墙；规划页默认是首个子页签“筹划”（筹划是规划功能的一部分）',
+    /PV_VIEW_KEY, 'tiles'/.test(vueSrc)
+    && /PLAN_MODE_KEY, 'shape'/.test(vueSrc)
+    && /fc_plan_mode/.test(vueSrc))
   check('E16 ★ 三种摆法互斥渲染 + 各自的根容器类独立（共用类名就没法机械判"挂了几个"）',
     /pvView === 'tiles'/.test(vueSrc) && /pvView === 'overview'/.test(vueSrc)
     && /class="pvgrid" v-if="(?:ctl\.)?pvView === 'tiles'"/.test(vueSrc)

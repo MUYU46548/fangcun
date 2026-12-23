@@ -40,7 +40,9 @@ const { execFileSync } = require('child_process')
 const ROOT = path.resolve(__dirname, '..')
 
 // ── 扫描时一律跳过的目录（构建产物 / 依赖 / VCS）─────────────────────────
-const SKIP_DIR = /(^|[\\/])(node_modules|\.git|dist|build|\.next|out|vendor|Temp|_archive|release|pkg)([\\/]|$)/
+// 2026-12-22：`.agents/worktrees` 是别的会话的整仓副本，`.test-tmp` 是 e2e 临时数据根；
+// 不跳它们，方寸的裸 button / 基座组件数会被副本重复计数（报告 1156 vs 独立 306）。
+const SKIP_DIR = /(^|[\\/])(node_modules|\.git|dist|build|\.next|out|vendor|Temp|_archive|release|pkg|\.agents|\.test-tmp|\.backup)([\\/]|$)/
 
 /** 界面文件：这些才承载"看得见的东西" */
 const UI_EXT = /\.(vue|jsx|tsx|html|css|scss)$/

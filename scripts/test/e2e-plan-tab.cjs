@@ -191,7 +191,7 @@ check('★ 缺块时“通过”被禁用', /:disabled="busy \|\| s\.missing\.le
 const appVue = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'App.vue'), 'utf-8')
 // 2026-11-03：项目页模板已搬进 views/ProjectsView.vue（视图刀），摆法分支去那儿找。
 // 只数**项目页**那一组（别的视图也有一组 `{ v: ... }`，全篇数会把 23 当成 9）
-const projBlock = (appVue.split("curView.value === 'projects'")[1] || '').split("return []")[0]
+const projBlock = (appVue.split("curView.value === 'projects'")[1] || '').split("curView.value === 'roadmap'")[0]
 const optionCount = (projBlock.match(/\{ v: '[a-z]+', label:/g) || []).length
 check('★★ 项目页不再注册 plan 子页签（H3：旧作战计划页签移除）',
   !/\{ v: 'plan', label:/.test(projBlock))

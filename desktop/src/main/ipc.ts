@@ -31,6 +31,7 @@ import { isPlanMemo } from '../shared/planMemo'
 import { registerDecisionIpcHandlers } from './decision-ipc'
 import { registerQuestionnaireIpcHandlers } from './questionnaire-ipc'
 import { registerPlanningIpcHandlers } from './planning-ipc'
+import { registerShapeIpcHandlers } from './shape-ipc'
 import { runBackup } from './backup'
 import * as launchpad from './launchpad'
 import * as policies from './services/policies'
@@ -186,6 +187,7 @@ export function registerIpcHandlers(): void {
   registerDecisionIpcHandlers()
   registerQuestionnaireIpcHandlers()
   registerPlanningIpcHandlers()
+  registerShapeIpcHandlers()
 
   // ── Startup self-check ────────────────────────────────────────────
   guardedHandle('selfCheck', () => {

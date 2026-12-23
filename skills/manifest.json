@@ -1,11 +1,11 @@
 {
-  "version": "0.10.11",
-  "lastUpdated": "2026-11-21",
+  "version": "0.10.17",
+  "lastUpdated": "2026-12-23",
   "skills": [
     {
       "id": "fangcun-bridge",
       "file": "skills/fangcun-bridge/SKILL.md",
-      "version": "1.18.0",
+      "version": "1.19.0",
       "target": "All"
     },
     {

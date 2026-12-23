@@ -81,6 +81,8 @@ import { structureDrift } from '../services/structureDrift'
 // 问卷：agent 侧此前只有「界面里点」，MCP 一个字都读不到也写不进（2026-11-08 补）
 import { listDecks, createDeck, convergenceStatus, getDeck, readLock } from '../data/questionnaires'
 import { bankStats, nextOpen, importQuestions } from '../data/questionBank'
+// 2026-12-23（硬骨头 1 · 输入层）：用前检索 —— 旧答命中拦重问、相似题列出、冲突亮红。
+import { gateQuestion } from '../services/inputGate'
 // 结构地图“提议 → 签字 → 落地”（2026-11-08 暮雨拍板：AI 写进去落一张待审批卡）
 import {
   buildSmapProposalBody, smapProposalCriteria,
@@ -584,7 +586,7 @@ export const MCP_TOOLS: MCPTool[] = [
   {
     name: 'planning_taskbook',
     description:
-      '只读：读方寸对这个项目的「生成规划文档」任务书。只有需求就绪且本轮问答已走通'
+      '只读：读方寸对这个项目的“生成规划文档”任务书。只有需求就绪且本轮问答已走通'
       + '（现状包 + 模型题复核 + 第二轮出卷已并入 + 本轮问卷提交批准）时才返回；否则说明卡在哪一步。'
       + '不派单、不写文件、不批准规划。DSH 的规划入口用它取同一份任务书，避免方寸与插件各写一套。',
     inputSchema: {
@@ -1130,11 +1132,18 @@ export const MCP_TOOLS: MCPTool[] = [
     description: 'Read ONE questionnaire deck with the user\'s answers (read-only). '
       + 'Use after qn_list: see what was picked, what the user amended (their own words), '
       + 'which questions were 反问 / 跳过 / 否决 / 你自判, whether it is approved, and whether a 需求锁定书 exists. '
+      + 'For long decks, pass view="answers" for the short answer list (id / kind / k / text / option / amended) '
+      + 'or page either view with offset / limit (default limit 50, max 200). '
+      + 'The result ALWAYS reports total / returned / truncated / nextCursor: truncated=true means more remain — '
+      + 'never treat one page as the whole deck. '
       + 'Then rewrite ONLY the 反问 questions with qn_propose (new deck name + **取代**：<old>), and do NOT re-ask settled ones.',
     inputSchema: {
       type: 'object',
       properties: {
         deck: { type: 'string', description: 'Deck name from qn_list' },
+        view: { type: 'string', enum: ['full', 'answers'], description: 'answers = short answer-only rows (no ask/options); full = questions with ask/options. Default full.' },
+        offset: { type: 'integer', minimum: 0, description: 'Zero-based row offset for paging (default 0).' },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Rows per page (default 50; max 200).' },
       },
       required: ['deck'],
     },
@@ -1164,6 +1173,26 @@ export const MCP_TOOLS: MCPTool[] = [
         },
       },
       required: ['questions'],
+    },
+  },
+
+  // ── 输入闸：用前检索（2026-12-23 · 硬骨头 1）────────────────────────────
+  {
+    name: 'input_gate',
+    description: 'Use BEFORE asking the user a question or turning a topic into a card/plan: check whether this project '
+      + 'already SETTLED it. Searches the question bank (已答 / 否决 / 你自判 的旧题) and effective decisions. '
+      + 'Returns blocked=true + the old answer + source (bank:Q-… / decision:D-…) when the same normalized question was '
+      + 'answered before — do NOT re-ask it. Similar old items are listed in hits. If you pass proposed (your intended '
+      + 'answer) and it disagrees with the old answer, conflict=true and both sides + sources are returned in conflictDetail: '
+      + 'show both and ask the user for a ruling; never overwrite the old answer. Read-only; never writes a card/deck/decision.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: { type: 'string', description: 'Project id, e.g. fangcun-base' },
+        ask: { type: 'string', description: 'The question you are about to ask / the topic to check' },
+        proposed: { type: 'string', description: 'Optional: the answer/choice you intend to give; compared with the old answer for conflicts' },
+      },
+      required: ['project', 'ask'],
     },
   },
   {
@@ -3433,6 +3462,20 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       }, null, 2) }] }
     }
 
+    // ── 输入闸：用前检索（2026-12-23 · 硬骨头 1）────────────────────────
+    case 'input_gate': {
+      const project = String(args.project || '').trim()
+      const ask = String(args.ask || '').trim()
+      if (!project || !ask) {
+        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'input_gate 需要 project 与 ask（查哪道题在哪个项目里已答过）' }) }], isError: true }
+      }
+      const r = gateQuestion(project, ask, args.proposed)
+      return {
+        content: [{ type: 'text', text: JSON.stringify(r, null, 2) }],
+        ...(r.ok ? {} : { isError: true }),
+      }
+    }
+
     // ── 问卷：列卷 / 出卷（2026-11-08）────────────────────────────────────
     case 'qn_list': {
       const r = listDecks()
@@ -3482,6 +3525,20 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
             : null,
         }
       })
+      // 2026-12-22（卡 44e98f19）：30 题卷此前被插件端按 4000 字静默切半。
+      // 读口自己分页 + 短答案视图：任何一页都带 total / returned / truncated / nextCursor。
+      const view = String(args.view || '').trim() === 'answers' ? 'answers' : 'full'
+      const rawOffset = Number(args.offset)
+      const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0
+      const rawLimit = Number(args.limit)
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0
+        ? Math.min(200, Math.max(1, Math.floor(rawLimit)))
+        : 50
+      const total = rows.length
+      const pageRows = rows.slice(offset, offset + limit)
+      const returned = pageRows.length
+      const truncated = offset + returned < total
+      const nextCursor = truncated ? String(offset + returned) : ''
       const ofKind = (kind: string) => rows.filter((r: any) => r.answer && r.answer.kind === kind)
       const askbacks = ofKind('askback').map((r: any) => ({ id: r.id, nav: r.nav, text: r.answer.text }))
       const amended = ofKind('amend').map((r: any) => ({ id: r.id, nav: r.nav, text: r.answer.text }))
@@ -3503,6 +3560,9 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
       } else if (open.length) {
         hintParts.push(`还有 ${open.length} 题没答 / 跳过。`)
       }
+      if (truncated) {
+        hintParts.push(`本次只返回第 ${offset + 1}–${offset + returned} 题（共 ${total} 题）；用 offset=${nextCursor} 再读下一段，或 view=answers 一次读全答案。`)
+      }
       const hint = hintParts.join('')
       return { content: [{ type: 'text', text: JSON.stringify({
         ok: true,
@@ -3514,7 +3574,26 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
         voidedAt: g.voidedAt || '',
         locked: lock.exists,
         lockPath: lock.path,
-        questions: rows,
+        view,
+        total,
+        returned,
+        offset,
+        limit,
+        truncated,
+        nextCursor,
+        ...(view === 'answers'
+          ? {
+              answers: pageRows.map((r: any) => ({
+                id: r.id,
+                kind: r.answer ? r.answer.kind : '',
+                k: r.answer ? r.answer.k : '',
+                text: r.answer ? r.answer.text : '',
+                option: r.answer ? r.answer.option : '',
+                amended: !!(r.answer && r.answer.kind === 'amend'),
+                answered: !!r.answer,
+              })),
+            }
+          : { questions: pageRows }),
         askbacks,
         amended,
         open,

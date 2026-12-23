@@ -35,6 +35,8 @@ process.env.LOCALAPPDATA = path.join(TEST_ROOT, 'localappdata')   // ← 见文�
 // 否则 listSkillsForUi 会去读**真实** ~/.dsh/skills（已装的副本会让“未装时”断言假红，甚至写进真目录）。
 process.env.FC_DSH_HOME = path.join(TEST_ROOT, 'dshhome')
 fs.mkdirSync(process.env.FC_DSH_HOME, { recursive: true })
+// 2026-12-23：千问办公技能目标也关进沙盒（否则会读写用户真实 ~/.qwenworkcn/skills）
+process.env.FC_QWENWORK_HOME = path.join(TEST_ROOT, 'qwenwork')
 
 const DIST = path.resolve(__dirname, '../../desktop/dist/main')
 const REPO = path.resolve(__dirname, '../..')

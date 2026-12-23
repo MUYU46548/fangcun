@@ -20,6 +20,133 @@ const FIX_DEADLINE = (() => {
 const FIX_MMDD = FIX_DEADLINE.slice(5)
 
 /**
+ * 筹划夹具（2026-12-22）：一条已立项（有说明 + 一眼全 + 被否），一条还在聊。
+ * 真共用的形状见 desktop/src/shared/shapePlanning.ts；这里只是给界面断言 / 截图一个真形状。
+ */
+const SHAPE_DEMO_PROJECT = {
+  version: 1,
+  id: 'sh-20261222-demo',
+  title: '施工调度小工具',
+  idea: '做一个把施工进度一屏看清的本地小工具',
+  status: 'project',
+  createdAt: '2026-12-22T01:00:00.000Z',
+  updatedAt: '2026-12-22T01:55:00.000Z',
+  project: 'demo2',
+  sessionId: 'shape-demo-1',
+  rounds: [
+    {
+      id: 'q1', stage: 'shape',
+      question: '这个工具先给谁用、先解决哪一种“看不全”？',
+      options: [
+        { key: 'A', title: '项目经理：一屏看所有工的进度和卡点', summary: '进度、责任人、卡点摆在一张屏上', includes: '全局进度', excludes: '排班与成本', cost: '先做只读屏，不接写回', risk: '数据来源要先定', recommended: true, confidence: 'high' },
+        { key: 'B', title: '班组长：只盯自己今天的活', summary: '每人一张今天的清单', includes: '当天清单', excludes: '跨工对比', cost: '更小，但看不到全貌', risk: '像待办，不像调度', recommended: false, confidence: 'medium' },
+      ],
+      recommendation: '推荐 A：先把“看不全”解决掉；B 更像待办工具。', allowMore: true, allowSkip: true,
+      createdAt: '2026-12-22T01:08:00.000Z',
+      answer: { kind: 'pick', keys: ['A'], at: '2026-12-22T01:10:00.000Z' },
+    },
+    {
+      id: 'q2', stage: 'ui',
+      question: '界面先长成哪一种样子？',
+      options: [
+        { key: 'A', title: '左侧工程清单 + 右侧一屏时间线', summary: '左边选工程，右边看阶段和卡点', includes: '一屏时间线', excludes: '甘特图', cost: '一天能画完', risk: '工程多时左栏会挤', recommended: true, confidence: 'medium', sketchText: '┌ 工程 ┬──────── 时间线 ────────┐\n│ 一工 │ ●──●──○ 卡点 · 张工       │\n│ 二工 │ ●──○                     │\n└──────┴──────────────────────────┘' },
+        { key: 'B', title: '顶部一条流程，下面各工程卡片', summary: '按阶段分成几列，卡片在列里', includes: '阶段列', excludes: '时间线', cost: '更熟，但工程一多要横滚', risk: '看不到前后关系', recommended: false, confidence: 'low' },
+      ],
+      recommendation: '推荐 A：这张屏的主角是“进度前后关系”。', allowMore: true, allowSkip: true,
+      createdAt: '2026-12-22T01:20:00.000Z',
+      answer: { kind: 'pick', keys: ['A'], at: '2026-12-22T01:22:00.000Z' },
+    },
+    {
+      id: 'q3', stage: 'tech',
+      question: '先做在哪？',
+      options: [
+        { key: 'A', title: '先做成一份本地网页，双击就能开', summary: '不装依赖，不连服务器', includes: '本地文件', excludes: '多人协作', cost: '最省', risk: '以后要协作得改', recommended: true, confidence: 'high' },
+        { key: 'B', title: '先做成桌面应用', summary: '需要先建工程与打包', includes: '桌面壳', excludes: '在线协作', cost: '多一层打包', risk: '还没到那一步', recommended: false, confidence: 'medium' },
+      ],
+      recommendation: '推荐 A：先验证这张屏有没有人用，再谈壳。', allowMore: true, allowSkip: true,
+      createdAt: '2026-12-22T01:30:00.000Z',
+      answer: { kind: 'pick', keys: ['A'], at: '2026-12-22T01:32:00.000Z' },
+    },
+  ],
+  rejected: [
+    { key: 'B', title: '班组长：只盯自己今天的活', reason: '先不做多角色', roundId: 'q1', at: '2026-12-22T01:09:00.000Z' },
+    { key: 'B', title: '顶部一条流程，下面各工程卡片', reason: '看不到前后关系', roundId: 'q2', at: '2026-12-22T01:21:00.000Z' },
+    { key: 'B', title: '先做成桌面应用', reason: '还没到那一步', roundId: 'q3', at: '2026-12-22T01:31:00.000Z' },
+  ],
+  open: ['要不要支持导出 Excel？'],
+  doc: {
+    what: '一个一屏看清所有工程进度与卡点的本地小工具。用户最后拿到：一页说明、一张一眼全的表、一个能开工的按钮。',
+    problem: '现在进度散在表格和聊天里，问“到哪了”要来回翻。要的是看一眼就是它，不是大而全。',
+    usage: '打开本地网页 → 选工程 → 一屏看到每个工程的阶段、卡点和负责人。',
+    principles: '进度以人工确认的事实为准；卡点要能一眼看见；不替用户做排期决定。',
+    tech: '先做成一份本地网页，双击就能开；不装依赖、不连服务器。以后要协作再换壳。',
+    rules: '打开即看，不登录。进度更新由人点；系统只显示，不自动改状态。空数据就写“还没有工程”。',
+    acceptance: '机检：打开页面无报错，三个工程的数据都能显示。人检：给用户看一眼，能说出当前卡在哪。',
+  },
+  sheet: {
+    flow: '打开 → 选工程 → 一屏看进度与卡点 → 确认开工',
+    scope: [
+      { item: '进度屏', do: '一屏看所有工程的阶段与卡点', dont: '不做排班、成本核算', later: '多人协作', why: '先把“看不全”解决' },
+      { item: '工程清单', do: '一屏切换', dont: '不做权限', later: '筛选与排序', why: '工程还不多' },
+    ],
+    decisions: [
+      { question: '先给谁用？', chosen: '项目经理：一屏看所有工', rejected: '班组长只盯今天', why: '先解决“看不全”' },
+      { question: '界面先长成哪一种？', chosen: '左侧清单 + 一屏时间线', rejected: '顶部流程 + 工程卡片', why: '进度前后关系是主角' },
+      { question: '先做在哪？', chosen: '本地网页，双击就能开', rejected: '先做桌面应用', why: '先验证有没有人用' },
+    ],
+  },
+  sources: [
+    { text: '用户原话：做一个把施工进度一屏看清的本地小工具', kind: '用户原话' },
+    { text: '第 1 问选 A，否 B（先不做多角色）', kind: '用户选的' },
+  ],
+}
+
+const SHAPE_DEMO_TALKING = {
+  version: 1,
+  id: 'sh-20261222-demo2',
+  title: '给管理台加个导出',
+  idea: '给管理台加一个按项目导出进度的按钮',
+  status: 'talking',
+  createdAt: '2026-12-22T01:40:00.000Z',
+  updatedAt: '2026-12-22T01:42:00.000Z',
+  project: '',
+  sessionId: 'shape-demo-2',
+  rounds: [
+    {
+      id: 'q1', stage: 'shape',
+      question: '这个导出主要给谁用？',
+      options: [
+        { key: 'A', title: '给项目经理：按项目导出这一周的进度', summary: '导出后发给客户看', includes: '按周导出', excludes: '全部历史', cost: '最小', risk: '格式要先定', recommended: true, confidence: 'medium' },
+        { key: 'B', title: '给财务：导出成本和工时', summary: '用于对账', includes: '成本列', excludes: '进度', cost: '要接成本数据', risk: '像另一件事', recommended: false, confidence: 'low' },
+      ],
+      recommendation: '推荐 A：先服务于“发给客户看”。', allowMore: true, allowSkip: true,
+      createdAt: '2026-12-22T01:41:00.000Z',
+      answer: null,
+    },
+  ],
+  rejected: [],
+  open: [],
+  doc: null,
+  sheet: null,
+  sources: [],
+}
+
+const shapeCopy = (v) => JSON.parse(JSON.stringify(v))
+const shapeSummaryOf = (r) => ({
+  id: r.id,
+  title: r.title || '未命名筹划',
+  idea: r.idea || '',
+  status: r.status || 'draft',
+  project: r.project || '',
+  createdAt: r.createdAt || '',
+  updatedAt: r.updatedAt || '',
+  rounds: Array.isArray(r.rounds) ? r.rounds.length : 0,
+  open: Array.isArray(r.open) ? r.open.length : 0,
+  hasDoc: !!(r.doc && Object.values(r.doc).some((s) => String(s || '').trim())),
+  hasSheet: !!r.sheet,
+})
+
+/**
  * 假 preload 会被两种宿主加载：
  *   · 真 Electron（`renderer-main.cjs`）—— 有 `process.env`；
  *   · 无头浏览器（`e2e-renderer-web.cjs`，脚本直接在页面里跑）—— **没有 `process`**。
@@ -415,6 +542,8 @@ const store = {
       说明: '演示用项目——说明条转正断言靠这条（批次第 2 项）' },
     { id: 'demo2', name: '第二个项目' },
   ],
+  // 筹划（2026-12-22）：与主进程 task-data/筹划/<id>.json 同一形状。
+  shapes: [SHAPE_DEMO_PROJECT, SHAPE_DEMO_TALKING],
   // 架构图生成是否"挂住"（2026-11-05）：验生成中横幅用
   archHold: false,
   // 技能自动同步的留痕（2026-11-05）：默认"刚跑过、与当前版本一致"。
@@ -2887,6 +3016,10 @@ contextBridge.exposeInMainWorld('tegula', {
         evidence: 'C:/mock/home/.dsh/profiles/desktop/cordis.patch.yml', skillsDir: 'C:/mock/home/.dsh/skills',
         skillLinked: false, mcpLinked: true, linkDetail: '技能副本未装 · MCP 配置含 fangcun',
         howTo: '点“⚡ 装到 DSH”写进 ~/.dsh/skills/<名>/SKILL.md' },
+      { id: 'qwenwork', name: '千问办公', mode: 'installable', detected: true,
+        evidence: 'C:/mock/home/.qwenworkcn', skillsDir: 'C:/mock/home/.qwenworkcn/skills',
+        skillLinked: false, linkDetail: '技能副本未装',
+        howTo: '点“⚡ 装到千问办公”写进 ~/.qwenworkcn/skills/<名>/SKILL.md' },
       { id: 'workbuddy', name: 'WorkBuddy', mode: 'manual', detected: true,
         evidence: 'C:/Program Files/WorkBuddy/WorkBuddy.exe', openPath: 'C:/Program Files/WorkBuddy/WorkBuddy.exe',
         linkDetail: '（落点不可知）',
@@ -2903,13 +3036,13 @@ contextBridge.exposeInMainWorld('tegula', {
   // ── MCP 接入材料（2026-10-23 补）────────────────────────────────────
   // 此前**一组都没有**：`typeof t.mcpInfo !== 'function'` 恒为 true，于是 MCP 那一区
   // 在任何断言里都是空的（永远“检测中…”），组件拆坏了也没人知道。
-  // 现在按主进程真实形状给：两个入口（A 可用 / B 不可用）+ 两个目标（一个检测到、一个没有）。
+  // 现在按主进程真实形状给：两个入口（A 可用 / C 不可用 — 旧的 B 入口已从界面摘掉）+ 两个目标（一个检测到、一个没有）。
   mcpInfo: () => {
     rec('mcpInfo')
     return ok({
       entries: [
-        { id: 'A', label: 'MCP 客户端配置（A）', available: true, usage: '写进对方的 MCP servers 段', detail: '' },
-        { id: 'B', label: '整文件替换（B）', available: false, usage: '', detail: '需要对方没有既有配置才可用' },
+        { id: 'A', label: '入口 A · 方寸自带（读写全量 · 推荐）', available: true, usage: '读 + 写；方寸桌面版要开着', detail: '' },
+        { id: 'C', label: '入口 C · 本机 node（客户端不支持 env 时用）', available: false, usage: '', detail: '本机没找到 node.exe' },
       ],
       targets: [
         // 2026-11-06：多了 `linked`（配置文件里到底有没有 fangcun 条目）——
@@ -2926,6 +3059,8 @@ contextBridge.exposeInMainWorld('tegula', {
           configPath: 'C:/mock/cursor/mcp.json', linked: true,
           linkedDetail: 'C:/mock/cursor/mcp.json 里已有 fangcun 条目（第 7 行 "fangcun": {）',
           howTo: '复制配置段 → 粘贴保存' },
+        { id: 'qwenwork', name: '千问办公', detected: true, evidence: 'C:/mock/home/.qwenworkcn',
+          howTo: '点“🤖 让它自装”把指令贴给千问办公 —— 它用内置连接器管理加 fangcun（方寸不猜配置文件）' },
       ],
     })
   },
@@ -4234,6 +4369,91 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('requirementsSetQuestionStatus', [pid, id, status])
     return { ok: true }
   },
+  // 筹划（2026-12-22）：独立记录；与主进程 shapePlanning.ts 同一套返回形状。
+  shapeList: () => {
+    rec('shapeList')
+    const rows = (store.shapes || []).slice().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    return { ok: true, records: rows.map(shapeSummaryOf), dir: 'E:/demo/task-data/筹划' }
+  },
+  shapeRead: (id) => {
+    const rid = String(id || '')
+    rec('shapeRead', [rid])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    return {
+      ok: true,
+      exists: !!row,
+      record: row ? shapeCopy(row) : undefined,
+      path: 'E:/demo/task-data/筹划/' + rid + '.json',
+      relPath: 'task-data/筹划/' + rid + '.json',
+    }
+  },
+  shapeStart: (input) => {
+    const idea = String((input && input.idea) || '').trim()
+    rec('shapeStart', [input])
+    if (!idea) return { ok: false, error: '先说一句你想做成什么样' }
+    const at = new Date().toISOString()
+    const id = 'sh-mock-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
+    const title = String((input && input.title) || idea).trim()
+    const row = {
+      version: 1, id, title, idea, status: 'draft', createdAt: at, updatedAt: at,
+      project: '', sessionId: '', rounds: [], rejected: [], open: [], doc: null, sheet: null, sources: [],
+    }
+    if (!Array.isArray(store.shapes)) store.shapes = []
+    store.shapes.unshift(row)
+    return { ok: true, record: shapeCopy(row), relPath: 'task-data/筹划/' + id + '.json' }
+  },
+  shapeSign: (id) => {
+    const rid = String(id || '')
+    rec('shapeSign', [rid])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划（可能被删了）' }
+    if (row.status === 'draft' || row.status === 'talking') return { ok: false, error: '这间筹划还没出稿 —— 先在 DSH 里把话问完说过“行了”，再来签收' }
+    if (!row.doc || !row.sheet) return { ok: false, error: '还没有可签收的说明和一眼全的表' }
+    if (row.status === 'ready') row.status = 'signed'
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, status: row.status, record: shapeCopy(row) }
+  },
+  shapeLinkProject: (id, projectId) => {
+    const rid = String(id || '')
+    const pid = String(projectId || '')
+    rec('shapeLinkProject', [rid, pid])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划' }
+    if (row.status === 'draft' || row.status === 'talking' || row.status === 'ready') return { ok: false, error: '先签收这份筹划，再挂到项目' }
+    row.project = pid
+    if (row.status === 'signed' || row.status === 'project') row.status = 'project'
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, record: shapeCopy(row) }
+  },
+  shapeMarkTalking: (id, sessionId) => {
+    const rid = String(id || '')
+    rec('shapeMarkTalking', [rid, sessionId])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划' }
+    if (sessionId) row.sessionId = String(sessionId)
+    if (row.status === 'draft') row.status = 'talking'
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, record: shapeCopy(row) }
+  },
+  shapeMarkDispatched: (id, sessionId) => {
+    const rid = String(id || '')
+    rec('shapeMarkDispatched', [rid, sessionId])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划' }
+    if (row.status === 'draft' || row.status === 'talking' || row.status === 'ready') return { ok: false, error: '先签收这份筹划，再派出去开工' }
+    if (sessionId) row.sessionId = String(sessionId)
+    row.status = 'dispatched'
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, record: shapeCopy(row) }
+  },
+  shapeExport: (id) => {
+    const rid = String(id || '')
+    rec('shapeExport', [rid])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划' }
+    if (!row.doc || !row.sheet) return { ok: false, error: '还没出稿，没有可导出的说明' }
+    return { ok: true, path: 'E:/demo/task-data/筹划/' + rid + '.md', relPath: 'task-data/筹划/' + rid + '.md' }
+  },
   resourceCalendarCreate: (project) => {
     const pid = String(project || '')
     rec('resourceCalendarCreate', [pid])
@@ -4752,6 +4972,9 @@ contextBridge.exposeInMainWorld('__fcTest', {
   calCellCap: () => (typeof globalThis.__fcCalCellCap === 'number' ? globalThis.__fcCalCellCap : 2),
   calls: () => JSON.parse(JSON.stringify(store.calls)),
   callCount: (name) => store.calls.filter(c => c.name === name).length,
+  /** 筹划夹具（2026-12-22）：清空 / 注入 / 读回；验空态、状态流与签收用 */
+  setShapes: (list) => { store.shapes = Array.isArray(list) ? shapeCopy(list) : []; rec('setShapes'); return store.shapes.length },
+  shapes: () => shapeCopy(store.shapes || []),
   /** 派单四项的假桩真身（调试"界面显示的是不是回读值"用） */
   dispatchSettings: () => ({ ...store.dispatchSettings }),
   // 作战计划夹具复位（2026-11-03）：裁决会改 PLAN_DOCS，后面的每日推进面断言要靠它

@@ -145,3 +145,76 @@ export function probeClaudeCode(opts?: { skipCli?: boolean }): ClaudeCodeProbe {
 export function dshHome(): string {
   return process.env.FC_DSH_HOME || path.join(os.homedir(), '.dsh')
 }
+
+/**
+ * 千问办公（QwenWorkCN）的数据/配置根 —— 默认 `~/.qwenworkcn`。
+ * `FC_QWENWORK_HOME` 是**测试专用**的重定向（与 FC_DSH_HOME 同一套约定）：
+ * e2e 要真跑“装到千问办公”这条写路径，不重定向就会写进用户真实目录。
+ */
+export function qwenworkHome(): string {
+  return process.env.FC_QWENWORK_HOME || path.join(os.homedir(), '.qwenworkcn')
+}
+
+export interface ExternalAppProbe {
+  detected: boolean
+  /** 检测依据（命中的可执行文件，或查过哪些环境根）—— 界面上显示，便于核对 */
+  evidence: string
+  exe?: string
+  dir?: string
+}
+
+/**
+ * 按**环境给出的安装根**找外部应用（不写死任何用户目录）。
+ *
+ * 找不到不代表“没装”：用户可以把软件装在任意盘/任意目录，甚至在 PATH 里。
+ * 这里只用可移植的探测（ProgramFiles / ProgramFiles(x86) / LOCALAPPDATA\Programs /
+ * LOCALAPPDATA / APPDATA / PATH），找不到就如实说“未在这些位置找到”，不编路径。
+ */
+export function probeExternalApp(folderNames: string[], exeNames: string[]): ExternalAppProbe {
+  const roots: string[] = []
+  const push = (p?: string) => {
+    const v = String(p || '').trim()
+    if (v && !roots.some((x) => x.toLowerCase() === v.toLowerCase())) roots.push(v)
+  }
+  push(process.env.ProgramFiles)
+  push(process.env['ProgramFiles(x86)'])
+  const localAppData = String(process.env.LOCALAPPDATA || '').trim()
+  if (localAppData) { push(path.join(localAppData, 'Programs')); push(localAppData) }
+  push(process.env.APPDATA)
+  for (const p of String(process.env.PATH || '').split(path.delimiter)) push(p)
+
+  const checked: string[] = []
+  for (const root of roots) {
+    for (const folder of folderNames) {
+      const dir = path.join(root, folder)
+      checked.push(dir)
+      for (const exe of exeNames) {
+        const p = path.join(dir, exe)
+        if (isFile(p)) return { detected: true, evidence: p, exe: p, dir }
+      }
+    }
+  }
+  for (const root of roots) {
+    for (const exe of exeNames) {
+      const p = path.join(root, exe)
+      if (isFile(p)) return { detected: true, evidence: p, exe: p, dir: root }
+    }
+  }
+  const shown = checked.slice(0, 4).join('、')
+  return {
+    detected: false,
+    evidence: `未在安装目录 / PATH 里找到（查过 ${shown}${checked.length > 4 ? ' 等' : ''}）—— 不是“一定没装”`,
+  }
+}
+
+/** WorkBuddy：打包应用，配置/技能落点不可知；只探测本体在哪 */
+export function probeWorkBuddy(): ExternalAppProbe {
+  return probeExternalApp(['WorkBuddy'], ['WorkBuddy.exe'])
+}
+
+/** 千问办公（QwenWorkCN）：数据根在就先算检测到；否则按安装根找本体 */
+export function probeQwenWork(): ExternalAppProbe {
+  const homeDir = qwenworkHome()
+  if (isDir(homeDir)) return { detected: true, evidence: homeDir, dir: homeDir }
+  return probeExternalApp(['QwenWorkCN'], ['QwenWorkCN.exe', 'Launcher.exe'])
+}

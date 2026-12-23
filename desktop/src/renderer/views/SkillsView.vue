@@ -38,7 +38,7 @@
           <Button variant="primary" size="tool" @click="importSkillViaPicker('file')" title="选一个 .zip 或 .md 技能包导入">📥 导入技能…</Button>
           <Button variant="outline" size="tool" @click="importSkillViaPicker('folder')" title="选一个技能文件夹（内有 SKILL.md）导入">📁 导入文件夹…</Button>
           <Button variant="outline" size="tool" @click="installAllDetected()"
-            title="把随包分发的技能复制到本机检测到的 agent（DSH / Hermes）并逐个复核">⚡ 装到本机 agent</Button>
+        title="把随包分发的技能复制到本机检测到的 agent（DSH / Hermes / 千问办公）并逐个复核">⚡ 装到本机 agent</Button>
           <Button variant="outline" size="tool" @click="openSkillsDir('resources')" title="打开随包分发的技能目录">📂 技能目录</Button>
           <Button variant="outline" size="tool" @click="loadSkills()">刷新</Button>
         </div>
@@ -112,7 +112,7 @@
       <details class="sk-note">
         <summary>技能是怎么随方寸一起更新的？</summary>
         <div class="sk-note-body">
-          技能随方寸版本分发：<strong>升级方寸后启动会自动把新版同步到本机已检测到的 agent（DSH / Hermes 等）</strong>
+        技能随方寸版本分发：<strong>升级方寸后启动会自动把新版同步到本机已检测到的 agent（DSH / Hermes / 千问办公 等）</strong>
           （装着的版本和方寸自带的不一样就重装）；只能手动导入的 agent，用卡片上的“真源指纹”
           对照你拖进去的那份是不是同一版。
         </div>
@@ -193,7 +193,7 @@
         <section class="sk-sec">
           <div class="sk-sec-h">
             <h4>装到本机 agent</h4>
-            <span class="sk-sec-sub">只列本机实际检测到的；DSH / Hermes 可直装，其余只给文件 —— 别人的目录不猜、不写</span>
+        <span class="sk-sec-sub">只列本机实际检测到的；DSH / Hermes / 千问办公 可直装，其余只给文件 —— 别人的目录不猜、不写</span>
           </div>
           <!-- 三态而不是两态（2026-10-23）：原来只有“有数据 / 检测中…”两种，于是**通道不存在**时
                会永远停在“检测中…”—— 那不是检测中，是根本读不到（界面说假话）。
@@ -432,7 +432,7 @@ async function verifySkillsNow(): Promise<void> {
   try {
     await Promise.all([loadSkillSync(), loadSkills()])
     const rows = skillsLive.value.filter(t => t.present)
-    if (!rows.length) { props.toast('没有检测到可核验的 agent（DSH / Hermes 都不在本机）', 'info'); return }
+    if (!rows.length) { props.toast('没有检测到可核验的 agent（DSH / Hermes / 千问办公 都不在本机）', 'info'); return }
     const total = rows.reduce((n, t) => n + t.checks.length, 0)
     const ok = rows.reduce((n, t) => n + t.checks.filter(c => c.match).length, 0)
     if (ok === total && total > 0) props.toast(`核验完成：${ok}/${total} 个技能副本与真源逐字节一致（两边 md5 已列在下方凭据里）`, 'success')
@@ -572,7 +572,7 @@ async function installAllDetected(): Promise<void> {
   const t: any = window.tegula
   if (typeof t.skillsInstallTo !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
   const rows = detectedAgents.value.filter(a => a.mode === 'installable')
-  if (!rows.length) { props.toast('本机没有可直装的 agent（DSH / Hermes 都没检测到）', 'info'); return }
+    if (!rows.length) { props.toast('本机没有可直装的 agent（DSH / Hermes / 千问办公 都没检测到）', 'info'); return }
   let installed = 0
   const failed: string[] = []
   for (const a of rows) {
@@ -668,7 +668,7 @@ async function removeImportedSkill(im: { name: string; dir: string }): Promise<v
  *
  * 事实（本机查过）：本机只有 ~/.hermes/skills 与 ~/.config/opencode，没有 .claude/.codex/.cursor；
  * WorkBuddy 是打包过的 Electron 应用，技能目录不在 %APPDATA%\WorkBuddy（空的）——**我们不能猜、不能瞎写**。
- * 所以：能直装的只有 Hermes / DSH；其余的给“显示 SKILL.md + 打开对方”，用户拖一下即可。
+ * 所以：能直装的是 Hermes / DSH / 千问办公；其余的给“显示 SKILL.md + 打开对方”，用户拖一下即可。
  */
 interface AgentTargetUi {
   id: string; name: string; mode: 'installable' | 'manual'

@@ -1,0 +1,486 @@
+/**
+ * 方寸“筹划”记录读写（2026-12-22）。
+ *
+ * 只读 / 只写 `task-data/筹划/` 下的独立 JSON，不碰任务卡、问卷、决定、立项契约。
+ * DSH 插件的筹划对话也写同一份记录（回合 / 选项 / 被否 / 出稿），所以这里读的时候
+ * 一律 normalize，缺字段就补空，不把“插件写了半句”读成“没有这份筹划”。
+ */
+import * as fs from 'fs'
+import * as path from 'path'
+import { atomicWrite, getTaskDir } from './index'
+import {
+  SHAPE_DOC_SECTIONS,
+  SHAPE_VERSION,
+  isShapeStatus,
+  type ShapeAnswer,
+  type ShapeDecisionRow,
+  type ShapeDoc,
+  type ShapeOption,
+  type ShapeRecord,
+  type ShapeRejected,
+  type ShapeRound,
+  type ShapeScopeRow,
+  type ShapeSheet,
+  type ShapeSource,
+  type ShapeStatus,
+  type ShapeSummary,
+} from '../../shared/shapePlanning'
+
+const ID_RE = /^[A-Za-z0-9._-]+$/
+
+export function shapeDir(): string {
+  return path.join(getTaskDir(), '筹划')
+}
+
+export function shapeFile(id: string): string {
+  return path.join(shapeDir(), `${String(id || '').trim()}.json`)
+}
+
+export function shapeRelPath(id: string): string {
+  return `task-data/筹划/${String(id || '').trim()}.json`
+}
+
+function validId(id: string): boolean {
+  return !!id && ID_RE.test(id) && id.length <= 96
+}
+
+function nowIso(): string {
+  return new Date().toISOString()
+}
+
+function asString(v: unknown): string {
+  return typeof v === 'string' ? v : (v === undefined || v === null ? '' : String(v))
+}
+
+function asStringArray(v: unknown): string[] {
+  if (!Array.isArray(v)) return []
+  return v.map((x) => asString(x).trim()).filter(Boolean)
+}
+
+function normalizeOption(raw: any): ShapeOption | null {
+  if (!raw || typeof raw !== 'object') return null
+  const key = asString(raw.key).trim()
+  const title = asString(raw.title).trim()
+  if (!key || !title) return null
+  return {
+    key,
+    title,
+    summary: asString(raw.summary),
+    includes: asString(raw.includes),
+    excludes: asString(raw.excludes),
+    cost: asString(raw.cost),
+    risk: asString(raw.risk),
+    sketchText: asString(raw.sketchText),
+    recommended: raw.recommended === true,
+    confidence: asString(raw.confidence),
+  }
+}
+
+function normalizeAnswer(raw: any): ShapeAnswer | null {
+  if (!raw || typeof raw !== 'object') return null
+  const kind = asString(raw.kind).trim()
+  if (!kind) return null
+  const reasonsRaw = raw.reasons && typeof raw.reasons === 'object' && !Array.isArray(raw.reasons)
+    ? raw.reasons : {}
+  const reasons: Record<string, string> = {}
+  for (const [k, v] of Object.entries(reasonsRaw)) {
+    const s = asString(v).trim()
+    if (s) reasons[String(k)] = s
+  }
+  return {
+    kind: kind as ShapeAnswer['kind'],
+    keys: asStringArray(raw.keys),
+    text: asString(raw.text),
+    reason: asString(raw.reason),
+    ...(Object.keys(reasons).length ? { reasons } : {}),
+    at: asString(raw.at),
+  }
+}
+
+function normalizeRound(raw: any, index: number): ShapeRound | null {
+  if (!raw || typeof raw !== 'object') return null
+  const question = asString(raw.question).trim()
+  if (!question) return null
+  const options = (Array.isArray(raw.options) ? raw.options : [])
+    .map(normalizeOption).filter((x): x is ShapeOption => !!x)
+  return {
+    id: asString(raw.id).trim() || `q${index + 1}`,
+    stage: asString(raw.stage),
+    question,
+    options,
+    recommendation: asString(raw.recommendation),
+    allowMore: raw.allowMore !== false,
+    allowSkip: raw.allowSkip !== false,
+    createdAt: asString(raw.createdAt),
+    answer: normalizeAnswer(raw.answer),
+  }
+}
+
+function normalizeRejected(raw: any): ShapeRejected | null {
+  if (!raw || typeof raw !== 'object') return null
+  const key = asString(raw.key).trim()
+  if (!key) return null
+  return {
+    key,
+    title: asString(raw.title),
+    reason: asString(raw.reason),
+    roundId: asString(raw.roundId),
+    at: asString(raw.at),
+  }
+}
+
+function normalizeDoc(raw: any): ShapeDoc | null {
+  if (!raw || typeof raw !== 'object') return null
+  const doc: ShapeDoc = {
+    what: asString(raw.what),
+    problem: asString(raw.problem),
+    usage: asString(raw.usage),
+    principles: asString(raw.principles),
+    tech: asString(raw.tech),
+    rules: asString(raw.rules),
+    acceptance: asString(raw.acceptance),
+  }
+  return Object.values(doc).some((s) => s.trim()) ? doc : null
+}
+
+function normalizeScopeRow(raw: any): ShapeScopeRow | null {
+  if (!raw || typeof raw !== 'object') return null
+  const item = asString(raw.item).trim()
+  if (!item) return null
+  return {
+    item,
+    do: asString(raw.do),
+    dont: asString(raw.dont),
+    later: asString(raw.later),
+    why: asString(raw.why),
+  }
+}
+
+function normalizeDecisionRow(raw: any): ShapeDecisionRow | null {
+  if (!raw || typeof raw !== 'object') return null
+  const question = asString(raw.question).trim()
+  if (!question) return null
+  return {
+    question,
+    chosen: asString(raw.chosen),
+    rejected: asString(raw.rejected),
+    why: asString(raw.why),
+  }
+}
+
+function normalizeSheet(raw: any): ShapeSheet | null {
+  if (!raw || typeof raw !== 'object') return null
+  const scope = (Array.isArray(raw.scope) ? raw.scope : [])
+    .map(normalizeScopeRow).filter((x): x is ShapeScopeRow => !!x)
+  const decisions = (Array.isArray(raw.decisions) ? raw.decisions : [])
+    .map(normalizeDecisionRow).filter((x): x is ShapeDecisionRow => !!x)
+  const flow = asString(raw.flow)
+  if (!flow.trim() && !scope.length && !decisions.length) return null
+  return { flow, scope, decisions }
+}
+
+function normalizeSource(raw: any): ShapeSource | null {
+  if (!raw || typeof raw !== 'object') return null
+  const text = asString(raw.text).trim()
+  if (!text) return null
+  return { text, kind: asString(raw.kind) }
+}
+
+export function normalizeShapeRecord(raw: any, fallbackId = ''): ShapeRecord {
+  const id = asString(raw && raw.id).trim() || fallbackId
+  const statusRaw = raw && raw.status
+  const status: ShapeStatus = isShapeStatus(statusRaw) ? statusRaw : 'draft'
+  const rounds = (Array.isArray(raw && raw.rounds) ? raw.rounds : [])
+    .map((r: any, i: number) => normalizeRound(r, i)).filter((x: ShapeRound | null): x is ShapeRound => !!x)
+  const rejected = (Array.isArray(raw && raw.rejected) ? raw.rejected : [])
+    .map(normalizeRejected).filter((x: ShapeRejected | null): x is ShapeRejected => !!x)
+  const sources = (Array.isArray(raw && raw.sources) ? raw.sources : [])
+    .map(normalizeSource).filter((x: ShapeSource | null): x is ShapeSource => !!x)
+  const created = asString(raw && raw.createdAt) || nowIso()
+  return {
+    version: Number(raw && raw.version) || SHAPE_VERSION,
+    id,
+    title: asString(raw && raw.title).trim() || '未命名筹划',
+    idea: asString(raw && raw.idea).trim(),
+    status,
+    createdAt: created,
+    updatedAt: asString(raw && raw.updatedAt) || created,
+    project: asString(raw && raw.project).trim(),
+    sessionId: asString(raw && raw.sessionId).trim(),
+    rounds,
+    rejected,
+    open: asStringArray(raw && raw.open),
+    doc: normalizeDoc(raw && raw.doc),
+    sheet: normalizeSheet(raw && raw.sheet),
+    ...(sources.length ? { sources } : {}),
+  }
+}
+
+function readShapeFileById(id: string): { ok: boolean; exists: boolean; record?: ShapeRecord; error?: string; path: string; relPath: string } {
+  const file = shapeFile(id)
+  const relPath = shapeRelPath(id)
+  if (!validId(id)) return { ok: false, exists: false, error: '筹划 ID 不合法', path: file, relPath }
+  try {
+    if (!fs.existsSync(file)) return { ok: true, exists: false, path: file, relPath }
+    const raw = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    if (!raw || typeof raw !== 'object') {
+      return { ok: false, exists: true, error: '筹划文件不是对象，读不到这条记录', path: file, relPath }
+    }
+    return { ok: true, exists: true, record: normalizeShapeRecord(raw, id), path: file, relPath }
+  } catch (e: any) {
+    return {
+      ok: false,
+      exists: true,
+      error: '读筹划记录失败：' + String((e && e.message) || e),
+      path: file,
+      relPath,
+    }
+  }
+}
+
+export function readShapeRecord(idRaw: string): {
+  ok: boolean
+  exists: boolean
+  record?: ShapeRecord
+  error?: string
+  path: string
+  relPath: string
+} {
+  const id = asString(idRaw).trim()
+  return readShapeFileById(id)
+}
+
+function writeShapeRecord(rec: ShapeRecord): { ok: boolean; error?: string; path?: string; relPath?: string } {
+  try {
+    if (!validId(rec.id)) return { ok: false, error: '筹划 ID 不合法' }
+    fs.mkdirSync(shapeDir(), { recursive: true })
+    const file = shapeFile(rec.id)
+    atomicWrite(file, JSON.stringify(rec, null, 2) + '\n')
+    return { ok: true, path: file, relPath: shapeRelPath(rec.id) }
+  } catch (e: any) {
+    return { ok: false, error: '写筹划记录失败：' + String((e && e.message) || e) }
+  }
+}
+
+function summaryOf(rec: ShapeRecord): ShapeSummary {
+  return {
+    id: rec.id,
+    title: rec.title,
+    idea: rec.idea,
+    status: rec.status,
+    project: rec.project || '',
+    createdAt: rec.createdAt,
+    updatedAt: rec.updatedAt,
+    rounds: rec.rounds.length,
+    open: rec.open.length,
+    hasDoc: !!(rec.doc && Object.values(rec.doc).some((s) => s.trim())),
+    hasSheet: !!rec.sheet,
+  }
+}
+
+export function listShapeRecords(): { ok: boolean; records: ShapeSummary[]; error?: string; dir: string } {
+  const dir = shapeDir()
+  try {
+    if (!fs.existsSync(dir)) return { ok: true, records: [], dir }
+    const out: ShapeSummary[] = []
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith('.json')) continue
+      const id = name.slice(0, -5)
+      if (!validId(id)) continue
+      const r = readShapeFileById(id)
+      if (r.ok && r.exists && r.record) out.push(summaryOf(r.record))
+    }
+    out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    return { ok: true, records: out, dir }
+  } catch (e: any) {
+    return { ok: false, records: [], error: '列筹划记录失败：' + String((e && e.message) || e), dir }
+  }
+}
+
+export function newShapeId(): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  const day = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
+  for (let i = 0; i < 12; i += 1) {
+    const rand = Math.random().toString(36).slice(2, 8)
+    const id = `sh-${day}-${rand}`
+    if (!fs.existsSync(shapeFile(id))) return id
+  }
+  return `sh-${day}-${Date.now().toString(36)}`
+}
+
+export function createShapeRecord(input: { idea?: string; title?: string }): {
+  ok: boolean
+  record?: ShapeRecord
+  error?: string
+  relPath?: string
+} {
+  const idea = asString(input && input.idea).replace(/\r\n?/g, '\n').trim()
+  if (!idea) return { ok: false, error: '先说一句你想做成什么样' }
+  if (idea.length > 4000) return { ok: false, error: '第一句太长了（超过 4000 字）；先留一句就行，细节在会话里问' }
+  const id = newShapeId()
+  const first = idea.replace(/\s+/g, ' ').trim()
+  const title = asString(input && input.title).trim() || (first.length > 36 ? first.slice(0, 36) + '…' : first)
+  const at = nowIso()
+  const rec: ShapeRecord = normalizeShapeRecord({
+    version: SHAPE_VERSION,
+    id,
+    title,
+    idea,
+    status: 'draft',
+    createdAt: at,
+    updatedAt: at,
+    rounds: [],
+    rejected: [],
+    open: [],
+    doc: null,
+    sheet: null,
+  }, id)
+  const w = writeShapeRecord(rec)
+  if (!w.ok) return { ok: false, error: w.error }
+  return { ok: true, record: rec, relPath: shapeRelPath(id) }
+}
+
+export function signShapeRecord(idRaw: string): { ok: boolean; status?: ShapeStatus; error?: string; record?: ShapeRecord } {
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划（可能被删了）' }
+  const rec = r.record
+  if (rec.status === 'draft' || rec.status === 'talking') {
+    return { ok: false, error: '这间筹划还没出稿 —— 先在 DSH 里把话问完说过“行了”，再来签收' }
+  }
+  if (!rec.doc || !Object.values(rec.doc).some((s) => s.trim()) || !rec.sheet) {
+    return { ok: false, error: '还没有可签收的说明和一眼全的表' }
+  }
+  if (rec.status === 'ready') {
+    rec.status = 'signed'
+    rec.updatedAt = nowIso()
+    const w = writeShapeRecord(rec)
+    if (!w.ok) return { ok: false, error: w.error }
+  }
+  return { ok: true, status: rec.status, record: rec }
+}
+
+export function linkShapeProject(idRaw: string, projectRaw: string): { ok: boolean; error?: string; record?: ShapeRecord } {
+  const project = asString(projectRaw).trim()
+  if (!project) return { ok: false, error: '缺项目 id' }
+  if (!/^[A-Za-z0-9._-]+$/.test(project)) return { ok: false, error: '项目 id 不合法' }
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
+  const rec = r.record
+  if (rec.status === 'draft' || rec.status === 'talking' || rec.status === 'ready') {
+    return { ok: false, error: '先签收这份筹划，再挂到项目' }
+  }
+  rec.project = project
+  if (rec.status === 'signed' || rec.status === 'project') rec.status = 'project'
+  rec.updatedAt = nowIso()
+  const w = writeShapeRecord(rec)
+  if (!w.ok) return { ok: false, error: w.error }
+  return { ok: true, record: rec }
+}
+
+export function markShapeDispatched(idRaw: string, sessionIdRaw?: string): { ok: boolean; error?: string; record?: ShapeRecord } {
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
+  const rec = r.record
+  if (rec.status === 'draft' || rec.status === 'talking' || rec.status === 'ready') {
+    return { ok: false, error: '先签收这份筹划，再派出去开工' }
+  }
+  if (sessionIdRaw) rec.sessionId = asString(sessionIdRaw).trim()
+  rec.status = 'dispatched'
+  rec.updatedAt = nowIso()
+  const w = writeShapeRecord(rec)
+  if (!w.ok) return { ok: false, error: w.error }
+  return { ok: true, record: rec }
+}
+
+/** 筹划会话已发起（派单文件已写入 / 插件已接手）；失败时留在 draft，允许重试。 */
+export function markShapeTalking(idRaw: string, sessionIdRaw?: string): { ok: boolean; error?: string; record?: ShapeRecord } {
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
+  const rec = r.record
+  if (sessionIdRaw) rec.sessionId = asString(sessionIdRaw).trim()
+  if (rec.status === 'draft') rec.status = 'talking'
+  rec.updatedAt = nowIso()
+  const w = writeShapeRecord(rec)
+  if (!w.ok) return { ok: false, error: w.error }
+  return { ok: true, record: rec }
+}
+
+function mdCell(v: unknown): string {
+  return asString(v).replace(/\r\n?/g, '\n').replace(/\|/g, '\\|').replace(/\n/g, '<br>').trim()
+}
+
+function mdBlock(v: unknown): string {
+  return asString(v).replace(/\r\n?/g, '\n').trim()
+}
+
+export function renderShapeMarkdown(rec: ShapeRecord): string {
+  const lines: string[] = []
+  lines.push(`# 筹划说明 · ${rec.title}`, '')
+  lines.push(`> 状态：${rec.status} · 记于 ${rec.createdAt}`)
+  if (rec.project) lines.push(`> 项目：${rec.project}`)
+  lines.push('')
+  lines.push('## 用户最初的一句话', '', rec.idea || '（未写）', '')
+  if (rec.doc) {
+    for (const s of SHAPE_DOC_SECTIONS) {
+      lines.push(`## ${s.title}`, '', mdBlock(rec.doc[s.key]) || '（未写）', '')
+    }
+  } else {
+    lines.push('## 说明', '', '（还没出稿）', '')
+  }
+  lines.push('## 还没定的', '')
+  if (rec.open.length) lines.push(...rec.open.map((x) => `- ${mdBlock(x)}`))
+  else lines.push('（没有未定项）')
+  lines.push('')
+  if (rec.sheet) {
+    lines.push('## 一眼全', '')
+    if (rec.sheet.flow) lines.push('**主流程**', '', mdBlock(rec.sheet.flow), '')
+    if (rec.sheet.scope.length) {
+      lines.push('| 项 | 做 | 不做 | 留后 | 为什么 |', '|---|---|---|---|---|')
+      for (const x of rec.sheet.scope) {
+        lines.push(`| ${mdCell(x.item)} | ${mdCell(x.do)} | ${mdCell(x.dont)} | ${mdCell(x.later)} | ${mdCell(x.why)} |`)
+      }
+      lines.push('')
+    }
+    if (rec.sheet.decisions.length) {
+      lines.push('| 问题 | 选了什么 | 否了什么 | 为什么 |', '|---|---|---|---|')
+      for (const x of rec.sheet.decisions) {
+        lines.push(`| ${mdCell(x.question)} | ${mdCell(x.chosen)} | ${mdCell(x.rejected)} | ${mdCell(x.why)} |`)
+      }
+      lines.push('')
+    }
+  }
+  if (rec.rejected.length) {
+    lines.push('## 被否掉的选项（不再重复摆）', '')
+    for (const x of rec.rejected) {
+      lines.push(`- ${x.roundId ? `[${x.roundId}] ` : ''}${x.title || x.key}${x.reason ? ` —— ${x.reason}` : ''}`)
+    }
+    lines.push('')
+  }
+  if (rec.sources && rec.sources.length) {
+    lines.push('## 来源', '')
+    for (const x of rec.sources) lines.push(`- ${x.text}${x.kind ? `（${x.kind}）` : ''}`)
+    lines.push('')
+  }
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
+}
+
+/** 把当前记录渲染成一份可以打开 / 复印的 Markdown（从 JSON 生成，不是第二真相源）。 */
+export function exportShapeMarkdown(idRaw: string): { ok: boolean; error?: string; path?: string; relPath?: string } {
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
+  if (!r.record.doc || !r.record.sheet) return { ok: false, error: '还没出稿，没有可导出的说明' }
+  try {
+    fs.mkdirSync(shapeDir(), { recursive: true })
+    const file = path.join(shapeDir(), `${r.record.id}.md`)
+    atomicWrite(file, renderShapeMarkdown(r.record))
+    return { ok: true, path: file, relPath: `task-data/筹划/${r.record.id}.md` }
+  } catch (e: any) {
+    return { ok: false, error: '导出说明失败：' + String((e && e.message) || e) }
+  }
+}

@@ -135,7 +135,7 @@
       <div class="dps-items">
         <div v-for="p in pendingList" :key="p.file" class="dps-item" :data-dispatch-pending-item="p.file">
           <span class="dps-item-main" :title="p.file">
-            <b>{{ p.project || '未归属项目' }}</b>
+            <b>{{ projectLabel(p.project) || '未归属项目' }}</b>
             <span class="dps-item-meta"> · {{ pendingKindLabel(p.kind) }} · {{ pendingRowWait(p) }}</span>
           </span>
           <template v-if="pendingCancelAsk === p.file">
@@ -406,6 +406,7 @@ import { computed, onMounted, ref, toRef } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { formatDate, formatDateTime } from '../../shared/time'
 import { localPriority } from '../../shared/priority'
+import { projectLabel } from '../composables/useProjectNames'
 
 /**
  * 唯一 prop：日志控制器（父组件用 `reactive()` 包过的那一坨）。

@@ -8,9 +8,10 @@
  *   ③ 配置段禁写死 E:/CODE/... —— 全部从 __dirname / homedir 动态解析；
  *      打包版入口尚未随包分发（见卡 002 断点），解析不到就如实报 unavailable，不装可用。
  *
- * 两个入口（与 skills/fangcun-bridge/SKILL.md 同口径）：
- *   A · node dist/cli/tegula-mcp.js —— named pipe 桥，读写全量，依赖桌面版运行
- *   B · python tegula.py mcp        —— 14 只读工具，方寸没开也能读，不占 TCP 端口
+ * 界面给两个入口（与 skills/fangcun-bridge/SKILL.md 同口径）：
+ *   A · 方寸自带 exe 的 node 模式跑桥脚本 —— 读写全量，依赖桌面版运行（推荐）
+ *   C · 本机 node 跑同一个桥脚本 —— 读写全量，客户端不支持配置 env 时用
+ * （旧的 B 入口 Python stdio 只读/开发态才有，已从界面摘掉；`python tegula.py mcp` 仍保留给 CLI 自用）
  * 两者均实测 cwd 无关（桥的 pipe 路径写死；python 入口按文件位置解析数据根），
  * 所以配置段一律不带 cwd —— 少一个会漂移的路径。
  */
@@ -19,7 +20,7 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { app } from 'electron'
-import { cliRuns, fangcunConfigHit, dshHome, probeClaudeCode } from './probe'
+import { cliRuns, fangcunConfigHit, dshHome, probeClaudeCode, probeWorkBuddy, probeQwenWork, qwenworkHome } from './probe'
 
 export type McpEntryId = 'A' | 'B' | 'C'
 
@@ -125,10 +126,11 @@ function bridgeScriptPath(): string {
  */
 function findNodeExe(): string | undefined {
   if (/^node(\.exe)?$/i.test(path.basename(process.execPath))) return process.execPath
+  // 不写死 Program Files 的字面路径：只从环境给的安装根拼（没有那个变量就跳过）。
+  const programRoots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)
   const cands = [
     path.join(process.env.LOCALAPPDATA || '', 'hermes', 'node', 'node.exe'),
-    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'node.exe'),
-    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'nodejs', 'node.exe'),
+    ...programRoots.map((r) => path.join(String(r), 'nodejs', 'node.exe')),
     path.join(process.env.LOCALAPPDATA || '', 'Programs', 'nodejs', 'node.exe'),
     path.join(process.env.APPDATA || '', 'nvm', 'current', 'node.exe'),
     path.join(process.env.NVM_SYMLINK || '', 'node.exe'),
@@ -152,13 +154,13 @@ export function listMcpEntries(): McpEntry[] {
   //   直接带走主进程（实测 exit 0x80000003），客户端只看到"服务瞬间没了"。
   out.push({
     id: 'A',
-    label: '入口 A · named pipe 桥（读写全量 · 零外部依赖 · 需 env）',
+    label: '入口 A · 方寸自带（读写全量 · 推荐）',
     available: isFile(process.execPath),
     detail: isFile(process.execPath) ? '' : `找不到方寸可执行文件：${process.execPath}`,
     command: process.execPath,
     args: [bridge],
     env: { ELECTRON_RUN_AS_NODE: '1' },
-    usage: '读 + 写（create/update/move/delete），依赖方寸桌面版在运行。需要客户端支持配置 env。',
+    usage: '读 + 写（create/update/move）。方寸桌面版要开着；客户端需要支持配置环境变量。',
   })
 
   // ── 入口 C（备选）：本机已有的 node 直接跑同一个桥脚本 ──────────────────
@@ -166,29 +168,16 @@ export function listMcpEntries(): McpEntry[] {
   const nodeExe = findNodeExe()
   out.push({
     id: 'C',
-    label: '入口 C · 本机 node 跑桥（读写全量 · 客户端不支持 env 时用）',
+    label: '入口 C · 本机 node（读写全量 · 客户端不支持 env 时用）',
     available: !!nodeExe,
     detail: nodeExe ? '' : '本机没找到 node.exe（找了 nodejs 安装目录 / hermes 自带 node / nvm）',
     command: nodeExe || 'node',
     args: nodeExe ? [bridge] : [],
-    usage: '能力与入口 A 完全相同，只是自己带 node 运行时；不依赖方寸 exe 的 node 模式。',
+    usage: '能力和入口 A 一样，只是改用本机 node 启动；客户端不支持配置环境变量时用这个。',
   })
 
-  // ── 入口 B：python stdio 只读。打包态不随包分发 Python 侧。 ──────────────
-  const repo = devRepoRoot()
-  const tegulaPy = path.join(repo, 'tegula.py')
-  const pyAvailable = !app.isPackaged && isFile(tegulaPy)
-  out.push({
-    id: 'B',
-    label: '入口 B · Python stdio（只读，方寸没开也能读）',
-    available: pyAvailable,
-    detail: pyAvailable ? '' : (app.isPackaged
-      ? '打包版不含 Python CLI，此入口不可用'
-      : `未找到 ${tegulaPy}`),
-    command: 'python',
-    args: pyAvailable ? [tegulaPy, 'mcp'] : [],
-    usage: '只读 14 工具，不依赖桌面版、不占任何 TCP 端口',
-  })
+  // 旧的入口 B（python stdio 只读）已从界面摘掉：它只在开发态可用、能力偏弱，
+  // 留着只会让用户多选一个废物入口。`python tegula.py mcp` 仍保留给 CLI / 自检使用。
 
   return out
 }
@@ -309,15 +298,32 @@ export function detectMcpTargets(): McpTarget[] {
   }
 
   // ⑦ WorkBuddy：打包应用，**落点不可知**（2026-10-03 用户要“让它自装”的入口）
+  //   本体位置也按环境根动态探测（ProgramFiles / LOCALAPPDATA / PATH），不写死任何用户路径。
   {
-    const wb = 'C:\\Program Files\\WorkBuddy\\WorkBuddy.exe'
+    const wb = probeWorkBuddy()
     out.push({
       id: 'workbuddy',
       name: 'WorkBuddy',
-      detected: isFile(wb),
-      evidence: wb,
+      detected: wb.detected,
+      evidence: wb.evidence,
       // configPath 刻意留 undefined：方寸不猜它的配置位置，界面因此不显示“📂 打开配置文件”
       howTo: 'WorkBuddy 是打包过的应用，MCP 配置文件位置方寸无法确认（不猜、不代写）。点“🤖 让它自装”把指令贴给 WorkBuddy —— 由它自己找到配置文件并写入，装完自己验证再向你汇报。',
+    })
+  }
+
+  // ⑧ 千问办公（QwenWorkCN）：自定义 MCP 由它自己的“连接器管理”管，方寸不猜配置文件、不代写；
+  //    本体/数据根按环境动态探测（~/.qwenworkcn 或安装根 / PATH）。
+  //    2026-12-23 实机：当前版本禁止自动写入 stdio MCP（连接器管理 add 被安全策略拒，OPERATION_FAILED），
+  //    只能人到“技能·扩展 → 连接器 → 添加”粘贴 JSON 保存 —— howTo 直接写这条生效路径。
+  {
+    const qw = probeQwenWork()
+    out.push({
+      id: 'qwenwork',
+      name: '千问办公',
+      detected: qw.detected,
+      evidence: qw.evidence,
+      // configPath 刻意留 undefined（连接器配置由千问办公自己管）
+      howTo: '千问办公的自定义 MCP 在“技能·扩展 → 连接器 → 添加”里粘贴 JSON 保存（方寸不猜配置落点、不代写）。当前版本禁止自动写入 stdio MCP：点“📋 复制配置段”把 JSON 粘过去，或点“🤖 让它自装”生成指令贴给千问办公（它会把同一段 JSON 交给你粘贴）。保存后重启千问办公、新开会话生效。',
     })
   }
 
@@ -441,6 +447,17 @@ export function buildMcpSnippet(targetId: string, entryId: McpEntryId):
           mcpServers: { fangcun: env ? { command: cmd, args, env } : { command: cmd, args } },
         }, null, 2),
       }
+    case 'qwenwork': {
+      // 千问办公没有方寸可写的配置文件：自定义 MCP 只能在“技能·扩展 → 连接器 → 添加”里
+      // 由人粘贴 JSON 保存。2026-12-23 实机：让 agent 走内置连接器管理 add 会被安全策略
+      // 直接拒绝（OPERATION_FAILED，且不许重试）—— 所以这里直接给**可粘贴的 mcpServers JSON**，
+      // 不再给 agent 一段跑不通的 qw_action 伪代码。
+      const config = env ? { command: cmd, args, env } : { command: cmd, args }
+      return {
+        ok: true, message: '',
+        snippet: JSON.stringify({ mcpServers: { fangcun: config } }, null, 2),
+      }
+    }
     default:
       return { ok: false, snippet: '', message: `未知目标（${targetId}）` }
   }
@@ -468,8 +485,48 @@ export function buildSelfInstallPrompt(targetId: string, entryId: McpEntryId):
   if (!t) return { ok: false, prompt: '', message: `未知目标（${targetId}）` }
 
   const skill = skillCardPath()
+
+  // ── 千问办公专用（2026-12-23 真机完整接入一次后改写；别退回旧模板）───────────
+  // 旧模板让它“按你自己的规则放到技能目录 + 用内置连接器管理 add”，实测两处都会卡：
+  //   ① 技能目录是确定的：<qwenworkHome>/skills/<id>/SKILL.md；而且技能清单是**会话启动快照**，
+  //     不新开会话就看不到；
+  //   ② 当前版本禁止自动写入 stdio MCP（连接器管理 add → OPERATION_FAILED，不许重试），
+  //     唯一生效路径是用户手动到“技能·扩展 → 连接器 → 添加”粘贴 JSON。
+  // 所以：直接给绝对落点 + 可粘贴 JSON + 菜单路径，并明说“别尝试自动添加”，省掉 agent 撞墙的步数。
+  if (targetId === 'qwenwork') {
+    const skillDest = path.join(qwenworkHome(), 'skills', 'fangcun-bridge', 'SKILL.md')
+    return {
+      ok: true, message: '',
+      prompt: [
+        '你是千问办公，请自行完成“方寸（fangcun）任务看板”的接入 —— 照下面做，不要探索别的路径：',
+        '',
+        '1）安装技能卡（用你的文件工具直接复制这一个文件）：',
+        skill
+          ? `   源文件：${skill}`
+          : '   源文件：本机未找到随包技能卡，请从方寸仓库 skills/fangcun-bridge/SKILL.md 取',
+        `   目标：${skillDest}`,
+        '   只装 fangcun-bridge（manifest 里 target 标 Hermes 的那个技能不要装）。',
+        '   复制后用读文件工具读回，确认与源文件字节一致（中途若有沙箱告警不影响落盘，以读回为准）。',
+        '   千问办公的技能清单是会话启动时的快照：新会话才会加载，别在旧会话里反复重试。',
+        '',
+        '2）接入 MCP —— 当前版本千问办公禁止自动写入 stdio MCP：',
+        '   调用内置连接器管理 add 会被安全策略拒绝（OPERATION_FAILED，且不许重试）。不要尝试自动添加，',
+        '   直接把下面整段 JSON 原样交给用户，请用户手动保存：',
+        '   菜单：技能·扩展 → 连接器 → 添加 → 粘贴 JSON → 保存',
+        ...sn.snippet.split('\n').map(l => '   ' + l),
+        '   ⚠ command / args / env 一个字都不要改；env.ELECTRON_RUN_AS_NODE=1 不能省：',
+        '     少了它方寸会以 GUI 模式启动，本机会拉起 GPU 进程并连崩（客户端看到的是“服务瞬间消失”）。',
+        '   保存后请用户重启千问办公并新开会话（技能与 MCP 工具清单都是会话启动时的快照）。',
+        '',
+        '3）自检（用户确认已保存后）：列出你看到的 MCP 工具，确认有方寸能力（如 list_tasks / search_tasks），',
+        '   并真调一次只读的 app_mode 与 list_tasks 验证；',
+        '   然后向用户汇报：技能装到哪了、JSON 是否已由用户粘贴保存、怎么验证的。',
+      ].join('\n'),
+    }
+  }
+
   const cfg = t.configPath
-    || `未检测到现成的配置文件 —— 按你自己的文档定位（方寸不猜、不替你写）`
+    || '未检测到现成的配置文件 —— 按你自己的文档定位（方寸不猜、不替你写）'
   // 落点不可知的目标（WorkBuddy）：配置段只是"通用形状"，必须明确让它按自家格式改写。
   const shapeNote = t.configPath
     ? []

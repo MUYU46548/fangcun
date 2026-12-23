@@ -36,6 +36,8 @@ const LOCAL = path.join(TEST_ROOT, 'localappdata')
 process.env.FC_TEST_USERDATA = TEST_ROOT
 process.env.FC_DSH_HOME = DSH_HOME
 process.env.LOCALAPPDATA = LOCAL
+// 2026-12-23：千问办公技能目标也关进沙盒（不碰用户真实 ~/.qwenworkcn）
+process.env.FC_QWENWORK_HOME = path.join(TEST_ROOT, 'qwenwork')
 
 const DIST = path.resolve(__dirname, '../../desktop/dist/main')
 const REPO = path.resolve(__dirname, '../..')
@@ -115,7 +117,32 @@ async function main() {
     check('  不可知的 linkDetail 明说"不猜"', /不可知/.test(String(wb.linkDetail)), wb.linkDetail)
   }
 
-  // ── 场景 B：装上技能副本 → skillLinked 变真 ──────────────────────────
+// ── 场景 B：装上技能副本 → skillLinked 变真 ──────────────────────────
+// 千问办公（2026-12-23）：目标清单 + 可直装 + 沙盒技能目录（FC_QWENWORK_HOME 测试专用）
+{
+  const fakeQw = process.env.FC_QWENWORK_HOME
+  fs.mkdirSync(fakeQw, { recursive: true })
+  let qw = agents.detectAgentTargets(hermesSkillsDir).find(t => t.id === 'qwenwork')
+  check('★ 目标清单里有千问办公，且是可直装目标', !!qw && qw.mode === 'installable', JSON.stringify(qw && { id: qw.id, mode: qw.mode }))
+  check('★ 千问办公被检测到（FC_QWENWORK_HOME 沙盒）', qw && qw.detected === true, qw && qw.evidence)
+  check('★ 千问办公技能落点 = <qwenwork home>/skills',
+    qw && path.resolve(qw.skillsDir) === path.resolve(path.join(fakeQw, 'skills')), qw && qw.skillsDir)
+  const iq = skillsMod.installSkillsTo('qwenwork')
+  check('★ 装到千问办公：fangcun-bridge 落进技能目录，Hermes 专属技能不装',
+    iq.errors.length === 0 && iq.installed.indexOf('fangcun-bridge') >= 0
+      && iq.installed.indexOf('skill-management-policy') < 0, JSON.stringify(iq))
+  const qwSkill = path.join(fakeQw, 'skills', 'fangcun-bridge', 'SKILL.md')
+  check('  千问办公侧副本存在且与真源一致',
+    fs.existsSync(qwSkill)
+      && fs.readFileSync(qwSkill, 'utf-8') === fs.readFileSync(path.join(REPO, 'skills', 'fangcun-bridge', 'SKILL.md'), 'utf-8'),
+    qwSkill)
+  const iq2 = skillsMod.installSkillsTo('qwenwork')
+  check('  再装一次：跳过（幂等）', iq2.installed.length === 0 && iq2.skipped.indexOf('fangcun-bridge') >= 0, JSON.stringify(iq2))
+  qw = agents.detectAgentTargets(hermesSkillsDir).find(t => t.id === 'qwenwork')
+  check('★ 装完之后千问办公的“技能副本已装”为真', qw && qw.skillLinked === true, JSON.stringify(qw && qw.skillLinked))
+}
+
+// ── 场景 B：装上技能副本 → skillLinked 变真 ──────────────────────────
   const inst = skillsMod.installSkillsTo('dsh')
   check('★ 装到 DSH：该分发的技能落到 DSH 技能目录（Hermes 专属技能不装进去）',
     inst.installed.indexOf('fangcun-bridge') >= 0

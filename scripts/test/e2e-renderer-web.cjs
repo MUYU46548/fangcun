@@ -461,7 +461,7 @@ function main() {
       ['记忆', '', 'memory-draft', 'memdraft'],
       // 2026-12-11：项目记忆住记忆页子页签；项目页只留入口（下面两张连拍入口与跳转结果）
       ['记忆', '', 'memory-projects', 'memprojects'],
-      ['项目', '', 'arch-zoom', 'archzoom'],
+      ['项目', '项目墙', 'arch-zoom', 'archzoom'],
       // 2026-11-18：记忆页的写入框（暮雨“记忆页必须开放写”）。要看的是：
       // 四个必填项都在、正文是大文本框、底部保存/取消在视线内。
       ['记忆', '', 'memory-edit', 'memedit'],
@@ -470,20 +470,32 @@ function main() {
       // 所以动线是：开更多 → 点页签 —— 也顺带证明“收起来的东西点得到”。
       ['看板', '列视图', 'skills-page', 'skills'],
       ['看板', '列视图', 'plugins-page', 'plugins'],
+      // 2026-12-23：装到本机 agent 区（含千问办公行）与 MCP 接入区（A/C 入口 + 千问办公行）滚到该区再拍
+      ['看板', '列视图', 'skills-agents', 'skillsagents'],
+      ['看板', '列视图', 'plugins-mcp', 'pluginsmcp'],
       ['待办', '卡片网格', 'todo-grid'],
       // 没有视图切换器的页签：view 传空，driver 只会切页签
       ['日历', '', 'calendar'],
       ['日历', '改法A展开', 'calendar-expanded', '2026-09-30'],
       // 2026-12-19（卡 40e612b6 续作）：规划页 = 本地项目现状 + 唯一入口“让 DSH 做规划”。
       // 规划对话、待答、确认、导出都在 DSH 会话里，方寸这边不摆那些状态。
-      ['规划', '', 'planning-home', 'planhome'],
-      ['规划', '', 'planning-question', 'planq'],
+      ['规划', '', 'planning-default', 'plandefault'],
+      ['规划', '项目规划', 'planning-home', 'planhome'],
+      ['规划', '项目规划', 'planning-question', 'planq'],
       // 2026-12-20（卡 212dd88b）：活器官接回新规划页 —— 目检图要看到判定器 / 验收 / 资源日历 / 模板 / IBIS / 决定。
-      ['规划', '', 'planning-organs', 'planorgans'],
-      ['规划', '', 'planning-bottom', 'planbottom'],
+      ['规划', '项目规划', 'planning-organs', 'planorgans'],
+      ['规划', '项目规划', 'planning-bottom', 'planbottom'],
       // 2026-12-11：全局搜索（Ctrl+K）—— 四源结果面板首张视觉证据。
       ['看板', '列视图', 'global-search', 'gs'],
       ['项目', '项目墙', 'project-tiles'],
+      // 2026-12-22：项目页默认落点恢复为项目墙（筹划已移到规划页）。
+      ['项目', '', 'project-default'],
+      // 2026-12-22：筹划移回规划页（语义上属于规划）—— 规划页首个子页签（默认）：
+      // 一句话 → DSH 选项面板 → 说明 + 一眼全 → 签收 / 立项 / 派单。
+      ['规划', '筹划', 'planning-shape'],
+      ['规划', '筹划', 'planning-shape-talking', 'shapetalking'],
+      ['规划', '筹划', 'planning-shape-signed', 'shapesigned'],
+      ['规划', '筹划', 'planning-shape-link', 'shapelink'],
       // 2026-12-15：新建项目弹窗不再接规划模板（用户：“怎么变成新建项目的一部分了？”）——
       // 这一张改为拍“登记表单本身”，证明它干净、模板没再混进去。
       ['项目', '项目墙', 'project-new-clean', 'projnewclean'],
@@ -584,7 +596,7 @@ function main() {
       ['看板', '列视图', 'board-group-select', 'grpselect'],
       // 2026-10-25：项目梯度榜（Tier List）—— 它是项目页的第 5 种摆法，不是顶级页签。
       // 截图要看得出“一个项目被拖进了“搁置”档”（拖完立即落盘，没有保存按钮）。
-      ['项目', '', 'project-tier', 'tierview'],
+      ['项目', '项目墙', 'project-tier', 'tierview'],
       // 2026-10-30：RICE 视觉照原型重画 —— 留三张目检（顶部 KPI / 散点 / 做砍 + 四格结论）。
       ['项目', '需求优先级矩阵', 'rice'],
       ['项目', '需求优先级矩阵', 'rice-plot', 'riceplot'],
@@ -594,7 +606,7 @@ function main() {
       // 2026-10-30：驳回返工台 —— 提示条 + 逐张面板（理由取最后一次驳回）。
       ['看板', '列视图', 'rework-bar', 'rework'],
       // 2026-10-30：方寸自绘架构图（面板打开态）+ 外观形态（两张小卡）
-      ['项目', '', 'arch-self', 'archself'],
+      ['项目', '项目墙', 'arch-self', 'archself'],
       ['看板', '列视图', 'settings-appearance', 'apui'],
       // 2026-10-30 二次返工：主日志 + 附属日志收进框里；绑定弹窗的六维筛选。
       ['日志', '', 'log-groups', 'loggroups'],
@@ -632,7 +644,7 @@ function main() {
       // 2026-11-08：返工台横幅整个删掉之后，看板顶部不再出现任何条子（有驳回卡也不冒）。
       ['看板', '列表视图', 'board-no-rework-banner', 'norw'],
       // 2026-11-08：结构地图一览（行内会出「⏳ N 张提议等你签字」）
-      ['项目', '', 'smap-list', 'smapview'],
+      ['项目', '项目墙', 'smap-list', 'smapview'],
       // 2026-12-11 H3：旧“作战计划”项目页签已移除，旧的 planview / plan-lanes / plan-drafts
       // 截图用例一并删除；新规划页的截图由 planning-home / planning-answer 两张接管。
       // 2026-12-06（卡 `方寸--推荐执行--作战计划三栏交接下一-a8e96391`）：推荐执行首屏 ——
@@ -737,6 +749,28 @@ const SHOT_PRIOR = {
   const b = all('.pagehead button.vsb').find((x) => x.textContent.indexOf(${JSON.stringify(view)}) >= 0)
   if (b) b.click()
   await sleep(1000)
+  ${extra === 'shapetalking' ? `
+  // 点第二条筹划（还在聊）—— 目检 DSH 对话中的状态，不摆选项，只等出稿。
+  const shRecs = all('[data-shape-record]')
+  if (shRecs[1]) { shRecs[1].click(); await sleep(700) }
+  ` : ''}
+  ${extra === 'shapesigned' || extra === 'shapelink' ? `
+  // 2026-12-22：签收后的入口 —— 挂到已有项目 / 新建项目；截图里要能看到“挂到已有项目”。
+  const shFirst = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+  if (shFirst) {
+    window.__fcTest.setShapes(window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
+      ? Object.assign({}, s, { status: 'signed', project: '' }) : s))
+    await sleep(3000)
+    const rec0 = document.querySelector('[data-shape-record="sh-20261222-demo"]')
+    if (rec0) { rec0.click(); await sleep(500) }
+  }
+  ${extra === 'shapelink' ? `
+  const linkOpen = document.querySelector('[data-shape-link-open]')
+  if (linkOpen) { linkOpen.click(); await sleep(500) }
+  const linkRow = document.querySelector('[data-shape-link-modal] [data-shape-link-project="demo"]')
+  if (linkRow) { linkRow.click(); await sleep(250) }
+  ` : ''}
+  ` : ''}
   ${extra === 'plananswer' ? `
   // 规划页页内答题完成态：先切到“问卷”页签（默认停在“计划”，不再整页像问卷）；
   // q1 选 B、q2 填字，下一步应变成“提交这一卷”。
@@ -1861,16 +1895,18 @@ const SHOT_PRIOR = {
   if (ms) ms.scrollIntoView({ block: 'center' })
   await sleep(500)
 ` : ''}
-  ${extra === 'skills' || extra === 'plugins' ? `
+  ${extra === 'skills' || extra === 'plugins' || extra === 'skillsagents' || extra === 'pluginsmcp' ? `
   // 2026-11-20：技能页 / 插件页都在「更多」里 —— 先开更多再点页签（见 CASES_ALL 那段注释）。
   // 2026-11-21：插件页截图要同时看见“密钥缺失 → 生成密钥”这个主动修复入口。
   ${extra === 'plugins' ? `if (window.__fcTest && window.__fcTest.setDshSecretMissing) window.__fcTest.setDshSecretMissing(true)` : ''}
   {
     const mb0 = document.querySelector('#views .more-btn')
     if (mb0) { mb0.click(); await sleep(400) }
-    const lab = ${JSON.stringify(extra === 'skills' ? '技能' : '插件')}
+    const lab = ${JSON.stringify(extra === 'skills' || extra === 'skillsagents' ? '技能' : '插件')}
     const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf(lab) >= 0)
     if (opt) { opt.click(); await sleep(900) }
+    ${extra === 'skillsagents' ? `const ae = document.querySelector('.skills-view .skills-agents'); if (ae) ae.scrollIntoView({ block: 'start' }); await sleep(500)` : ''}
+    ${extra === 'pluginsmcp' ? `const me = document.querySelector('.plugins-view .mcp-connect'); if (me) me.scrollIntoView({ block: 'start' }); await sleep(500)` : ''}
   }
 ` : ''}
   ${extra === 'aboutmodal' ? `

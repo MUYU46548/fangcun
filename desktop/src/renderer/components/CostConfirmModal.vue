@@ -17,7 +17,7 @@
       <p class="hint">{{ ctl.costAskForm.detail }}</p>
       <div v-if="ctl.costAskForm.dup" class="hint" data-dup-log>
         本次要派的日志：<b>{{ ctl.costAskForm.dup.logTitle || '（无标题）' }}</b>
-        （{{ ctl.costAskForm.dup.logId }}<template v-if="ctl.costAskForm.dup.project"> · 项目 {{ ctl.costAskForm.dup.project }}</template>）
+        （{{ ctl.costAskForm.dup.logId }}<template v-if="ctl.costAskForm.dup.project"> · 项目 {{ projectLabel(ctl.costAskForm.dup.project) }}</template>）
       </div>
       <!-- 重复派单的三种事实：已被接单 / 还在队列 / 读不到回执（读不到 ≠ 没派过） -->
       <div v-if="ctl.costAskForm.dup" class="hint hint-warn" data-dup-facts>
@@ -69,6 +69,7 @@
 
 <script setup lang="ts">
 import Button from './ui/Button.vue'
+import { projectLabel } from '../composables/useProjectNames'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
 </script>

@@ -784,6 +784,7 @@
     <!-- 规划页（2026-12-19 重做）：只留一个入口 —— 本地项目现状 + “让 DSH 做规划”。
          规划是一次 DSH 会话里的对话：不出现模式选择、待答问题、确认、导出这些把会话搬回方寸的东西。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :key="viewEpoch" :projects="projectStats"
+      :mode="planMode" :ctl="projectsCtl"
       @plan-chat="dispatchPlanningChat"
       @open-task="openTaskById"
       @open-file="openPlanningFile"
@@ -1214,11 +1215,6 @@ function openGlobalSearch(): void {
   gsOpen.value = true
 }
 
-/** 规划页“项目内搜索”：同一个面板，只搜这个项目。 */
-function openProjectSearch(project: string): void {
-  gsProject.value = String(project || '')
-  gsOpen.value = true
-}
 /**
  * 项目筛选（2026-11-05 暮雨第 14 条：从**单选改成多选**）。
  *
@@ -1753,18 +1749,27 @@ async function syncBoardPrefs(): Promise<void> {
       tripHealthOverrides.value = p.fc_health_overrides
     }
     // 项目页签摆法（2026-09-29 用户：“两种视图都要，做成用户可自选切换选项”）
-    // ⚠ 白名单是**持久化的闸门**：新增摆法忘了加进来，重启后会静默退回项目墙
+    // ⚠ 白名单是**持久化的闸门**：新增摆法忘了加进来，重启后会静默退回默认摆法
     //   （trip 之外，tier / mismatch / rice 都曾踩在这种"加了视图没加白名单"的坑上）。
     // 2026-12-11 H3：旧 plan 摆法不再合法；老 prefs 里如果存过 plan，静默回“概览卡”，
     // 不再把人带回一个已经拿掉入口的归档页。
+    // 2026-12-22：筹划曾被放到项目页（0.10.14），用户否掉并定到规划页 —— 项目页恢复项目墙默认；
+    //   prefs 里残留的 'shape' 已不在 PV_VIEWS，落回项目墙。
     if (p?.fc_pv_view === 'plan') {
       pvView.value = 'overview'
       saveUiPref(PV_VIEW_KEY, 'overview')
-    } else if (p?.fc_pv_view === 'tiles' || p?.fc_pv_view === 'overview' || p?.fc_pv_view === 'master' || p?.fc_pv_view === 'trip'
-      || p?.fc_pv_view === 'tier' || p?.fc_pv_view === 'mismatch' || p?.fc_pv_view === 'rice') {
+    } else if (typeof p?.fc_pv_view === 'string'
+      && (PV_VIEWS as string[]).includes(p.fc_pv_view)) {
       pvView.value = p.fc_pv_view
     } else {
+      if (!(PV_VIEWS as string[]).includes(pvView.value)) pvView.value = 'tiles'
       saveUiPref(PV_VIEW_KEY, pvView.value)
+    }
+    // 规划页一级子页签：筹划（默认）/ 项目规划。与其它偏好同一条路径写进真身。
+    if (p?.fc_plan_mode === 'shape' || p?.fc_plan_mode === 'project') {
+      planMode.value = p.fc_plan_mode
+    } else {
+      saveUiPref(PLAN_MODE_KEY, planMode.value)
     }
     groupModeApplied.value = true
   } catch { /* 读不到就用缓存/默认值 */ }
@@ -1870,6 +1875,9 @@ const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch
   readUiPref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch' | 'rice' | 'layer' | 'competitor'>(PV_VIEW_KEY, 'tiles'))
 /** 项目页签全部摆法的合法取值（切视图时校验用；顺带让 setViewMode 保持紧凑） */
 const PV_VIEWS: string[] = ['tiles', 'overview', 'master', 'trip', 'tier', 'mismatch', 'rice', 'layer', 'competitor']
+const PLAN_MODE_KEY = 'fc_plan_mode'
+// 2026-12-22 用户拍板：筹划是规划页首个子页签（默认）；原“选项目 + 让 DSH 做规划”收进第二个子页签“项目规划”。
+const planMode = ref<'shape' | 'project'>(readUiPref<'shape' | 'project'>(PLAN_MODE_KEY, 'shape'))
 
 
 /** 当前页签可选的视图（空数组 = 这个页签没有多视图，页头整条不渲染） */
@@ -1906,12 +1914,17 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
     // 2026-11-17：第 10 种摆法 —— 竞品。此前只有 CLI、没有界面（用户根本不知道有这功能）。
     { v: 'competitor', label: '⚔ 竞品', hint: '按项目登记「看谁、看它的什么」；方寸不联网，点「生成采集任务单」交给 agent 去采，采完放回目录就会出现在这里' },
   ]
+  if (curView.value === 'roadmap') return [
+    { v: 'shape', label: '✎ 筹划', hint: '说一句话，把想法问清楚；对话在 DSH，这里接说明、表、签收和派单。' },
+    { v: 'project', label: '▤ 项目规划', hint: '选一个项目，点“让 DSH 做规划”：项目现状、需求采访和活器官都在这里。' },
+  ]
   return []
 })
 const currentViewMode = computed(() =>
   curView.value === 'todos' ? todoView.value
     : curView.value === 'projects' ? pvView.value
-      : boardView.value)
+      : curView.value === 'roadmap' ? planMode.value
+        : boardView.value)
 const viewHint = computed(() =>
   viewOptions.value.find(o => o.v === currentViewMode.value)?.hint || '')
 /** 页头那句说明：已取消子页没有“摆法”，要有自己的一句 —— 否则右侧一片空白。 */
@@ -1934,6 +1947,9 @@ function setViewMode(v: string): void {
   } else if (isBoardView.value) {
     boardView.value = v === 'list' ? 'list' : v === 'cards' ? 'cards' : 'cols'
     saveUiPref(BOARD_VIEW_KEY, boardView.value)
+  } else if (curView.value === 'roadmap') {
+    planMode.value = v === 'project' ? 'project' : 'shape'
+    saveUiPref(PLAN_MODE_KEY, planMode.value)
   }
 }
 
@@ -3162,7 +3178,7 @@ const migrateBusy = ref(false)
 // ── 新建规划 / 新建项目（替代 Electron 未实现的 window.prompt） ────────
 // 2026-12-15（用户：“这玩意应该进项目规划里，怎么变成新建项目的一部分了？”）：
 // 新建项目只登记项目本身；S-03 的五套项目管理模板是**规划**侧的东西，已从弹窗与登记流程移除。
-const projForm = ref<{ id: string; name: string; repo: string; description: string } | null>(null)
+const projForm = ref<{ id: string; name: string; repo: string; description: string; shapeId?: string } | null>(null)
 const projCreating = ref(false)
 
 /**
@@ -4899,7 +4915,15 @@ async function dispatchToDsh(
   message = '',
   /** `confirmed` = 调用方已经是一个确认界面（规划弹窗），不再叠 costAsk */
   /** `receipt` = 这一单为哪一阶段派的（2026-12-08 · 卡 1207-1 派单回执）；只有阶段派单才传 */
-  opts?: { confirmed?: boolean; receipt?: { stageId?: string; planFile?: string } },
+  opts?: {
+    confirmed?: boolean
+    receipt?: { stageId?: string; planFile?: string }
+    /** 下面三句只给“本来就是确认界面”之外的调用方换文案；不传则与旧话术逐字一致 */
+    titleText?: string
+    detailText?: string
+    confirmText?: string
+    whatText?: string
+  },
 ): Promise<boolean> {
   if (!p?.id) return false
   const pid = String(p.id)
@@ -4931,17 +4955,17 @@ async function dispatchToDsh(
     // 花钱动作确认（2026-11-20）：首次/每次可关。默认开，勾"不再提示"或设置里关。
     // 2026-11-26：规划弹窗自己就是确认界面（带模式/范围/费用说明），不再叠第二个弹窗。
     const go = opts?.confirmed ? true : await costAsk({
-      title: kind === 'plan' ? `让 DSH 做规划：${p.name || pid}` : `发送给 DSH：${p.name || pid}`,
-      detail: kind === 'plan'
+      title: opts?.titleText || (kind === 'plan' ? `让 DSH 做规划：${p.name || pid}` : `发送给 DSH：${p.name || pid}`),
+      detail: opts?.detailText || (kind === 'plan'
     ? '这会写一份规划派单，并在 DSH 里开一个“规划 · 项目”会话：DSH 会用你配置的模型读这个项目，在会话里直接问你，聊成的结论写成任务卡或待审批决定。可能产生真实费用。'
           + '派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。'
           + '⚠ 这一单的操作权限由 DSH 当前默认权限档决定（方寸读不到它在旧插件里的值）；'
-          + '发送前请先在 DSH「设置 → 通用 → 权限默认档」确认是「工作区内修改」还是「完全权限」。'
+          + '发送前请先在 DSH“设置 → 通用 → 权限默认档”确认是“工作区内修改”还是“完全权限”。'
         : '这会写一份上下文包派单，并在 DSH 里开一个新会话；DSH 会用你配置的模型开工，可能产生真实费用。'
           + '派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。'
           + '⚠ 这一单的操作权限由 DSH 当前默认权限档决定（方寸读不到它在旧插件里的值）；'
-          + '发送前请先在 DSH「设置 → 通用 → 权限默认档」确认是「工作区内修改」还是「完全权限」。',
-      confirmText: kind === 'plan' ? '继续（会开 DSH 规划会话）' : '继续（会开 DSH 会话）',
+          + '发送前请先在 DSH“设置 → 通用 → 权限默认档”确认是“工作区内修改”还是“完全权限”。'),
+      confirmText: opts?.confirmText || (kind === 'plan' ? '继续（会开 DSH 规划会话）' : '继续（会开 DSH 会话）'),
     })
     if (!go) return false
     // 2026-12-02：脏工作区不再拦（用户工作流：没提交也要派，让 AI 检查再提交）。
@@ -4977,7 +5001,7 @@ async function dispatchToDsh(
       showToast(`发送失败：${(r && r.error) || '未知原因'}`, 'error')
       return false
     }
-    const what = kind === 'plan' ? '规划任务' : '上下文包'
+    const what = opts?.whatText || (kind === 'plan' ? '规划任务' : '上下文包')
     // 倒计时长度以主进程为准（见函数头注释）；0 = 不冷却
     const coolMs = Math.max(0, Number(r.cooldownMs) || 0)
     armDispatchCooldown(pid, coolMs)
@@ -5040,6 +5064,100 @@ async function dispatchPlanningChat(p: { id: string; name?: string; question?: s
     '-->',
   ].join('\n')
   await dispatchToDsh({ id: pid, name: p.name || pid }, 'plan', marker, { confirmed: false })
+}
+
+/**
+ * 2026-12-22：筹划（mode: shape）—— 从一句话起家，不用先有项目 / 卡。
+ * 记录 id 直接当派单的 project 标识：主进程的 `dispatchMessageToDsh` 对 shape 分支
+ * 不拼上下文包、不读卡；DSH 插件按 `task-data/筹划/<id>.json` 开筹划会话。
+ */
+async function dispatchShape(record: any): Promise<boolean> {
+  const rid = String(record?.id || '').trim()
+  if (!rid) return false
+  const marker = [
+    '<!-- fc-plan v1',
+    'mode: shape',
+    `id: ${rid}`,
+    '-->',
+  ].join('\n')
+  const ok = await dispatchToDsh({ id: rid, name: String(record?.title || rid) }, 'plan', marker, {
+    confirmed: false,
+    titleText: `让 DSH 把这件事想清楚：${String(record?.title || rid)}`,
+    detailText: '这会开一个 DSH 筹划会话：它只围绕你刚写的一句话和你点选的答案，一次一问、给你几个样子挑；'
+      + '不会读任务卡、问卷或旧答，也不会替你签收。想清楚后你说“行了”，它把说明和一眼全的表放进方寸。'
+      + '可能产生真实模型费用。派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。',
+    confirmText: '继续（会开 DSH 筹划会话）',
+    whatText: '筹划会话',
+  })
+  if (ok) {
+    try {
+      const r: any = await (window as any).tegula?.shapeMarkTalking?.(rid)
+      if (r && r.ok === false) showToast('已发出，但筹划状态没标上：' + (r.error || '未知原因'), 'error')
+    } catch (e: any) {
+      showToast('已发出，但筹划状态没标上：' + (e?.message || e), 'error')
+    }
+  }
+  return ok
+}
+
+/**
+ * 2026-12-22：按已签收的筹划开工。这是真正的“派活”——走 work 派单，
+ * 目标必须是已经用这份筹划立过项的项目；任务书把筹划说明的绝对路径和验收标准带上。
+ */
+async function dispatchShapeWork(record: any): Promise<boolean> {
+  const rec = record && typeof record === 'object' ? record : {}
+  const id = String(rec.id || '').trim()
+  const project = String(rec.project || '').trim()
+  if (!id || !project) {
+    showToast('先签收，并把它挂到一个已登记项目（可选已有项目，也可新建）—— 有了目标项目才谈得上派活开工', 'error')
+    return false
+  }
+  if (rec.status === 'dispatched') {
+    showToast('这份筹划已经派过开工了；要重派请先确认不是重复', 'error')
+    return false
+  }
+  if (rec.status !== 'signed' && rec.status !== 'project') {
+    showToast('先签收这份筹划，再派给 AI 开工', 'error')
+    return false
+  }
+  const api: any = (window as any).tegula
+  let ex: any = null
+  try {
+    ex = await api?.shapeExport?.(id)
+  } catch (e: any) {
+    ex = { ok: false, error: String((e && e.message) || e) }
+  }
+  if (!ex || ex.ok === false) {
+    showToast('导出筹划说明失败：' + ((ex && ex.error) || '未知原因'), 'error')
+    return false
+  }
+  const docPath = String(ex.path || '').replace(/\\/g, '/')
+  const acceptance = String(rec?.doc?.acceptance || '').trim()
+  const message = [
+    '【按筹划开工】这份活已经把想法问清楚、由用户签收了。',
+    `先读筹划说明：${docPath}（task-data/筹划/${id}.md）。`,
+    '按里面的“要做成什么 / 用户怎么用 / 必须守住的原则 / 验收标准”做。',
+    ...(acceptance ? ['验收标准（照它算过，不要自己换标准）：', acceptance] : []),
+    '用户签收过的这份说明是边界：不要在开工时擅自改方向或扩范围；有疑问先问用户。不要改 task-data/筹划/ 里用户签过的记录。',
+  ].join('\n')
+  const ok = await dispatchToDsh({ id: project, name: String(rec.title || project) }, 'work', message, {
+    confirmed: false,
+    titleText: `按筹划开工：${String(rec.title || id)}`,
+    detailText: '这会读这份已签收的筹划说明，并在 DSH 里开一个开工会话：它会按说明里的目标、边界和验收标准干活。'
+      + '可能产生真实费用。派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。'
+      + '⚠ 这单的操作权限由 DSH 当前默认权限档决定。',
+    confirmText: '继续（会开 DSH 开工会话）',
+    whatText: '筹划开工',
+  })
+  if (ok) {
+    try {
+      const r: any = await api?.shapeMarkDispatched?.(id)
+      if (r && r.ok === false) showToast('已发出，但筹划状态没标上：' + (r.error || '未知原因'), 'error')
+    } catch (e: any) {
+      showToast('已发出，但筹划状态没标上：' + (e?.message || e), 'error')
+    }
+  }
+  return ok
 }
 
 /**
@@ -8492,7 +8610,22 @@ async function decideDp(dp: any, choice: string) {
  * prompt 在 Electron 里直接抛错（连提示都弹不出来），而且功能本来就没实现。
  */
 function openNewProject() {
-  projForm.value = { id: '', name: '', repo: '', description: '' }
+  projForm.value = { id: '', name: '', repo: '', description: '', shapeId: '' }
+  projGuard.open(projForm.value)
+}
+
+/** 2026-12-22：从一份已签收的筹划来新建项目 —— 复用同一张登记弹窗，能预填的都预填。 */
+function openNewProjectFromShape(record: any): void {
+  const rec = record && typeof record === 'object' ? record : {}
+  const id = String(rec.id || '').trim()
+  const title = String(rec.title || rec.idea || '新项目').trim()
+  projForm.value = {
+    id,
+    name: title,
+    repo: '',
+    description: String(rec.idea || '').replace(/\r?\n/g, ' ').slice(0, 300),
+    shapeId: id,
+  }
   projGuard.open(projForm.value)
 }
 
@@ -8512,6 +8645,14 @@ async function confirmNewProject() {
       description: f.description.trim(),
     })
     if (r && r.ok) {
+      if (f.shapeId) {
+        try {
+          const lr: any = await window.tegula.shapeLinkProject(f.shapeId, f.id.trim())
+          if (lr && lr.ok === false) showToast('项目已登记，但筹划记录没挂上：' + (lr.error || '未知原因'), 'error')
+        } catch (e: any) {
+          showToast('项目已登记，但筹划记录没挂上：' + (e?.message || e), 'error')
+        }
+      }
       showToast('项目已登记。它现在还没有任务卡、文件夹 30 天内也没有提交，所以默认不会出现在“在途一屏”—— 想在屏上看到它，去“⚙ 显示设置”放宽门槛，或改成“手动指定”勾上它', 'success')
       projForm.value = null
       await loadAll()
@@ -9712,7 +9853,8 @@ const projectsCtl = reactive({
   STALLED_HOURS,
   relativeTime, showToast, copyWithToast, healthLabel,
   segWidth, statusSegColor, projectPercent,
-  openNewProject, openStructMap, fillMissingCharters, openProject, removeProject,
+  openNewProject, openNewProjectFromShape, openStructMap, fillMissingCharters, openProject, removeProject,
+  dispatchShape, dispatchShapeWork,
   openPolicyEdit, openProjectDiagram, openSelfArch, openProjectTasks,
   // 2026-12-11：项目记忆住记忆页子页签；项目页只留这一个跳转入口
   openProjectMemory,

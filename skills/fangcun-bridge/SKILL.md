@@ -1,7 +1,7 @@
 ---
 name: fangcun-bridge
 description: 方寸（tegula）↔ 任意 agent 接线卡（agent 中立）。要查询/修改方寸任务、读项目状态或阻塞链、**出问卷让用户答题、提阶段卡、写决策、记记忆** 时加载：两个 stdio 入口选型、named pipe 自检、工具边界、**照抄即用的调用配方（别去读源码猜参数）**、写操作规则。
-version: 1.18.0
+version: 1.19.0
 metadata:
   hermes:
     tags: [fangcun, 方寸, mcp, bridge, 接线卡]
@@ -101,7 +101,7 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 
 <!-- MCP-TOOLS:BEGIN -->
 
-> 由 `scripts/gen-skill-tools.cjs` 从 `desktop/src/main/mcp/tools.ts` 生成，共 **54** 个。
+> 由 `scripts/gen-skill-tools.cjs` 从 `desktop/src/main/mcp/tools.ts` 生成，共 **68** 个。
 > **不要手改这一段**，改工具后跑一次生成脚本。**也不用去读源码** —— 这张表就是现场。
 
 | 工具 | 干什么 |
@@ -124,10 +124,20 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `list_projects` | List all registered projects |
 | `get_project_status` | Get detailed project status and health |
 | `find_blockers` | Find tasks with blocking dependencies |
+| `git_facts` | Read-only code facts for a project: HEAD sha + last commit subject + dirty working-tree file count. |
 | `flag_add` | Record a "waiting on" flag in task-data/flags.yaml (项目级「在等谁」). |
 | `scan_services` | Scan running services declared in registry |
 | `get_roadmap` | Get project roadmap with progress |
 | `get_data_dir` | Get current data directory path |
+| `planning_taskbook` | 只读：读方寸对这个项目的“生成规划文档”任务书。 |
+| `planning_session_get` | READ-ONLY. |
+| `planning_round_open` | Open the next v0.2 planning round (plan / gate / delivery) if and only if the control plane nextAction is plan… |
+| `planning_round_submit` | Validate and apply one v0.2 planning round transaction. |
+| `planning_user_answer` | USER ACTION (not for agents): answer the single open want row selected by the planning control plane (nextActi… |
+| `planning_user_edit` | USER ACTION (not for agents): directly edit one brief row on the user's behalf. |
+| `planning_user_confirm` | USER ACTION (not for agents): the user's explicit "confirm" of a planning session. |
+| `planning_user_resume` | USER ACTION (not for agents): resume a blocked planning session back to active on the user's explicit request. |
+| `planning_export` | CONTROL-PLANE EXPORT (not for agents): turn a user-confirmed planning session into construction task cards (on… |
 | `plan_list` | List all plans |
 | `plan_get` | Get a single plan by task ID |
 | `plan_pending` | List plans with pending decisions |
@@ -140,12 +150,14 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `memory_core` | READ-ONLY. |
 | `memory_write` | PROPOSE a 方寸 memory entry for user approval. |
 | `memory_briefing` | READ-ONLY. |
+| `project_memory` | READ-ONLY. |
 | `memory_organize` | READ-ONLY. |
 | `stage_plan_get` | READ-ONLY. |
 | `stage_plan_propose` | Propose a NEW stage card into task-data/plans/<file>.md. |
 | `qn_list` | List questionnaires (问卷) with how many questions, how many already answered, and whether each was approved |
 | `qn_get` | Read ONE questionnaire deck with the user's answers (read-only). |
 | `qn_bank_import` | Bulk-load questions into the project 题库 as 待答 (the queue). |
+| `input_gate` | Use BEFORE asking the user a question or turning a topic into a card/plan: check whether this project already… |
 | `qn_propose` | Write a NEW questionnaire deck (task-data/questionnaires/<deck>.md) for the user to answer. |
 | `smap_propose` | Propose a NEW version of the project 结构地图 as a 「待审批」 task card. |
 | `smap_apply` | Apply an APPROVED 结构地图 proposal card into policies/<project>.md. |
@@ -160,6 +172,8 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `audit_observe` | Record **observed** tool-call facts for a session (2026-12-06 · P24). |
 | `rice_pool_list` | Read the requirement pool (task-data/rice-pool.md): every item with its R/I/C/E raw scores, computed RICE scor… |
 | `rice_pool_upsert` | Upsert RICE initial scores into the requirement pool (idempotent). |
+| `interrogation_round_state` | Read-only: current 方寸 interrogation round for one card (the gate that blocks 待验收). |
+| `interrogation_answer_submit` | Submit answers + verifiable evidence for the open 方寸 interrogation round of one card. |
 
 <!-- MCP-TOOLS:END -->
 

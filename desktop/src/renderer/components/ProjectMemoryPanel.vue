@@ -37,7 +37,7 @@
             <span class="pm-name">{{ p.name || p.project }}</span>
             <span class="pm-status" :class="statusClass(p.status)">{{ p.status || '未标注' }}</span>
           </span>
-          <span class="pm-item-meta">{{ p.project }} · {{ p.updated || '未更新' }}</span>
+          <span class="pm-item-meta">{{ projectLabel(p.project) }} · {{ p.updated || '未更新' }}</span>
           <span class="pm-item-preview">{{ p.preview || '（正文为空）' }}</span>
         </button>
         <div v-if="!shownItems.length && !busy" class="pm-empty">
@@ -51,7 +51,7 @@
           <div class="pm-dhead">
             <div class="pm-dtitle">
               <b>{{ page.name || page.project }}</b>
-              <span class="pm-id">{{ page.project }}</span>
+              <span class="pm-id">{{ projectLabel(page.project) }}</span>
               <span class="pm-status" :class="statusClass(page.status)">{{ page.status || '未标注' }}</span>
             </div>
             <div class="pm-actions">
@@ -116,6 +116,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import Button from './ui/Button.vue'
+import { projectLabel } from '../composables/useProjectNames'
 
 const props = defineProps<{ initialProject?: string }>()
 const emit = defineEmits<{ (e: 'count', n: number): void }>()

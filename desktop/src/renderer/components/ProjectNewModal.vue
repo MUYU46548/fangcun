@@ -7,6 +7,9 @@
   <div v-if="ctl.projForm" class="overlay" @mousedown.self="ctl.closeProjForm()">
     <div id="proj-new-modal">
       <h3>新建项目</h3>
+      <p v-if="ctl.projForm && ctl.projForm.shapeId" class="hint" data-proj-from-shape>
+        来自一份已签收的筹划：“{{ ctl.projForm.name || ctl.projForm.id }}”。ID / 名称 / 说明已预填；仓库路径按实际填。登记后筹划会挂到这个项目上。
+      </p>
       <label>项目 ID <span class="req">*</span></label>
       <input v-model="ctl.projForm.id" data-proj-field="id" placeholder="英文标识，如 novel-forge" />
       <label>显示名称</label>

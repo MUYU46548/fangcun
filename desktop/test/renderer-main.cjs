@@ -1335,6 +1335,9 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   // ── 16. 项目章程缺口（第 7 条：13 个登记项目里只有 1 个有方针卡）──────────
   await js(`(() => { const b = [...document.querySelectorAll('nav#views .vbtn')].find(x => x.textContent.trim() === '项目'); if (b) b.click(); return true })()`)
   await new Promise(r => setTimeout(r, 700))
+  // 2026-12-22：项目页默认落点是首个子页签“筹划”；本段按项目墙布局断言，先显式切过去。
+  await js(`(() => { const b = [...document.querySelectorAll('.vsb')].find(x => (x.textContent || '').indexOf('项目墙') >= 0); if (b) b.click(); return !!b })()`)
+  await new Promise(r => setTimeout(r, 500))
   const charter = await js(`
     (() => {
       const bar = document.querySelector('.charter-bar')
@@ -3036,6 +3039,9 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     ])`)
     await openViewTab('项目')
     await sleep(800)
+    // 2026-12-22：项目页默认落点是“筹划”；结构地图入口在项目墙/其他摆法的页头。
+    await js(`(() => { const b = [...document.querySelectorAll('.pagehead button.vsb')].find(x => (x.textContent || '').indexOf('项目墙') >= 0); if (b) b.click(); return !!b })()`)
+    await sleep(500)
     const openedSmap = await js(`(() => {
       const b = [...document.querySelectorAll('button')].find(x => (x.textContent || '').indexOf('🗺 结构地图') >= 0)
       if (!b) return false

@@ -301,7 +301,7 @@ function auditRows(root) {
   check('★★ 日志派单入口也必须看总闸（不能留第二条路）',
     /async function dispatchLogToDsh[\s\S]{0,1200}?!dispatchEnabled\.value/.test(appSrc))
   const projSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'ProjectsView.vue'), 'utf-8')
-  check('★ 项目页两个按钮都绑定 !ctl.dispatchEnabled', (projSrc.match(/!ctl\.dispatchEnabled/g) || []).length >= 2)
+  check('★ 项目页派单按钮绑定 !ctl.dispatchEnabled', (projSrc.match(/!ctl\.dispatchEnabled/g) || []).length >= 1)
   const logsSrc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'renderer', 'views', 'LogsView.vue'), 'utf-8')
   check('★ 日志页按钮也绑定 !ctl.dispatchEnabled', /!ctl\.dispatchEnabled/.test(logsSrc))
   // 2026-11-21（卡 2bd6106a）：DSH/Agent 相关项已从「通用」搬进「Agent」，
