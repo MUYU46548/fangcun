@@ -108,19 +108,36 @@ export function clusterEntries(entries: readonly MergeEntry[], opts: { minOverla
   const clusters: MergeCluster[] = []
   for (const [key, list] of groups) {
     const [scope, kind] = key.split(SEP)
+    // 2026-12-23 卡顿修复：先把每条 claim 的分词集合算一次，两两比较直接复用
+    // （原来每对都重新 tokenize + 建两个 Set，几百条记忆一次候选计算 160ms+）。
+    const toks = list.map((e) => new Set(tokenize(e.claim)))
+    const overlapSets = (i: number, j: number): number => {
+      const A = toks[i]
+      const B = toks[j]
+      if (A.size === 0 || B.size === 0) return 0
+      let hit = 0
+      for (const t of A) if (B.has(t)) hit++
+      return hit / Math.min(A.size, B.size)
+    }
     const used = new Set<number>()
     for (let i = 0; i < list.length; i++) {
       if (used.has(i)) continue
       const ids = [list[i].id]
       const claims = [list[i].claim]
+      const picked = [i]
       used.add(i)
       for (let j = i + 1; j < list.length; j++) {
         if (used.has(j)) continue
-        const best = Math.max(...claims.map((c) => overlapCoefficient(c, list[j].claim)))
+        let best = 0
+        for (const k of picked) {
+          const v = overlapSets(k, j)
+          if (v > best) best = v
+        }
         if (best >= min) {
           used.add(j)
           ids.push(list[j].id)
           claims.push(list[j].claim)
+          picked.push(j)
         }
       }
       if (ids.length > 1) clusters.push({ scope, kind, ids, claims })

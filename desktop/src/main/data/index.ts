@@ -1433,11 +1433,17 @@ export function getParseErrors(): string[] {
 
 const ARCHIVE_SEG_RE = /[\\/]archive[\\/]/i
 
-/** 清空任务读取缓存。写操作后调用；签名机制本身也能兜住外部改动。 */
+/**
+ * 清空任务列表缓存（active / all 两张表）。写操作后调用；签名机制本身也能兜住外部改动。
+ *
+ * ⚠ 2026-12-23 卡顿修复：**不再清 `_taskFileCache`**（单文件解析缓存）。
+ * 以前每次写一张卡都整表清空，下一次 loadTasks('all') 得把 1200+ 张卡全部重新解析
+ * （实测 650ms+，主进程整段卡死，连带打字/复制/切页都卡）。单文件缓存本身带
+ * size + mtimeMs 校验：真改过的那一张会重新解析，没改过的复用上次结果。
+ */
 export function invalidateTaskCache(): void {
   delete _taskCaches.active
   delete _taskCaches.all
-  _taskFileCache.clear()
 }
 
 /**
@@ -1581,8 +1587,17 @@ export function atomicWrite(filePath: string, content: string, mode?: number): v
   // Atomic rename
   fs.renameSync(tmp, filePath)
 
-  // 写后失效读取缓存 —— 否则同一毫秒内的“写→读”可能命中旧签名
-  invalidateTaskCache()
+  // 写后失效读取缓存 —— 否则同一毫秒内的“写→读”可能命中旧签名。
+  // 只有 task-data/ 下的写入才需要动任务缓存：记忆/日志/配置也走这个通用写口，
+  // 以前它们每写一次就把任务缓存整片打掉（审批一条记忆 → 下次读卡全量重扫），
+  // 数据一多就卡成一片（2026-12-23 卡顿修复）。
+  try {
+    const full = path.resolve(filePath)
+    const taskRoot = path.resolve(TASK_DIR)
+    if (full === taskRoot || full.startsWith(taskRoot + path.sep)) invalidateTaskCache()
+  } catch {
+    invalidateTaskCache()
+  }
 }
 
 // 与 Python write_task_file“写前备份→原子写”同语义的数据文件写入口：atomicWrite 本体（:1022）。

@@ -197,8 +197,16 @@ export const RANK_WEIGHTS = { relevance: 1, importance: 1, recency: 1 } as const
  * 为什么保留整段：`停进程` 如果只切二字组会变成「停进」「进程」，
  * 整段也留一份，能命中完整短语。
  */
+// 分词结果缓存（2026-12-23 卡顿修复）：弱相关 / 合并候选取对时会反复对同一批 claim
+// 调 tokenize，几百条记忆的两两比较 ≈ 几十万次分词——全库巡检一次要 370ms+。
+// tokenize 是纯函数，按原文做 LRU-ish 上限缓存即可，结果与原来逐字一致。
+const _tokenCache = new Map<string, string[]>()
+const _TOKEN_CACHE_MAX = 4000
+
 export function tokenize(s: string): string[] {
   const text = String(s || '').toLowerCase()
+  const hit = _tokenCache.get(text)
+  if (hit) return hit
   const out = new Set<string>()
   for (const w of text.match(/[a-z0-9_]+/g) || []) {
     if (w.length > 1 || /^[0-9]$/.test(w)) out.add(w)
@@ -207,7 +215,10 @@ export function tokenize(s: string): string[] {
     for (let i = 0; i < run.length - 1; i++) out.add(run.slice(i, i + 2))
     if (run.length <= 4) out.add(run)
   }
-  return [...out]
+  const arr = [...out]
+  if (_tokenCache.size >= _TOKEN_CACHE_MAX) _tokenCache.clear()
+  _tokenCache.set(text, arr)
+  return arr
 }
 
 /** 归一化 claim：去空白/标点、全角转半角、小写；用于去重指纹 */

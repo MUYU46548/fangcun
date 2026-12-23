@@ -78,13 +78,23 @@ const COMMON = new Set([
   '时候', '问题', '东西', '事情', '一下', '一次', '然后', '而且', '或者', '以及',
 ])
 
-function sharedWords(a: string, b: string, limit = 6): string[] {
-  const A = new Set(tokenize(a).filter((t) => !COMMON.has(t)))
-  const B = new Set(tokenize(b).filter((t) => !COMMON.has(t)))
+function sharedWordsOfSets(A: ReadonlySet<string>, B: ReadonlySet<string>, limit = 6): string[] {
   const out: string[] = []
-  for (const t of A) if (B.has(t) && t.length >= 2) out.push(t)
+  for (const t of A) if (B.has(t) && t.length >= 2 && !COMMON.has(t)) out.push(t)
   out.sort((x, y) => y.length - x.length || x.localeCompare(y))
   return out.slice(0, limit)
+}
+
+function sharedWords(a: string, b: string, limit = 6): string[] {
+  return sharedWordsOfSets(new Set(tokenize(a)), new Set(tokenize(b)), limit)
+}
+
+/** 候选对重合系数（与 `overlapCoefficient` 同口径）；直接用预建集合，少造几十万次 Set */
+function overlapSets(A: ReadonlySet<string>, B: ReadonlySet<string>): number {
+  if (A.size === 0 || B.size === 0) return 0
+  let hit = 0
+  for (const t of A) if (B.has(t)) hit++
+  return hit / Math.min(A.size, B.size)
 }
 
 /** 弱相关：同作用域 + 同类型、重合在 [min, max) 之间且共同词足够多 */
@@ -93,14 +103,15 @@ export function weakPairs(entries: readonly WatchEntry[], opts: WeakPairOpts = {
   const max = Number.isFinite(Number(opts.max)) ? Number(opts.max) : 0.45
   const limit = Number.isFinite(Number(opts.limit)) ? Number(opts.limit) : 8
   const minShared = Number.isFinite(Number(opts.minShared)) ? Number(opts.minShared) : 3
-  const groups = new Map<string, WatchEntry[]>()
+  const groups = new Map<string, Array<{ e: WatchEntry; toks: Set<string> }>>()
   for (const e of entries) {
     if (!e || !String(e.id || '').trim()) continue
     if (e.status && e.status !== '有效') continue
     const key = `${String(e.scope || 'world')}\u0000${String(e.kind || '')}`
+    const item = { e, toks: new Set(tokenize(e.claim)) }
     const list = groups.get(key)
-    if (list) list.push(e)
-    else groups.set(key, [e])
+    if (list) list.push(item)
+    else groups.set(key, [item])
   }
   const out: WeakPair[] = []
   for (const list of groups.values()) {
@@ -108,15 +119,15 @@ export function weakPairs(entries: readonly WatchEntry[], opts: WeakPairOpts = {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i]
         const b = list[j]
-        const overlap = overlapCoefficient(a.claim, b.claim)
+        const overlap = overlapSets(a.toks, b.toks)
         if (overlap < min || overlap >= max) continue
-        const shared = sharedWords(a.claim, b.claim)
+        const shared = sharedWordsOfSets(a.toks, b.toks)
         if (shared.length < minShared) continue
         out.push({
-          a: { id: a.id, file: a.file, claim: a.claim },
-          b: { id: b.id, file: b.file, claim: b.claim },
-          scope: String(a.scope || 'world'),
-          kind: String(a.kind || ''),
+          a: { id: a.e.id, file: a.e.file, claim: a.e.claim },
+          b: { id: b.e.id, file: b.e.file, claim: b.e.claim },
+          scope: String(a.e.scope || 'world'),
+          kind: String(a.e.kind || ''),
           overlap,
           shared,
         })

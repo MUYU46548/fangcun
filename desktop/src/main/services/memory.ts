@@ -2625,6 +2625,25 @@ function watchEntryOf(r: any): WatchEntry {
   }
 }
 
+/** 内容指纹（FNV-1a 32 位）：只用来判断“这批条目和上次算过的完全一样吗”，不是安全哈希 */
+function entriesDigest(parts: string[]): string {
+  let h = 0x811c9dc5
+  const s = parts.join('\u0001')
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return (h >>> 0).toString(36) + ':' + parts.length
+}
+
+/**
+ * 2026-12-23 卡顿修复：弱相关 / 合并候选都是全库两两比较（O(n²) 分词比较），
+ * 有效记忆涨到几百条后一次 370ms+，而记忆页每次搜索/审批后都会重拉两遍 → 整页卡死。
+ * 结果只取决于条目内容：按内容指纹缓存，条目没变直接复用（扫描本身 8ms 级）。
+ */
+let _watchWeakCache: { key: string; weak: WeakPair[] } | null = null
+let _mergeCandCache: { key: string; clusters: MemoryMergeCandidate[] } | null = null
+
 /**
  * 读一遍巡检结果。
  * `file` 非空时额外算这一条的「疑似复发」；空时只算全库弱相关。
@@ -2635,9 +2654,18 @@ export function memoryWatch(file = ''): { ok: boolean; weak: WeakPair[]; recurre
     const live = rows.filter((r) => r.status === '有效')
     const key = String(file || '').trim()
     const target = key ? rows.find((r) => r.file === key || r.id === key) || null : null
+    const liveKey = entriesDigest(live.map((r) =>
+      [r.id, r.kind, r.claim, r.scope, r.status, (r.tags || []).join(','), r.importance].join('\t')))
+    let weak: WeakPair[]
+    if (_watchWeakCache && _watchWeakCache.key === liveKey) {
+      weak = _watchWeakCache.weak
+    } else {
+      weak = weakPairs(live)
+      _watchWeakCache = { key: liveKey, weak }
+    }
     return {
       ok: true,
-      weak: weakPairs(live),
+      weak,
       recurrence: recurrenceOf(target, live),
     }
   } catch {
@@ -2677,16 +2705,19 @@ export interface MemoryMergeResult extends MemoryWriteResult {
 export function mergeCandidates(): { ok: boolean; clusters: MemoryMergeCandidate[]; error?: string } {
   try {
     const rows = scanEntries().filter((r) => r.status === '有效' && !r.legacy)
+    const key = entriesDigest(rows.map((r) => [r.id, r.scopeV3, r.type, r.claim].join('\t')))
+    if (_mergeCandCache && _mergeCandCache.key === key) {
+      return { ok: true, clusters: _mergeCandCache.clusters }
+    }
     const entries: MergeEntry[] = rows.map((r) => ({
       id: r.id, scope: r.scopeV3, kind: r.type, claim: r.claim, evidence: r.evidence,
     }))
     const plan = planMerges(entries)
-    return {
-      ok: true,
-      clusters: plan.merges.map((m) => ({
-        ids: m.ids, claim: m.claim, scope: m.scope, kind: m.kind, share: m.share,
-      })),
-    }
+    const clusters = plan.merges.map((m) => ({
+      ids: m.ids, claim: m.claim, scope: m.scope, kind: m.kind, share: m.share,
+    }))
+    _mergeCandCache = { key, clusters }
+    return { ok: true, clusters }
   } catch (e: any) {
     return { ok: false, clusters: [], error: String(e?.message || e) }
   }
