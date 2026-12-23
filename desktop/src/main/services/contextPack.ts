@@ -896,6 +896,21 @@ function buildPlanChatPack(pid: string, reg: any): ContextPack {
     missing.push('执行日志')
   }
   out.push('')
+  // 2026-12-23（硬骨头 1）：规划对话也要带已定案旧答摘要，问新问题前先 input_gate 查重。
+  out.push('## 旧答（已答过的问卷题 · 不要再问；来源：题库存档）')
+  try {
+    const oldBlock = oldAnswerBlock(pid, 8)
+    if (oldBlock.total === 0) {
+      out.push('- （题库里还没有已答 / 否决 / 你自判的旧题 —— 不是“没有历史”，是题库里没有已定案条目）')
+    } else {
+      out.push(...oldBlock.lines)
+    }
+    out.push('- 问新问题之前先查 `input_gate`（或插件 `fangcun_input_gate`）传 project + ask；同一道已答题会返回旧答且 `blocked=true`，不重问、不拿新答案覆盖旧答。')
+  } catch (e: any) {
+    out.push('- （旧答读不出：' + String((e && e.message) || e) + ' —— 不是“没有旧答”；先别重问）')
+    missing.push('旧答')
+  }
+  out.push('')
   const text = fixNestedLabelLines(out.join('\n'))
   return {
     ok: true,

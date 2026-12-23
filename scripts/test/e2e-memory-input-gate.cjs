@@ -162,6 +162,58 @@ console.log('\n== ③ 冲突亮红：同一道题这次给的答案与旧答不�
   check('★ 说的是同一句（带“选”字）→ 不误报冲突', keyed.conflict === false, JSON.stringify({ conflict: keyed.conflict, proposed: keyed.conflictDetail && keyed.conflictDetail.proposed }))
 }
 
+console.log('\n== ③b 语义冲突：旧答 vs 另一个当前有效决定口径不一致 ==')
+{
+  const conflicting = decBefore + [
+    '',
+    '## D-902 待办和任务卡的区别是什么：待办就是任务卡，不用分两套',
+    '- 日期: 2026-12-24',
+    '- 状态: 有效',
+    '- 项目: fangcun-base',
+    '',
+  ].join('\n')
+  fs.writeFileSync(path.join(DATA, 'task-data', 'decisions.md'), conflicting, 'utf-8')
+  try {
+    const c = call({ project: 'fangcun-base', ask: OLD_ASK })
+    const cross = Array.isArray(c.semanticConflicts) ? c.semanticConflicts : []
+    check('★★ 旧答 vs 同题新决定口径不一致 → conflict=true', c.conflict === true, JSON.stringify({ conflict: c.conflict }))
+    check('★★ semanticConflicts 带旧答 / 决定两侧来源（bank:Q-0001 vs decision:D-902）',
+      cross.some((x) => x.kind === '旧答/决定' && x.oldSource === 'bank:Q-0001' && x.otherSource === 'decision:D-902'),
+      JSON.stringify(cross))
+    check('★ 文案说明口径冲突、不自动覆盖、要用户拍板', /口径冲突/.test(String(c.message || '')) && /不自动覆盖/.test(String(c.message || '')), c.message)
+    const sameProposed = call({ project: 'fangcun-base', ask: OLD_ASK, proposed: OLD_ANSWER })
+    check('★ 提法与旧答一致但决定不一致 → 仍亮红（不静默采信旧答）', sameProposed.conflict === true && !sameProposed.conflictDetail, JSON.stringify({ conflict: sameProposed.conflict }))
+  } finally {
+    fs.writeFileSync(path.join(DATA, 'task-data', 'decisions.md'), decBefore, 'utf-8')
+  }
+  const clean = call({ project: 'fangcun-base', ask: OLD_ASK })
+  check('★ 恢复后不再报语义冲突（夹具没有污染后续用例）', clean.conflict === false, JSON.stringify({ conflict: clean.conflict }))
+}
+
+console.log('\n== ③c 旧答×旧答：同一道题在题库里有两条口径不同的已定案答案 ==')
+{
+  const dupBank = BANK + [
+    '',
+    '## Q-0006',
+    `- 问题: ${OLD_ASK}`,
+    '- 项目: fangcun-base',
+    '- 首问: 2026-12-22 · 夹具',
+    '- 状态: 已答',
+    '- 答案: 待办和任务卡是同一套东西',
+    '',
+  ].join('\n')
+  fs.writeFileSync(path.join(DATA, 'task-data', 'question-bank.md'), dupBank, 'utf-8')
+  try {
+    const c = call({ project: 'fangcun-base', ask: OLD_ASK })
+    const cross = Array.isArray(c.semanticConflicts) ? c.semanticConflicts : []
+    check('★★ 题库里两条同题不同答案 → conflict=true + 旧答/旧答',
+      c.conflict === true && cross.some((x) => x.kind === '旧答/旧答' && x.otherSource === 'bank:Q-0006'),
+      JSON.stringify(cross))
+  } finally {
+    fs.writeFileSync(path.join(DATA, 'task-data', 'question-bank.md'), BANK, 'utf-8')
+  }
+}
+
 console.log('\n== ④ 待答 / 作废 不算已定案；否决算已定案 ==')
 {
   const open = call({ project: 'fangcun-base', ask: '这个还没答的问题是什么？' })
@@ -191,6 +243,30 @@ console.log('\n== ⑥ 输入块：旧答 + 六类来源 + 缺口明说 ==')
   const sections = ['## 1. ', '## 2. ', '## 3. ', '## 4. ', '## 4b. ', '## 5. ', '## 6. ', '## 7. ']
   check('★★ 输入块含六类来源（边界/现状/方针/决定/旧答/卡/日志/硬约束各节都在）', sections.every((s) => text.includes(s)), sections.filter((s) => !text.includes(s)).join(','))
   check('★★ 缺口明说：missing 非空 + 正文“这一包缺了…缺不等于没有”', Array.isArray(full.missing) && full.missing.length > 0 && /这一包缺了/.test(text) && /缺不等于没有/.test(text), JSON.stringify(full.missing))
+}
+
+console.log('\n== ⑥b input_gate list 模式：给 fangcun_context 的旧答摘要（只读） ==')
+{
+  const r = call({ project: 'fangcun-base', list: true })
+  check('★★ list=true 不需要 ask，返回已定案旧答摘要', r.ok === true && Array.isArray(r.answers) && r.answers.length >= 2, JSON.stringify({ ok: r.ok, n: r.answers && r.answers.length }))
+  check('★★ 只列已定案（含 已答 / 否决 / 全局旧题），不列待答 / 作废',
+    r.answers.some((x) => x.id === 'Q-0001') && r.answers.some((x) => x.id === 'Q-0003') && r.answers.some((x) => x.id === 'Q-0005')
+    && !r.answers.some((x) => x.id === 'Q-0002') && !r.answers.some((x) => x.id === 'Q-0004'),
+    JSON.stringify(r.answers.map((x) => x.id)))
+  check('★ 每条带 ask / answer / status（source 可空）', r.answers.every((x) => x.ask && x.answer && x.status && typeof x.source === 'string'), JSON.stringify(r.answers[0]))
+  const noProj = tools.handleMCPToolCall('input_gate', { list: true })
+  check('★ 缺 project → 明确报错', !!noProj.isError, JSON.stringify(noProj))
+}
+
+console.log('\n== ⑥c create_task 用前检索强制闸：标题是已定案旧题 → 拒建 ==')
+{
+  const hit = tools.handleMCPToolCall('create_task', { title: OLD_ASK, project: 'fangcun-base' })
+  const body = JSON.parse(String(hit && hit.content && hit.content[0] ? hit.content[0].text : '{}'))
+  check('★★ 用已答旧题当卡标题 → isError + old-answer-hit', hit.isError === true && body.code === 'old-answer-hit', JSON.stringify({ code: body.code, error: body.error }))
+  check('★★ 拒绝回执带回旧答与来源（bank:Q-0001）', body.gate && body.gate.source === 'bank:Q-0001' && body.gate.answer === OLD_ANSWER, JSON.stringify(body.gate))
+  const okRes = tools.handleMCPToolCall('create_task', { title: '加一个仪表盘导出按钮', project: 'fangcun-base' })
+  const okBody = JSON.parse(String(okRes && okRes.content && okRes.content[0] ? okRes.content[0].text : '{}'))
+  check('★ 普通新卡照常建（不误伤）', !okRes.isError && okBody.ok === true && !!okBody.id, JSON.stringify(okBody))
 }
 
 console.log('\n== ⑦ 只读 ==')

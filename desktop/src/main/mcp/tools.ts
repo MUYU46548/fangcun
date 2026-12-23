@@ -82,7 +82,7 @@ import { structureDrift } from '../services/structureDrift'
 import { listDecks, createDeck, convergenceStatus, getDeck, readLock } from '../data/questionnaires'
 import { bankStats, nextOpen, importQuestions } from '../data/questionBank'
 // 2026-12-23（硬骨头 1 · 输入层）：用前检索 —— 旧答命中拦重问、相似题列出、冲突亮红。
-import { gateQuestion } from '../services/inputGate'
+import { gateQuestion, listOldAnswers } from '../services/inputGate'
 // 结构地图“提议 → 签字 → 落地”（2026-11-08 暮雨拍板：AI 写进去落一张待审批卡）
 import {
   buildSmapProposalBody, smapProposalCriteria,
@@ -1189,10 +1189,12 @@ export const MCP_TOOLS: MCPTool[] = [
       type: 'object',
       properties: {
         project: { type: 'string', description: 'Project id, e.g. fangcun-base' },
-        ask: { type: 'string', description: 'The question you are about to ask / the topic to check' },
+        ask: { type: 'string', description: 'The question you are about to ask / the topic to check (omit when list=true)' },
         proposed: { type: 'string', description: 'Optional: the answer/choice you intend to give; compared with the old answer for conflicts' },
+        list: { type: 'boolean', description: 'Optional: true = list the most recent settled old answers (id / ask / answer / status / source) instead of gating one ask' },
+        limit: { type: 'integer', description: 'Optional with list=true: max old answers to return (default 8)' },
       },
-      required: ['project', 'ask'],
+      required: ['project'],
     },
   },
   {
@@ -1760,6 +1762,29 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
               missing: pg.missing,
               weak: pg.weak,
               hint: PLAN_INTERROGATION_BRIEF,
+            }) }], isError: true }
+          }
+        }
+      }
+      // 用前检索强制闸（2026-12-23 · 硬骨头 1）：建卡标题就是一道已答过 / 已否决的旧题时，
+      // 直接拒掉并带回旧答与来源 —— 不许换个卡壳把答过的问题再问一遍。
+      // 只查标题（正文引用旧题是正常的，不能误伤）；标题不命中就照常建。
+      {
+        const proj = String(args.project || '').trim()
+        const title = String(args.title || '').trim()
+        if (proj && title) {
+          const g = gateQuestion(proj, title)
+          if (g.blocked) {
+            return { content: [{ type: 'text', text: JSON.stringify({
+              ok: false,
+              code: 'old-answer-hit',
+              error: `这张卡的标题是一道已经定过案的旧题（${g.source}）：${g.answer}。这张卡不建 —— 按旧答卷 / 有效决定办；`
+                + '要推翻旧答只能走用户批准的新卷 / 新决定。',
+              gate: {
+                blocked: g.blocked, conflict: g.conflict, source: g.source, answer: g.answer,
+                message: g.message, ...(g.conflictDetail ? { conflictDetail: g.conflictDetail } : {}),
+                ...(g.semanticConflicts ? { semanticConflicts: g.semanticConflicts } : {}),
+              },
             }) }], isError: true }
           }
         }
@@ -3466,8 +3491,18 @@ function handleToolCallInner(name: string, args: any): MCPToolResult | Promise<M
     case 'input_gate': {
       const project = String(args.project || '').trim()
       const ask = String(args.ask || '').trim()
-      if (!project || !ask) {
-        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'input_gate 需要 project 与 ask（查哪道题在哪个项目里已答过）' }) }], isError: true }
+      if (!project) {
+        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'input_gate 需要 project（查哪个项目）' }) }], isError: true }
+      }
+      if (args.list === true) {
+        const r = listOldAnswers(project, args.limit ? Number(args.limit) || 8 : 8)
+        return {
+          content: [{ type: 'text', text: JSON.stringify(r, null, 2) }],
+          ...(r.ok ? {} : { isError: true }),
+        }
+      }
+      if (!ask) {
+        return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'input_gate 需要 ask（查这道题是否已答过；只列旧答传 list=true）' }) }], isError: true }
       }
       const r = gateQuestion(project, ask, args.proposed)
       return {

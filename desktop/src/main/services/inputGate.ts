@@ -26,6 +26,19 @@ export interface InputGateHit {
   score: number
 }
 
+/** 旧答 vs 当前决定 / 另一条旧答 的口径冲突（确定性近似：不做语义模型推断） */
+export interface InputGateCrossConflict {
+  kind: '旧答/决定' | '旧答/旧答'
+  question: string
+  oldAnswer: string
+  oldSource: string
+  oldDate: string
+  other: string
+  otherSource: string
+  otherDate: string
+  reason: string
+}
+
 export interface InputGateResult {
   ok: boolean
   project: string
@@ -36,6 +49,8 @@ export interface InputGateResult {
   answer: string
   hits: InputGateHit[]
   conflictDetail?: { question: string; oldAnswer: string; proposed: string; source: string }
+  /** 旧答与别的当前事实（有效决定 / 另一条已定案旧答）不一致的候选冲突（亮红，不自动覆盖） */
+  semanticConflicts?: InputGateCrossConflict[]
   warnings: string[]
   message: string
 }
@@ -74,6 +89,43 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
 
+/** 两个答案是否算“不一致”：选项字母不同，或去掉选项字母后的正文不同 */
+function answersDisagree(a: string, b: string): boolean {
+  const rawA = String(a || '').trim()
+  const rawB = String(b || '').trim()
+  if (!rawA || !rawB) return false
+  const keyA = optionKey(rawA)
+  const keyB = optionKey(rawB)
+  if (keyA && keyB && keyA !== keyB) return true
+  const textA = normalizeAsk(stripOptionKey(rawA))
+  const textB = normalizeAsk(stripOptionKey(rawB))
+  return normalizeAsk(rawA) !== normalizeAsk(rawB) && !(!!textA && !!textB && textA === textB)
+}
+
+/** 同题有效决定与旧答是否口径一致：决定里含旧答原文 / 旧答选项字母一样 → 算一致 */
+function decisionAgreesWithOldAnswer(decText: string, oldAnswer: string): boolean {
+  const decNorm = normalizeAsk(decText)
+  if (!decNorm) return true
+  const ansNorm = normalizeAsk(oldAnswer)
+  if (ansNorm && decNorm.includes(ansNorm)) return true
+  const oldKey = optionKey(oldAnswer)
+  if (oldKey) {
+    // 决定里明确提到某个选项字母：同字母算一致，别的字母算分歧
+    const m = /(?:选|选择|选项)\s*([A-Za-z])(?=\s|[.、:：]|$)/.exec(String(decText || ''))
+    if (m) return String(m[1]).toUpperCase() === oldKey
+  }
+  const ansGrams = grams(ansNorm)
+  if (!ansGrams.size) return true
+  return coverage(ansGrams, grams(decNorm)) >= 0.6
+}
+
+function compareDates(a: string, b: string): string {
+  const da = String(a || '').slice(0, 10)
+  const db = String(b || '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(da) || !/^\d{4}-\d{2}-\d{2}$/.test(db) || da === db) return ''
+  return da > db ? `旧答更新（${da} > ${db}）` : `另一侧更新（${db} > ${da}）`
+}
+
 /**
  * 用前检索：这道题（ask）在这个项目里有没有已经答过 / 相似 / 冲突。
  * @param proposed 这次打算给出的答案（可选）；命中旧答且与旧答不一致 → conflict=true。
@@ -94,10 +146,17 @@ export function gateQuestion(projectRaw: string, askRaw: string, proposedRaw?: u
   const askGrams = grams(askNorm)
   const hits: InputGateHit[] = []
   const warnings: string[] = []
+  const settledBank: Array<{ id: string; ask: string; answer: string; status: string; firstAsked: string; fingerprint: string }> = []
+  const activeDecisions: Array<{ id: string; text: string; date: string }> = []
 
   try {
     for (const e of bankOf(project)) {
       if (!(e.status === '已答' || e.status === '否决' || e.status === '你自判')) continue
+      settledBank.push({
+        id: String(e.id || ''), ask: String(e.ask || ''), answer: String(e.answer || ''),
+        status: String(e.status), firstAsked: String((e as any).firstAsked || ''),
+        fingerprint: String(e.fingerprint || fingerprintOf(e.ask)),
+      })
       const fp = String(e.fingerprint || fingerprintOf(e.ask))
       const exact = fp === askFp || normalizeAsk(e.ask) === askNorm
       const score = exact ? 1 : coverage(askGrams, grams(normalizeAsk(e.ask)))
@@ -122,6 +181,9 @@ export function gateQuestion(projectRaw: string, askRaw: string, proposedRaw?: u
     for (const d of decs as any[]) {
       const text = String(d.内容 || '').trim()
       if (!text) continue
+      activeDecisions.push({
+        id: String(d.id || ''), text, date: String(d.日期 || (d as any).date || '').slice(0, 10),
+      })
       const score = coverage(askGrams, grams(normalizeAsk(text)))
       if (score < 0.6) continue
       hits.push({
@@ -150,25 +212,67 @@ export function gateQuestion(projectRaw: string, askRaw: string, proposedRaw?: u
   let conflictDetail: InputGateResult['conflictDetail']
   let message = ''
 
+  let semanticConflicts: InputGateCrossConflict[] = []
   if (exact) {
-    if (proposed) {
-      const oldKey = optionKey(exact.answer)
-      const newKey = optionKey(proposed)
-      const sameByKey = !!oldKey && !!newKey && oldKey === newKey
-      const oldText = normalizeAsk(stripOptionKey(exact.answer))
-      const newText = normalizeAsk(stripOptionKey(proposed))
-      const sameByText = normalizeAsk(exact.answer) === normalizeAsk(proposed)
-        || (!!oldText && !!newText && oldText === newText)
-      if (!sameByKey && !sameByText) {
-        conflict = true
-        conflictDetail = { question: exact.ask, oldAnswer: exact.answer, proposed, source: exact.source }
-      }
+    if (proposed && answersDisagree(exact.answer, proposed)) {
+      conflict = true
+      conflictDetail = { question: exact.ask, oldAnswer: exact.answer, proposed, source: exact.source }
     }
-    message = conflict
-      ? `⚠ 冲突亮红：这道题已经答过（${exact.source}）。旧答：${exact.answer}；这次提法：${proposed}。`
-        + '不自动覆盖 —— 要改口径，先出问卷 / 决策让用户拍板，别把旧答改掉。'
-      : `已经答过，不要再问：旧答 ${exact.answer}（来源 ${exact.source}${exact.status ? ' · ' + exact.status : ''}）。按旧答办；`
+    // 旧答 vs 别的当前事实：同一道题在题库里还有另一条已定案旧答 / 仍有效决定口径不一致
+    const exactId = exact.source.replace(/^bank:/, '')
+    const exactDate = (settledBank.find((b) => b.id === exactId) || {}).firstAsked || ''
+    for (const b of settledBank) {
+      if (b.id === exactId) continue
+      const sameAsk = b.fingerprint === askFp || normalizeAsk(b.ask) === askNorm
+      if (!sameAsk) continue
+      if (!answersDisagree(exact.answer, b.answer)) continue
+      semanticConflicts.push({
+        kind: '旧答/旧答',
+        question: exact.ask,
+        oldAnswer: exact.answer,
+        oldSource: exact.source,
+        oldDate: exactDate,
+        other: b.answer || `（${b.status}）`,
+        otherSource: `bank:${b.id}`,
+        otherDate: b.firstAsked,
+        reason: '同一道题在题库里有两条口径不同的已定案旧答'
+          + (compareDates(exactDate, b.firstAsked) ? '；' + compareDates(exactDate, b.firstAsked) : ''),
+      })
+    }
+    for (const d of activeDecisions) {
+      const decScore = coverage(askGrams, grams(normalizeAsk(d.text)))
+      const sameTopic = decScore >= 0.85 || (askNorm.length >= 6 && normalizeAsk(d.text).includes(askNorm))
+      if (!sameTopic) continue
+      if (decisionAgreesWithOldAnswer(d.text, exact.answer)) continue
+      semanticConflicts.push({
+        kind: '旧答/决定',
+        question: exact.ask,
+        oldAnswer: exact.answer,
+        oldSource: exact.source,
+        oldDate: exactDate,
+        other: d.text,
+        otherSource: `decision:${d.id}`,
+        otherDate: d.date,
+        reason: '同题的有效决定与旧答口径不一致（可能后来改过口径）'
+          + (compareDates(exactDate, d.date) ? '；' + compareDates(exactDate, d.date) : ''),
+      })
+    }
+    if (semanticConflicts.length) conflict = true
+    if (conflict) {
+      const cross = semanticConflicts.length
+        ? ` ⚠ 口径冲突（${semanticConflicts.length} 条，不自动覆盖）：`
+          + semanticConflicts.map((c) => `${c.kind} ${c.oldSource}“${c.oldAnswer}” vs ${c.otherSource}“${c.other}”`).join('；')
+          + '。两边来源都在 semanticConflicts；先让用户拍板，别静默采信任一侧。'
+        : ''
+      const proposalPart = conflictDetail
+        ? `这道题已经答过（${exact.source}）。旧答：${exact.answer}；这次提法：${proposed}。`
+        : `这道题已经答过（${exact.source}）。旧答：${exact.answer}。`
+      message = `⚠ 冲突亮红：${proposalPart}${cross}`
+        + ' 不自动覆盖 —— 要改口径，先出问卷 / 决策让用户拍板，别把旧答改掉。'
+    } else {
+      message = `已经答过，不要再问：旧答 ${exact.answer}（来源 ${exact.source}${exact.status ? ' · ' + exact.status : ''}）。按旧答办；`
         + '要推翻旧答只能走用户批准的新卷 / 新决定。'
+    }
     if (similar.length) message += ` 另有 ${similar.length} 条相似命中（先确认不是同一题）。`
   } else if (hits.length) {
     message = `没有同一道已答题，但有 ${hits.length} 条相似旧答 / 有效决定（见 hits）—— 先确认不要重问；改口径要先让用户拍板。`
@@ -184,8 +288,39 @@ export function gateQuestion(projectRaw: string, askRaw: string, proposedRaw?: u
     answer: exact ? exact.answer : '',
     hits,
     ...(conflictDetail ? { conflictDetail } : {}),
+    ...(semanticConflicts.length ? { semanticConflicts } : {}),
     warnings,
     message,
+  }
+}
+
+/** 只读列出已定案旧答（供 fangcun_context 旧答摘要用；不改题库、不答题） */
+export function listOldAnswers(projectRaw: string, max = 8): {
+  ok: boolean
+  project: string
+  total: number
+  truncated: boolean
+  answers: Array<{ id: string; ask: string; answer: string; status: string; source: string; firstAsked: string }>
+  message: string
+} {
+  const project = String(projectRaw || '').trim()
+  if (!project) return { ok: false, project, total: 0, truncated: false, answers: [], message: 'project 必填（查哪个项目的旧答）' }
+  const rows = bankOf(project).filter((e) => e.status === '已答' || e.status === '否决' || e.status === '你自判')
+  const pick = rows.slice(-max).reverse()
+  return {
+    ok: true,
+    project,
+    total: rows.length,
+    truncated: rows.length > pick.length,
+    answers: pick.map((e) => ({
+      id: String(e.id || ''),
+      ask: String(e.ask || ''),
+      answer: String(e.answer || `（${e.status}）`),
+      status: String(e.status || ''),
+      source: String(e.source || ''),
+      firstAsked: String((e as any).firstAsked || ''),
+    })),
+    message: rows.length ? `共 ${rows.length} 条已定案旧答（列出最近 ${pick.length} 条）` : '题库里没有已定案旧答',
   }
 }
 
