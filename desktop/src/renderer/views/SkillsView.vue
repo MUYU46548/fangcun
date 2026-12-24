@@ -21,7 +21,7 @@
       <div v-if="skillsDropMaskVisible" class="skills-dropmask">
         <div class="skills-dropmask-inner">
           <div class="skills-dropmask-icon">📥</div>
-          <div>松手即导入 —— 支持文件夹、.zip（内含 SKILL.md）或 .md（带 YAML 的 name + description）</div>
+          <div>松手即导入 —— 支持文件夹、.zip 技能包，或带名称和说明的 .md 文件</div>
         </div>
       </div>
 
@@ -30,8 +30,8 @@
         <div class="sk-head-main">
           <h3>技能</h3>
           <p class="sk-head-sub">
-            技能本质只是<strong>模块化提示词</strong>，不是插件 —— 复制提示词贴给 agent，它自己装，省得手抄出错。
-            要装的是<strong>常驻通道</strong>（DSH 插件 / MCP），请前往「插件」页。
+            技能本质只是<strong>给 AI 的一段提示</strong>，不是插件 —— 复制给 AI，它自己装，省得手抄出错。
+            要装的是<strong>常驻工具接入</strong>（DSH 插件 / MCP），请前往“插件”页。
           </p>
         </div>
         <div class="sk-head-acts">
@@ -80,8 +80,8 @@
           <template v-else>还没有同步记录 —— 点右边同步一次</template>
         </span>
         <Button variant="outline" size="tool" :disabled="skillsSyncBusy" @click="verifySkillsNow()"
-          title="重新读盘、重算真源与副本的 md5，把两边指纹摆出来 —— 不是只看“上次同步成功”那句话">
-          🧪 核验
+          title="重新读一遍方寸自带的技能和已装副本，逐个核对是否一致 —— 不是只看“上次同步成功”那句话">
+          🧪 核对
         </Button>
         <Button variant="outline" size="tool" :disabled="skillsSyncBusy" @click="syncSkillsNow()"
           title="不用重启、不用退托盘：现在就比对一遍并装掉差异（装完会再读盘复核）">
@@ -89,19 +89,19 @@
         </Button>
       </div>
 
-      <!-- 逐文件凭据（2026-11-21 暮雨：“怎么确定是真同步了还是方寸假绿骗人？”）——
-           光说“已是最新”是结论；这里摆的是**源与目标两份 md5**，以及副本的最后修改时间。 -->
+      <!-- 逐文件核对（2026-11-21 暮雨：“怎么确定是真同步了还是方寸假绿骗人？”）——
+           光说“已是最新”是结论；这里摆的是**方寸自带版本与已装副本两份指纹**，以及副本的最后修改时间。 -->
       <details v-if="syncEvidence.length" class="sk-verify" data-skills-evidence>
-        <summary>逐文件凭据（{{ syncEvidenceText }}）</summary>
+        <summary>逐个文件核对结果（{{ syncEvidenceText }}）</summary>
         <div class="sk-verify-body">
           <div v-for="t in syncEvidence" :key="t.id" class="sk-ev-target">
             <div class="sk-ev-head"><b>{{ t.name }}</b><span class="sk-ev-dir" :title="t.dir">{{ t.dir }}</span></div>
             <div v-if="!t.checks.length" class="sk-ev-row bad">这个目标没有可复核的技能</div>
             <div v-for="c in t.checks" :key="c.id" class="sk-ev-row" :class="c.match ? 'ok' : 'bad'">
               <span class="sk-ev-id">{{ c.id }}</span>
-              <span class="sk-ev-hash">真源 {{ shortHash(c.srcHash) }} · 副本 {{ shortHash(c.destHash) }}</span>
-              <span class="sk-ev-verdict">{{ c.match ? '✓ 与真源逐字节相同' : '✗ 与真源不同' }}</span>
-              <span v-if="c.destAt" class="sk-ev-at">副本 {{ syncTimeText(c.destAt) }}</span>
+              <span class="sk-ev-hash">自带版本 {{ shortHash(c.srcHash) }} · 已装副本 {{ shortHash(c.destHash) }}</span>
+              <span class="sk-ev-verdict">{{ c.match ? '✓ 内容完全一致' : '✗ 内容和自带版本不一样' }}</span>
+              <span v-if="c.destAt" class="sk-ev-at">已装副本 {{ syncTimeText(c.destAt) }}</span>
             </div>
           </div>
         </div>
