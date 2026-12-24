@@ -1865,6 +1865,10 @@ export function registerIpcHandlers(): void {
       return { ok: false, error: String(e?.message || e) }
     }
   })
+
+  // 2026-12-24（卡 cf73a322）：剩余 51 条通道原先裸写在模块顶层，import 时就注册并执行
+  // autoCheckSkills()；现在统一收回函数里，由这里调用，行为不变、只是位置对。
+  registerExtraIpcHandlers()
 }
 
 // ── Dispatch helpers ─────────────────────────────────────────────────────
@@ -1977,6 +1981,11 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
 }
 
 
+/**
+ * 剩余 IPC 注册（2026-12-24 · 卡 cf73a322）：原先这 660 行裸写在模块顶层，
+ * import 时就会注册 51 条通道并执行 autoCheckSkills()；现在收回函数，由 registerIpcHandlers() 末尾统一调用。
+ */
+function registerExtraIpcHandlers(): void {
   guardedHandle('skills:check', () => {
     return checkSkillsStatus()
   })
@@ -2633,6 +2642,7 @@ export function rejectTaskDirect(id: string, reason?: string): { ok: boolean; er
 
   // 首次启动自动检测 skills
   autoCheckSkills()
+}
 
 /**
  * 链接解析的三个可信基准（2026-11-05 暮雨第 10 条）。
