@@ -174,7 +174,7 @@ export function buildWorkOrderBody(
     lines.push('开单时没写。执行 agent 进「进行中」前必须补一条 `cmd:` / `file:` / `str:` / `num:` ——')
     lines.push('开工拷问的第 3 问（完成判据）就是它，空着进不去「进行中」。')
   }
-  lines.push('', '## 开工拷问', '', '（待执行 agent 按 5 问回答；未答前不能进「进行中」）', '')
+  lines.push('', '## 开工拷问', '', '（待执行 agent 按 6 问回答；未答前不能进“进行中”）', '')
   lines.push('## 结果记录', '')
   return lines.join('\n')
 }

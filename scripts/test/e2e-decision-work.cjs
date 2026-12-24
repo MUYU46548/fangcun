@@ -67,7 +67,7 @@ check('★★ 正文有决策链接 / 交付物 / 机器判据',
   && body.includes('## 交付物') && body.includes('决策页能开单')
   && body.includes('- cmd: node t.cjs') && body.includes('- file: docs/a.md'))
 check('★ 正文留了「开工拷问」占位（不替执行 agent 答）',
-  body.includes('## 开工拷问') && body.includes('未答前不能进「进行中」'))
+  body.includes('## 开工拷问') && body.includes('未答前不能进“进行中”'))
 check('★ 默认标题带第一条决策 id', defaultWorkTitle([{ id: 'D-286', 内容: 'A. 决策页' }]).includes('D-286'))
 // 2026-11-29（A）：空判据开单 → 卡上必须看得见"这里缺东西"，并说清谁该补
 const bodyNoCrit = buildWorkOrderBody(

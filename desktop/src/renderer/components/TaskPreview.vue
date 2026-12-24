@@ -70,7 +70,7 @@
       <!-- 开工拷问（2026-11-28）：agent 侧已硬拦；人侧也要能一眼看到“这张卡答了没”。
            ⚠ 只显示状态，不阻止用户改卡 —— 闸只下在 agent 入口（MCP / CLI done）。 -->
       <div class="iq-badge" :class="iqCheck.ok ? 'ok' : 'warn'" v-if="iqVisible">
-        <template v-if="iqCheck.ok">✓ 开工拷问：5 答齐全</template>
+        <template v-if="iqCheck.ok">✓ 开工拷问：6 答齐全</template>
         <template v-else>⚠ 开工拷问：{{ iqCheck.error }}</template>
       </div>
       <!-- 方案拷问（2026-12-05 · 卡 `方案拷问闸…d3b4dd11`）：规划备忘是**方案**，送审前要有六答。

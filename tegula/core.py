@@ -4074,8 +4074,8 @@ BUG_LOOP_BLOCK = [
 ]
 
 def _interrogation_block(d):
-    """按**这张卡**生成开工拷问 5 问（2026-11-28）。
-    与桌面 shared/interrogation.ts 的 5 个键/格式一致；这里只负责把卡上的方案/验收线/范围外
+    """按**这张卡**生成开工拷问 6 问（2026-11-28；2026-12-23 加第六问“抄源”）。
+    与桌面 shared/interrogation.ts 的 6 个键/格式一致；这里只负责把卡上的方案/验收线/范围外
     带进题目，让 agent 答的是“这张卡”，不是一段通用模板。"""
     body = str(d.get("_body") or "")
     plan = [str(x).strip() for x in (d.get("方案") or []) if str(x).strip()]
@@ -4094,17 +4094,18 @@ def _interrogation_block(d):
         f"卡上方案（摘要）：{plan_hint}",
         f"卡上验收线：{acc_hint}",
         f"卡上范围外：{scope_hint}",
-        "先读卡；再把下面 5 行**追加**到卡正文末尾"
+        "先读卡；再把下面 6 行**追加**到卡正文末尾"
         "（用 fangcun_write update 改 body，别只传这一节、别把原正文冲掉）：",
         "- 证据：<卡上哪句话 / 哪个文件（路径:符号）/ 用户原话让你确认要这么做>",
         "- 最小改动：<改哪几个文件；明确**不改什么**>",
         "- 完成判据：<把上面的验收线变成一条 `cmd:` / `file:` / `str:` / `num:`>",
         "- 反例：<什么情况下这个方案是错的？你怎么发现？>",
         "- 替代方案：<如果推翻它，最可能的另一种做法是什么？为什么不选？>",
+        "- 抄源：<看了哪些世界上的现有实现（外部名称 + 链接 / 抄源台账 `task-data/抄源/<项目>.md` 的条目）；抄了哪一条、没抄什么>（没有现成实现就写“没有，另起”+ 为什么）",
         "**没写、写空、或只有“按要求做”这类空话 → 卡进不了「进行中」/「待验收」。**",
     ]
 
-INTERROGATION_KEYS = ["证据", "最小改动", "完成判据", "反例", "替代方案"]
+INTERROGATION_KEYS = ["证据", "最小改动", "完成判据", "反例", "替代方案", "抄源"]
 _INTERROGATION_PLACEHOLDER = re.compile(
     r"^(无|没有|暂无|待补|待定|todo|tbd|n/a|不知道|随便|看情况|按要求做|按需)[。.!！?？\s]*$", re.I)
 _INTERROGATION_EVIDENCE = re.compile(
@@ -4114,7 +4115,8 @@ _INTERROGATION_EVIDENCE = re.compile(
 
 def _canon_interrogation_key(raw):
     k = str(raw or "").strip()
-    alias = {"判据": "完成判据", "验收判据": "完成判据", "失败条件": "反例", "替代": "替代方案"}
+    alias = {"判据": "完成判据", "验收判据": "完成判据", "失败条件": "反例", "替代": "替代方案",
+             "参考来源": "抄源", "现有实现": "抄源"}
     k = alias.get(k, k)
     return k if k in INTERROGATION_KEYS else None
 
@@ -4139,8 +4141,22 @@ def interrogation_parse(body):
     return out
 
 
+def _copy_source_ok(s):
+    """抄源（2026-12-23）：必须给出可查的外部来源（链接 / 抄源台账路径或 S-xx），或明写“没有，另起”。
+    与 desktop/src/shared/interrogation.ts#copySourceOk 同一口径。"""
+    if re.search(r"https?://", s, re.I):
+        return True
+    if re.search(r"(task-data[\\/]抄源|抄源台账|抄源[\\/][^\s]+\.md)", s):
+        return True
+    if re.search(r"S-\d{2,}", s) and re.search(r"(抄源|台账|来源)", s):
+        return True
+    if re.search(r"(没有|无现成|没找到|找不到|暂无现成)[^。\n]{0,24}(另起|从头|自研|自己写|自搭)", s):
+        return True
+    return False
+
+
 def interrogation_check(body):
-    """检查 5 答是否写全；返回 {ok, missing, weak, error}。
+    """检查 6 答是否写全；返回 {ok, missing, weak, error}。
     口径必须与 desktop/src/shared/interrogation.ts 一致（两侧都有测试钉住）。"""
     answers = interrogation_parse(body)
     missing = []
@@ -4160,6 +4176,8 @@ def interrogation_check(body):
             weak.append((key, "要一条机器判据：cmd: / file: / str: / num:"))
         elif key in ("反例", "替代方案") and len(raw) < 10:
             weak.append((key, "太短，至少写清一个具体条件/做法"))
+        elif key == "抄源" and (len(raw) < 8 or not _copy_source_ok(raw)):
+            weak.append((key, "要写外部名称 + 链接或抄源台账路径（task-data/抄源/<项目>.md 的 S-xx）；没有现成实现写“没有，另起”；不能只写“已参考”"))
     parts = []
     if missing:
         parts.append("缺「" + "、".join(missing) + "」")
@@ -4172,7 +4190,7 @@ def interrogation_check(body):
         "weak": weak,
         "error": "" if ok else (
             "开工拷问未通过：" + "；".join(parts)
-            + "。先在卡正文写「## 开工拷问」5 行（证据/最小改动/完成判据/反例/替代方案），再回写。"),
+            + "。先在卡正文写“## 开工拷问”6 行（证据/最小改动/完成判据/反例/替代方案/抄源），再回写。"),
     }
 
 

@@ -2,8 +2,8 @@
  * 开工拷问（2026-11-28 · 暮雨拍板）
  *
  * 由来：暮雨「方寸不会问AI，每次都要我问。我每次都攻击根基，反复拷问，才勉强能做出一点好东西。」
- * 这一模块把「用户拷问 AI」的前 5 问固化成**口径**：
- *   · 任务书里下发 5 问（`INTERROGATION_BRIEF`）；
+ * 这一模块把“用户拷问 AI”的 6 问固化成**口径**（2026-12-23 加第六问“抄源”）：
+ *   · 任务书里下发 6 问（`INTERROGATION_BRIEF`）；
  *   · agent 必须把答案写进卡片正文的 `## 开工拷问` 一节；
  *   · 状态进「进行中」/「待验收」前由 `interrogationGate()` 硬闸。
  *
@@ -16,7 +16,7 @@
 
 export const INTERROGATION_HEADING = '## 开工拷问'
 
-export const INTERROGATION_KEYS = ['证据', '最小改动', '完成判据', '反例', '替代方案'] as const
+export const INTERROGATION_KEYS = ['证据', '最小改动', '完成判据', '反例', '替代方案', '抄源'] as const
 export type InterrogationKey = typeof INTERROGATION_KEYS[number]
 
 export interface InterrogationIssue {
@@ -31,19 +31,20 @@ export interface InterrogationCheck {
   error: string
 }
 
-/** 任务书里的 5 问（Python 侧 `_build_prompt` 有同一份文本；改一处必须改两处） */
+/** 任务书里的 6 问（Python 侧 `_build_prompt` 有同一份文本；改一处必须改两处） */
 export const INTERROGATION_BRIEF = `## 开工拷问（先答再动手 —— 方寸硬闸）
 
-动任何卡之前，先读**那张卡**的 \`## 方案\` / \`## 验收线\` / \`## 范围外\`；再把下面 5 行**追加**到卡正文末尾（用 \`fangcun_write update\` 改 body，别只传这一节、别把原正文冲掉），缺一不可：
+动任何卡之前，先读**那张卡**的 \`## 方案\` / \`## 验收线\` / \`## 范围外\`；再把下面 6 行**追加**到卡正文末尾（用 \`fangcun_write update\` 改 body，别只传这一节、别把原正文冲掉），缺一不可：
 
 - 证据：<文件路径:符号 / 卡 id / 用户原话>（不许只写“用户要求”）
 - 最小改动：<改哪几个文件；明确**不改什么**>
 - 完成判据：<一条机器可判的 \`cmd:\` / \`file:\` / \`str:\` / \`num:\`>
 - 反例：<什么情况下这个方案是错的？你怎么发现？>
 - 替代方案：<如果推翻这个方案，最可能的另一种做法是什么？为什么不选？>
+- 抄源：<看了哪些世界上的现有实现（外部名称 + 链接 / 抄源台账 \`task-data/抄源/<项目>.md\` 的条目）；抄了哪一条、没抄什么>（没有现成实现就写“没有，另起”+ 为什么）
 
 **没写、写空、或只有“按要求做”这类空话 → 卡进不了「进行中」/「待验收」。**
-这不是形式：方寸按这 5 行检查；答不出来，说明还没想清。`
+这不是形式：方寸按这 6 行检查；答不出来，说明还没想清。`
 
 const PLACEHOLDER = /^(无|没有|暂无|待补|待定|todo|tbd|n\/a|不知道|随便|看情况|按要求做|按需)[。.!！?？\s]*$/i
 
@@ -60,6 +61,7 @@ function canonicalKey(raw: string): string | null {
   if (k === '完成判据' || k === '判据' || k === '验收判据') return '完成判据'
   if (k === '反例' || k === '失败条件') return '反例'
   if (k === '替代方案' || k === '替代') return '替代方案'
+  if (k === '抄源' || k === '参考来源' || k === '现有实现') return '抄源'
   // ── 问询记录的三个键（只在 `## 问询记录` 那一节读）──
   if (k === '待问') return '待问'
   if (k === '澄清') return '澄清'
@@ -103,7 +105,20 @@ function evidenceOk(s: string): boolean {
   return /([A-Za-z]:)?[\\/]?[\w.\-一-龥]+(?:[\\/][\w.\-一-龥]+)*\.(?:ts|tsx|js|cjs|mjs|py|md|json|vue|ya?ml|txt|html|css)|task-\d{8}-\d{3}|D-\d{3}|mem-\d{8}-\d{2}|「[^」]{4,}」|"[^"]{4,}"|'[^']{4,}'/.test(s)
 }
 
-/** 检查一张卡的正文是否写全 5 答；`ok=false` 时 `error` 可直接回给 agent */
+/**
+ * 抄源（2026-12-23 · 问卷 `1223-约束注入与抄源一问` C1 用户拍板“让施工会话强制”）：
+ * 要么给出可查的外部来源（链接 / 抄源台账路径或 S-xx 条目），要么明写“没有，另起”。
+ * 只写“参考了某产品/已参考”不算 —— 没链接、没台账 = 不存在。
+ */
+function copySourceOk(s: string): boolean {
+  if (/(https?:\/\/)/i.test(s)) return true
+  if (/(task-data[\\/]抄源|抄源台账|抄源[\\/][^\s]+\.md)/.test(s)) return true
+  if (/S-\d{2,}/.test(s) && /(抄源|台账|来源)/.test(s)) return true
+  if (/(没有|无现成|没找到|找不到|暂无现成)[^。\n]{0,24}(另起|从头|自研|自己写|自搭)/.test(s)) return true
+  return false
+}
+
+/** 检查一张卡的正文是否写全 6 答；`ok=false` 时 `error` 可直接回给 agent */
 export function checkInterrogation(body: string): InterrogationCheck {
   const answers = parseInterrogation(body)
   const missing: string[] = []
@@ -120,6 +135,8 @@ export function checkInterrogation(body: string): InterrogationCheck {
       weak.push({ key, why: '要一条机器判据：cmd: / file: / str: / num:' })
     } else if ((key === '反例' || key === '替代方案') && raw.length < 10) {
       weak.push({ key, why: '太短，至少写清一个具体条件/做法' })
+    } else if (key === '抄源' && (raw.length < 8 || !copySourceOk(raw))) {
+      weak.push({ key, why: '要写外部名称 + 链接或抄源台账路径（task-data/抄源/<项目>.md 的 S-xx）；没有现成实现写“没有，另起”；不能只写“已参考”' })
     }
   }
   const parts: string[] = []
@@ -133,9 +150,9 @@ export function checkInterrogation(body: string): InterrogationCheck {
  *
  * 由来：卡 91f13342 实测 500 条插件日志 / 14 个会话，问卷类调用 **0 次**。
  * 病根不是“AI 不会问”，是“问”在写路径上**没有代价**：
- * 开工 5 问只查格式，方案 6 问只在 plan-memo 送审时查 —— 规划/方案卡可以一句不问就开工。
+ * 开工 6 问只查格式，方案 6 问只在 plan-memo 送审时查 —— 规划/方案卡可以一句不问就开工。
  *
- * 这一节**只服务规划/方案卡**，不改开工 5 问。二选一：
+ * 这一节**只服务规划/方案卡**，不改开工 6 问。二选一：
  *   ① 问过了：`- 待问：<n> 条` + `- 澄清：<已批准的卷名>`
  *   ② 能自决：`- 自决：<可查依据>；怎么退：<回滚/撤回/还原>`
  * 两样都没有 = 拒。只判格式与最低证据，不判“问得对不对”（那是人的签字权）。
@@ -308,7 +325,7 @@ export interface InterrogationGateResult {
 }
 
 /**
- * 状态闸：进「进行中」/「待验收」必须有完整的 5 答。
+ * 状态闸：进“进行中”/“待验收”必须有完整的 6 答。
  * 返回 `required=false` 表示这个状态不归它管（待办 / 完成 / 驳回 …）。
  */
 export function interrogationGate(status: string, body: string): InterrogationGateResult {
@@ -321,7 +338,7 @@ export function interrogationGate(status: string, body: string): InterrogationGa
     ok: c.ok,
     missing: c.missing,
     weak: c.weak,
-    error: c.ok ? '' : `开工拷问未通过：${c.error}。先在卡正文写「## 开工拷问」5 行（证据/最小改动/完成判据/反例/替代方案），再改状态。`,
+    error: c.ok ? '' : `开工拷问未通过：${c.error}。先在卡正文写“## 开工拷问”6 行（证据/最小改动/完成判据/反例/替代方案/抄源），再改状态。`,
   }
 }
 
@@ -332,7 +349,7 @@ export function interrogationGate(status: string, body: string): InterrogationGa
  *
  * 开工拷问管的是"卡开工 / 交差"，但 `plan-memo` 是**方案**：它可以零拷问直接送进
  * 「待审批」端到用户面前 —— 于是每一版方案都要用户自己当拷问者。这一节给规划备忘
- * 单独一套六问，**只拦送审**（→ 待审批），不动开工五问、不拦界面。
+ * 单独一套六问，**只拦送审**（→ 待审批），不动开工六问、不拦界面。
  * 只判格式与最低证据，不评分（质量裁决会死循环，签字权在用户）。
  * ───────────────────────────────────────────────────────────────────────── */
 

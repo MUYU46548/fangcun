@@ -113,7 +113,7 @@ export function registerDecisionIpcHandlers(): void {
   /**
    * 开施工单（2026-11-28 · 问卷 S1–S5 全 A / Q1 B+C）。
    * 只做一件事：把选中的决策 + 交付物 + 机器判据写成一张**待办卡**。
-   * 不替执行 agent 答开工拷问；卡上没有那 5 行，agent 进不了「进行中」。
+   * 不替执行 agent 答开工拷问；卡上没有那 6 行，agent 进不了“进行中”。
    */
   guardedHandle('decision:openTask', (_event, input: any) => {
     return openWorkOrder(input)

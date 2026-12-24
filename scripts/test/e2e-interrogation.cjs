@@ -46,6 +46,7 @@ const GOOD = {
   完成判据: 'cmd: node scripts/test/e2e-interrogation.cjs',
   反例: '如果 agent 用 update_task 绕开 move_status，闸就白下了',
   替代方案: '也可以在数据层统一拦；但那会挡住用户在界面上的正常操作，所以选 MCP 层',
+  抄源: 'task-data/抄源/fangcun-base.md 的 S-01（IBIS 三层数据层）；没抄图形视图',
 }
 function body(over = {}, opts = {}) {
   const a = { ...GOOD, ...over }
@@ -55,11 +56,22 @@ function body(over = {}, opts = {}) {
 }
 
 // ── ① 解析与判定 ──────────────────────────────
-check('★★ 完整 5 答 → 过', checkInterrogation(body()).ok === true, JSON.stringify(checkInterrogation(body())))
-check('★★ 没有这一节 → 缺 5 项',
-  checkInterrogation('## 方案\n- [ ] 做点事\n').missing.length === 5)
+check('★★ 完整 6 答 → 过', checkInterrogation(body()).ok === true, JSON.stringify(checkInterrogation(body())))
+check('★★ 没有这一节 → 缺 6 项',
+  checkInterrogation('## 方案\n- [ ] 做点事\n').missing.length === 6)
 check('★★ 少写「反例」→ 精确点名',
   JSON.stringify(checkInterrogation(body({ 反例: '' })).missing) === JSON.stringify(['反例']))
+// 抄源（2026-12-23 · 问卷 1223-约束注入与抄源一问 C1）：施工会话强制看世界上现有实现
+check('★★ 少写“抄源”→ 精确点名（开工拷问缺它被拒）',
+  JSON.stringify(checkInterrogation(body({ 抄源: '' })).missing) === JSON.stringify(['抄源']))
+check('★★ 抄源只写“已参考”/ 自家截图 → 太虚（没链接没台账）',
+  checkInterrogation(body({ 抄源: '看了自家截图，已参考' })).weak.some((w) => w.key === '抄源'))
+check('★★ 抄源给出链接 → 过',
+  checkInterrogation(body({ 抄源: '参考 WorkBuddy 项目管理模板（https://example.com/workbuddy）；抄了四种项目级配置' })).ok === true)
+check('★★ 抄源给出抄源台账条目 → 过',
+  checkInterrogation(body({ 抄源: '抄源台账 task-data/抄源/fangcun-base.md 的 S-03（项目管理模板库）' })).ok === true)
+check('★★ 抄源写“没有，另起”→ 过',
+  checkInterrogation(body({ 抄源: '没有现成实现，另起（每项目独立的开工闸，没有可抄的对照）' })).ok === true)
 check('★★ 完成判据没前缀 → 太虚',
   checkInterrogation(body({ 完成判据: '做得更好' })).weak.some((w) => w.key === '完成判据'))
 check('★★ 最小改动没写「不改什么」→ 太虚',
@@ -87,14 +99,14 @@ check('★ 拒的时候 error 说清怎么补',
   && /## 开工拷问/.test(interrogationGate('进行中', '').error))
 
 // ── ③ 任务书两侧都带 5 问 ─────────────────────
-check('★★ 桌面任务书 brief 含 5 个键',
+check('★★ 桌面任务书 brief 含 6 个键',
   INTERROGATION_KEYS.every((k) => INTERROGATION_BRIEF.includes(k)))
 check('★★ 桌面任务书 brief 含四类判据前缀',
   ['cmd:', 'file:', 'str:', 'num:'].every((x) => INTERROGATION_BRIEF.includes(x)))
 
 const corePy = fs.readFileSync(path.join(REPO, 'tegula', 'core.py'), 'utf8')
 check('★★ Python 任务书有同一节', corePy.includes('## 开工拷问（先答再动手 —— 方寸硬闸）'))
-check('★★ Python 任务书 5 个键齐全', INTERROGATION_KEYS.every((k) => corePy.includes(`- ${k}：`)))
+check('★★ Python 任务书 6 个键齐全', INTERROGATION_KEYS.every((k) => corePy.includes(`- ${k}：`)))
 check('★★ Python `_build_prompt` 真拼接了它（按卡生成）', /lines \+= _interrogation_block\(d\)/.test(corePy))
 check('★★ Python 题目按卡带证据', /卡上方案（摘要）|卡上验收线|卡上范围外/.test(corePy))
 

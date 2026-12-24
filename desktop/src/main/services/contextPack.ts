@@ -59,7 +59,7 @@ import { oldAnswerBlock } from './inputGate'
 import { preflightProject, preflightDispatchBlockText, type PreflightResult } from './preflightProject'
 // 写前快照（2026-11-29 · 同一张卡判据 #3）：非 git 项目/数据根不能被 agent 空手改
 import { snapshotNonGitProject, snapshotDataRoot, type SnapshotResult } from './preflightSnapshot'
-// 开工拷问（2026-11-28）：任务书第一屏就把 5 问摆出来；不写进卡 → 状态闸会拒。
+// 开工拷问（2026-11-28）：任务书第一屏就把 6 问摆出来；不写进卡 → 状态闸会拒。
 import { INTERROGATION_BRIEF } from '../../shared/interrogation'
 // 拷问系统第一刀（2026-12-21）：把待答/被拒/已核拷问回合带进上下文（有上限，不塞整本）。
 import { interrogationBriefLines } from '../data/interrogationRounds'

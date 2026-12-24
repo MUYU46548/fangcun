@@ -150,6 +150,7 @@ const IQ = [
   '- 完成判据：cmd: node scripts/test/e2e-questions-gate.cjs',
   '- 反例：如果只查节存在，写一句没问题就能过',
   '- 替代方案：只加规则不设闸，已实测无效',
+  '- 抄源：没有现成实现，另起（本项目自带开工拷问闸）',
 ].join('\n')
 
 function card(id, status, type, body) {
