@@ -3111,8 +3111,8 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('mcpInfo')
     return ok({
       entries: [
-        { id: 'A', label: '入口 A · 方寸自带（读写全量 · 推荐）', available: true, usage: '读 + 写；方寸桌面版要开着', detail: '' },
-        { id: 'C', label: '入口 C · 本机 node（客户端不支持 env 时用）', available: false, usage: '', detail: '本机没找到 node.exe' },
+        { id: 'A', label: '推荐 · 用方寸自带的运行环境（能读能写）', available: true, usage: '能看卡，也能建卡、改卡、改状态；方寸桌面版要开着', detail: '' },
+        { id: 'C', label: '备选 · 用电脑上的 Node 运行（能读能写）', available: false, usage: '', detail: '本机没找到 Node' },
       ],
       targets: [
         // 2026-11-06：多了 `linked`（配置文件里到底有没有 fangcun 条目）——

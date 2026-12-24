@@ -131,7 +131,7 @@
     <!-- ── ② 接入 MCP（给别的 agent）────────────────────────────────── -->
     <section class="plg-sec">
       <div class="plg-sec-h">
-        <h4>接入 MCP（读写方寸任务数据）</h4>
+        <h4>接入其他 AI 工具（MCP）</h4>
         <span class="plg-sec-sub">
           按本机安装路径生成配置段；方寸只给材料 —— 粘贴保存由你完成。
           两枚徽章是两个问题：<b>已检测到</b> = 本机装了这个软件，<b>方寸已接入</b> = 它的配置文件里真有 fangcun 条目（只读探测，注释里写着的 fangcun 不算）。
@@ -140,7 +140,7 @@
 
       <div class="mcp-connect plg-card">
         <div class="mcp-entry-pick">
-          <span class="mcp-entry-label">入口：</span>
+          <span class="mcp-entry-label">接入方式：</span>
           <Button v-for="e in mcpEntries" :key="e.id"
                   :variant="e.id === mcpEntry ? 'primary' : 'outline'" size="tool"
                   :disabled="!e.available" @click="mcpEntry = e.id"

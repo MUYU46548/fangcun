@@ -154,13 +154,13 @@ export function listMcpEntries(): McpEntry[] {
   //   直接带走主进程（实测 exit 0x80000003），客户端只看到"服务瞬间没了"。
   out.push({
     id: 'A',
-    label: '入口 A · 方寸自带（读写全量 · 推荐）',
+    label: '推荐 · 用方寸自带的运行环境（能读能写）',
     available: isFile(process.execPath),
-    detail: isFile(process.execPath) ? '' : `找不到方寸可执行文件：${process.execPath}`,
+    detail: isFile(process.execPath) ? '' : `找不到方寸程序：${process.execPath}`,
     command: process.execPath,
     args: [bridge],
     env: { ELECTRON_RUN_AS_NODE: '1' },
-    usage: '读 + 写（create/update/move）。方寸桌面版要开着；客户端需要支持配置环境变量。',
+    usage: '能看卡，也能建卡、改卡、改状态。方寸桌面版要开着；你用的 AI 工具需要能填环境变量。',
   })
 
   // ── 入口 C（备选）：本机已有的 node 直接跑同一个桥脚本 ──────────────────
@@ -168,12 +168,12 @@ export function listMcpEntries(): McpEntry[] {
   const nodeExe = findNodeExe()
   out.push({
     id: 'C',
-    label: '入口 C · 本机 node（读写全量 · 客户端不支持 env 时用）',
+    label: '备选 · 用电脑上的 Node 运行（能读能写）',
     available: !!nodeExe,
-    detail: nodeExe ? '' : '本机没找到 node.exe（找了 nodejs 安装目录 / hermes 自带 node / nvm）',
+    detail: nodeExe ? '' : '本机没找到 Node（查过常见安装位置）；装了 Node.js 后再刷新本页。',
     command: nodeExe || 'node',
     args: nodeExe ? [bridge] : [],
-    usage: '能力和入口 A 一样，只是改用本机 node 启动；客户端不支持配置环境变量时用这个。',
+    usage: '和推荐方式能力一样，只是改用电脑上已装的 Node 启动；你用的 AI 工具不方便填环境变量时选这个。',
   })
 
   // 旧的入口 B（python stdio 只读）已从界面摘掉：它只在开发态可用、能力偏弱，
