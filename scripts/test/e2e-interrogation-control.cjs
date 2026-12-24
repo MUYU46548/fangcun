@@ -42,7 +42,7 @@ function body(extraResult = '', acceptance = '- cmd: node -e "process.exit(0)"')
     '- 完成判据：cmd: node -e "process.exit(0)"',
     '- 反例：如果不核证据，坏例也能过',
     '- 替代方案：只加提示词不设闸，已实测无效',
-    '- 抄源：没有现成实现，另起（本项目自带开工拷问闸）',
+    '- 参照对象：没有现成实现，另起（本项目自带开工拷问闸）',
   ].join('\n')
 }
 
@@ -92,7 +92,7 @@ const noEvBody = ['## 方案', '- [ ] x', '', '## 结果记录', '- 验证：7/0
   '- 证据：desktop/src/main/mcp/tools.ts:1', '- 最小改动：只改 tools.ts；不改界面',
   '- 完成判据：cmd: node -e "process.exit(0)"', '- 反例：如果不核证据，坏例也能过',
   '- 替代方案：只加提示词不设闸，已实测无效',
-  '- 抄源：没有现成实现，另起（本项目自带开工拷问闸）'].join('\n')
+  '- 参照对象：没有现成实现，另起（本项目自带开工拷问闸）'].join('\n')
 const noEvQs = CTRL.generateClosureQuestions({ body: noEvBody, checks: [], plan: CTRL.extractEvidencePlan(noEvBody) })
 check('★★ 坏例：只有 7/0 没有可核证据口 → evidence-missing',
   noEvQs.some((q) => q.blocking && q.id === 'evidence-missing'), JSON.stringify(noEvQs))

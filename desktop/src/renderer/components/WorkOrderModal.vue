@@ -271,7 +271,7 @@ async function submit(): Promise<void> {
               <div v-if="!previewCriteria.length" class="text-[var(--ui-muted-foreground)]">（还没有判据）</div>
             </div>
             <div class="mt-2 rounded-lg bg-[var(--badge-merged-bg)] px-2 py-1.5 text-[11.5px] leading-[1.5] text-[var(--badge-merged-fg)]">
-              开工拷问：待执行 agent 答（证据 / 最小改动 / 完成判据 / 反例 / 替代方案 / 抄源）
+              开工拷问：待执行 agent 答（证据 / 最小改动 / 完成判据 / 反例 / 替代方案 / 参照对象）
             </div>
             <div class="mt-2 flex items-center gap-2">
               <span class="rounded-full bg-[var(--ui-muted)] px-2 py-0.5 text-[11px] font-semibold">看板 · 待办</span>

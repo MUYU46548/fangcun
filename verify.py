@@ -257,7 +257,7 @@ _IQ_BLOCK = ("## 开工拷问\n"
              "- 完成判据：cmd: python verify.py\n"
              "- 反例：如果夹具不带这一节，done 闸会把所有用例误红\n"
              "- 替代方案：每个用例单独补；但夹具统一补更省事，也更像真实卡\n"
-             "- 抄源：没有现成实现，另起（本项目自带开工拷问闸）\n")
+             "- 参照对象：没有现成实现，另起（本项目自带开工拷问闸）\n")
 
 def _w(tid, title, status, blk=None, sub=""):
     body = (f"---\nid: {tid}\n标题: {title}\n项目: [fangcun-base]\n状态: {status}\n"
@@ -1819,11 +1819,11 @@ try:
           "触碰了契约哪一节" in _p9 and teg.project_contract_exists("fangcun-base"))
     os.remove(os.path.join(_q_repo, "立项契约.md"))
 
-    # 开工拷问（2026-11-28；2026-12-23 加第六问“抄源”）：把 6 问随任务书下发；
+    # 开工拷问（2026-11-28；2026-12-23 加第六问“参照对象”）：把 6 问随任务书下发；
     # 答案写进卡正文，桌面 MCP 进「进行中」/「待验收」时硬闸（shared/interrogation.ts）。
     check("★★ 开工拷问 6 问随任务书下发",
           "## 开工拷问" in _prompt and all(k in _prompt for k in
-                                          ("- 证据：", "- 最小改动：", "- 完成判据：", "- 反例：", "- 替代方案：", "- 抄源：")))
+                                          ("- 证据：", "- 最小改动：", "- 完成判据：", "- 反例：", "- 替代方案：", "- 参照对象：")))
     check("★★ 开工拷问问的是机器判据", "cmd:" in _prompt and "file:" in _prompt)
     _piq = teg._build_prompt(
         _d(方案=["- [ ] 只改 tools.ts"],
@@ -1839,7 +1839,7 @@ try:
         "- 完成判据：cmd: node scripts/test/e2e-interrogation.cjs\n"
         "- 反例：如果 agent 用 update_task 绕开 move_status，闸就白下了\n"
         "- 替代方案：也可以在数据层统一拦；但那会挡住用户在界面上的操作，所以选 MCP 层\n"
-        "- 抄源：task-data/抄源/fangcun-base.md 的 S-01（IBIS 三层数据层）\n"
+        "- 参照对象：参照台账 S-01（IBIS 三层数据层）\n"
     )
     _iq = teg.interrogation_check(_iq_good)
     check("★★ 开工拷问判定：完整 6 答 → 过", _iq["ok"] is True, str(_iq))
@@ -1854,16 +1854,16 @@ try:
         "- 反例：如果 agent 用 update_task 绕开 move_status，闸就白下了", "- 反例：无"))
     check("★★ 开工拷问判定：写「无」→ 空话", _iq_empty["ok"] is False, str(_iq_empty))
     _iq_nosrc = teg.interrogation_check(_iq_good.replace(
-        "- 抄源：task-data/抄源/fangcun-base.md 的 S-01（IBIS 三层数据层）\n", ""))
-    check("★★ 开工拷问判定：缺“抄源”→ 精确点名", _iq_nosrc["missing"] == ["抄源"], str(_iq_nosrc))
+        "- 参照对象：参照台账 S-01（IBIS 三层数据层）\n", ""))
+    check("★★ 开工拷问判定：缺“参照对象”→ 精确点名", _iq_nosrc["missing"] == ["参照对象"], str(_iq_nosrc))
     _iq_weaksrc = teg.interrogation_check(_iq_good.replace(
-        "- 抄源：task-data/抄源/fangcun-base.md 的 S-01（IBIS 三层数据层）", "- 抄源：看了自家截图，已参考"))
-    check("★★ 开工拷问判定：抄源只写“已参考”→ 太虚",
-          _iq_weaksrc["ok"] is False and any(k == "抄源" for k, _ in _iq_weaksrc["weak"]), str(_iq_weaksrc))
+        "- 参照对象：参照台账 S-01（IBIS 三层数据层）", "- 参照对象：看了自家截图，已参考"))
+    check("★★ 开工拷问判定：参照对象只写“已参考”→ 太虚",
+          _iq_weaksrc["ok"] is False and any(k == "参照对象" for k, _ in _iq_weaksrc["weak"]), str(_iq_weaksrc))
     _iq_nosrcimpl = teg.interrogation_check(_iq_good.replace(
-        "- 抄源：task-data/抄源/fangcun-base.md 的 S-01（IBIS 三层数据层）",
-        "- 抄源：没有现成实现，另起（本项目自带开工拷问闸）"))
-    check("★★ 开工拷问判定：抄源写“没有，另起”→ 过", _iq_nosrcimpl["ok"] is True, str(_iq_nosrcimpl))
+        "- 参照对象：参照台账 S-01（IBIS 三层数据层）",
+        "- 参照对象：没有现成实现，另起（本项目自带开工拷问闸）"))
+    check("★★ 开工拷问判定：参照对象写“没有，另起”→ 过", _iq_nosrcimpl["ok"] is True, str(_iq_nosrcimpl))
 
     # 012 范围外 + 禁行号
     _p12 = teg._build_prompt(_d(_body="## 范围外\n别动 web.py，只改 core.py"),

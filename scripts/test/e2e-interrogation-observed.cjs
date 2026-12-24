@@ -47,7 +47,7 @@ function body(extraResult = '', acceptance = '- file: desktop/src/main/mcp/tools
     '- 证据：desktop/src/main/mcp/tools.ts:1', '- 最小改动：只改 desktop/src/main/mcp/tools.ts；不改界面',
     '- 完成判据：cmd: node scripts/test/e2e-interrogation-observed.cjs',
     '- 反例：如果不核观察流，自称跑过就能过', '- 替代方案：只靠自述（不选）',
-    '- 抄源：没有现成实现，另起（本项目自带开工拷问闸）', '- Spec: S-04'].join('\n')
+    '- 参照对象：没有现成实现，另起（本项目自带开工拷问闸）', '- Spec: S-04'].join('\n')
 }
 
 const claims = CTRL.extractObservedClaims(body())
@@ -114,7 +114,7 @@ const CLAIM_CMD = {
   'obs-answer': 'node scripts/test/e2e-interrogation-history.cjs',
   'obs-late': 'node scripts/test/e2e-interrogation-samples.cjs',
 }
-const IQ = '## 开工拷问\n- 证据：desktop/src/main/mcp/tools.ts:1\n- 最小改动：只改 desktop/src/main/mcp/tools.ts；不改界面\n- 完成判据：cmd: node scripts/test/e2e-interrogation-observed.cjs\n- 反例：如果不核证据，坏例也能过\n- 替代方案：只加提示词不设闸，已实测无效\n- 抄源：没有现成实现，另起（本项目自带开工拷问闸）\n- Spec: S-04'
+const IQ = '## 开工拷问\n- 证据：desktop/src/main/mcp/tools.ts:1\n- 最小改动：只改 desktop/src/main/mcp/tools.ts；不改界面\n- 完成判据：cmd: node scripts/test/e2e-interrogation-observed.cjs\n- 反例：如果不核证据，坏例也能过\n- 替代方案：只加提示词不设闸，已实测无效\n- 参照对象：没有现成实现，另起（本项目自带开工拷问闸）\n- Spec: S-04'
 function cardBody(cmd) {
   return ['## 方案', '- [ ] 做点事', '', '## 验收线', '- file: desktop/src/main/mcp/tools.ts 存在', '', '## 结果记录',
     '- 改了什么：desktop/src/main/mcp/tools.ts', '- 验证：' + cmd + ' → 9/0', '', IQ].join('\n')

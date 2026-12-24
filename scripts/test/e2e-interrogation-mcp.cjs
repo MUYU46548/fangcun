@@ -36,7 +36,7 @@ const IQ = [
   '- 完成判据：cmd: node scripts/test/e2e-interrogation-mcp.cjs',
   '- 反例：如果只堵 move_status，update_task 就能绕过去',
   '- 替代方案：也可以在数据层统一拦；但那会挡住用户界面操作，所以选 MCP 层',
-  '- 抄源：没有现成实现，另起（本项目自带开工拷问闸）',
+  '- 参照对象：没有现成实现，另起（本项目自带开工拷问闸）',
   '- Spec: S-04',
 ].join('\n')
 

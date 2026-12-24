@@ -2,7 +2,7 @@
  * IBIS 数据层（2026-12-13 · S-01 第一刀）
  *
  * 只读：`task-data/议题/<项目>.md` 由人或 agent 写，方寸只解析/展示。
- * 第一版不做 issue map 图，也不在界面里编辑（抄源卡 `02aef804`：先数据层 + 列表）。
+ * 第一版不做 issue map 图，也不在界面里编辑（参照卡 `02aef804`：先数据层 + 列表）。
  */
 import * as fs from 'fs'
 import * as path from 'path'

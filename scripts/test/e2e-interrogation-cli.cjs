@@ -52,7 +52,7 @@ IQ = '\\n'.join([
     '- 完成判据：cmd: node scripts/test/e2e-interrogation-cli.cjs',
     '- 反例：如果没 accepted 回合也能 done 进待验收，绕过口就还在',
     '- 替代方案：在 Python 里重写一套证据执行器（两套审计，不选）',
-    '- 抄源：task-data/抄源/fangcun-base.md 的 S-01（IBIS 三层结构）',
+    '- 参照对象：参照台账 S-01（IBIS 三层结构）',
 ])
 def card(id):
     return '\\n'.join([

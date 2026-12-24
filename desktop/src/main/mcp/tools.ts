@@ -19,7 +19,7 @@ import { buildExternalUsageRecord, isUsageReportOk } from '../../shared/usageRep
 // 上一棒顺着**未提交的重写**做错了两小时。`fangcun_context`（插件）要读得到
 // “HEAD 是哪版、工作区脏不脏”，所以它必须是 MCP 工具表里的一等只读口。
 import { gitFactsOfProject } from '../services/gitFacts'
-// 开工拷问（2026-11-28；2026-12-23 加第六问“抄源”）：进“进行中”/“待验收”前必须写全 6 答。判法只有一份，在 shared。
+// 开工拷问（2026-11-28；2026-12-23 加第六问“参照对象”）：进“进行中”/“待验收”前必须写全 6 答。判法只有一份，在 shared。
 // 收工闸（2026-11-29）：待验收要有结果记录。同一份判法。
 // ⚠ 「在制上限」那道闸 2026-11-29 暮雨否掉并撤回 —— 进行中几张是工作习惯，产品不该硬拦。
 import { interrogationGate, closureGate, planInterrogationGate, PLAN_INTERROGATION_BRIEF, inquiryGate, INQUIRY_BRIEF, isPlanningCard } from '../../shared/interrogation'
@@ -466,7 +466,7 @@ export const MCP_TOOLS: MCPTool[] = [
     name: 'update_task',
     description: 'Update a task. **收工回写就走这里**：body 写「做了什么 / 判据 / 没做到的」，'
       + '状态改动用 move_status。不要改 task-data/ 下的文件，也不要往执行日志里写成果。'
-      + '⚠ 把 status 改成“进行中”/“待验收”时，卡正文必须有 `## 开工拷问` 6 答（证据/最小改动/完成判据/反例/替代方案/抄源），否则被硬拒。'
+      + '⚠ 把 status 改成“进行中”/“待验收”时，卡正文必须有 `## 开工拷问` 6 答（证据/最小改动/完成判据/反例/替代方案/参照对象），否则被硬拒。'
       + '⚠ 进「待验收」还要有 `## 结果记录`（改了什么 + 验证结果，带文件路径/cmd:/通过 N/M/commit 之一），否则被拒（code=closure-required）。',
     inputSchema: {
       type: 'object',
@@ -481,7 +481,7 @@ export const MCP_TOOLS: MCPTool[] = [
     name: 'move_status',
     description: 'Move a task to a different status. 最多到「待验收」——「完成」与「驳回」是用户的签字，会被硬拒，'
       + '不要试图替用户验收。'
-      + '⚠ 进“进行中”/“待验收”前，卡正文必须有 `## 开工拷问` 6 答（证据/最小改动/完成判据/反例/替代方案/抄源），否则被硬拒。'
+      + '⚠ 进“进行中”/“待验收”前，卡正文必须有 `## 开工拷问` 6 答（证据/最小改动/完成判据/反例/替代方案/参照对象），否则被硬拒。'
       + '⚠ 进「待验收」还要有 `## 结果记录`（改了什么 + 验证结果，带文件路径/cmd:/通过 N/M/commit 之一），否则被拒（code=closure-required）。',
     inputSchema: {
       type: 'object',

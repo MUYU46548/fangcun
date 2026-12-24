@@ -2,7 +2,7 @@
  * 开工拷问（2026-11-28 · 暮雨拍板）
  *
  * 由来：暮雨「方寸不会问AI，每次都要我问。我每次都攻击根基，反复拷问，才勉强能做出一点好东西。」
- * 这一模块把“用户拷问 AI”的 6 问固化成**口径**（2026-12-23 加第六问“抄源”）：
+ * 这一模块把“用户拷问 AI”的 6 问固化成**口径**（2026-12-23 加第六问“参照对象”）：
  *   · 任务书里下发 6 问（`INTERROGATION_BRIEF`）；
  *   · agent 必须把答案写进卡片正文的 `## 开工拷问` 一节；
  *   · 状态进「进行中」/「待验收」前由 `interrogationGate()` 硬闸。
@@ -16,7 +16,7 @@
 
 export const INTERROGATION_HEADING = '## 开工拷问'
 
-export const INTERROGATION_KEYS = ['证据', '最小改动', '完成判据', '反例', '替代方案', '抄源'] as const
+export const INTERROGATION_KEYS = ['证据', '最小改动', '完成判据', '反例', '替代方案', '参照对象'] as const
 export type InterrogationKey = typeof INTERROGATION_KEYS[number]
 
 export interface InterrogationIssue {
@@ -41,7 +41,7 @@ export const INTERROGATION_BRIEF = `## 开工拷问（先答再动手 —— 方
 - 完成判据：<一条机器可判的 \`cmd:\` / \`file:\` / \`str:\` / \`num:\`>
 - 反例：<什么情况下这个方案是错的？你怎么发现？>
 - 替代方案：<如果推翻这个方案，最可能的另一种做法是什么？为什么不选？>
-- 抄源：<看了哪些世界上的现有实现（外部名称 + 链接 / 抄源台账 \`task-data/抄源/<项目>.md\` 的条目）；抄了哪一条、没抄什么>（没有现成实现就写“没有，另起”+ 为什么）
+- 参照对象：<看了哪些世界上的现有实现（外部名称 + 链接，或项目参照台账的 S-xx 条目）；参照了哪一条、没参照什么>（没有现成实现就写“没有，另起”+ 为什么）
 
 **没写、写空、或只有“按要求做”这类空话 → 卡进不了「进行中」/「待验收」。**
 这不是形式：方寸按这 6 行检查；答不出来，说明还没想清。`
@@ -61,7 +61,7 @@ function canonicalKey(raw: string): string | null {
   if (k === '完成判据' || k === '判据' || k === '验收判据') return '完成判据'
   if (k === '反例' || k === '失败条件') return '反例'
   if (k === '替代方案' || k === '替代') return '替代方案'
-  if (k === '抄源' || k === '参考来源' || k === '现有实现') return '抄源'
+  if (k === '参照对象' || k === '参照' || k === '参考来源' || k === '现有实现') return '参照对象'
   // ── 问询记录的三个键（只在 `## 问询记录` 那一节读）──
   if (k === '待问') return '待问'
   if (k === '澄清') return '澄清'
@@ -106,14 +106,14 @@ function evidenceOk(s: string): boolean {
 }
 
 /**
- * 抄源（2026-12-23 · 问卷 `1223-约束注入与抄源一问` C1 用户拍板“让施工会话强制”）：
- * 要么给出可查的外部来源（链接 / 抄源台账路径或 S-xx 条目），要么明写“没有，另起”。
+ * 参照对象（2026-12-23 · 约束注入问卷 C1 用户拍板“让施工会话强制”）：
+ * 要么给出可查的外部来源（链接 / 参照台账条目 S-xx），要么明写“没有，另起”。
  * 只写“参考了某产品/已参考”不算 —— 没链接、没台账 = 不存在。
  */
-function copySourceOk(s: string): boolean {
+function referenceSourceOk(s: string): boolean {
   if (/(https?:\/\/)/i.test(s)) return true
-  if (/(task-data[\\/]抄源|抄源台账|抄源[\\/][^\s]+\.md)/.test(s)) return true
-  if (/S-\d{2,}/.test(s) && /(抄源|台账|来源)/.test(s)) return true
+  if (/(task-data[\\/]抄源|参照台账|参照[\\/][^\s]+\.md)/.test(s)) return true
+  if (/S-\d{2,}/.test(s) && /(参照|台账|来源)/.test(s)) return true
   if (/(没有|无现成|没找到|找不到|暂无现成)[^。\n]{0,24}(另起|从头|自研|自己写|自搭)/.test(s)) return true
   return false
 }
@@ -135,8 +135,8 @@ export function checkInterrogation(body: string): InterrogationCheck {
       weak.push({ key, why: '要一条机器判据：cmd: / file: / str: / num:' })
     } else if ((key === '反例' || key === '替代方案') && raw.length < 10) {
       weak.push({ key, why: '太短，至少写清一个具体条件/做法' })
-    } else if (key === '抄源' && (raw.length < 8 || !copySourceOk(raw))) {
-      weak.push({ key, why: '要写外部名称 + 链接或抄源台账路径（task-data/抄源/<项目>.md 的 S-xx）；没有现成实现写“没有，另起”；不能只写“已参考”' })
+    } else if (key === '参照对象' && (raw.length < 8 || !referenceSourceOk(raw))) {
+      weak.push({ key, why: '要写外部名称 + 链接或参照台账条目（如 S-01）；没有现成实现写“没有，另起”；不能只写“已参考”' })
     }
   }
   const parts: string[] = []
@@ -338,7 +338,7 @@ export function interrogationGate(status: string, body: string): InterrogationGa
     ok: c.ok,
     missing: c.missing,
     weak: c.weak,
-    error: c.ok ? '' : `开工拷问未通过：${c.error}。先在卡正文写“## 开工拷问”6 行（证据/最小改动/完成判据/反例/替代方案/抄源），再改状态。`,
+    error: c.ok ? '' : `开工拷问未通过：${c.error}。先在卡正文写“## 开工拷问”6 行（证据/最小改动/完成判据/反例/替代方案/参照对象），再改状态。`,
   }
 }
 

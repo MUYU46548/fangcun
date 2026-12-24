@@ -46,7 +46,7 @@ const GOOD = {
   完成判据: 'cmd: node scripts/test/e2e-interrogation.cjs',
   反例: '如果 agent 用 update_task 绕开 move_status，闸就白下了',
   替代方案: '也可以在数据层统一拦；但那会挡住用户在界面上的正常操作，所以选 MCP 层',
-  抄源: 'task-data/抄源/fangcun-base.md 的 S-01（IBIS 三层数据层）；没抄图形视图',
+  参照对象: '参照台账 S-01（IBIS 三层数据层）；没参照图形视图',
 }
 function body(over = {}, opts = {}) {
   const a = { ...GOOD, ...over }
@@ -61,17 +61,17 @@ check('★★ 没有这一节 → 缺 6 项',
   checkInterrogation('## 方案\n- [ ] 做点事\n').missing.length === 6)
 check('★★ 少写「反例」→ 精确点名',
   JSON.stringify(checkInterrogation(body({ 反例: '' })).missing) === JSON.stringify(['反例']))
-// 抄源（2026-12-23 · 问卷 1223-约束注入与抄源一问 C1）：施工会话强制看世界上现有实现
-check('★★ 少写“抄源”→ 精确点名（开工拷问缺它被拒）',
-  JSON.stringify(checkInterrogation(body({ 抄源: '' })).missing) === JSON.stringify(['抄源']))
-check('★★ 抄源只写“已参考”/ 自家截图 → 太虚（没链接没台账）',
-  checkInterrogation(body({ 抄源: '看了自家截图，已参考' })).weak.some((w) => w.key === '抄源'))
-check('★★ 抄源给出链接 → 过',
-  checkInterrogation(body({ 抄源: '参考 WorkBuddy 项目管理模板（https://example.com/workbuddy）；抄了四种项目级配置' })).ok === true)
-check('★★ 抄源给出抄源台账条目 → 过',
-  checkInterrogation(body({ 抄源: '抄源台账 task-data/抄源/fangcun-base.md 的 S-03（项目管理模板库）' })).ok === true)
-check('★★ 抄源写“没有，另起”→ 过',
-  checkInterrogation(body({ 抄源: '没有现成实现，另起（每项目独立的开工闸，没有可抄的对照）' })).ok === true)
+// 参照对象（2026-12-23 · 约束注入问卷 C1）：施工会话强制看世界上现有实现
+check('★★ 少写“参照对象”→ 精确点名（开工拷问缺它被拒）',
+  JSON.stringify(checkInterrogation(body({ 参照对象: '' })).missing) === JSON.stringify(['参照对象']))
+check('★★ 参照对象只写“已参考”/ 自家截图 → 太虚（没链接没台账）',
+  checkInterrogation(body({ 参照对象: '看了自家截图，已参考' })).weak.some((w) => w.key === '参照对象'))
+check('★★ 参照对象给出链接 → 过',
+  checkInterrogation(body({ 参照对象: '参考 WorkBuddy 项目管理模板（https://example.com/workbuddy）；参照了四种项目级配置' })).ok === true)
+check('★★ 参照对象给出参照台账条目 → 过',
+  checkInterrogation(body({ 参照对象: '参照台账 S-03（项目管理模板库）' })).ok === true)
+check('★★ 参照对象写“没有，另起”→ 过',
+  checkInterrogation(body({ 参照对象: '没有现成实现，另起（每项目独立的开工闸，没有可参照的对照）' })).ok === true)
 check('★★ 完成判据没前缀 → 太虚',
   checkInterrogation(body({ 完成判据: '做得更好' })).weak.some((w) => w.key === '完成判据'))
 check('★★ 最小改动没写「不改什么」→ 太虚',

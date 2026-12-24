@@ -4074,7 +4074,7 @@ BUG_LOOP_BLOCK = [
 ]
 
 def _interrogation_block(d):
-    """按**这张卡**生成开工拷问 6 问（2026-11-28；2026-12-23 加第六问“抄源”）。
+    """按**这张卡**生成开工拷问 6 问（2026-11-28；2026-12-23 加第六问“参照对象”）。
     与桌面 shared/interrogation.ts 的 6 个键/格式一致；这里只负责把卡上的方案/验收线/范围外
     带进题目，让 agent 答的是“这张卡”，不是一段通用模板。"""
     body = str(d.get("_body") or "")
@@ -4101,11 +4101,11 @@ def _interrogation_block(d):
         "- 完成判据：<把上面的验收线变成一条 `cmd:` / `file:` / `str:` / `num:`>",
         "- 反例：<什么情况下这个方案是错的？你怎么发现？>",
         "- 替代方案：<如果推翻它，最可能的另一种做法是什么？为什么不选？>",
-        "- 抄源：<看了哪些世界上的现有实现（外部名称 + 链接 / 抄源台账 `task-data/抄源/<项目>.md` 的条目）；抄了哪一条、没抄什么>（没有现成实现就写“没有，另起”+ 为什么）",
+        "- 参照对象：<看了哪些世界上的现有实现（外部名称 + 链接，或项目参照台账的 S-xx 条目）；参照了哪一条、没参照什么>（没有现成实现就写“没有，另起”+ 为什么）",
         "**没写、写空、或只有“按要求做”这类空话 → 卡进不了「进行中」/「待验收」。**",
     ]
 
-INTERROGATION_KEYS = ["证据", "最小改动", "完成判据", "反例", "替代方案", "抄源"]
+INTERROGATION_KEYS = ["证据", "最小改动", "完成判据", "反例", "替代方案", "参照对象"]
 _INTERROGATION_PLACEHOLDER = re.compile(
     r"^(无|没有|暂无|待补|待定|todo|tbd|n/a|不知道|随便|看情况|按要求做|按需)[。.!！?？\s]*$", re.I)
 _INTERROGATION_EVIDENCE = re.compile(
@@ -4116,7 +4116,7 @@ _INTERROGATION_EVIDENCE = re.compile(
 def _canon_interrogation_key(raw):
     k = str(raw or "").strip()
     alias = {"判据": "完成判据", "验收判据": "完成判据", "失败条件": "反例", "替代": "替代方案",
-             "参考来源": "抄源", "现有实现": "抄源"}
+             "参照": "参照对象", "参考来源": "参照对象", "现有实现": "参照对象"}
     k = alias.get(k, k)
     return k if k in INTERROGATION_KEYS else None
 
@@ -4141,14 +4141,14 @@ def interrogation_parse(body):
     return out
 
 
-def _copy_source_ok(s):
-    """抄源（2026-12-23）：必须给出可查的外部来源（链接 / 抄源台账路径或 S-xx），或明写“没有，另起”。
-    与 desktop/src/shared/interrogation.ts#copySourceOk 同一口径。"""
+def _reference_source_ok(s):
+    """参照对象（2026-12-23）：必须给出可查的外部来源（链接 / 参照台账条目 S-xx），或明写“没有，另起”。
+    与 desktop/src/shared/interrogation.ts#referenceSourceOk 同一口径。"""
     if re.search(r"https?://", s, re.I):
         return True
-    if re.search(r"(task-data[\\/]抄源|抄源台账|抄源[\\/][^\s]+\.md)", s):
+    if re.search(r"(task-data[\\/]抄源|参照台账|参照[\\/][^\s]+\.md)", s):
         return True
-    if re.search(r"S-\d{2,}", s) and re.search(r"(抄源|台账|来源)", s):
+    if re.search(r"S-\d{2,}", s) and re.search(r"(参照|台账|来源)", s):
         return True
     if re.search(r"(没有|无现成|没找到|找不到|暂无现成)[^。\n]{0,24}(另起|从头|自研|自己写|自搭)", s):
         return True
@@ -4176,8 +4176,8 @@ def interrogation_check(body):
             weak.append((key, "要一条机器判据：cmd: / file: / str: / num:"))
         elif key in ("反例", "替代方案") and len(raw) < 10:
             weak.append((key, "太短，至少写清一个具体条件/做法"))
-        elif key == "抄源" and (len(raw) < 8 or not _copy_source_ok(raw)):
-            weak.append((key, "要写外部名称 + 链接或抄源台账路径（task-data/抄源/<项目>.md 的 S-xx）；没有现成实现写“没有，另起”；不能只写“已参考”"))
+        elif key == "参照对象" and (len(raw) < 8 or not _reference_source_ok(raw)):
+            weak.append((key, "要写外部名称 + 链接或参照台账条目（如 S-01）；没有现成实现写“没有，另起”；不能只写“已参考”"))
     parts = []
     if missing:
         parts.append("缺「" + "、".join(missing) + "」")
@@ -4190,7 +4190,7 @@ def interrogation_check(body):
         "weak": weak,
         "error": "" if ok else (
             "开工拷问未通过：" + "；".join(parts)
-            + "。先在卡正文写“## 开工拷问”6 行（证据/最小改动/完成判据/反例/替代方案/抄源），再回写。"),
+            + "。先在卡正文写“## 开工拷问”6 行（证据/最小改动/完成判据/反例/替代方案/参照对象），再回写。"),
     }
 
 

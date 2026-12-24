@@ -4,7 +4,7 @@
  * 照抄点（Kunz & Rittel 1960s）：issue → position → argument 三层；
  * issue 可嵌套；argument 只能挂 position，不能直接挂 issue。
  *
- * 第一版**只做数据层 + 列表**，不做 issue map 图（抄源卡 `02aef804` 明确）。
+ * 第一版**只做数据层 + 列表**，不做 issue map 图（参照卡 `02aef804` 明确）。
  * 存储：`task-data/议题/<项目>.md`，人工/agent 写，方寸只读；本模块只解析与校验。
  *
  * 文件格式（与 `task-data/决定.md` 同风格的节式 Markdown）：
