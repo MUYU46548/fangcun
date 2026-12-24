@@ -101,8 +101,15 @@ export interface ArchScanFacts {
   dirs: Array<{ path: string; files: number; samples: string[]; exts: string[] }>
   /** 入口文件（相对仓库路径） */
   entries: string[]
-  /** 目录级 import 聚合 */
-  imports: Array<{ from: string; to: string; count: number; samples: string[] }>
+  /**
+   * 仓库语言（2026-12-24 · 卡 27f7fdcb）：旧调用方不传 = 按 JS 口径；
+   * 纯 Python 仓库没有 package.json 时不再冒充“缺 package.json（不是 Node 项目）”。
+   */
+  language?: 'js' | 'python' | 'mixed' | 'unknown'
+  /** 语言判定依据（只写真的看到的：pyproject.toml / requirements.txt / 文件占比 …） */
+  languageEvidence?: string[]
+  /** 目录级 import 聚合（via = 这条连线来自哪种语言：python / js / mixed） */
+  imports: Array<{ from: string; to: string; count: number; samples: string[]; via?: 'js' | 'python' | 'mixed' }>
   ipc: {
     handles: number
     handleSamples: string[]
@@ -327,7 +334,8 @@ export function buildArchGraph(facts: ArchScanFacts, opts: { strict?: boolean; m
   const dirs = (f.dirs || []).filter((d) => d && d.path && d.files > 0)
   const pkg = f.packageJson
 
-  if (!pkg) {
+  const hasPython = f.language === 'python' || f.language === 'mixed'
+  if (!pkg && !hasPython) {
     missing.push({
       what: 'package.json',
       why: '没有它就读不出包名 / 入口 / 依赖 —— 这不是 Node 项目，或者仓库路径指错了',
@@ -343,14 +351,18 @@ export function buildArchGraph(facts: ArchScanFacts, opts: { strict?: boolean; m
   if (!entries.length) {
     missing.push({
       what: '入口文件',
-      why: 'package.json 的 main/bin 与常见入口（src/main.ts、src/index.ts…）都没对上；图上不会硬画一个入口',
+      why: hasPython
+        ? '找过 pyproject 的 scripts、__main__.py、manage.py、app.py，都没对上；图上不会硬画一个入口'
+        : 'package.json 的 main/bin 与常见入口（src/main.ts、src/index.ts…）都没对上；图上不会硬画一个入口',
     })
   }
   const imports = (f.imports || []).filter((x) => x && x.count > 0)
   if (dirs.length && !imports.length && !(f.ipc && (f.ipc.handles > 0 || f.ipc.invokes > 0))) {
     missing.push({
       what: '可解析的连线',
-      why: '没有扫到目录之间的 import，也没有 IPC 计数 —— 代码可能集中在少数目录里（或是 <script src> 这种非模块写法），目录级扫描画不出连线；宁可只画方块，也不编箭头。要更细的视图需要文件级图（另卡）',
+      why: hasPython
+        ? '没有扫到 Python 文件之间的目录级 import（可能都在同一目录，或用了相对/动态导入）—— 宁可只画方块，也不编箭头'
+        : '没有扫到目录之间的 import，也没有 IPC 计数 —— 代码可能集中在少数目录里（或是 <script src> 这种非模块写法），目录级扫描画不出连线；宁可只画方块，也不编箭头。要更细的视图需要文件级图（另卡）',
     })
   }
   if (f.truncated) {
@@ -380,9 +392,11 @@ export function buildArchGraph(facts: ArchScanFacts, opts: { strict?: boolean; m
       kind: 'entry',
       files: entries.length,
       samples: entries.slice(0, 5),
-      note: pkg?.main
-        ? '源码入口（构建产物已跳过）'
-        : '从常见入口位置识别（package.json 没写 main）',
+      note: hasPython
+        ? '从 pyproject scripts / __main__.py / manage.py / app.py 识别'
+        : (pkg?.main
+          ? '源码入口（构建产物已跳过）'
+          : '从常见入口位置识别（package.json 没写 main）'),
     })
   }
   // 外部依赖：只列名字与个数，不画内部关系（我们没扫 node_modules）
@@ -405,11 +419,12 @@ export function buildArchGraph(facts: ArchScanFacts, opts: { strict?: boolean; m
     // 严格模式（用户点“驳回重画”后）：只留 ≥2 条的 import，细碎连线不画 ——
     // 宁可少画，也不把图糊成一团。数量仍在证据里，不丢事实。
     if (opts.strict && im.count < 2) continue
+    const viaLabel = im.via === 'python' ? 'Python import' : im.via === 'mixed' ? 'import（JS+Python）' : 'import'
     edges.push({
       from: im.from,
       to: im.to,
       kind: 'import',
-      label: `import ×${im.count}`,
+      label: `${viaLabel} ×${im.count}`,
       count: im.count,
       samples: (im.samples || []).slice(0, 4),
     })
@@ -461,9 +476,17 @@ export function buildArchGraph(facts: ArchScanFacts, opts: { strict?: boolean; m
   if (pkg) {
     evidence.push(`package.json：${pkg.name || '(无包名)'}${pkg.version ? ' ' + pkg.version : ''}${pkg.main ? ' · main=' + pkg.main : ''}`)
   }
+  if ((f.languageEvidence || []).length) evidence.push(...(f.languageEvidence || []))
   if (deps.length) evidence.push(`依赖清单：${deps.length} 个（只读 package.json，没扫 node_modules）`)
   if (dirs.length) evidence.push(`代码目录：${dirs.length} 个（文件数 = 实际数到的代码文件）`)
-  if (imports.length) evidence.push(`目录间 import：${imports.reduce((s, x) => s + x.count, 0)} 条（正则解析 import/require 后聚合到目录）`)
+  if (imports.length) {
+    const pyN = imports.filter((x) => x.via === 'python' || x.via === 'mixed').reduce((s, x) => s + x.count, 0)
+    const jsN = imports.filter((x) => x.via === 'js' || x.via === 'mixed' || !x.via).reduce((s, x) => s + x.count, 0)
+    const src = pyN && !jsN
+      ? 'Python import（from/import 解析后聚合到目录）'
+      : (pyN && jsN ? 'Python 与 JS import（分别解析后聚合到目录）' : '正则解析 import/require 后聚合到目录')
+    evidence.push(`目录间 import：${imports.reduce((s, x) => s + x.count, 0)} 条（${src}）`)
+  }
   if (ipc.handles || ipc.invokes) evidence.push(`IPC：ipcMain.handle/on ${ipc.handles} 处 · ipcRenderer.invoke/send ${ipc.invokes} 处`)
   if (ipc.bridgeUses) evidence.push(`渲染层过桥调用：window.tegula.* ${ipc.bridgeUses} 处`)
   if (fileNote) {
@@ -489,7 +512,11 @@ export function buildArchGraph(facts: ArchScanFacts, opts: { strict?: boolean; m
     ? (fileNote.loads
       ? `文件级视图：节点 = 真实代码文件，连线 = HTML <script src> 加载 + 全局符号引用（逐条带行号） · ${project.repo || '(未登记仓库)'}`
       : `文件级视图：节点 = 真实代码文件，连线 = 跨文件符号引用（逐条带行号；没有 HTML 入口） · ${project.repo || '(未登记仓库)'}`)
-    : `证据来自 package.json 与源码里的真实 import / IPC 计数 · ${project.repo || '(未登记仓库)'}`
+    : (f.language === 'python'
+      ? `证据来自源码里的真实 Python import 计数 · ${project.repo || '(未登记仓库)'}`
+      : (f.language === 'mixed'
+        ? `证据来自 package.json 与源码里的真实 Python / JS import 计数 · ${project.repo || '(未登记仓库)'}`
+        : `证据来自 package.json 与源码里的真实 import / IPC 计数 · ${project.repo || '(未登记仓库)'}`))
 
   return {
     title,

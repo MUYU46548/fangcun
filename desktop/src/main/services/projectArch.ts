@@ -19,10 +19,10 @@ import { buildGraphForMode, normalizeArchMode } from '../../shared/archModes'
 import { extractDocFacts } from '../../shared/archDocs'
 import { evaluateArchGraph, repairArchGraph, type ArchReview } from '../../shared/archValidate'
 
-const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.vue'])
+const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.vue', '.py'])
 const SKIP_DIR = new Set([
   'node_modules', 'dist', 'build', 'out', 'coverage', '.git', '.next', '.nuxt',
-  'release', 'pkg', '.pkg-tmp', '__pycache__', '.venv', 'venv', 'target',
+  'release', 'pkg', '.pkg-tmp', '__pycache__', '.venv', 'venv', 'target', 'site-packages',
 ])
 const MAX_FILES = 4000
 const MAX_BYTES = 400 * 1024
@@ -41,6 +41,12 @@ function walkFiles(repo: string): { files: string[]; truncated: boolean; skipped
   const files: string[] = []
   let truncated = false
   const skipped: Array<{ what: string; why: string }> = []
+  // Python 项目常在根放 pyproject.toml / requirements.txt 并把脚本放在 scripts/，这时扫仓库根。
+  // 测试 / 临时产物 / 文档不是产品架构，扫进来会把连线压成“tests → 工具库 × 几百条”。
+  const hasPyRoot = ['pyproject.toml', 'setup.py', 'requirements.txt'].some((n) => {
+    try { return fs.statSync(path.join(repo, n)).isFile() } catch { return false }
+  })
+  const NON_PRODUCT = new Set(['tests', 'test', 'temp', 'docs', 'examples', 'samples'])
   const walk = (dir: string, depth: number) => {
     if (files.length >= MAX_FILES) { truncated = true; return }
     if (depth > 6) return
@@ -54,7 +60,12 @@ function walkFiles(repo: string): { files: string[]; truncated: boolean; skipped
         // 记忆圣所那种项目会凭空多出「desktop-build 21 个文件」一整块。
         // 只认明确以 -build / -dist 结尾的名字，不拿 `build` 通配（有些仓库真有 src/build）。
         const buildish = /-(build|dist)$/i.test(e.name) || /^(build|dist|out)-/i.test(e.name)
-        if (SKIP_DIR.has(e.name) || /^release[-.]/.test(e.name) || buildish) {
+        // 内嵌 Python 运行时（如 console/runtime/python，带 python.exe / pyvenv.cfg）不是项目源码：
+        // 否则标准库 site-packages 的 __main__.py 会被当成“项目入口”，扫描也被几千个 .py 拖慢。
+        let embeddedRuntime = false
+        try { embeddedRuntime = fs.existsSync(path.join(p, 'python.exe')) || fs.existsSync(path.join(p, 'pyvenv.cfg')) } catch { embeddedRuntime = false }
+        const nonProduct = hasPyRoot && NON_PRODUCT.has(e.name.toLowerCase())
+        if (SKIP_DIR.has(e.name) || embeddedRuntime || nonProduct || /^release[-.]/.test(e.name) || buildish) {
           if (buildish && skipped.length < 8) {
             skipped.push({
               what: path.relative(repo, p).split(path.sep).join('/'),
@@ -71,9 +82,9 @@ function walkFiles(repo: string): { files: string[]; truncated: boolean; skipped
       }
     }
   }
-  // 优先扫 src/（绝大多数 TS/JS 项目的代码都在这），没有再扫仓库根
+  // 优先扫 src/（绝大多数 TS/JS 项目的代码都在这）；有 Python 根清单的项目扫仓库根（否则漏掉 scripts/）。
   const src = path.join(repo, 'src')
-  if (fs.existsSync(src) && fs.statSync(src).isDirectory()) walk(src, 0)
+  if (!hasPyRoot && fs.existsSync(src) && fs.statSync(src).isDirectory()) walk(src, 0)
   else walk(repo, 0)
   return { files, truncated, skipped }
 }
@@ -150,7 +161,7 @@ export function rollupFineNodes(rawCount: Map<string, number>, maxNodes = 13): M
   let guard = 0
   while (new Set(map.values()).size > maxNodes && guard++ < 200) {
     const cand = Array.from(rawCount.entries())
-      .filter(([raw]) => map.get(raw) === raw && raw.split('/').filter(Boolean).length >= 3 && !keep(raw))
+      .filter(([raw]) => map.get(raw) === raw && raw.split('/').filter(Boolean).length >= 2 && !keep(raw))
       .sort((a, b) => a[1] - b[1])[0]
     if (!cand) break
     map.set(cand[0], parentOf(cand[0]))
@@ -186,10 +197,24 @@ export function rollupFineNodes(rawCount: Map<string, number>, maxNodes = 13): M
     const cands = ids
       .filter((id) => id !== target && (target ? (id + '/').startsWith(target + '/') : true))
       .sort((a, b) => (countOf.get(a) || 0) - (countOf.get(b) || 0))
-    if (!target || !cands.length) break
-    const victim = cands[0]
-    for (const [raw, fin] of map) if (fin === victim) map.set(raw, target)
-    countOf.set(target, (countOf.get(target) || 0) + (countOf.get(victim) || 0))
+    let victim = ''
+    let targetId = target
+    if (target && cands.length) {
+      victim = cands[0]
+    } else {
+      // 同一层里有多个顶级目录（common 为空）时不能整体并到假父目录：
+      // 退而把最深 / 文件最少的非保留节点并回它的真实父目录（2026-12-24 · Python 仓库 7 块同层）。
+      const depthOf = (id: string) => id.split('/').filter(Boolean).length
+      const deep = ids
+        .filter((id) => depthOf(id) >= 2 && !keep(id) && countOf.has(id))
+        .sort((a, b) => depthOf(b) - depthOf(a) || (countOf.get(a) || 0) - (countOf.get(b) || 0))
+      if (!deep.length) break
+      victim = deep[0]
+      targetId = deep[0].split('/').slice(0, -1).join('/')
+    }
+    if (!victim || !targetId) break
+    for (const [raw, fin] of map) if (fin === victim) map.set(raw, targetId)
+    countOf.set(targetId, (countOf.get(targetId) || 0) + (countOf.get(victim) || 0))
     countOf.delete(victim)
   }
   return map
@@ -282,6 +307,71 @@ function importsOf(text: string): string[] {
     }
   }
   return out
+}
+
+/**
+ * Python 文件的目录节点 id（2026-12-24 · 卡 27f7fdcb）。
+ * nodeIdOfRel 对没有 src/app/packages 的仓库只会取第一层（`scripts/utils/x.py` → `scripts`），
+ * 所有 Python 子包会挤成一块、import 连线画不出来；这里在没有 src 根时取**前两层目录**。
+ */
+export function pyNodeIdOfRel(rel: string): string {
+  const seg = String(rel || '').replace(/\\/g, '/').split('/').filter(Boolean)
+  const dirs = seg.slice(0, -1)
+  if (!dirs.length) return '(根目录)'
+  const rootAt = dirs.findIndex((d) => d === 'src' || d === 'app' || d === 'packages')
+  if (rootAt >= 0) {
+    const tail = dirs.slice(rootAt + 1, rootAt + 3)
+    const head = dirs.slice(0, rootAt)
+    return [...head, dirs[rootAt], ...tail].join('/')
+  }
+  if (dirs.length >= 2) return dirs.slice(0, 2).join('/')
+  return dirs[0]
+}
+
+/** 从 Python 源码里解析 import / from-import（目录级连线用；不猜，只认源码行） */
+function parsePythonImports(text: string): Array<{ module: string; names: string[]; level: number; raw: string }> {
+  const out: Array<{ module: string; names: string[]; level: number; raw: string }> = []
+  const src = String(text || '').replace(/^\uFEFF/, '')
+  const reFrom = /^[ \t]*from[ \t]+(\.*)([A-Za-z_][\w.]*)?[ \t]+import[ \t]+(\([^)]*\)|[^\n#]+)/gm
+  let m: RegExpExecArray | null
+  while ((m = reFrom.exec(src))) {
+    const level = String(m[1] || '').length
+    const module = String(m[2] || '').trim()
+    let namesRaw = String(m[3] || '').trim()
+    if (namesRaw.startsWith('(')) namesRaw = namesRaw.slice(1).replace(/\)\s*$/, '')
+    const names = namesRaw.split(',')
+      .map((x) => x.trim().split(/\s+as\s+/)[0].trim())
+      .filter((x) => /^[A-Za-z_]\w*$/.test(x))
+    out.push({ level, module, names, raw: m[0].trim().replace(/\s+/g, ' ') })
+  }
+  const reImp = /^[ \t]*import[ \t]+([^\n#]+)/gm
+  while ((m = reImp.exec(src))) {
+    const raw = m[0].trim().replace(/\s+/g, ' ')
+    for (const part of String(m[1] || '').split(',')) {
+      const mod = part.trim().split(/\s+as\s+/)[0].trim()
+      if (/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(mod)) out.push({ level: 0, module: mod, names: [], raw })
+    }
+  }
+  return out
+}
+
+/** Python 模块名（点分）索引：把 `scripts/utils/file_io.py` 登记成 `scripts.utils.file_io` / `utils.file_io` / `file_io` */
+function buildPyModuleIndex(pyFiles: Array<{ abs: string; rel: string }>): Map<string, string[]> {
+  const idx = new Map<string, string[]>()
+  const add = (mod: string, rel: string) => {
+    if (!mod) return
+    const arr = idx.get(mod) || []
+    if (!arr.includes(rel)) arr.push(rel)
+    idx.set(mod, arr)
+  }
+  for (const f of pyFiles) {
+    let mod = f.rel.replace(/\.py$/i, '').replace(/\//g, '.')
+    if (mod.endsWith('.__init__')) mod = mod.slice(0, -9)
+    if (!mod) continue
+    const parts = mod.split('.')
+    for (let i = 0; i < parts.length; i++) add(parts.slice(i).join('.'), f.rel)
+  }
+  return idx
 }
 
 function resolveImport(fromFile: string, spec: string): string | null {
@@ -694,18 +784,30 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
 
   const dirMap = new Map<string, { files: number; samples: string[]; exts: Set<string> }>()
   const relOf = new Map<string, string>()
+  const rawNodeOfRel = (rel: string): string => /\.py$/i.test(rel) ? pyNodeIdOfRel(rel) : nodeIdOfRel(rel)
   // 先按"细粒度"数一遍文件，再决定哪些碎目录并回父级（2026-10-30 质量重做）。
   const rawCount = new Map<string, number>()
   for (const f of used) {
     const rel = path.relative(root, f).split(path.sep).join('/')
     relOf.set(f, rel)
-    const raw = nodeIdOfRel(rel)
+    const raw = rawNodeOfRel(rel)
     rawCount.set(raw, (rawCount.get(raw) || 0) + 1)
   }
   const finalMap = rollupFineNodes(rawCount)
   const finalOf = (rel: string): string => {
-    const raw = nodeIdOfRel(rel)
+    const raw = rawNodeOfRel(rel)
     return finalMap.get(raw) || raw
+  }
+  const pyFiles = used
+    .filter((f) => path.extname(f).toLowerCase() === '.py')
+    .map((f) => ({ abs: f, rel: relOf.get(f) || path.relative(root, f).split(path.sep).join('/') }))
+  const jsFiles = used.filter((f) => path.extname(f).toLowerCase() !== '.py')
+  const pyModuleIndex = buildPyModuleIndex(pyFiles)
+  const resolvePyModule = (mod: string): string | null => {
+    const arr = pyModuleIndex.get(String(mod || '').trim())
+    if (!arr || !arr.length) return null
+    if (arr.length === 1) return arr[0]
+    return arr.slice().sort((a, b) => a.length - b.length || a.localeCompare(b))[0]
   }
   for (const f of used) {
     const rel = relOf.get(f) || ''
@@ -718,7 +820,17 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
   }
 
   // 目录级 import 聚合
-  const edgeMap = new Map<string, { from: string; to: string; count: number; samples: string[] }>()
+  const edgeMap = new Map<string, { from: string; to: string; count: number; samples: string[]; js: number; py: number }>()
+  const addEdge = (from: string, to: string, via: 'js' | 'python', sample: string): void => {
+    if (!to || to === from) return
+    const key = from + '\u0000' + to
+    if (!edgeMap.has(key)) edgeMap.set(key, { from, to, count: 0, samples: [], js: 0, py: 0 })
+    const e = edgeMap.get(key)!
+    e.count++
+    if (via === 'python') e.py++
+    else e.js++
+    if (e.samples.length < 4) e.samples.push(sample)
+  }
   const ipc = { handles: 0, handleSamples: [] as string[], invokes: 0, invokeSamples: [] as string[], bridgeUses: 0, bridgeSamples: [] as string[] }
   const ports: Array<{ port: number; source: string }> = []
   const reHandle = /ipcMain\.(?:handle|on)\s*\(/
@@ -731,20 +843,23 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
     if (!text) continue
     const rel = relOf.get(f) || ''
     const from = finalOf(rel)
-    if (ipc.handles < 9999 && reHandle.test(text)) {
-      ipc.handles += (text.match(new RegExp(reHandle.source, 'g')) || []).length
-      ipc.handleSamples.push(...lineSamples(text, reHandle, rel, 2))
-      if (ipc.handleSamples.length > 6) ipc.handleSamples.length = 6
-    }
-    if (reInvoke.test(text)) {
-      ipc.invokes += (text.match(new RegExp(reInvoke.source, 'g')) || []).length
-      ipc.invokeSamples.push(...lineSamples(text, reInvoke, rel, 2))
-      if (ipc.invokeSamples.length > 6) ipc.invokeSamples.length = 6
-    }
-    if (reBridge.test(text)) {
-      ipc.bridgeUses += (text.match(/window\.tegula\./g) || []).length
-      ipc.bridgeSamples.push(...lineSamples(text, reBridge, rel, 1))
-      if (ipc.bridgeSamples.length > 6) ipc.bridgeSamples.length = 6
+    const isPy = path.extname(f).toLowerCase() === '.py'
+    if (!isPy) {
+      if (ipc.handles < 9999 && reHandle.test(text)) {
+        ipc.handles += (text.match(new RegExp(reHandle.source, 'g')) || []).length
+        ipc.handleSamples.push(...lineSamples(text, reHandle, rel, 2))
+        if (ipc.handleSamples.length > 6) ipc.handleSamples.length = 6
+      }
+      if (reInvoke.test(text)) {
+        ipc.invokes += (text.match(new RegExp(reInvoke.source, 'g')) || []).length
+        ipc.invokeSamples.push(...lineSamples(text, reInvoke, rel, 2))
+        if (ipc.invokeSamples.length > 6) ipc.invokeSamples.length = 6
+      }
+      if (reBridge.test(text)) {
+        ipc.bridgeUses += (text.match(/window\.tegula\./g) || []).length
+        ipc.bridgeSamples.push(...lineSamples(text, reBridge, rel, 1))
+        if (ipc.bridgeSamples.length > 6) ipc.bridgeSamples.length = 6
+      }
     }
     if (ports.length < 8) {
       for (const line of text.split(/\r?\n/)) {
@@ -755,16 +870,73 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
         if (ports.length >= 8) break
       }
     }
-    for (const spec of importsOf(text)) {
-      const target = resolveImport(f, spec)
-      if (!target) continue
-      const to = finalOf(path.relative(root, target).split(path.sep).join('/'))
-      if (!to || to === from) continue
-      const key = from + '\u0000' + to
-      if (!edgeMap.has(key)) edgeMap.set(key, { from, to, count: 0, samples: [] })
-      const e = edgeMap.get(key)!
-      e.count++
-      if (e.samples.length < 4) e.samples.push(rel + ' → ' + spec)
+    if (isPy) {
+      // Python：from/import 解析后按模块名找仓库里的真实 .py 文件，再聚合到目录节点。
+      const curDirs = rel.split('/').slice(0, -1)
+      for (const imp of parsePythonImports(text)) {
+        let base = ''
+        if (imp.level > 0) {
+          const keep = curDirs.slice(0, Math.max(0, curDirs.length - (imp.level - 1)))
+          base = keep.join('.')
+        }
+        const fullMod = [base, imp.module].filter(Boolean).join('.')
+        const targets: string[] = []
+        for (const n of imp.names) {
+          const cand = fullMod ? `${fullMod}.${n}` : n
+          const hit = resolvePyModule(cand)
+          if (hit && !targets.includes(hit)) targets.push(hit)
+        }
+        if (!targets.length && fullMod) {
+          const hit = resolvePyModule(fullMod)
+          if (hit) targets.push(hit)
+        }
+        for (const tRel of targets) {
+          addEdge(from, finalOf(tRel), 'python', rel + ' → ' + imp.raw)
+        }
+      }
+    } else {
+      for (const spec of importsOf(text)) {
+        const target = resolveImport(f, spec)
+        if (!target) continue
+        const to = finalOf(path.relative(root, target).split(path.sep).join('/'))
+        addEdge(from, to, 'js', rel + ' → ' + spec)
+      }
+    }
+  }
+
+  // 语言探测（2026-12-24 · 卡 27f7fdcb）：只写真的看到的清单与文件占比，不按目录名猜。
+  const pyMarkers = ['pyproject.toml', 'setup.py', 'requirements.txt'].filter((n) => {
+    try { return fs.statSync(path.join(root, n)).isFile() } catch { return false }
+  })
+  const language: 'js' | 'python' | 'mixed' | 'unknown' = pyFiles.length && jsFiles.length
+    ? 'mixed'
+    : (pyFiles.length ? 'python' : (jsFiles.length ? 'js' : 'unknown'))
+  const languageEvidence: string[] = []
+  if (language === 'python' || language === 'mixed') {
+    const bits: string[] = []
+    if (pyMarkers.length) bits.push('清单：' + pyMarkers.join(' / '))
+    bits.push(`.py 文件 ${pyFiles.length} 个` + (jsFiles.length ? `；JS/TS/Vue 文件 ${jsFiles.length} 个` : ''))
+    languageEvidence.push(`语言：${language === 'python' ? 'Python' : 'Python + JS/TS'}（${bits.join('；')}）`)
+  }
+  // Python 入口：pyproject 的 scripts、__main__.py、manage.py、app.py；只认真实存在的文件。
+  const pyEntries: string[] = []
+  const pushPyEntry = (rel: string) => { if (rel && !pyEntries.includes(rel)) pyEntries.push(rel) }
+  for (const f of pyFiles) {
+    const base = f.rel.split('/').pop() || ''
+    if (base === '__main__.py' || base === 'manage.py' || base === 'app.py') pushPyEntry(f.rel)
+  }
+  const pyprojectText = safeReadText(path.join(root, 'pyproject.toml'))
+  if (pyprojectText) {
+    let inScripts = false
+    for (const line of pyprojectText.split(/\r?\n/)) {
+      const t = line.trim()
+      if (/^\[.*\]$/.test(t)) { inScripts = /^\[(?:project\.scripts|project\.gui-scripts|tool\.poetry\.scripts)\]$/.test(t); continue }
+      if (!inScripts) continue
+      const m = /^[A-Za-z0-9_.-]+\s*=\s*['"]([^'"]+)['"]/.exec(t)
+      if (!m) continue
+      const mod = String(m[1]).split(':')[0].trim()
+      const hit = resolvePyModule(mod)
+      if (hit) pushPyEntry(hit)
     }
   }
 
@@ -779,15 +951,23 @@ export function scanProject(repo: string, opts: ScanOptions = {}): ArchScanFacts
   const docs = mode === 'system' || mode === 'game' ? scanDocFacts(root, String(opts.projectId || '')) : undefined
   const flow = mode === 'dataflow' ? scanFlowFacts(root, used, relOf) : undefined
 
+  const jsEntries = collectEntries(root, pkg, pkgInfo.base)
   return {
     project: { id: '', name: '', repo: root },
     mode,
     packageJson: pkg,
+    language,
+    languageEvidence,
     dirs: Array.from(dirMap.entries())
       .map(([p, d]) => ({ path: p, files: d.files, samples: d.samples, exts: Array.from(d.exts).sort() }))
       .sort((a, b) => a.path.localeCompare(b.path)),
-    entries: collectEntries(root, pkg, pkgInfo.base),
-    imports: Array.from(edgeMap.values()).sort((a, b) => b.count - a.count),
+    entries: Array.from(new Set([...jsEntries, ...pyEntries])),
+    imports: Array.from(edgeMap.values())
+      .map((e) => ({
+        from: e.from, to: e.to, count: e.count, samples: e.samples,
+        via: (e.py > 0 && e.js > 0 ? 'mixed' : (e.py > 0 ? 'python' : 'js')) as 'js' | 'python' | 'mixed',
+      }))
+      .sort((a, b) => b.count - a.count),
     ipc,
     ports,
     fileView,

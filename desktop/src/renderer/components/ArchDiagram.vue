@@ -189,8 +189,8 @@ const weakWhy = computed(() => {
   const missing: any[] = Array.isArray(g.missing) ? g.missing : []
   const pkg = missing.find((m) => m && String(m.what || '') === 'package.json')
   if (pkg) {
-    return '没找到 package.json —— 当前架构扫描只认 JS/TS 的 import 与 IPC；'
-      + 'Python / Java / Go 这些仓库走不到，图里只有目录清单，没有组件关系。'
+    return '没找到 package.json —— 当前架构扫描支持 JS/TS 与 Python 的 import；'
+      + 'Java / Go 这些仓库还走不到，图里只有目录清单，没有组件关系。'
       + '这一图种还没做，不是这个项目没有架构。'
   }
   return '目录级扫描没解析出连线（只有 ' + (Array.isArray(g.nodes) ? g.nodes.length : 0) + ' 个块）——'
