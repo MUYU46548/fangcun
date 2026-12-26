@@ -54,7 +54,7 @@ async function js(code) {
 /**
  * 打开一个页签：先找常驻 .vbtn，找不到就开“更多”再点菜单项。
  *
- * 2026-10-25 起低频页签（启动台 / 技能 / 服务）被收进“更多”菜单，
+ * 2026-10-25 起低频页签（启动台 / 接入 / 服务）被收进“更多”菜单，
  * 旧断言直接找 `.vbtn` 会一直超时 —— 那是测试路径过期，不是页签没了。
  * 返回 'direct' | 'more' | 'no'（'no' = 真的没有这个页签）。
  */
@@ -188,6 +188,43 @@ async function installClickCounter() {
       } catch (e) { /* 计数不许影响点击本身 */ }
       return orig.apply(this, arguments)
     }
+    return true
+  })()`)
+}
+
+/**
+ * 应用内确认框桥（2026-12-26）：原生 window.confirm 早已换成 AppConfirmDialog。
+ * 旧用例仍用 `window.confirm = () => true/false` 表达"用户会点确定/取消"；
+ * 这里把赋值的 stub 收下，等 #app-confirm-modal 真出现后替它点对应按钮，
+ * 这样真点击仍走界面上的按钮，不要求产品代码退回原生 confirm。
+ */
+async function installConfirmBridge() {
+  return await js(`(() => {
+    if (window.__fcConfirmBridgeInstalled) return true
+    window.__fcConfirmBridgeInstalled = true
+    let stub = null
+    const orig = typeof window.confirm === 'function' ? window.confirm.bind(window) : null
+    try {
+      Object.defineProperty(window, 'confirm', {
+        configurable: true,
+        enumerable: true,
+        get() { return stub || orig },
+        set(v) { stub = typeof v === 'function' ? v : null },
+      })
+    } catch (e) { /* 不能重定义就退回旧行为 */ }
+    const tick = () => {
+      try {
+        const modal = document.querySelector('#app-confirm-modal')
+        if (modal && typeof stub === 'function') {
+          let answer = false
+          try { answer = !!stub() } catch (e) { /* 当取消 */ }
+          const btn = modal.querySelector(answer ? '[data-confirm-ok]' : '[data-confirm-cancel]')
+          if (btn) btn.click()
+        }
+      } catch (e) { /* 轮询不许打断页面 */ }
+      setTimeout(tick, 30)
+    }
+    setTimeout(tick, 30)
     return true
   })()`)
 }
@@ -396,6 +433,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
 
   // 计数器必须在所有"真点击"之前装；装完先断零，再往下跑。
   await installClickCounter()
+  await installConfirmBridge()
   const clickStart = await js(`window.__fcClickCount`)
   check('★ 真点击 · 点击计数器已装上（本轮结果可数）', clickStart === 0, 'clicks=' + clickStart)
 
@@ -1786,9 +1824,9 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
 
   // ── 17. 技能安装专区（2026-09-26 卡 038：功能在、界面不在）──────────────
   //     真点：页签 → 卡片 → 复制提示词 / 复制全文 / 装到 Hermes / 打开目录
-  const skillsNav = await openViewTab('技能')
-  check('★ 有“技能”页签（此前完全没有入口，所以"毫无存在感"）', skillsNav !== 'no')
-  check('★ 能点到“技能”页签', skillsNav !== 'no')
+  const skillsNav = await openViewTab('接入')
+  check('★ 有“接入”（技能）页签（此前完全没有入口，所以"毫无存在感"）', skillsNav !== 'no')
+  check('★ 能点到“接入”（技能）页签', skillsNav !== 'no')
   const skillsViewOk = await waitFor(`document.querySelector('main.skills-view')`, 6000, '技能视图渲染')
   check('★ 技能安装专区已渲染（不是白屏/占位）', skillsViewOk)
   check('技能卡片按真源条数渲染（只数自发布的那类，外部导入的另算）',
@@ -2231,7 +2269,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
 
   // ── 21. 装到别的 agent（回执第 2 条：只有 Hermes 可装）─────────────────
   //   原话：“技能没找到任何可以安装给 WorkBuddy 的地方，依然只有安装到 Hermes，我赶时间懒得做，没测。”
-  await openViewTab('技能')
+  await openViewTab('接入')
   check('切到技能页会去拉 agent 目标', await waitFor(`window.__fcTest.callCount('agentsList') >= 1`, 5000, 'agentsList'))
   check('agent 目标列表渲染出来', await waitFor(`document.querySelectorAll('.agent-row').length >= 3`, 5000, 'agent 行'),
     String(await js(`document.querySelectorAll('.agent-row').length`)))
@@ -2656,7 +2694,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     return { covered, low }
   })()`
 
-  const AUDIT_VIEWS = ['看板', '待办', '日志', '项目', '阻塞', '路线图', '日历', '归档', '回收站', '启动台', '技能', '服务']
+  const AUDIT_VIEWS = ['看板', '待办', '日志', '项目', '阻塞', '规划', '日历', '归档', '回收站', '启动台', '接入', '服务']
 
   // ① 拖拽提示自愈（不靠 drop / dragleave）
   await js(CLICK_BY_TEXT('待办'))
@@ -2671,7 +2709,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     !(await js(`!!document.querySelector('.todo-drop-hint') || !!document.querySelector('.drop-hint.global')`)))
 
   // 技能页自己有投放区 —— 不该再被误判成“本页不支持导入”并盖一层全局灰条
-  await openViewTab('技能')
+  await openViewTab('接入')
   await sleep(500)
   await js(`(() => { const z = document.querySelector('main.skills-view'); const dt = new DataTransfer()
     z.dispatchEvent(new DragEvent('dragover', { bubbles: true, dataTransfer: dt })); return 1 })()`)
