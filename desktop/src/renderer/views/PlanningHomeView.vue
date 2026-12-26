@@ -10,7 +10,7 @@
   <main id="board" class="ph-view" data-planning-home :data-planning-mode="mode">
     <!-- 2026-12-22：筹划从项目页移回规划页（它本来就是规划功能的一部分），
          与“选项目做规划”并列；筹划是第一子页签（默认），原内容收在“项目规划”。 -->
-    <ShapeView v-if="mode === 'shape'" :ctl="ctl" />
+    <ShapeView v-if="mode === 'shape'" :ctl="ctl" :focus-shape="shapeFocus" />
     <template v-else>
     <PageHeader
       title="规划"
@@ -144,7 +144,7 @@ interface ProjectBrief {
   completedTasks?: number
 }
 
-const props = defineProps<{ projects: ProjectBrief[]; mode: 'shape' | 'project'; ctl: any }>()
+const props = defineProps<{ projects: ProjectBrief[]; mode: 'shape' | 'project'; ctl: any; shapeFocus?: { id: string; n: number } | null }>()
 const emit = defineEmits<{
   (e: 'plan-chat', p: { id: string; name?: string; question?: string; attachments?: PlanAttachmentRef[] }): void
   (e: 'open-questions'): void

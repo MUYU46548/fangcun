@@ -2,12 +2,16 @@
   <div v-if="ctl.showWizard" class="overlay wizard-overlay">
   <div class="wizard">
     <div class="wizard-header">
-      <h2>{{ ctl.ctl.wizardSteps[ctl.wizardStep].title }}</h2>
-      <p class="wizard-step-indicator">步骤 {{ ctl.wizardStep + 1 }} / {{ ctl.ctl.wizardSteps.length }}</p>
+      <h2>{{ ctl.wizardSteps[ctl.wizardStep].title }}</h2>
+      <p class="wizard-step-indicator">步骤 {{ ctl.wizardStep + 1 }} / {{ ctl.wizardSteps.length }}</p>
     </div>
     <div class="wizard-body">
       <div v-if="ctl.wizardStep === 0">
         <p class="wizard-desc">欢迎使用方寸！请先选择数据目录。</p>
+        <p class="wizard-desc">
+          装好后到“插件”页接入你正在用的 AI：DSH 是推荐客户端，但不是必需；不用 DSH 就不需要装 DSH 插件，
+          用其他支持 MCP 的客户端也能接（部分依赖 DSH 的功能会不可用或变弱）。
+        </p>
         <div class="wizard-field">
           <label>数据目录</label>
           <div class="wizard-input-row">
@@ -53,9 +57,9 @@
       </div>
     </div>
     <div class="wizard-footer">
-      <button v-if="ctl.wizardStep > 0" class="ghost" @click="ctl.ctl.wizardStep--">上一步</button>
+      <button v-if="ctl.wizardStep > 0" class="ghost" @click="ctl.wizardStep--">上一步</button>
       <div class="wizard-footer-right">
-        <button v-if="ctl.wizardStep < ctl.ctl.wizardSteps.length - 1" class="pri" @click="ctl.wizardNext" :disabled="!ctl.wizardCanNext">下一步</button>
+        <button v-if="ctl.wizardStep < ctl.wizardSteps.length - 1" class="pri" @click="ctl.wizardNext" :disabled="!ctl.wizardCanNext">下一步</button>
         <button v-else class="pri" @click="ctl.wizardFinish" :disabled="ctl.wizardFinishing">{{ ctl.wizardFinishing ? '初始化中…' : '完成' }}</button>
       </div>
     </div>

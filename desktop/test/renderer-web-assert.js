@@ -800,8 +800,8 @@
         const tabTexts = $$('#views .vbtn').map((b) => (b.textContent || '').trim())
         const moreBtn = $('#views .more-btn')
         check('★★ 顶栏有“更多”按钮', !!moreBtn, tabTexts.join(' | '))
-        check('★★ 默认收起“技能 / 服务 / 启动台”三个低频页签（不在页签行）',
-          tabTexts.every((t) => t.indexOf('技能') < 0 && t.indexOf('服务') < 0 && t.indexOf('启动台') < 0),
+        check('★★ 默认收起“接入 / 服务 / 启动台”三个低频页签（不在页签行）',
+          tabTexts.every((t) => t.indexOf('接入') < 0 && t.indexOf('服务') < 0 && t.indexOf('启动台') < 0),
           tabTexts.join(' | '))
         check('★ 页签行仍有 >= 7 个页签在场（最少维持 7 个）',
           tabTexts.filter((t) => t && t.indexOf('更多') < 0).length >= 7,
@@ -818,7 +818,7 @@
           // 判据改成"**没编也没漏**"：三个点名低频都在，最后一条是工作区入口。
           check('★★ 菜单 = 被收起的页签 + 一条工作区入口（不多不少，最后一条是入口）',
             rows.length >= 4
-            && ['技能', '服务', '启动台'].every((t) => labels.some((x) => x.indexOf(t) >= 0))
+            && ['接入', '服务', '启动台'].every((t) => labels.some((x) => x.indexOf(t) >= 0))
             && labels[labels.length - 1].indexOf('工作区') >= 0,
             JSON.stringify(labels) + '（收起 ' + (rows.length - 1) + ' 个）')
 
@@ -858,15 +858,15 @@
               JSON.stringify(rowHs.map((h) => Math.round(h))))
           }
 
-          const skillOpt = rows.find((b) => (b.textContent || '').indexOf('技能') >= 0) || null
+          const skillOpt = rows.find((b) => (b.textContent || '').indexOf('接入') >= 0) || null
           if (skillOpt) {
             skillOpt.click()
             await sleep(800)
-            check('★★ 点菜单项真的切过去了（技能页渲染）', !!$('#board.skills-view, .skills-view'),
+            check('★★ 点菜单项真的切过去了（接入页渲染）', !!$('#board.skills-view, .skills-view'),
               '当前 DOM 里没有 .skills-view')
             const moreTxt = ($('#views .more-btn') || {}).textContent || ''
             check('★★ 停在被收起的页签里时，“更多”按钮显示那一页的名字（不许"不知道自己在哪"）',
-              moreTxt.indexOf('技能') >= 0, 'more-btn="' + moreTxt.trim() + '"')
+              moreTxt.indexOf('接入') >= 0, 'more-btn="' + moreTxt.trim() + '"')
             check('  且它是高亮态', !!$('#views .more-btn.on'))
             // 收尾：回看板
             clickText('看板')
@@ -874,7 +874,7 @@
             check('  收尾：回到看板，“更多”按钮恢复成"更多"两个字',
               (($('#views .more-btn') || {}).textContent || '').indexOf('看板') < 0)
           } else {
-            check('  菜单里有“技能”项', false, '没找到')
+            check('  菜单里有“接入”项', false, '没找到')
           }
 
           // 最后一条：底部那句话改成的菜单项**真能点**（纯文本换成一个入口，不是删了了事）
@@ -3522,17 +3522,17 @@
       行: $$('main.blockers-view [data-bl-stale]').length,
       余: (($('main.blockers-view .bl-rest') || {}).textContent || '').trim(),
     }))
-    check('★★ 挂旗层：挂着的旗 + 解旗按钮', (() => {
+    check('★★ 挂旗层：挂着的旗 + “此项无效”按钮（悬停说明“判定此项为无效阻塞”）', (() => {
       const rows = $$('main.blockers-view [data-bl-flag]')
-      const close = rows[0] && Array.from(rows[0].querySelectorAll('button')).some((b) => /解旗/.test(b.textContent || ''))
-      return rows.length === 2 && !!close
+      const btn = rows[0] && rows[0].querySelector('[data-bl-not]')
+      return rows.length === 2 && !!btn && /^此项无效$/.test((btn.textContent || '').trim())
+        && /判定此项为无效阻塞/.test(btn.getAttribute('title') || '')
     })(), String($$('main.blockers-view [data-bl-flag]').length))
-    // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：AI 写回的旗必须一眼看出来是推的，
-    // 人手那条不许带这个标（否则「AI 推的」就成了一块贴哪儿都行的装饰）。
-    check('★★ AI 写回的旗标「AI 推的」，人手那条不标', (() => {
+    // 2026-12-25（筹划 sh-20261223-20lqur）：AI 新建卡时自动写的旗标“AI 写的”，人手那条不标。
+    check('★★ AI 自动写的旗标“AI 写的”，人手那条不标', (() => {
       const rows = $$('main.blockers-view [data-bl-flag]')
       const ai = rows.filter((r) => !!r.querySelector('[data-bl-ai-flag]'))
-      return ai.length === 1 && /AI 推的/.test((ai[0].textContent || ''))
+      return ai.length === 1 && /AI 写的/.test((ai[0].textContent || ''))
     })(), $$('main.blockers-view [data-bl-ai-flag]').length + ' 面')
     check('★★ 项目本周：没写的那项占位是「本周未更新」（不是 0）', (() => {
       const inputs = $$('main.blockers-view .bl-input')
@@ -3576,14 +3576,17 @@
           && c.args && c.args[0] && c.args[0].kind === 'waiting' && c.args[0].target === '演示项目'), 4000, 'flagAdd waiting'),
         JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'flagAdd').map((c) => c.args)))
     }
-    check('★★ 点「解旗」真调 flagClose', await (async () => {
+    check('★★ 点旗行的“此项无效”真调 blockerRemove（解旗并留痕）', await (async () => {
       window.__fcTest.reset()
-      const ready = await waitFor(() => !!$$('main.blockers-view [data-bl-flag] button')
-        .find((x) => /解旗/.test(x.textContent || '') && !x.disabled), 3000, '解旗按钮可点')
+      const ready = await waitFor(() => {
+        const b = $('main.blockers-view [data-bl-flag] [data-bl-not]')
+        return !!b && !b.disabled
+      }, 3000, '此项无效按钮可点')
       if (!ready) return false
-      const btn = $$('main.blockers-view [data-bl-flag] button').find((b) => /解旗/.test(b.textContent || ''))
+      const btn = $('main.blockers-view [data-bl-flag] [data-bl-not]')
       btn.click()
-      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'flagClose'), 3000, 'flagClose')
+      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'blockerRemove'
+        && c.args && c.args[0] && c.args[0].kind === 'flag'), 3000, 'blockerRemove(flag)')
     })())
     check('★★ 保存本周真调 setWeekly', await (async () => {
       window.__fcTest.reset()
@@ -3603,54 +3606,42 @@
       btn.click()
       return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'setWeekly'), 3000, 'setWeekly')
     })())
-    // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：阻塞页的「正文写着在等」——
-    // 用户原话「司天的编辑器都被地图观感阻塞着，我知道但是 AI 根本不知道」。
-    // 这一块钉四件：① 抽出来的句子**带出处**；② 标「AI 推的」且写回才发生；
-    // ③ 认不出在等谁的不许给写回按钮（不拿假目标污染 flags.yaml）；④ 写回后能一键撤销。
-    check('★★ 「正文写着在等」块在，且每行带出处（第 N 行第 M 句）', (() => {
-      const sec = $('main.blockers-view [data-bl-layer="inferred"]')
-      const rows = $$('main.blockers-view [data-bl-inferred]')
-      if (!sec || rows.length !== 4) return false
-      return rows.every((r) => /出处：第 \d+ 行第 \d+ 句/.test(r.textContent || ''))
-    })(), '行=' + $$('main.blockers-view [data-bl-inferred]').length)
-    check('★★ 能指回卡的那条给「记成阻塞」，能挂旗的给「记成在等」', (() => {
-      const texts = $$('main.blockers-view [data-bl-inferred]').map((r) => r.textContent || '')
-      return texts.some((t) => /记成阻塞/.test(t)) && texts.some((t) => /记成在等/.test(t))
-    })(), $$('main.blockers-view [data-bl-inferred-promote]').length + ' 个写回按钮')
-    check('★★ 认不出在等谁的那条**不给**写回按钮（不拿假目标污染数据）', (() => {
-      const hint = $('main.blockers-view [data-bl-inferred-unknown]')
-      return !!hint && /没认出来/.test(hint.textContent || '')
-    })(), (($('main.blockers-view [data-bl-inferred-unknown]') || {}).textContent || '').slice(0, 40))
-    check('★★ 已写回的那条显示「已记成…」+「撤销」（一键纠正，不是只给人看）', (() => {
-      const done = $('main.blockers-view [data-bl-inferred-done]')
-      const undo = $('main.blockers-view [data-bl-inferred-undo]')
-      return !!done && !!undo && /已记成/.test(done.textContent || '')
-    })(), (($('main.blockers-view [data-bl-inferred-done]') || {}).textContent || '').slice(0, 50))
-    check('★★ 点「记成在等」真调 blockerPromoteInferred（写回由主进程判落点）', await (async () => {
+    // 2026-12-25（筹划 sh-20261223-20lqur）：推断层已删除；主清单 = 卡阻塞 + 挂旗。
+    check('★★ “正文写着在等”推断层已删除（没有那一块，也没有写回/撤销按钮）', (() => {
+      return !$('main.blockers-view [data-bl-layer="inferred"]')
+        && $$('main.blockers-view [data-bl-inferred]').length === 0
+        && $$('main.blockers-view [data-bl-inferred-promote]').length === 0
+    })(), 'inferred=' + $$('main.blockers-view [data-bl-layer="inferred"]').length)
+    check('★★ 卡级阻塞行在（谁在等谁 + 下一张 + 出处）', (() => {
+      const rows = $$('main.blockers-view [data-bl-card-blocker]')
+      if (!rows.length) return false
+      return rows.every((r) => /下一张/.test(r.textContent || ''))
+        && rows.some((r) => /出处：/.test(r.textContent || ''))
+        && rows.some((r) => /演示任务/.test(r.textContent || ''))
+    })(), $$('main.blockers-view [data-bl-card-blocker]').map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90)).join(' | '))
+    check('★★ 点卡级阻塞行的“此项无效”真调 blockerRemove(kind=task) 并消失', await (async () => {
       window.__fcTest.reset()
-      const ready = await waitFor(() => !!$$('main.blockers-view [data-bl-inferred-promote]')
-        .find((b) => /记成在等/.test(b.textContent || '') && !b.disabled), 4000, '记成在等按钮可点')
+      const ready = await waitFor(() => {
+        const row = $('main.blockers-view [data-bl-card-blocker]')
+        return !!row && Array.from(row.querySelectorAll('button'))
+          .some((b) => /此项无效/.test(b.textContent || '')
+            && /判定此项为无效阻塞/.test(b.getAttribute('title') || '') && !b.disabled)
+      }, 4000, '卡级此项无效按钮可点')
       if (!ready) return false
-      const btn = $$('main.blockers-view [data-bl-inferred-promote]').find((b) => /记成在等/.test(b.textContent || ''))
+      const row = $('main.blockers-view [data-bl-card-blocker]')
+      const btn = row && Array.from(row.querySelectorAll('button'))
+        .find((b) => /此项无效/.test(b.textContent || '')
+          && /判定此项为无效阻塞/.test(b.getAttribute('title') || '') && !b.disabled)
+      if (!btn) return false
       btn.click()
-      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'blockerPromoteInferred'
-        && c.args && c.args[0] && String(c.args[0].key || '').length > 0), 4000, 'promoteInferred')
-    })(), JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'blockerPromoteInferred').map((c) => c.args)))
-    check('★★ 点「不是」真调 blockerDismissInferred（忽略后不再烦）', await (async () => {
-      window.__fcTest.reset()
-      const ready = await waitFor(() => !!$$('main.blockers-view [data-bl-inferred-dismiss]')
-        .find((b) => !b.disabled), 4000, '不是按钮可点')
-      if (!ready) return false
-      $$('main.blockers-view [data-bl-inferred-dismiss]').find((b) => !b.disabled).click()
-      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'blockerDismissInferred'), 4000, 'dismissInferred')
-    })())
-    check('★★ 点「撤销」真调 blockerUndoInferred（写回必须能撤）', await (async () => {
-      window.__fcTest.reset()
-      const ready = await waitFor(() => !!$$('main.blockers-view [data-bl-inferred-undo]')
-        .find((b) => !b.disabled), 4000, '撤销按钮可点')
-      if (!ready) return false
-      $$('main.blockers-view [data-bl-inferred-undo]').find((b) => !b.disabled).click()
-      return waitFor(() => window.__fcTest.calls().some((c) => c.name === 'blockerUndoInferred'), 4000, 'undoInferred')
+      const called = await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'blockerRemove'
+        && c.args && c.args[0] && c.args[0].kind === 'task'), 4000, 'blockerRemove(task)')
+      const gone = await waitFor(() => !$('main.blockers-view [data-bl-card-blocker]'), 4000, '卡级阻塞行消失')
+      return called && gone
+    })(), JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'blockerRemove').map((c) => c.args)))
+    check('★★ 人工挂旗入口仍在（挂旗 / 解旗都还能用）', (() => {
+      const btn = $$('main.blockers-view button').find((b) => /挂旗/.test(b.textContent || ''))
+      return !!btn
     })())
     check('  回到项目页签（主从摆法还在）', await (async () => {
       if (!clickText('项目')) return false
@@ -7678,9 +7669,11 @@
     // ══ 技能页 · 多目标装机状态（2026-10-03 卡 010/011）══════════════════
     //   用户原话：“DSH 在上一轮已经完成安装，但方寸**检测不到** DSH 安装了”——
     //   装卡区此前连 DSH 这一行都没有。这里把它钉在**真渲染出来的 DOM** 上。
-    check('能切到“技能”页签', await openViewTab('技能'))
+    check('能切到“接入”页签（原“技能”页：技能 + MCP 常驻通道都在这）', await openViewTab('接入'))
     await sleep(500)
-    check('技能页渲染出来（.skills-view 在）', await waitFor(() => !!$('.skills-view'), 4000, '技能视图'))
+    check('接入页渲染出来（.skills-view 在，标题为“接入”）',
+      await waitFor(() => !!$('.skills-view'), 4000, '接入视图')
+        && /接入/.test(String((($('.skills-view .sk-head h3') || {}).textContent) || '')))
 
     // ⚠ 只取**自发布**技能卡（`.skills-list` 下）；外部导入的卡片也带 `.skill-card` class
     //   （`.skill-card.imported`），不限定就会把"导入卡没有目标徽章"误判成缺陷。
@@ -7720,85 +7713,69 @@
         JSON.stringify(descs))
     }
 
-    // 装卡区
-    const agentRows = $$('.skills-view .agent-row')
-    const rowOf = (name) => agentRows.find((r) => (((r.querySelector('.agent-name') || {}).textContent) || '').indexOf(name) >= 0)
-    const dshRow = rowOf('DSH')
-    check('★ 装卡区列出 DSH 这一行（此前根本没有）', !!dshRow, 'rows=' + agentRows.length)
-    check('★ DSH 行标着“可直装”',
-      !!dshRow && /可直装/.test(((dshRow.querySelector('.agent-mode') || {}).textContent) || ''),
-      dshRow ? ((dshRow.querySelector('.agent-mode') || {}).textContent) : '(无)')
-    const dshBtn = dshRow
-      ? Array.prototype.slice.call(dshRow.querySelectorAll('button')).find((b) => (b.textContent || '').indexOf('装到 DSH') >= 0)
-      : null
-    check('★ DSH 行的“⚡ 装到 DSH”是**真按钮**（不是 disabled 死按钮）',
-      !!dshBtn && !dshBtn.disabled, dshBtn ? ('disabled=' + dshBtn.disabled) : '(没找到按钮)')
-    const hermesRow = rowOf('Hermes')
-    const hermesBtns = hermesRow
-      ? Array.prototype.slice.call(hermesRow.querySelectorAll('button')).filter((b) => (b.textContent || '').indexOf('装到 Hermes') >= 0)
-      : []
-    check('★ Hermes 行有且只有一个安装按钮（页头不再重复摆一个：“装到 Hermes”从页头撤掉了）',
-      !!hermesRow && hermesBtns.length === 1, JSON.stringify({ row: !!hermesRow, buttons: hermesBtns.length }))
+    // ── 2026-12-26：客户端接入状态（客户端 / 技能 / 通道 三层分开）────────────
+    const clientBox = $('.skills-view [data-client-status]')
+    const clientRows = clientBox ? Array.prototype.slice.call(clientBox.querySelectorAll('.agent-row')) : []
+    const clientRowOf = (name) => clientRows.find((r) => (((r.querySelector('.agent-name') || {}).textContent) || '').indexOf(name) >= 0)
+    check('★ 接入页有“客户端接入状态”清单（每个客户端一行）', !!clientBox && clientRows.length >= 6,
+      'rows=' + clientRows.length)
+    const dshRow = clientRowOf('DSH')
+    const hermesRow = clientRowOf('Hermes')
+    const qwenRow = clientRowOf('千问办公')
+    const raccoonRow = clientRowOf('商汤小浣熊')
+    const wbRow = clientRowOf('WorkBuddy')
+    const codexRow = clientRowOf('Codex')
+    check('★ 六类本机已检测到的客户端都列出来（DSH / Hermes / 千问办公 / 商汤小浣熊 / WorkBuddy / Codex）',
+      [dshRow, hermesRow, qwenRow, raccoonRow, wbRow, codexRow].every(Boolean),
+      clientRows.map((r) => ((r.querySelector('.agent-name') || {}).textContent || '').trim()).join('|'))
+    const badgeText = (row, sel) => row ? String(((row.querySelector(sel) || {}).textContent) || '').trim() : ''
+    check('★ DSH 行：技能单独标“有更新”，通道单独标“已接入（DSH 插件）”',
+      badgeText(dshRow, '[data-client-skill]').indexOf('技能：有更新') >= 0
+        && badgeText(dshRow, '[data-client-channel]').indexOf('通道：已接入（DSH 插件）') >= 0,
+      JSON.stringify({ skill: badgeText(dshRow, '[data-client-skill]'), channel: badgeText(dshRow, '[data-client-channel]') }))
+    check('★★ DSH 通道徽章的 title 说明是 dsh-fangcun 插件（不再只认 cordis.patch.yml 的手工 MCP）',
+      /dsh-fangcun/.test(String((dshRow && dshRow.querySelector('[data-client-channel]') || {}).getAttribute('title') || '')))
+    check('★ Hermes 行：技能最新、通道已接入（MCP）；千问办公 / 商汤小浣熊 也已接入',
+      /技能：已装（最新）/.test(badgeText(hermesRow, '[data-client-skill]'))
+        && /通道：已接入（MCP）/.test(badgeText(hermesRow, '[data-client-channel]'))
+        && /通道：已接入（MCP）/.test(badgeText(qwenRow, '[data-client-channel]'))
+        && /通道：已接入（MCP）/.test(badgeText(raccoonRow, '[data-client-channel]')),
+      JSON.stringify({ hermes: badgeText(hermesRow, '[data-client-channel]'), qwen: badgeText(qwenRow, '[data-client-channel]'), raccoon: badgeText(raccoonRow, '[data-client-channel]') }))
+    check('★★ WorkBuddy 通道写“无法自动确认”（落点不可知不写成“未接入/未装”）',
+      /通道：无法自动确认/.test(badgeText(wbRow, '[data-client-channel]'))
+        && /不猜/.test(String((wbRow && wbRow.querySelector('[data-client-channel]') || {}).getAttribute('title') || '')),
+      badgeText(wbRow, '[data-client-channel]'))
+    check('★★ Codex 行：技能“手动安装，方寸看不到”，通道明确“未接入”（配置文件在但没条目）',
+      /技能：手动安装/.test(badgeText(codexRow, '[data-client-skill]'))
+        && /通道：未接入/.test(badgeText(codexRow, '[data-client-channel]')),
+      JSON.stringify({ skill: badgeText(codexRow, '[data-client-skill]'), channel: badgeText(codexRow, '[data-client-channel]') }))
+    check('★★ 页面不再用“部分接入”这种合体词，也不再留“请前往插件页”的旧提示',
+      !/部分接入/.test(String((($('.skills-view') || {}).textContent) || ''))
+        && !/请前往“插件”页/.test(String((($('.skills-view') || {}).textContent) || '')))
+    check('★ 本机未检测到的客户端单独列在一行（Claude Code / Cursor / OpenCode），不占行、不造假状态',
+      (() => {
+        const off = String((($('.skills-view .sk-agents-off') || {}).textContent) || '')
+        return /Claude Code/.test(off) && /Cursor/.test(off) && /OpenCode/.test(off)
+      })(), String((($('.skills-view .sk-agents-off') || {}).textContent) || ''))
+    check('★ DSH 行有“看插件诊断”按钮（跨页去插件页），插件已接入时不显示复制配置段',
+      !!dshRow && Array.prototype.slice.call(dshRow.querySelectorAll('button')).some((b) => /看插件诊断/.test(b.textContent || ''))
+        && !Array.prototype.slice.call(dshRow.querySelectorAll('button')).some((b) => /复制配置段/.test(b.textContent || '')))
+    const dshUpdateBtn = dshRow ? Array.prototype.slice.call(dshRow.querySelectorAll('button')).find((b) => /更新技能/.test(b.textContent || '')) : null
+    check('★ 技能有更新时给“⬆ 更新技能”真按钮', !!dshUpdateBtn, dshRow ? String(dshRow.textContent || '').slice(0, 120) : '')
 
-    const linkBadges = $$('.skills-view .agent-link').map((e) => ({ t: (e.textContent || '').trim(), cls: e.className }))
-    check('★ “已接入”徽章渲染出来（技能副本 + MCP 配置两个文件事实的合体，不用 LLM）',
-      linkBadges.length >= 2 && linkBadges.some((x) => /部分接入|已接入|未接入/.test(x.t)),
-      JSON.stringify(linkBadges))
-
-    if (dshBtn) {
-      dshBtn.click()
-      check('★ 点“⚡ 装到 DSH”真调 IPC skillsInstallTo(target=dsh)',
+    if (dshUpdateBtn) {
+      dshUpdateBtn.click()
+      check('★ 点“⬆ 更新技能”真调 IPC skillsInstallTo(target=dsh)',
         await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'skillsInstallTo' && c.args && c.args[0] === 'dsh'), 4000, 'installTo(dsh)'),
         'calls=' + JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'skillsInstallTo').map((c) => c.args)))
     }
-    // ── 2026-11-20：插件独立页签（暮雨：“插件的分量已经很重了，完全可以从技能分立出去单干”）
-    //   「接入 MCP」与「DSH 插件」两块整块搬到 views/PluginsView.vue。
-    //   所以下面几段断言只换前缀（.skills-view → .plugins-view），**口径一个字不动** ——
-    //   搬家的风险恰恰是"搬走一半"：技能页还留着一截、插件页读的是空壳，两边都不报错。
-    check('★★ 技能页不再留“接入 MCP / DSH 插件”（搬家必须搬干净）',
-      !$('.plugins-view .mcp-connect') && !$('.plugins-view .dsh-plugin'),
-      'mcp=' + !!$('.plugins-view .mcp-connect') + ' dsh=' + !!$('.plugins-view .dsh-plugin'))
-    check('★ 能切到“插件”页签', await openViewTab('插件'))
-    await sleep(500)
-    check('★ 插件页渲染出来（.plugins-view 在）', await waitFor(() => !!$('.plugins-view'), 4000, '插件视图'))
-
-    // ── MCP 接入材料区（2026-10-23 补：这块此前**一条断言都没有**）────────────
-    // 为什么会漏：假 preload 里连 `mcpInfo` 都没有 → `typeof t.mcpInfo !== 'function'` 恒真 →
-    // 这一区在任何测试里都是空的。拆组件时把它搬坏了也不会有人知道。
-    const mcpBox = $('.plugins-view .mcp-connect')
-    // ⚠ 2026-11-20：判据别再盯 `.skills-agent`（那个“检测中…”标记在重排里被 `.plg-empty` 取代了）——
-    //   盯一个**已经不再渲染**的 class 等于恒真。改成盯“真有入口选择器 + 真有目标行 + 文案里没有检测中”。
-    check('★ MCP 接入区渲染出来（有入口选择 + 真目标行，不是停在“检测中…”）',
-      !!mcpBox && !!mcpBox.querySelector('.mcp-entry-pick')
-      && !!mcpBox.querySelector('.agent-row') && !/检测中…/.test(mcpBox.textContent || ''),
-      mcpBox ? (mcpBox.textContent || '').replace(/\s+/g, ' ').slice(0, 60) : '(没有 .mcp-connect)')
-    const mcpRows = mcpBox ? Array.prototype.slice.call(mcpBox.querySelectorAll('.agent-row')) : []
-    check('★ MCP 区按本机检测结果列目标（检测到的 + 没检测到的都在，没检测到的标灰；含千问办公）',
-      mcpRows.length === 4 && mcpRows.some((r) => r.className.indexOf('agent-off') >= 0)
-        && mcpRows.some((r) => /千问办公/.test(r.textContent || '')),
-      'rows=' + mcpRows.length)
-
-    // 2026-11-06 暮雨：“方寸已有专属 DSH 插件，但技能页签中完全无体现。”
-    //   此前这一区只有一个“已检测到”（= 本机装了这个软件），对“方寸到底接没接上”一个字都没说。
-    //   现在多一枚徽章：配置文件里**真有 fangcun 条目**才说“方寸已接入”。
-    const mcpLinkBadges = $$('.plugins-view .mcp-connect .agent-link')
-      .map((e) => ({ t: (e.textContent || '').trim(), title: e.getAttribute('title') || '' }))
-    check('★ MCP 区渲染“方寸已接入”徽章（配置文件里真有 fangcun 才说，不是“装了软件就算接入”）',
-      mcpLinkBadges.some((x) => x.t === '方寸已接入') && mcpLinkBadges.some((x) => /fangcun 条目/.test(x.title)),
-      JSON.stringify(mcpLinkBadges))
-    check('★ 反面也有：没接入的明说“方寸未接入”（不能只有绿没有红）',
-      mcpLinkBadges.some((x) => x.t === '方寸未接入'), JSON.stringify(mcpLinkBadges.map((x) => x.t)))
-    check('★ 反例：没检测到的那行不许出现接入徽章（不能对一个没装的软件说“已接入”）',
-      mcpRows.filter((r) => r.className.indexOf('agent-off') >= 0)
-        .every((r) => !r.querySelector('.agent-link')),
-      JSON.stringify(mcpRows.map((r) => ({ off: r.className.indexOf('agent-off') >= 0, link: !!r.querySelector('.agent-link') }))))
-
-    const entryBtns = mcpBox ? Array.prototype.slice.call(mcpBox.querySelectorAll('.mcp-entry-pick button')) : []
-    check('★★ 入口切换按可用性禁用（C 不可用就是 disabled，不做成"点了没反应"的死按钮；旧的 B 入口已摘掉）',
-      entryBtns.length === 2 && !!entryBtns.find((b) => b.disabled === true)
-      && !!entryBtns.find((b) => b.disabled === false),
-      JSON.stringify(entryBtns.map((b) => ({ t: (b.textContent || '').trim(), d: b.disabled }))))
-    const hermesMcp = mcpRows.find((r) => (((r.querySelector('.agent-name') || {}).textContent) || '') === 'Hermes')
+    check('★ 接入页不再重复放 DSH 插件诊断块（插件专属留插件页）', !$('.skills-view .dsh-plugin'))
+    check('★ MCP 配置写法入口在接入页（A/C 两个入口，按可用性禁用）',
+      !!$('.skills-view .mcp-entry-pick') && $$('.skills-view .mcp-entry-pick button').length === 2
+        && !!$$('.skills-view .mcp-entry-pick button').find((b) => b.disabled === true)
+        && !!$$('.skills-view .mcp-entry-pick button').find((b) => b.disabled === false),
+      JSON.stringify($$('.skills-view .mcp-entry-pick button').map((b) => ({ t: (b.textContent || '').trim(), d: b.disabled }))))
+    const hermesMcp = hermesRow
     const snippetBtn = hermesMcp
       ? Array.prototype.slice.call(hermesMcp.querySelectorAll('button')).find((b) => (b.textContent || '').indexOf('复制配置段') >= 0)
       : null
@@ -7823,17 +7800,41 @@
         JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'mcpSelfInstall').map((c) => c.args)))
     }
 
+    // ── 2026-12-26：页签语义归位 —— 插件页只留 DSH 专用插件；MCP 接入区搬到“接入”页 ──
+    check('★ 能切到“插件”页签', await openViewTab('插件'))
+    await sleep(500)
+    check('★ 插件页渲染出来（.plugins-view 在）', await waitFor(() => !!$('.plugins-view'), 4000, '插件视图'))
+    check('★★ 插件页只留 DSH 专用插件（有 .dsh-plugin、没有旧的 .mcp-connect 区）',
+      !!$('.plugins-view .dsh-plugin') && !$('.plugins-view .mcp-connect'),
+      'dsh=' + !!$('.plugins-view .dsh-plugin') + ' mcp=' + !!$('.plugins-view .mcp-connect'))
+
     await sleep(300)
 
-    // 2026-11-06 暮雨：“Hermes 要接，而且应该通过方寸去接。”
-    //   这一步会**真的改** Hermes 的 config.yaml —— 所以要先确认，且按钮只该在“未接入”时出现。
+    // ── 2026-12-26：未接入 / 过期的 Hermes 现场用 override 造（默认现场已接入）──
     {
-      const linkBtn = hermesMcp
-        ? Array.prototype.slice.call(hermesMcp.querySelectorAll('button')).find((b) => (b.textContent || '').indexOf('接入到 Hermes') >= 0)
-        : null
-      check('★ 未接入时 Hermes 行有“⚡ 接入到 Hermes”按钮', !!linkBtn,
-        hermesMcp ? JSON.stringify(Array.prototype.slice.call(hermesMcp.querySelectorAll('button')).map((b) => (b.textContent || '').trim())) : '(没有 Hermes 行)')
-      // 2026-12-23（卡 b2991aea）：原生 confirm 已换应用内确认框（#app-confirm-modal）
+      const baseHermesAgent = {
+        id: 'hermes', name: 'Hermes', mode: 'installable', detected: true,
+        evidence: 'C:/mock/hermes/config.yaml', skillsDir: 'C:/mock/hermes/skills',
+        skillLinked: true, skillOutdated: false, mcpLinked: false,
+        channelState: 'not-linked', channelKind: 'mcp',
+        channelDetail: 'C:/mock/hermes/config.yaml 里还没有 fangcun 条目',
+        configPath: 'C:/mock/hermes/config.yaml', howTo: '复制配置段 → 打开配置文件粘贴保存',
+      }
+      const baseHermesMcp = {
+        id: 'hermes', name: 'Hermes', detected: true, evidence: 'C:/mock/hermes/config.yaml',
+        configPath: 'C:/mock/hermes/config.yaml', linked: false, state: 'not-linked', kind: 'mcp',
+        linkedDetail: 'C:/mock/hermes/config.yaml 里还没有 fangcun 条目',
+        howTo: '把配置段并进 C:/mock/hermes/config.yaml 的 mcp_servers',
+      }
+      window.__fcTest.setAgents([baseHermesAgent])
+      window.__fcTest.setMcpTargets([baseHermesMcp])
+      await openViewTab('待办'); await sleep(250); await openViewTab('接入'); await sleep(700)
+      const hRow = $('.skills-view [data-client-row="hermes"]')
+      check('★ 未接入的 Hermes 行：通道“未接入”+ 有“⚡ 接入到 Hermes”按钮',
+        !!hRow && /通道：未接入/.test(String((hRow.querySelector('[data-client-channel]') || {}).textContent || ''))
+          && Array.prototype.slice.call(hRow.querySelectorAll('button')).some((b) => /接入到 Hermes/.test(b.textContent || '')),
+        hRow ? String(hRow.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '(没有 Hermes 行)')
+      const linkBtn = hRow ? Array.prototype.slice.call(hRow.querySelectorAll('button')).find((b) => /接入到 Hermes/.test(b.textContent || '')) : null
       if (linkBtn) linkBtn.click()
       const appConfirmShown = await waitFor(() => !!$('#app-confirm-modal'), 3000, '应用内确认框')
       const appConfirmText = String(($('#app-confirm-modal') || {}).textContent || '')
@@ -7845,6 +7846,24 @@
       check('★★ 点确认 → 真调 mcpLinkHermes（不是只弹个 toast 了事）',
         await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'mcpLinkHermes'), 4000, 'mcpLinkHermes'),
         JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'mcpLinkHermes').map((c) => c.args)))
+
+      window.__fcTest.setAgents([{
+        ...baseHermesAgent, mcpLinked: true, channelState: 'outdated', channelDetail: '配置没指向当前这版方寸',
+      }])
+      window.__fcTest.setMcpTargets([{
+        ...baseHermesMcp, linked: true, state: 'outdated', outdated: true,
+        linkedDetail: 'C:/mock/hermes/config.yaml 里有 fangcun 条目，但它没指向当前这版方寸的入口',
+      }])
+      await openViewTab('待办'); await sleep(250); await openViewTab('接入'); await sleep(700)
+      const hRow2 = $('.skills-view [data-client-row="hermes"]')
+      check('★★ 配置过期的 Hermes 行：明确写“配置过期，要更新”，不再给一键接入（要给新配置段）',
+        !!hRow2 && /通道：配置过期，要更新/.test(String((hRow2.querySelector('[data-client-channel]') || {}).textContent || ''))
+          && !Array.prototype.slice.call(hRow2.querySelectorAll('button')).some((b) => /接入到 Hermes/.test(b.textContent || '')),
+        hRow2 ? String(hRow2.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '(没有 Hermes 行)')
+
+      window.__fcTest.setAgents(null)
+      window.__fcTest.setMcpTargets(null)
+      await openViewTab('待办'); await sleep(250); await openViewTab('插件'); await sleep(600)
     }
 
     await sleep(300)
@@ -7854,7 +7873,7 @@
     //   指向哪，全要靠人去翻 ~/.dsh。这里钉在真渲染出来的 DOM 上。
     {
       const box = $('.plugins-view .dsh-plugin')
-      check('★ 技能页有「DSH 插件」这一块（此前界面上完全没有这个对象）', !!box,
+      check('★ 插件页有“DSH 插件”这一块（此前界面上完全没有这个对象）', !!box,
         box ? (box.textContent || '').replace(/\s+/g, ' ').slice(0, 80) : '没有 .dsh-plugin')
       const txt = (box ? box.textContent : '') || ''
       check('★ 写清插件名 + 版本（dsh-fangcun 0.3.0）',
@@ -7915,7 +7934,7 @@
 
       // 造“密钥还没生成”的形态 → 出现「生成派单密钥」，点完真的调 IPC
       window.__fcTest.setDshSecretMissing(true)
-      await openViewTab('技能'); await sleep(250)
+      await openViewTab('接入'); await sleep(250)
       await openViewTab('插件'); await sleep(600)
       const genBtn = $$('.plugins-view [data-dsh-fixbar] button').find((b) => /生成派单密钥/.test(b.textContent || ''))
       check('★★ 密钥缺失时出现「生成派单密钥」按钮（主动修复，不是只让你去点别处）', !!genBtn)
@@ -7928,12 +7947,33 @@
           await waitFor(() => !$$('.plugins-view [data-dsh-fixbar] button').some((b) => /生成派单密钥/.test(b.textContent || '')), 4000, 'gone'))
       }
       window.__fcTest.setDshSecretMissing(false)
+
+      // 2026-12-25：DSH 是推荐客户端但不是必需。本机没装 DSH 时不许把这页当“有故障”催着装 DSH 插件；
+      // 应弹出可选说明，指向下方 MCP 接入，并写清不用 DSH 的代价。
+      window.__fcTest.setDshAbsent(true)
+      await openViewTab('接入'); await sleep(250)
+      await openViewTab('插件'); await sleep(600)
+      const optNote = $('.plugins-view [data-dsh-optional]')
+      check('★★ 本机没装 DSH → 出现“推荐客户端，不是必需”的可选说明（不是故障）',
+        !!optNote && /不是必需/.test(String(optNote.textContent || ''))
+          && /不需要.*dsh-fangcun/.test(String(optNote.textContent || '')),
+        optNote ? String(optNote.textContent || '').replace(/\s+/g, ' ').slice(0, 140) : '(没有 [data-dsh-optional])')
+      check('★★ 没装 DSH 时不再出现 DSH 修复条/诊断清单（不把推荐插件当必装项）',
+        !$('.plugins-view [data-dsh-fixbar]') && !$('.plugins-view [data-dsh-checks]'))
+      check('★ 没装 DSH 时仍能直接到“接入”页接其他 AI 工具（可选说明点名“接入”页，不说“下方”，插件页不再有 MCP 区）',
+        /到“接入”页/.test(String(optNote.textContent || '')) && !/下方/.test(String(optNote.textContent || ''))
+          && !/接入其他 AI 工具/.test(String(optNote.textContent || '')) && !$('.plugins-view .mcp-connect'))
+      window.__fcTest.setDshAbsent(false)
+      await openViewTab('接入'); await sleep(250)
+      await openViewTab('插件'); await sleep(600)
+      check('  恢复“装了 DSH”形态后诊断清单回来（可选态不是把功能删了）',
+        !!$('.plugins-view [data-dsh-checks]'))
     }
 
     await sleep(300)
 
     // 自动同步那条留在**技能页**（它讲的是技能副本更没更新），所以切回去再验。
-    await openViewTab('技能')
+    await openViewTab('接入')
     await sleep(500)
 
     // ══ 自动同步的实况（2026-11-05 暮雨：“更新后无法自动更新技能吗？完全断链吗？”）══════
@@ -7959,7 +7999,7 @@
         staleReason: '上次同步是在 ' + prevVer + ' 跑的，现在是 ' + VER + ' —— 升级后的技能还没同步过去',
       })
       await openViewTab('待办'); await sleep(250)
-      await openViewTab('技能'); await sleep(500)
+      await openViewTab('接入'); await sleep(500)
       const staleRow = $('.skills-view .skills-sync')
       const staleTxt = (staleRow ? staleRow.textContent : '') || ''
       check('★★ 升级后没同步 → 这一条变警示，且两个版本号都写出来（不许和成功长得一样）',
@@ -8055,7 +8095,7 @@
     await sleep(300)
     // 2026-11-21（卡 2bd6106a）：DSH 派单 / 花钱确认已搬进 Agent 分类 ——
     // 它们决定 agent 会不会被开、会不会花钱，不是"通用"。
-    const GENERAL_SECTS = ['版本与更新', '启动', '外观主题', '外观形态', '念头长度上限', '顶栏页签', '记忆']
+    const GENERAL_SECTS = ['版本与更新', '启动', '外观主题', '外观形态', '念头长度上限', '顶栏页签', '记忆', '日志']
     check('★ 默认停在第 1 类“通用”：右侧只渲染该分类的小节（不再全挤在一起）',
       sectTitles().length === GENERAL_SECTS.length
       && GENERAL_SECTS.every((t, i) => sectTitles()[i] === t),
@@ -10084,8 +10124,12 @@
                 .some((b) => (b.textContent || '').indexOf('记忆') >= 0), 2000, 'help memory section')
               check('★★ 手册有「记忆」这一节，且搜"记忆"能命中（keywords 写了才算）', hit,
                 $$('.help-view .help-toc-item').map((b) => (b.textContent || '').trim()).join('/').slice(0, 160))
-              const mtoc = $$('.help-view .help-toc-item').find((b) => (b.textContent || '').indexOf('记忆') >= 0)
+              // 2026-12-25：安装/接入等其它章节正文也会提到“记忆”（如不用 DSH 时哪些能力照常），
+              // 所以按目录里有“记忆”的关键词命中后，要点名的必须是真的“记忆”那一章（标题带“记忆：”）。
+              const mtoc = $$('.help-view .help-toc-item').find((b) => (b.textContent || '').indexOf('记忆：') >= 0)
               if (mtoc) mtoc.click()
+              // 搜索“记忆”现在也会命中其它章节正文；点完要等正文真的切到“记忆”章再读。
+              await waitFor(() => /记忆：/.test(String(($('.help-view [data-testid=help-title]') || {}).textContent || '')), 2000, 'help memory title')
               const mbody = (($('.help-view .help-content') || {}).textContent) || ''
               // ⚠ 2026-11-25：这条第一版写成 `/待审批/.test(mbody)` —— **太松**：
               //   记忆节里「三态：有效/待审批/已撤销」本来就含这三个字，
@@ -10097,7 +10141,7 @@
               mi.value = ''
               mi.dispatchEvent(new Event('input', { bubbles: true }))
               mi.dispatchEvent(new Event('change', { bubbles: true }))
-              await waitFor(() => $$('.help-view .help-toc-item').length === 13, 2000, 'toc back')
+              await waitFor(() => $$('.help-view .help-toc-item').length === toc.length, 2000, 'toc back')
             }
           }
         }
@@ -10125,6 +10169,38 @@
           } else {
             check('  手册讲清了搜索语法（含 due: 这种真实可用的写法）', false, '没找到「搜索」这一节')
             check('  ★ 搜索语法是"能照做"的（#标签 / @项目 / 自然语言三种都在）', false, '同上')
+          }
+        }
+        // ══ 2026-12-26：页签归位后，手册里不能还教人去旧位置 ══════════════════
+        //   用户 2026-12-25：“MCP 在技能页签反而看不到……‘请前往插件页’仅是缓兵之计”。
+        //   手册是“找得到入口”的最后一道说明；正文仍写旧页签 = 用户照着点空。
+        {
+          const toc = $$('.help-view .help-toc-item')
+          const mapToc = toc.find((b) => (b.textContent || '').indexOf('每个页签') >= 0)
+          if (mapToc) {
+            mapToc.click()
+            await waitFor(() => /每个页签干什么/.test(
+              String(($('.help-view [data-testid=help-title]') || {}).textContent || '')), 2000, 'help map title')
+            const mapTxt = (($('.help-view .help-content') || {}).textContent) || ''
+            check('★★ 手册页面地图对上现在页签：接入 = 技能 + 常驻通道；插件只留 DSH 插件',
+              /接入\s*——\s*技能\s*\+\s*常驻通道/.test(mapTxt)
+                && /插件\s*——\s*方寸自己的 DSH 插件/.test(mapTxt)
+                && !/接入其他 AI 工具/.test(mapTxt),
+              mapTxt.replace(/\s+/g, ' ').slice(0, 180))
+          } else {
+            check('★★ 手册页面地图对上现在页签：接入 = 技能 + 常驻通道；插件只留 DSH 插件', false, '没找到“每个页签”目录项')
+          }
+          const aiToc = toc.find((b) => (b.textContent || '').indexOf('九、AI 辅助') >= 0)
+          if (aiToc) {
+            aiToc.click()
+            await waitFor(() => /AI 辅助/.test(
+              String(($('.help-view [data-testid=help-title]') || {}).textContent || '')), 2000, 'help ai title')
+            const aiTxt = (($('.help-view .help-content') || {}).textContent) || ''
+            check('★★ 手册第九节指向“接入”页，不再教“插件 → 接入其他 AI 工具”',
+              /“接入”页的“客户端接入状态”/.test(aiTxt) && !/接入其他 AI 工具/.test(aiTxt),
+              aiTxt.replace(/\s+/g, ' ').slice(0, 180))
+          } else {
+            check('★★ 手册第九节指向“接入”页，不再教“插件 → 接入其他 AI 工具”', false, '没找到“九、AI 辅助”目录项')
           }
         }
         check('  ★ 帮助**不在页签行里重复出现**（入口唯一：顶栏“?”）',
@@ -10355,6 +10431,45 @@
         'logs=' + window.__fcTest.logs().length + ' | ' + JSON.stringify(window.__fcTest.logs().map((l) => l.id)))
       window.confirm = realConfirm
       check('  清理完自动关上清理框', await waitFor(() => !$('#log-purge-modal'), 2000, 'modal closed'))
+    }
+
+    // ══ 2026-12-25（问卷 1225-筹划日志与验收联动 v2 S2 A / S4 A）══════════════
+    //   筹划日志：标题行独立“筹划”徽章（不改标题文字）；点徽章跳到筹划记录；
+    //   关联筹划的日志点“完成”先弹确认并写明不会自动验收筹划。
+    {
+      const savedLogs = window.__fcTest.logs()
+      window.__fcTest.setLogs([
+        { id: 'log-shape-test', title: '开工：施工调度小工具', project: 'demo', status: 'active', created: '2026-12-25T01:00:00.000Z', content: 'x', fromShape: 'sh-20261222-demo' },
+        { id: 'log-plain-test', title: '普通日志', project: 'demo', status: 'active', created: '2026-12-25T01:01:00.000Z', content: 'y' },
+      ])
+      clickText('看板'); await sleep(250)
+      clickText('日志'); await sleep(500)
+      const shapeCard = $('[data-log-id="log-shape-test"]')
+      const badge = shapeCard ? shapeCard.querySelector('.log-shape-badge') : null
+      check('★★ 筹划日志卡标题行有独立“筹划”徽章（挂在 .log-card-head，不改标题文字）',
+        !!badge && badge.textContent.trim() === '筹划' && !!badge.closest('.log-card-head')
+          && /开工：施工调度小工具/.test(String((shapeCard.querySelector('.log-card-title') || {}).textContent || ''))
+          && !/（筹划）/.test(String((shapeCard.querySelector('.log-card-title') || {}).textContent || '')),
+        shapeCard ? String(shapeCard.querySelector('.log-card-head').textContent || '').slice(0, 120) : '(没有筹划日志卡)')
+      check('  非筹划日志没有这枚徽章', !!$('[data-log-id="log-plain-test"]') && !$('[data-log-id="log-plain-test"] .log-shape-badge'))
+      if (badge) badge.click()
+      check('★★ 点“筹划”徽章 → 切到规划页·筹划并对上这张筹划记录',
+        await waitFor(() => !!$('[data-shape-view]')
+          && /施工调度小工具/.test(String(($('[data-shape-detail-title]') || {}).textContent || '')), 5000, 'open shape from log'))
+      clickText('日志'); await sleep(500)
+      const shapeCard2 = $('[data-log-id="log-shape-test"]')
+      const doneBtn = shapeCard2 ? Array.prototype.slice.call(shapeCard2.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '完成') : null
+      if (doneBtn) doneBtn.click()
+      const confirmDlg = await waitFor(() => $('#app-confirm-modal'), 3000, 'shape log complete confirm') ? $('#app-confirm-modal') : null
+      check('★★ 关联筹划的日志点“完成”→ 先弹确认，写明不会自动验收筹划',
+        !!confirmDlg && /不会自动验收筹划/.test(String(confirmDlg.textContent || '')),
+        confirmDlg ? String(confirmDlg.textContent || '').slice(0, 140) : '(没弹确认)')
+      const cancelBtn = confirmDlg ? confirmDlg.querySelector('[data-confirm-cancel]') : null
+      if (cancelBtn) cancelBtn.click()
+      check('★ 取消后日志仍是待处理（没偷偷完成）',
+        (() => { const l = window.__fcTest.logs().find((x) => x.id === 'log-shape-test'); return !!l && l.status === 'active' })(),
+        JSON.stringify(window.__fcTest.logs().find((x) => x.id === 'log-shape-test') || {}))
+      window.__fcTest.setLogs(savedLogs)
     }
 
     // ══ 日志页“清理超期”→ toast 说清条数（2026-10-23 补）
@@ -11767,19 +11882,23 @@
     }
 
 
-    // ══ 任务详情「卡在谁」（2026-12-03 卡 ab848e07：出口做了，断言一直缺 —— 2026-12-09 补上）══
-    // 判据不是"有一行字"，而是：① 直接阻塞源显示得出来 ② 点得进去 ③ 没被挡时明说。
+    // ══ 任务详情“在等谁”（2026-12-25 · 筹划 sh-20261223-20lqur：卡阻塞 + 等待旗 + 不是）══
+    // 判据不是"有一行字"，而是：① 在等谁显示得出来 ② 点得进去 ③ 显式“无”明说。
     {
       const S = { status: '待办', priority: '中', project: 'demo', tags: [], body: '' }
-      const mk = (id, title) => ({
-        id, title, ...S, created: '2026-10-01T00:00:00.000Z', updated: '2026-10-02T00:00:00.000Z',
-        fm: { id, title, ...S }, path: 'C:/mock/task-data/' + id + '.md',
+      const mk = (id, title, extra = {}, fmExtra = {}) => ({
+        id, title, ...S, ...extra, created: '2026-10-01T00:00:00.000Z', updated: '2026-10-02T00:00:00.000Z',
+        fm: { id, title, ...S, ...fmExtra }, path: 'C:/mock/task-data/' + id + '.md',
       })
-      // 夹具 getBlockerChains：task-demo-002（卡住别人的演示任务）挡着 task-demo-001
+      window.__fcTest.setCardBlockers([])
+      window.__fcTest.setBlockerFlags([
+        { id: 'flag-pv-1', subject: 'task-demo-001', kind: 'waiting', note: '新建卡时答的在等谁：外部:Steam 审核', target: '外部:Steam 审核', since: '2026-12-08T00:00:00.000Z', by: 'ai', source: '新建卡时答的在等谁：外部:Steam 审核', closed: '' },
+      ])
       window.__fcTest.setTasks([
-        mk('task-demo-001', '被挡住的演示任务'),
-        mk('task-demo-002', '卡住别人的演示任务'),
-        mk('task-demo-003', '没被挡的卡'),
+        mk('task-demo-001', '被挡住的演示任务', {}, { waiting_on: 'task-demo-002；外部:Steam 审核', blockers: ['task-demo-002', 'task-demo-005'] }),
+        mk('task-demo-002', '卡住别人的演示任务', {}, { waiting_on: '无' }),
+        mk('task-demo-003', '没被挡的卡', {}, { waiting_on: '无' }),
+        mk('task-demo-005', '已完成的源', { status: '完成' }, { waiting_on: '无' }),
       ])
       clickText('看板'); await sleep(500)
       const openCardByTitle = async (t) => {
@@ -11789,21 +11908,19 @@
       }
       await openCardByTitle('被挡住的演示任务')
       const blkRow = $('[data-task-blockers]')
-      check('★ 任务详情里有「卡在谁」这一行', !!blkRow, 'no [data-task-blockers]')
+      check('★ 任务详情里有“在等谁”这一行', !!blkRow, 'no [data-task-blockers]')
       const blkChips = $$('.blk-chip')
-      check('★★ 直接阻塞源做成可点胶囊（夹具：卡住别人的演示任务）',
-        blkChips.length >= 1 && /卡住别人的演示任务/.test(blkChips[0].textContent || ''),
+      check('★★ 在等谁做成可点胶囊（任务卡 + 等待旗）',
+        blkChips.length >= 1 && blkChips.some((c) => /卡住别人的演示任务/.test(c.textContent || '')),
         blkChips.map((c) => (c.textContent || '').trim()).join('|'))
-      // 2026-12-10（卡 `多源阻塞` c33f05b8）：**两个活源都要在**，终态源不算。
-      // 判据是条数 + 点名（不是"看着有"）：夹具故意给 3 条链，其中一条 status=完成。
       {
         const texts = blkChips.map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim())
-        check('★★ 被两个源同时挡住时，两个胶囊都在（不是只显示一个）',
+        check('★★ 任务卡 + 等待旗两个都在（不是只显示一个）',
           blkChips.length === 2
             && texts.some((t) => t.includes('卡住别人的演示任务'))
-            && texts.some((t) => t.includes('第二个源')),
+            && texts.some((t) => t.includes('Steam 审核')),
           texts.join(' | '))
-        check('★★ 源是终态（完成/驳回/已取消）时不算「还挡着」，不产胶囊',
+        check('★★ 源是终态（完成/驳回/已取消）时不算“还在等”，不产胶囊',
           !texts.some((t) => t.includes('已完成的源')),
           texts.join(' | '))
       }
@@ -11816,8 +11933,8 @@
       maskClick('#roverlay'); await sleep(250)
       await openCardByTitle('没被挡的卡')
       const blkRow2 = $('[data-task-blockers]')
-      check('★ 没被挡时明说「没被挡」，不空着让人猜',
-        !!blkRow2 && /没被挡/.test(blkRow2.textContent || ''),
+      check('★ 显式答“无”时明说“无”（不是未填）',
+        !!blkRow2 && /无/.test(blkRow2.textContent || '') && !!$('[data-task-blocker-none]'),
         blkRow2 ? (blkRow2.textContent || '').trim().slice(0, 40) : 'no row')
       maskClick('#roverlay'); await sleep(200)
     }
@@ -12944,9 +13061,14 @@
       if (shapeTab) { shapeTab.click(); await sleep(900) }
       check('★★ 筹划视图渲染出来（独立于任务卡）',
         await waitFor(() => !!$('[data-shape-view]'), 4000, 'shape view'))
-      check('★★ 说一句话就行：只有一个输入框，没有表单字段',
+      check('★★ 输入区仍只有一个 textarea；侧栏给了列表筛选（搜索 + 状态 + 项目 + 排序），没有别的表单',
         $$('[data-shape-view] textarea').length === 1
-          && $$('[data-shape-view] input, [data-shape-view] select, [data-shape-view] form').length === 0,
+          && !!$('[data-shape-filters] [data-shape-search]')
+          && !!$('[data-shape-filters] [data-shape-filter-status]')
+          && !!$('[data-shape-filters] [data-shape-filter-project]')
+          && !!$('[data-shape-filters] [data-shape-sort]')
+          && $$('[data-shape-view] form').length === 0
+          && $$('[data-shape-filters] input, [data-shape-filters] select').length === 4,
         'textarea=' + $$('[data-shape-view] textarea').length
           + ' inputs=' + $$('[data-shape-view] input').length
           + ' selects=' + $$('[data-shape-view] select').length)
@@ -12968,6 +13090,64 @@
         shapeDetailText.slice(0, 200))
       check('★ 已立项的筹划才有“派给 DSH 开工”，不会误出签收 / 新建项目按钮',
         !!$('[data-shape-work]') && !$('[data-shape-sign]') && !$('[data-shape-new-project]'))
+
+      // 2026-12-26：筹划记录多了必乱 —— 搜索 / 状态筛选 / 项目筛选 / 排序 / 清空
+      {
+        const setVal = (el, v, evName) => {
+          if (!el) return false
+          el.value = v
+          el.dispatchEvent(new Event(evName || 'input', { bubbles: true }))
+          return true
+        }
+        const recIds = () => $$('[data-shape-record]').map((x) => x.getAttribute('data-shape-record')).join(',')
+        const search = $('[data-shape-search]')
+        check('★ 搜索框在：搜“导出”只留命中那条（标题/想法都能搜）',
+          setVal(search, '导出', 'input') && await waitFor(() => recIds() === 'sh-20261222-demo2', 4000, 'shape search 导出'),
+          'ids=' + recIds())
+        check('★ 搜索后当前详情自动落到第一条可见记录（不在一份看不见的记录上）',
+          await waitFor(() => /给管理台加个导出/.test(String(($('[data-shape-detail-title]') || {}).textContent || '')), 4000, 'shape search detail'),
+          String(($('[data-shape-detail-title]') || {}).textContent || ''))
+        setVal(search, '', 'input'); await sleep(300)
+        check('★ 清掉搜索词恢复两条', recIds() === 'sh-20261222-demo,sh-20261222-demo2', 'ids=' + recIds())
+
+        const stSel = $('[data-shape-filter-status]')
+        check('★ 状态筛选：已发起 → 只剩在聊那条',
+          setVal(stSel, 'talking', 'change') && await waitFor(() => recIds() === 'sh-20261222-demo2', 4000, 'shape status filter'),
+          'ids=' + recIds())
+        setVal(stSel, '', 'change'); await sleep(300)
+
+        const pjSel = $('[data-shape-filter-project]')
+        check('★ 项目筛选：第二个项目 → 只剩挂到 demo2 的那条',
+          setVal(pjSel, 'demo2', 'change') && await waitFor(() => recIds() === 'sh-20261222-demo', 4000, 'shape project filter'),
+          'ids=' + recIds())
+        setVal(pjSel, '', 'change'); await sleep(300)
+
+        const sortSel = $('[data-shape-sort]')
+        check('★ 排序：最早更新在前 → 旧的 给管理台加个导出 排第一',
+          setVal(sortSel, 'updated-asc', 'change')
+            && await waitFor(() => recIds() === 'sh-20261222-demo2,sh-20261222-demo', 4000, 'shape sort asc'),
+          'ids=' + recIds())
+        setVal(sortSel, 'updated-desc', 'change')
+        await waitFor(() => recIds() === 'sh-20261222-demo,sh-20261222-demo2', 4000, 'shape sort desc')
+        check('★ 恢复“最近更新在前”：新的一条排第一', recIds() === 'sh-20261222-demo,sh-20261222-demo2', 'ids=' + recIds())
+
+        setVal(search, '根本不存在的词', 'input')
+        check('★★ 搜索无结果：列表空、给“没有符合筛选的筹划”与清空按钮（不是空白）',
+          await waitFor(() => $$('[data-shape-record]').length === 0
+            && /没有符合筛选的筹划/.test(String((($('.sh-side .sh-empty-side') || {}).textContent) || ''))
+            && !!$$('.sh-side button').find((b) => /清空筛选/.test(b.textContent || '')), 4000, 'shape no match'),
+          String((($('.sh-side .sh-empty-side') || {}).textContent) || '').slice(0, 80))
+        const clearBtn = $$('.sh-side button').find((b) => /清空筛选/.test(b.textContent || ''))
+        if (clearBtn) clearBtn.click()
+        check('★★ 点“清空筛选”恢复全部记录，搜索框也清空',
+          await waitFor(() => recIds() === 'sh-20261222-demo,sh-20261222-demo2'
+            && String((search || {}).value || '') === '', 4000, 'shape clear filters'),
+          'ids=' + recIds() + ' search=' + String((search || {}).value || ''))
+        // 收尾：回到第一条（后面“派给 DSH 开工”的断言按它来）
+        const demoRow = $('[data-shape-record="sh-20261222-demo"]')
+        if (demoRow) demoRow.click()
+        await waitFor(() => /施工调度小工具/.test(String(($('[data-shape-detail-title]') || {}).textContent || '')), 4000, 'shape select demo again')
+      }
 
       // 按筹划开工：真走 work 派单，任务书带说明文件 + 验收标准 + “不许做什么”
       const workBtn = $('[data-shape-work]')
@@ -12995,6 +13175,48 @@
           return calls.some((c) => c.name === 'shapeMarkDispatched' && c.args && c.args[0] === 'sh-20261222-demo')
             && row && row.status === 'dispatched'
         }, 4000, 'shape mark dispatched'))
+      // 2026-12-25（问卷 1225-筹划日志与验收联动）：派单成功 → 自动记日志（S1/S5）、
+      // 标题行独立筹划徽章（S2，不改标题文字）、接力链（S3）、验收按钮与确认（S3/S4）。
+      {
+        const logCall = window.__fcTest.calls().filter((c) => c.name === 'logsCreate').slice(-1)[0]
+        const logTitle = String((logCall && logCall.args && logCall.args[0]) || '')
+        const logExtra = (logCall && logCall.args && logCall.args[4]) || {}
+        check('★★ 筹划开工派单成功 → 方寸自动新建一条日志（fromShape=筹划 id，标题不带“（筹划）”前缀）',
+          !!logCall && logExtra.fromShape === 'sh-20261222-demo'
+            && /^开工：/.test(logTitle) && logTitle.indexOf('（筹划）') < 0,
+          JSON.stringify({ title: logTitle, extra: logExtra }).slice(0, 240))
+        check('★★ 派单任务书请求本身仍不把 logId 冒充日志（主进程不代建；由方寸成功回调写）',
+          (() => {
+            const dc = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'work').slice(-1)[0]
+            return !!dc && (dc.args[3] === undefined || dc.args[3] === null)
+          })(), '')
+        check('★★ 已派单的筹划出现“验收这份筹划”与“继续派 DSH 开工”，并列出关联日志',
+          await waitFor(() => !!$('[data-shape-accept]') && !!$('[data-shape-continue-work]')
+            && $$('[data-shape-log]').length >= 1, 4000, 'shape logs + accept/continue'))
+        check('★ 关联日志来自 shapeLogs（真读，不是前端编的）',
+          window.__fcTest.callCount('shapeLogs') > 0
+            && /[01] \/ 1 已完成或已归档/.test(String(($('[data-shape-logs]') || {}).textContent || '')),
+          JSON.stringify({ calls: window.__fcTest.callCount('shapeLogs'), text: String(($('[data-shape-logs]') || {}).textContent || '').slice(0, 120) }))
+        const realConfirm = window.confirm
+        window.confirm = () => true
+        const acceptBtn = $('[data-shape-accept]')
+        if (acceptBtn) acceptBtn.click()
+        check('★★ 点“验收这份筹划”→ 真调 shapeAccept，状态变已验收，并出现“撤回验收”',
+          await waitFor(() => {
+            const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+            return window.__fcTest.calls().some((c) => c.name === 'shapeAccept' && c.args && c.args[0] === 'sh-20261222-demo')
+              && row && row.status === 'accepted' && !!$('[data-shape-accepted]') && !!$('[data-shape-reopen-accept]')
+          }, 5000, 'shape accept'), JSON.stringify(window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}))
+        const reopenBtn = $('[data-shape-reopen-accept]')
+        if (reopenBtn) reopenBtn.click()
+        check('★★ 点“撤回验收”→ 真调 shapeReopenAccept，回到已派单（有后悔药）',
+          await waitFor(() => {
+            const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+            return window.__fcTest.calls().some((c) => c.name === 'shapeReopenAccept' && c.args && c.args[0] === 'sh-20261222-demo')
+              && row && row.status === 'dispatched' && !row.acceptedAt && !!$('[data-shape-accept]')
+          }, 5000, 'shape reopen accept'))
+        window.confirm = realConfirm
+      }
       // 2026-12-23：没有 DSH 的兜底 —— 复制开工提示词给任意 AI
       await waitFor(() => !!$('[data-shape-copy-prompt]'), 2000, '复制开工提示词按钮')
       const copyPromptBtn = $('[data-shape-copy-prompt]')
@@ -13036,8 +13258,8 @@
             && row && row.status === 'signed'
         }, 5000, 'shape sign'),
         JSON.stringify(window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}))
-      check('★★ 签收后出现“挂到已有项目 / 新建项目”（不预先派人开工）',
-        await waitFor(() => !!$('[data-shape-link-open]') && !!$('[data-shape-new-project]') && !$('[data-shape-work]'), 4000, 'shape project buttons'))
+      check('★★ 签收后出现“挂到已有项目 / 新建项目 / 派给 DSH 开工”（挂空也能派）',
+        await waitFor(() => !!$('[data-shape-link-open]') && !!$('[data-shape-new-project]') && !!$('[data-shape-work]'), 4000, 'shape project buttons'))
       const newProjectBtn = $('[data-shape-new-project]')
       if (newProjectBtn) newProjectBtn.click()
       await sleep(300)
@@ -13121,6 +13343,244 @@
       // 收尾：若费用确认弹窗被带出来，关掉，别污染最后的未捕获错误检查
       const leftoverCancel = $$('button').find((b) => (b.textContent || '').trim() === '取消')
       if (leftoverCancel) { leftoverCancel.click(); await sleep(250) }
+    }
+
+    // ══ 2026-12-25（筹划 sh-20261223-20lqur）：阻塞角标 / 在等谁 / 筹划草稿 / 无项目派单 / 用量桶 ══
+    {
+      const mkTask = (id, title, fm) => ({
+        id, title, status: (fm && fm.status) || '待办', priority: '中', project: 'demo', tags: [], body: '',
+        created: '2026-12-25T00:00:00.000Z', updated: '2026-12-25T00:00:00.000Z',
+        fm: Object.assign({ id, title, status: '待办', project: 'demo' }, fm || {}),
+        path: 'C:/mock/task-data/' + id + '.md',
+      })
+      window.__fcTest.setBlockerFlags([])
+      window.__fcTest.setCardBlockers([])
+      window.__fcTest.setTasks([
+        mkTask('task-blk-1', '卡面角标演示', { waiting_on: 'task-blk-2', blockers: ['task-blk-2'] }),
+        mkTask('task-blk-2', '被等的那张卡', { waiting_on: '无' }),
+        mkTask('task-blk-3', '显式无阻塞的卡', { waiting_on: '无' }),
+        mkTask('task-blk-4', '改前旧卡未填', {}),
+        mkTask('task-blk-5', '第二个带阻塞的卡', { waiting_on: 'task-blk-2', blockers: ['task-blk-2'] }),
+      ])
+      await openViewTab('看板')
+      await sleep(700)
+      const fclear = $('.fbar-clear')
+      if (fclear) { fclear.click(); await sleep(300) }
+      const searchEl = $('input.search')
+      if (searchEl) {
+        searchEl.value = ''
+        searchEl.dispatchEvent(new Event('input', { bubbles: true }))
+        await sleep(200)
+      }
+      check('★★ 卡面标题旁出现阻塞数量角标（有阻塞才显示）', await waitFor(() => {
+        return !!$('[data-id="task-blk-1"] [data-blk-badge]')
+          && !!$('[data-id="task-blk-3"]') && !$('[data-id="task-blk-3"] [data-blk-badge]')
+          && !!$('[data-id="task-blk-4"]') && !$('[data-id="task-blk-4"] [data-blk-badge]')
+      }, 5000, '卡面阻塞角标'), String(($('[data-id="task-blk-1"] [data-blk-badge]') || {}).textContent || ''))
+      const badge = $('[data-id="task-blk-1"] [data-blk-badge]')
+      if (badge) badge.click()
+      check('★★ 点角标才展开：在等谁 + 出处 + “此项无效”', await waitFor(() => {
+        const pop = $('[data-blk-pop="task-blk-1"]')
+        const btn = pop && pop.querySelector('[data-blk-not]')
+        return !!pop && /在等谁/.test(pop.textContent || '') && /被等的那张卡/.test(pop.textContent || '')
+          && /出处：/.test(pop.textContent || '') && !!btn
+          && /^此项无效$/.test((btn.textContent || '').trim())
+          && /判定此项为无效阻塞/.test(btn.getAttribute('title') || '')
+      }, 3000, '角标展开'), String(($('[data-blk-pop="task-blk-1"]') || {}).textContent || '').slice(0, 160))
+      window.__fcTest.reset()
+      const popNot = $('[data-blk-pop="task-blk-1"] [data-blk-not]')
+      if (popNot) popNot.click()
+      check('★★ 角标里点“此项无效”真调 blockerRemove(kind=task)，角标消失', await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'blockerRemove'
+        && c.args && c.args[0] && c.args[0].kind === 'task' && c.args[0].cardId === 'task-blk-1' && c.args[0].blockerId === 'task-blk-2'), 4000, '角标此项无效调用')
+        && await waitFor(() => !$('[data-id="task-blk-1"] [data-blk-badge]'), 4000, '角标消失'), '')
+      const openPreview = async (id) => {
+        const c = $('[data-id="' + id + '"]')
+        if (!c) return false
+        c.click()
+        return waitFor(() => !!$('#roverlay'), 3000, '打开 ' + id)
+      }
+      await openPreview('task-blk-3')
+      check('★★ 卡详情里显式答“无”显示“无”（区别于未填）', !!$('[data-task-blocker-none]')
+        && /无/.test(String(($('[data-task-blocker-none]') || {}).textContent || '')))
+      if ($('#roverlay')) maskClick('#roverlay')
+      await sleep(250)
+      await openPreview('task-blk-4')
+      check('★★ 改前旧卡详情显示“未填”（区别于无）', !!$('[data-task-blocker-unfilled]')
+        && /未填/.test(String(($('[data-task-blocker-unfilled]') || {}).textContent || '')))
+      if ($('#roverlay')) maskClick('#roverlay')
+      await sleep(250)
+      await openPreview('task-blk-5')
+      check('★★ 卡详情列出在等谁 + 出处 + “此项无效”', await waitFor(() => {
+        const row = $('[data-task-blockers]')
+        const btn = row && row.querySelector('[data-task-blocker-not]')
+        return !!row && /被等的那张卡/.test(row.textContent || '') && /出处：/.test(row.textContent || '')
+          && !!btn && /^此项无效$/.test((btn.textContent || '').trim())
+          && /判定此项为无效阻塞/.test(btn.getAttribute('title') || '')
+      }, 3000, '卡详情在等谁'), String(($('[data-task-blockers]') || {}).textContent || '').slice(0, 160))
+      window.__fcTest.reset()
+      const rowNot = $('[data-task-blockers] [data-task-blocker-not]')
+      if (rowNot) rowNot.click()
+      check('★★ 卡详情里点“此项无效”后该条消失', await waitFor(() => {
+        const row = $('[data-task-blockers]')
+        return !!row && !/被等的那张卡/.test(row.textContent || '') && !!row.querySelector('[data-task-blocker-none]')
+      }, 4000, '卡详情此项无效后消失'), '')
+      if ($('#roverlay')) maskClick('#roverlay')
+      await sleep(250)
+      await openPreview('task-blk-5')
+      check('★★ 重开卡详情后那条“此项无效”仍然消失', await waitFor(() => {
+        const row = $('[data-task-blockers]')
+        return !!row && !/被等的那张卡/.test(row.textContent || '') && !!row.querySelector('[data-task-blocker-none]')
+      }, 3000, '重开仍消失'), '')
+      if ($('#roverlay')) maskClick('#roverlay')
+      await sleep(250)
+
+      // 筹划草稿：先存后提醒；留下 = 草稿留在本机，人继续离开；回来自动填回。
+      await openViewTab('规划')
+      await sleep(700)
+      const shapeTab2 = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('筹划') >= 0)
+      if (shapeTab2) { shapeTab2.click(); await sleep(700) }
+      await waitFor(() => !!$('[data-shape-view]'), 4000, '筹划页')
+      const draftText = '草稿防丢：切走再回来还在'
+      const ta2 = $('[data-shape-view] textarea')
+      if (ta2) {
+        ta2.value = draftText
+        ta2.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await sleep(700)
+      check('★★ 停手约 0.5 秒后草稿自动存进本机', (() => {
+        try {
+          const raw = localStorage.getItem('fc_shape_draft_v1')
+          return !!raw && raw.indexOf(draftText) >= 0
+        } catch { return false }
+      })(), '')
+      await openViewTab('看板')
+      check('★★ 离开时还有没发出的草稿 → 弹出留下 / 发送 / 放弃', await waitFor(() => !!$('[data-shape-draft-leave]'), 3000, '离开提醒'), '')
+      const keepBtn = $('[data-shape-draft-stay]')
+      if (keepBtn) keepBtn.click()
+      check('★★ 选“留下”后离开；草稿还在本机', await waitFor(() => !$('[data-shape-view]') && !$('[data-shape-draft-leave]'), 4000, '留下后离开')
+        && (() => {
+          try {
+            const raw = localStorage.getItem('fc_shape_draft_v1')
+            return !!raw && raw.indexOf(draftText) >= 0
+          } catch { return false }
+        })(), '')
+      await openViewTab('规划')
+      await sleep(700)
+      const shapeTab3 = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('筹划') >= 0)
+      if (shapeTab3) { shapeTab3.click(); await sleep(700) }
+      check('★★ 切走再回来，草稿自动填回原位（从本机存储恢复）', await waitFor(() => {
+        const t = $('[data-shape-view] textarea')
+        return !!t && t.value === draftText
+      }, 4000, '草稿恢复'), String((($('[data-shape-view] textarea') || {}).value) || '').slice(0, 60))
+      await openViewTab('看板')
+      await waitFor(() => !!$('[data-shape-draft-leave]'), 3000, '再次离开提醒')
+      const discardBtn = $('[data-shape-draft-discard]')
+      if (discardBtn) discardBtn.click()
+      check('★★ 选“放弃草稿”后离开且本机草稿清空', await waitFor(() => !$('[data-shape-view]') && !$('[data-shape-draft-leave]'), 4000, '放弃后离开')
+        && (() => {
+          try { return !localStorage.getItem('fc_shape_draft_v1') } catch { return false }
+        })(), '')
+      // 2026-12-25（阻塞重做收尾）：离开提醒的第三个按钮“发送”单独点测 ——
+      // 它不能只是关掉提醒，而要真的把草稿提交，成功后清空草稿并继续离开。
+      await openViewTab('规划')
+      await sleep(700)
+      const shapeTabSend = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('筹划') >= 0)
+      if (shapeTabSend) { shapeTabSend.click(); await sleep(700) }
+      const sendText = '离开提醒点发送：这份草稿直接提交'
+      const taSend = $('[data-shape-view] textarea')
+      if (taSend) {
+        taSend.value = sendText
+        taSend.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await sleep(650)
+      await openViewTab('看板')
+      check('★★ 离开提醒有“发送”按钮（留下 / 放弃 / 发送三选一里的发送）',
+        await waitFor(() => !!$('[data-shape-draft-send]'), 3000, '离开提醒发送按钮'), '')
+      window.__fcTest.reset()
+      const draftSendBtn = $('[data-shape-draft-send]')
+      if (draftSendBtn) draftSendBtn.click()
+      check('★★ 离开提醒点“发送” → 真调 shapeStart 并带上这份草稿', await waitFor(() => {
+        const call = window.__fcTest.calls().filter((c) => c.name === 'shapeStart').slice(-1)[0]
+        return !!call && call.args && call.args[0] && call.args[0].idea === sendText
+      }, 4000, '发送调 shapeStart'), '')
+      await sleep(300)
+      if ($('#cost-confirm-modal')) {
+        const okSendBtn = $$('#cost-confirm-modal button').find((b) => /继续/.test(b.textContent || ''))
+        if (okSendBtn) { okSendBtn.click(); await sleep(300) }
+      }
+      check('★★ 离开提醒点“发送” → 派单真发出去（kind=plan，任务书带 mode: shape）', await waitFor(() => {
+        const call = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0]
+        return !!call && call.args && call.args[1] === 'plan' && /mode: shape/.test(String(call.args[2] || ''))
+      }, 5000, '发送后派单'), '')
+      check('★★ 离开提醒点“发送”提交成功：草稿清空、提醒收起并真的离开',
+        await waitFor(() => !$('[data-shape-view]') && !$('[data-shape-draft-leave]') && !localStorage.getItem('fc_shape_draft_v1'), 5000, '发送后离开'), '')
+      await openViewTab('规划')
+      await sleep(700)
+      const shapeTab4 = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('筹划') >= 0)
+      if (shapeTab4) { shapeTab4.click(); await sleep(700) }
+      const ta3 = $('[data-shape-view] textarea')
+      const failText = '提交失败也要保留的草稿'
+      if (ta3) {
+        ta3.value = failText
+        ta3.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await sleep(650)
+      window.__fcTest.setShapeFailNext(true)
+      const startBtn2 = $('[data-shape-start]')
+      if (startBtn2) startBtn2.click()
+      check('★★ 提交失败：草稿保留（输入框与本机存储都还在）', await waitFor(() => {
+        const t = $('[data-shape-view] textarea')
+        return !!t && t.value === failText && !!$('[data-shape-error]')
+      }, 4000, '提交失败保留'), '')
+      window.__fcTest.setShapeFailNext(false)
+      const startBtn3 = $('[data-shape-start]')
+      if (startBtn3) startBtn3.click()
+      check('★★ 提交成功：草稿清空（输入框与本机存储都清掉）', await waitFor(() => {
+        const t = $('[data-shape-view] textarea')
+        return !!t && t.value === '' && !localStorage.getItem('fc_shape_draft_v1')
+      }, 5000, '提交成功清空'), '')
+      const leftoverCancel2 = $$('button').find((b) => (b.textContent || '').trim() === '取消')
+      if (leftoverCancel2) { leftoverCancel2.click(); await sleep(250) }
+
+      // 用量桶
+      await openViewTab('成本')
+      await sleep(900)
+      check('★★ 成本页按项目分桶显示“无项目”桶', await waitFor(() => {
+        const rows = $$('[data-usage-bucket]')
+        return rows.some((r) => r.getAttribute('data-usage-bucket') === '无项目')
+      }, 4000, '用量桶'), $$('[data-usage-bucket]').map((r) => r.getAttribute('data-usage-bucket')).join(', '))
+
+      // 挂空 + 无项目派单
+      await openViewTab('规划')
+      await sleep(700)
+      const shapeTab5 = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('筹划') >= 0)
+      if (shapeTab5) { shapeTab5.click(); await sleep(700) }
+      const shapesNow = window.__fcTest.shapes()
+      const rec = shapesNow.find((s) => s.id === 'sh-20261222-demo')
+      if (rec) { rec.status = 'signed'; rec.project = ''; window.__fcTest.setShapes(shapesNow) }
+      await waitFor(() => !!$('[data-shape-record="sh-20261222-demo"]'), 3000, '筹划记录')
+      // 先点另一条再点回来，强制读一次最新 detail（否则若当前已选中 demo，点击会被 select 的幂等短路，
+      // 界面还拿着上一轮 project=demo 的旧详情 —— 会把“挂空派单”测成“挂项目派单”）
+      const otherRec = $('[data-shape-record="sh-20261222-demo2"]')
+      if (otherRec) { otherRec.click(); await sleep(300) }
+      const demoRec = $('[data-shape-record="sh-20261222-demo"]')
+      if (demoRec) { demoRec.click(); await sleep(500) }
+      check('★★ 签收未挂项目的筹划也能直接派单', await waitFor(() => !!$('[data-shape-work]') && !!$('[data-shape-link-open]')
+        && /未挂项目/.test(String(($('[data-shape-project-value]') || {}).textContent || '')), 3000, '签收派单按钮'))
+      window.__fcTest.reset()
+      const workBtn2 = $('[data-shape-work]')
+      if (workBtn2) workBtn2.click()
+      check('★★ 挂空派单走“无项目”桶（project=无项目、noProject=true、提示 DSH 默认工作区）', await waitFor(() => {
+        const call = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0]
+        const msg = String((call && call.args && call.args[2]) || '')
+        return call && call.args && call.args[0] === '无项目' && call.args[1] === 'work'
+          && call.args[4] && call.args[4].noProject === true
+          && /未挂项目（使用 DSH 默认工作区）/.test(msg)
+      }, 5000, '无项目派单'), JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0] || {}).slice(0, 240))
+      const leftoverCancel3 = $$('button').find((b) => (b.textContent || '').trim() === '取消')
+      if (leftoverCancel3) { leftoverCancel3.click(); await sleep(250) }
+      window.__fcTest.setBlockerFlags([])
+      window.__fcTest.setCardBlockers([])
     }
 
     check('渲染层没有未捕获错误（顶部错误条为空）', $$('.errbar').length === 0,

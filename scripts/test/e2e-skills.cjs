@@ -37,6 +37,9 @@ process.env.FC_DSH_HOME = path.join(TEST_ROOT, 'dshhome')
 fs.mkdirSync(process.env.FC_DSH_HOME, { recursive: true })
 // 2026-12-23：千问办公技能目标也关进沙盒（否则会读写用户真实 ~/.qwenworkcn/skills）
 process.env.FC_QWENWORK_HOME = path.join(TEST_ROOT, 'qwenwork')
+// 2026-12-25：商汤小浣熊（box-agent）技能目标也关进沙盒（否则会读写用户真实 ~/.box-agent/skills）
+process.env.FC_BOXAGENT_HOME = path.join(TEST_ROOT, 'boxagent')
+fs.mkdirSync(process.env.FC_BOXAGENT_HOME, { recursive: true })
 
 const DIST = path.resolve(__dirname, '../../desktop/dist/main')
 const REPO = path.resolve(__dirname, '../..')
@@ -65,6 +68,9 @@ async function main() {
   // ── 1. 面板数据源与 manifest 对齐 ─────────────────────────────────
   const payload = skillsMod.listSkillsForUi()
   check('listSkillsForUi 返回 ok', payload.ok === true, JSON.stringify({ ok: payload.ok, error: payload.error }))
+  check('★ 可直装目标清单含商汤小浣熊（新渠道与 Hermes / DSH / 千问办公并排）',
+    Array.isArray(payload.targets) && payload.targets.some(t => t.id === 'raccoon'),
+    JSON.stringify((payload.targets || []).map(t => t.id)))
   check('清单版本与 skills/manifest.json 一致', payload.version === String(manifest.version), `${payload.version} vs ${manifest.version}`)
   check('技能条数与 manifest 登记数一致', payload.skills.length === manifest.skills.length, `${payload.skills.length} vs ${manifest.skills.length}`)
   check('skillsDir 指向仓库 skills/（开发态真源）', path.resolve(payload.skillsDir) === path.resolve(skillsDir), payload.skillsDir)

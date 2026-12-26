@@ -27,8 +27,9 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { cliRuns, configHasFangcun, dshHome, probeClaudeCode, probeWorkBuddy, probeQwenWork, qwenworkHome } from './probe'
+import { boxAgentHome, cliRuns, dshHome, probeClaudeCode, probeWorkBuddy, probeQwenWork, probeRaccoon, qwenworkHome } from './probe'
 import { detectMcpTargets } from './mcpConnect'
+import { checkSkillsStatus } from './skillInstaller'
 
 export interface AgentTarget {
   id: string
@@ -47,8 +48,20 @@ export interface AgentTarget {
   howTo: string
   /** 卡 011：技能副本已落进对方技能目录（skillsDir 可知时才判断；否则 undefined） */
   skillLinked?: boolean
+  /** 技能副本在，但内容与真源不一致（需要更新）—— 2026-12-26 */
+  skillOutdated?: boolean
   /** 卡 011：对方 MCP 配置里已有 fangcun 条目（配置文件可知时才判断；否则 undefined） */
   mcpLinked?: boolean
+  /** MCP 配置存在但没指向当前这版方寸（需要更新配置段） */
+  mcpOutdated?: boolean
+  /** 常驻通道状态（与 mcpConnect 同一份判据）：已接入 / 配置过期 / 未接入 / 无法确认 */
+  channelState?: 'linked' | 'outdated' | 'not-linked' | 'unknown'
+  /** 通道形态：DSH 插件 / MCP 配置 / 未知 */
+  channelKind?: 'plugin' | 'mcp' | 'unknown'
+  /** 通道的判定依据（人话；界面 title 用） */
+  channelDetail?: string
+  /** 对方配置文件的实际路径（可知时） */
+  configPath?: string
   /** 卡 011：判定依据（人话 + 事实，界面徽章 title 用） */
   linkDetail?: string
 }
@@ -105,7 +118,7 @@ export function detectAgentTargets(hermesSkillsDir: string): AgentTarget[] {
     detected: !!dshMcp?.detected,
     evidence: dshMcp?.evidence || dshHome(),
     skillsDir: path.join(dshHome(), 'skills'),
-    howTo: '技能卡点“⚡ 装到 DSH”写进 ~/.dsh/skills/<名>/SKILL.md；MCP 接入见下方“接入 MCP”的 DSH 行（配置段贴进 cordis.patch.yml，保存即热加载、无需重启）。',
+    howTo: '技能卡点“⚡ 装到 DSH”写进 ~/.dsh/skills/<名>/SKILL.md；接入见“接入”页 DSH 行的“看插件诊断”（dsh-fangcun 自带命名管道，不需要手写 MCP）。',
   })
 
   // ③ WorkBuddy：第三方打包应用，只给“显示文件 + 打开它”；本体位置按环境根动态探测，不写死用户路径
@@ -130,7 +143,22 @@ export function detectAgentTargets(hermesSkillsDir: string): AgentTarget[] {
       detected: qw.detected,
       evidence: qw.evidence,
       skillsDir: path.join(qwenworkHome(), 'skills'),
-      howTo: '点“⚡ 装到千问办公”写进 ~/.qwenworkcn/skills/<名>/SKILL.md（技能清单是会话启动快照，新会话才加载）。MCP 接入见“插件”页的千问办公行：当前版本禁止自动写入 stdio MCP，需到 技能·扩展 → 连接器 → 添加 → 粘贴 JSON 保存。',
+      howTo: '点“⚡ 装到千问办公”写进 ~/.qwenworkcn/skills/<名>/SKILL.md（技能清单是会话启动快照，新会话才加载）。MCP 接入见“接入”页的千问办公行：当前版本禁止自动写入 stdio MCP，需到 技能·扩展 → 连接器 → 添加 → 粘贴 JSON 保存。',
+    })
+  }
+
+  // ③c 商汤小浣熊（@raccoon/office-desktop）：技能目录来自 app.asar 源码
+  //     `<box-agent home>/skills/<名>/SKILL.md`（capabilityService.js:147），可直装。
+  {
+    const rc = probeRaccoon()
+    out.push({
+      id: 'raccoon',
+      name: '商汤小浣熊',
+      mode: 'installable',
+      detected: rc.detected,
+      evidence: rc.evidence,
+      skillsDir: path.join(boxAgentHome(), 'skills'),
+      howTo: '点“⚡ 装到 商汤小浣熊”写进 ~/.box-agent/skills/<名>/SKILL.md（新会话或重启后加载）。MCP 接入见“接入”页的商汤小浣熊行：配置并进 ~/.box-agent/config/mcp.json 的 mcpServers。',
     })
   }
 
@@ -174,13 +202,40 @@ export function detectAgentTargets(hermesSkillsDir: string): AgentTarget[] {
   //    ⚠ 2026-11-06：`mcpLinked` 的判据挪到 probe.fangcunConfigHit（逐行剥注释）——
   //      本机 cordis.patch.yml 的注释里就写着 "fangcun (tegula) task-board bridge"，
   //      旧的 includes() 会把注释当条目，插件行删了也照样报"已接入"。
+  //    ⚠ 2026-12-26：技能是否最新改走 skillInstaller.checkSkillsStatus（与技能页同一份 md5 判据）；
+  //      通道状态直接取 mcpConnect 的 state（含 DSH 专属插件与“配置过期”），不再另算一份。
   for (const t of out) {
-    if (t.skillsDir) t.skillLinked = skillCopied(t.skillsDir)
-    const cfg = mcpById.get(t.id)?.configPath
-    if (cfg) t.mcpLinked = configHasFangcun(cfg)
+    if (t.skillsDir) {
+      const st = checkSkillsStatus(t.id)
+      const primary = st.skills.find((s) => s.name === PRIMARY_SKILL)
+      t.skillLinked = primary ? primary.installed : skillCopied(t.skillsDir)
+      t.skillOutdated = primary ? (primary.installed && primary.outdated) : false
+    }
+    const m = mcpById.get(t.id)
+    if (m) {
+      t.channelState = m.state
+      t.channelKind = m.kind
+      t.channelDetail = m.linkedDetail
+      t.configPath = m.configPath
+      t.mcpOutdated = m.state === 'outdated'
+      if (m.state === 'linked' || m.state === 'outdated') t.mcpLinked = true
+      else if (m.state === 'not-linked') t.mcpLinked = false
+      else t.mcpLinked = undefined
+    }
     const bits: string[] = []
-    if (t.skillLinked !== undefined) bits.push(t.skillLinked ? '技能副本已装' : '技能副本未装')
-    if (t.mcpLinked !== undefined) bits.push(t.mcpLinked ? 'MCP 配置含 fangcun' : 'MCP 配置未含 fangcun')
+    if (t.skillLinked !== undefined) {
+      bits.push(!t.skillLinked
+        ? '技能副本未装'
+        : (t.skillOutdated ? '技能副本已装（有更新：内容与真源不一致）' : '技能副本已装（最新）'))
+    }
+    if (t.mcpLinked !== undefined) {
+      if (t.channelState === 'linked' && t.channelKind === 'plugin') bits.push('通道已接入（DSH 插件）')
+      else if (t.mcpOutdated) bits.push('MCP 配置含 fangcun（配置过期，需要更新）')
+      else if (t.mcpLinked) bits.push('MCP 配置含 fangcun（指向当前安装）')
+      else bits.push('MCP 配置未含 fangcun')
+    } else if (m) {
+      bits.push('通道状态不可知（落点不可知，不猜）')
+    }
     t.linkDetail = bits.length
       ? bits.join(' · ')
       : '（落点不可知：对方技能目录 / 配置文件位置本机确认不了 —— 不猜）'

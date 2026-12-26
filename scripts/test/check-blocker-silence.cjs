@@ -43,13 +43,17 @@ const noCssComments = (s) => String(s || '').replace(/\/\*[\s\S]*?\*\//g, '')
   check('样式表没有 .alertbar 规则（红条不留死样式）', !/\.alertbar\b/.test(css))
 }
 
-// ② 看板徽章：模板与样式都不许回来
+// ② 看板徽章：2026-12-25 起改为“标题旁阻塞数量角标，点开才见谁/出处/此项无效”；
+//    旧的“被卡 N / 挡 N”仍然不许回来。
 {
   const vue = noHtmlComments(read('desktop/src/renderer/views/BoardView.vue'))
   check('看板没有「被卡 N」徽章（.pwc-blk）', !vue.includes('pwc-blk'))
   check('看板没有「挡 N」徽章（.pwc-blks）', !vue.includes('pwc-blks'))
+  check('看板有新的阻塞角标入口（BlockerBadge，点开才见详情）', vue.includes('BlockerBadge'))
   const css = noCssComments(read('desktop/src/renderer/styles/app.css'))
   check('样式表没有 .pwc-blk / .pwc-blks 规则', !/\.pwc-blk/.test(css))
+  const badgeVue = read('desktop/src/renderer/components/BlockerBadge.vue')
+  check('新阻塞角标有样式规则（.blk-badge，组件内 scoped）', /\.blk-badge\b/.test(badgeVue))
 }
 
 // ③ 用户侧不出现「AI 正在解 N 个」：扫渲染层所有 .vue，跳过 HTML 注释
@@ -69,6 +73,28 @@ const noCssComments = (s) => String(s || '').replace(/\/\*[\s\S]*?\*\//g, '')
   }
   walk(R('desktop/src/renderer'))
   check('渲染层没有会显示出来的「AI 正在解」', hits.length === 0, hits.join(', '))
+}
+
+// ④ 阻塞操作文案（2026-12-25 用户拍板）：文案中不得出现“不是”这个按钮——
+//    一律写“此项无效”，悬停说明“判定此项为无效阻塞”。
+{
+  const tplOf = (rel) => {
+    const s = noHtmlComments(read(rel))
+    const m = /<template>([\s\S]*)<\/template>/.exec(s)
+    return m ? m[1] : ''
+  }
+  const badge = tplOf('desktop/src/renderer/components/BlockerBadge.vue')
+  const page = tplOf('desktop/src/renderer/views/BlockersView.vue')
+  const preview = tplOf('desktop/src/renderer/components/TaskPreview.vue')
+  check('阻塞角标弹层按钮写“此项无效”，悬停写“判定此项为无效阻塞”',
+    badge.includes('此项无效') && badge.includes('判定此项为无效阻塞')
+      && !/>不是</.test(badge) && !badge.includes('不是'))
+  check('阻塞页按钮写“此项无效”，悬停写“判定此项为无效阻塞”（模板不再出现“不是”）',
+    page.includes('此项无效') && page.includes('判定此项为无效阻塞')
+      && !/>不是</.test(page) && !page.includes('不是'))
+  check('卡详情按钮写“此项无效”，悬停写“判定此项为无效阻塞”',
+    preview.includes('此项无效') && preview.includes('判定此项为无效阻塞')
+      && !/>不是</.test(preview) && !preview.includes('不是这个'))
 }
 
 console.log(`\n== 用户侧阻塞静默 ==\n${pass} 通过 / ${fail} 失败`)

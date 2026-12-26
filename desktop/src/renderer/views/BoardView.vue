@@ -81,6 +81,12 @@
               <span v-if="t.batch" class="batch">批{{ t.batch }}</span>
               {{ t.title || t.id }}
             </b>
+            <BlockerBadge
+              :card-id="t.id"
+              :entries="blockerEntries(t.id)"
+              @not="onBlockerNot"
+              @open-task="openTaskById"
+            />
             <!-- 状态徽章同列视图的规矩：分区已经说明了状态就不重复占宽 -->
             <span v-if="groupMode !== 'status'" class="st" :class="'st-' + statusClass(t.status)">{{ t.status }}</span>
             <span v-if="t.archived" class="src-badge" title="归档任务">📦</span>
@@ -167,10 +173,15 @@
                   title="已冻结（标签 冻结）：保留原卡；不派单、不计可执行未结；去掉标签即解冻">冻结</Badge>
               </div>
               <div class="pwc-title">{{ t.title || t.id }}</div>
+              <BlockerBadge
+                :card-id="t.id"
+                :entries="blockerEntries(t.id)"
+                @not="onBlockerNot"
+                @open-task="openTaskById"
+              />
               <div class="pwc-foot">
                 <span v-if="cw(t).tone" class="pwc-prio" :class="'pwc-prio-' + cw(t).tone">{{ cw(t).priority }}</span>
-                <!-- 2026-12-06（卡 阻塞大改--阶段12…4998a755）：用户当面答「不需要这种标签」——
-                     看板不再显示「被卡 N / 挡 N」。阻塞信息只进 AI 的任务书，用户侧静默。 -->
+                <!-- 2026-12-25（筹划 sh-20261223-20lqur）：标题旁只留一个阻塞数量角标，点开才看谁、出处，并判“此项无效”。 -->
                 <span class="pwc-f1"></span>
                 <span v-if="cardDate(t).text" class="pwc-date" :class="{ over: cardDate(t).over }"
                   :title="cardDate(t).kind === 'due' ? '截止日' : '最后更新'">{{ cardDate(t).text }}</span>
@@ -262,6 +273,12 @@
               <span v-if="t.batch" class="batch">批{{ t.batch }}</span>
               {{ t.title || t.id }}
             </b>
+            <BlockerBadge
+              :card-id="t.id"
+              :entries="blockerEntries(t.id)"
+              @not="onBlockerNot"
+              @open-task="openTaskById"
+            />
             <!-- 状态徽章只在“不按状态分组”时才出现：按状态分组时列位置已经说明了状态，
                  多一个文字徽章只是重复占宽（紧凑卡上宽度很贵）。 -->
             <span v-if="groupMode !== 'status'" class="st" :class="'st-' + statusClass(t.status)">{{ t.status }}</span>
@@ -305,8 +322,9 @@
 </template>
 
 <script setup lang="ts">
-import { toRef } from 'vue'
+import { onMounted, ref, toRef, watch } from 'vue'
 import TaskCardMenu from '../components/TaskCardMenu.vue'
+import BlockerBadge from '../components/BlockerBadge.vue'
 import BoardShell from '../components/board/BoardShell.vue'
 import Badge from '../components/ui/Badge.vue'
 import Button from '../components/ui/Button.vue'
@@ -345,4 +363,38 @@ const {
   toggleGroup, groupCollapsed, groupAllSelected, groupSomeSelected, toggleGroupSelect,
   toggleBatchSelect, isStale, isOverdue, cardDate, projShort, normProject, rejectReasonOf,
 } = ctl
+const openTaskById = ctl.openTaskById
+
+// ── 2026-12-25（筹划 sh-20261223-20lqur）：卡面阻塞角标 ─────────────────
+// 标题旁只露数量；点开才看“在等谁 + 出处”，每条可判“此项无效”。数据一次取好，不在每张卡上各调一次 IPC。
+const blockerMap = ref<Record<string, any>>({})
+async function loadBlockers(): Promise<void> {
+  try {
+    const api = (window as any).tegula
+    if (typeof api?.blockersCards !== 'function') return
+    const r: any = await api.blockersCards()
+    if (r && r.ok !== false && r.cards && typeof r.cards === 'object') blockerMap.value = r.cards
+  } catch { /* 读不到就保留上一份；不把“读不到”说成“没有阻塞” */ }
+}
+function blockerEntries(id: string): any[] {
+  const c = blockerMap.value[String(id || '')]
+  const entries = Array.isArray(c?.entries) ? c.entries : []
+  return entries.map((e: any) => ({ ...e, cardId: String(id || '') }))
+}
+async function onBlockerNot(entry: any): Promise<void> {
+  try {
+    const api = (window as any).tegula
+    if (typeof api?.blockerRemove !== 'function') return
+    const res: any = await api.blockerRemove({
+      kind: entry.kind,
+      cardId: entry.cardId,
+      blockerId: entry.blockerId || undefined,
+      flagId: entry.flagId || undefined,
+    })
+    if (res && res.ok === false) return
+    await loadBlockers()
+  } catch { /* 失败保留旧状态，用户可重试 */ }
+}
+onMounted(() => { void loadBlockers() })
+watch(() => ctl.columns, () => { void loadBlockers() })
 </script>

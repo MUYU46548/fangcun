@@ -1,12 +1,17 @@
 <!--
   插件（2026-11-20 · 暮雨：“插件的分量已经很重了，我觉得完全可以从技能分立出去单干”）
 
-  为什么单开一页：原来这两块都塞在“技能”页底部 —— 「DSH 插件」与「接入 MCP」。
+  为什么单开一页：原来“DSH 插件”与“接入 MCP”都塞在“技能”页底部。
   它们和技能（模块化提示词）根本不是一件事：
     · 技能 = 一段给 agent 的提示词，复制过去它就自己装；
     · 插件 / MCP = **一条常驻通道**（命名管道 / 配置文件条目），装错了是“连不上”，不是“回答不好”。
   混在一页的后果是：查“技能版本对不对”的人要穿过 7 行 agent 接入说明，
   查“方寸到底接没接上 DSH”的人也不知道该往哪看（暮雨的两次反馈都落在这儿）。
+
+  2026-12-26（1225 日志续作）：页签语义归位 ——
+    · 本页只留方寸自己的 DSH 插件（dsh-fangcun）诊断；
+    · 给别的 AI 工具的技能 + MCP 接入全部回“接入”页（views/SkillsView.vue）。
+    “插件=DSH 专属项目”与“接入=技能+常驻通道”不再混在一起。
 
   ⚠ 边界（沿用原口径，一个字没松）：
     · **只读**：方寸不写 DSH 任何配置，也不猜别人的配置路径；
@@ -20,8 +25,8 @@
       <div class="plg-head-main">
         <h3>插件</h3>
         <p class="plg-head-sub">
-          方寸自己的 DSH 插件，以及给别的 agent 用的 MCP 接入材料 —— 都是<strong>通道</strong>，不是技能。
-          这一页只读、只给材料；方寸不写别人的配置文件（MCP 那一段里有唯一的例外，只在检测到对方时出现，且会先问你）。
+          方寸自己的 <strong>DSH 插件</strong>（dsh-fangcun）—— 它让 DSH 直接连上方寸（走命名管道）。
+          这一页只读、不改 DSH 任何配置；其它 AI 工具的技能与 MCP 接入在“接入”页。
         </p>
       </div>
       <div class="plg-head-acts">
@@ -51,17 +56,14 @@
         <span class="plg-sum-k">派单最近一次</span>
         <span class="plg-sum-v">{{ dshDispatchText }}</span>
       </div>
-      <div class="plg-sum-cell">
-        <span class="plg-sum-k">MCP 已接入</span>
-        <span class="plg-sum-v">{{ mcpLinkedCount }} / {{ mcpDetectedCount }}</span>
-      </div>
     </div>
 
     <!-- ── ① 方寸插件（DSH）────────────────────────────────────────── -->
     <section class="plg-sec">
       <div class="plg-sec-h">
         <h4>方寸插件 · DSH</h4>
-        <span class="plg-sec-sub">装没装 / 版本 / 自带通道通不通 / patch 里那条旧手工桥指向哪。只读，不改 DSH 任何配置。</span>
+        <span class="plg-sec-sub">装没装 / 版本 / 自带通道通不通 / patch 里那条旧手工桥指向哪。只读，不改 DSH 任何配置。
+          <b>DSH 是推荐客户端，不是必需</b>；不用 DSH 时不需要 dsh-fangcun，直接到“接入”页接你正在用的客户端。</span>
       </div>
 
       <div class="dsh-plugin plg-card">
@@ -93,6 +95,17 @@
             </div>
           </div>
 
+          <!-- 2026-12-25：DSH 只是推荐客户端。未装 DSH 时不能把这一块当“故障”催用户装 DSH/插件；
+               应明确说可选、指到“接入”页，并写清不用 DSH 的代价。 -->
+          <div v-if="!dshStatus.installed" class="plg-optional" data-dsh-optional>
+            <b>本机没装 DSH —— 推荐客户端，不是必需。</b>
+            <div>不用 DSH 时不需要装 dsh-fangcun 插件；直接到“接入”页选你正在用的客户端，点“复制配置段”或“让它自装”即可。</div>
+            <div class="hint">
+              不用 DSH 的代价：依赖 DSH 的能力不可用或变弱——DSH 派单取件与会话（规划对话、筹划对话、项目问答、深入拷问、决定执行等）、
+              fangcun_* 插件工具、桌面挂件、会话 token 用量回写。任务卡、待办、日志、项目、决策、记忆、技能、看板服务仍照常。
+            </div>
+          </div>
+          <template v-if="dshStatus.installed">
           <!-- ── 三方版本 / 派单链路诊断（2026-11-21）──────────────────
                暮雨原话：“插件页就算写‘不通’，世界上也不会有任何人知道有什么问题。”
                所以这里不是再写一个“通/不通”，而是**逐环给结论 + 该升级哪一边**：
@@ -124,66 +137,15 @@
             派单审计：待消费 {{ dshStatus.dispatch.pending || 0 }} · 被拒 {{ dshStatus.dispatch.rejected || 0 }} ·
             {{ dshStatus.dispatch.dir }}
           </div>
+          </template>
         </template>
       </div>
     </section>
 
-    <!-- ── ② 接入 MCP（给别的 agent）────────────────────────────────── -->
-    <section class="plg-sec">
-      <div class="plg-sec-h">
-        <h4>接入其他 AI 工具（MCP）</h4>
-        <span class="plg-sec-sub">
-          按本机安装路径生成配置段；方寸只给材料 —— 粘贴保存由你完成。
-          两枚徽章是两个问题：<b>已检测到</b> = 本机装了这个软件，<b>方寸已接入</b> = 它的配置文件里真有 fangcun 条目（只读探测，注释里写着的 fangcun 不算）。
-        </span>
-      </div>
-
-      <div class="mcp-connect plg-card">
-        <div class="mcp-entry-pick">
-          <span class="mcp-entry-label">接入方式：</span>
-          <Button v-for="e in mcpEntries" :key="e.id"
-                  :variant="e.id === mcpEntry ? 'primary' : 'outline'" size="tool"
-                  :disabled="!e.available" @click="mcpEntry = e.id"
-                  :title="e.available ? e.usage : e.detail">
-            {{ e.label }}{{ e.available ? '' : '（不可用）' }}
-          </Button>
-          <span v-if="mcpEntryDetail" class="mcp-entry-note">{{ mcpEntryDetail }}</span>
-        </div>
-        <div v-if="mcpInfoError" class="skills-error">{{ mcpInfoError }}</div>
-        <div v-else-if="mcpLoading && !mcpTargets.length" class="plg-empty">检测中…</div>
-        <div v-else-if="!mcpTargets.length" class="plg-empty">本机没检测到可接入的目标 —— 不是“还在检测”</div>
-        <div v-for="m in mcpTargets" :key="m.id" class="agent-row" :class="{ 'agent-off': !m.detected }">
-          <div class="agent-line1">
-            <span class="agent-name">{{ m.name }}</span>
-            <span class="agent-state">{{ m.detected ? '已检测到' : '没检测到' }}</span>
-            <!-- “已检测到”= 这台机器装了这个软件；“方寸已接入”= 它的配置文件里真有 fangcun 条目。
-                 落点不可知（WorkBuddy）时整枚徽章不渲染 —— 不猜、不写。 -->
-            <span v-if="m.detected && m.linked !== undefined" class="agent-link"
-                  :class="'agent-link-' + (m.linked ? 'linked' : 'none')" :title="m.linkedDetail || ''">
-              {{ m.linked ? '方寸已接入' : '方寸未接入' }}
-            </span>
-            <!-- 2026-11-06 暮雨：“Hermes 要接，而且应该通过方寸去接。”
-                 方寸**唯一**会写别人配置文件的按钮，目标写死为 Hermes；已接入时不渲染（幂等）。 -->
-            <Button v-if="m.id === 'hermes' && m.detected && m.configPath && m.linked !== true"
-                    variant="primary" size="tool" @click="linkHermesInto(m)"
-                    title="把 fangcun 那条写进 Hermes 的 mcp_servers（先备份，只加不删，写后自证）">⚡ 接入到 Hermes</Button>
-            <Button variant="primary" size="tool" @click="copyMcpSnippet(m)"
-                    title="生成按本机安装路径的配置段并复制">📋 复制配置段</Button>
-            <Button variant="outline" size="tool" @click="copyMcpSelfInstall(m)"
-                    title="生成一段贴给它的自装指令（技能卡路径 + 配置段 + 自检步骤），由它自己动手 —— 耗它自己的 token，方寸零写入">🤖 让它自装</Button>
-            <Button v-if="m.configPath" variant="outline" size="tool" @click="openMcpConfig(m)"
-                    title="打开对方的配置文件，粘贴后保存">📂 打开配置文件</Button>
-          </div>
-          <div class="agent-evidence" :title="m.evidence">{{ m.evidence }}</div>
-          <div class="agent-howto">{{ m.howTo }}</div>
-        </div>
-      </div>
-    </section>
   </main>
 </template>
 
 <script setup lang="ts">
-import { askConfirm } from '../appConfirm'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 
@@ -358,124 +320,13 @@ async function loadDshPlugin(): Promise<void> {
   }
 }
 
-// ── ② MCP 接入材料（2026-10-02 卡 002 · A 路线）─────────────────────────
-// 方寸只出材料：配置段按本机安装路径动态生成 + 复制 + 打开目标文件。
-// 不写任何外部应用的文件 —— 粘贴保存是用户的手。
-interface McpEntryUi { id: string; label: string; available: boolean; detail: string; usage: string }
-interface McpTargetUi {
-  id: string; name: string; detected: boolean; evidence: string; configPath?: string; howTo: string
-  /** 配置文件里有没有 fangcun 条目（undefined = 落点不可知，不渲染徽章） */
-  linked?: boolean; linkedDetail?: string
-}
-const mcpEntries = ref<McpEntryUi[]>([])
-const mcpTargets = ref<McpTargetUi[]>([])
-const mcpEntry = ref<string>('A')
-const mcpInfoError = ref('')
-const mcpLoading = ref(true)
-
-/** 概述条用：接入数 / 在场数（都不编，只数已经拿到的两个事实） */
-const mcpDetectedCount = computed(() => mcpTargets.value.filter((x) => x.detected).length)
-const mcpLinkedCount = computed(() => mcpTargets.value.filter((x) => x.detected && x.linked === true).length)
-
-const mcpEntryDetail = computed(() => {
-  const e = mcpEntries.value.find((x) => x.id === mcpEntry.value)
-  if (!e) return ''
-  return e.available ? e.usage : e.detail
-})
-
-async function loadMcpInfo(): Promise<void> {
-  mcpLoading.value = true
-  try {
-    const t: any = window.tegula
-    if (typeof t.mcpInfo !== 'function') {
-      mcpEntries.value = []
-      mcpTargets.value = []
-      mcpInfoError.value = '当前主进程没有“MCP 接入信息”这个通道（旧版本）—— 这一块读不到'
-      return
-    }
-    const r: any = await t.mcpInfo()
-    if (r && r.ok) {
-      mcpEntries.value = r.entries || []
-      mcpTargets.value = r.targets || []
-      // 默认选第一个可用入口（A 不可用时落到 B，别让用户对着死按钮点）
-      const firstOk = (r.entries || []).find((e: any) => e.available)
-      if (firstOk && !(r.entries || []).some((e: any) => e.id === mcpEntry.value && e.available)) {
-        mcpEntry.value = firstOk.id
-      }
-      mcpInfoError.value = ''
-    } else {
-      mcpInfoError.value = (r && r.message) || '读取 MCP 接入信息失败'
-    }
-  } catch (e: any) {
-    mcpInfoError.value = '读取 MCP 接入信息失败：' + (e?.message || e)
-  } finally {
-    mcpLoading.value = false
-  }
-}
-
-async function copyMcpSnippet(m: McpTargetUi): Promise<void> {
-  const t: any = window.tegula
-  if (typeof t.mcpSnippet !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
-  const r: any = await t.mcpSnippet(m.id, mcpEntry.value)
-  if (!r || !r.ok) { props.toast(`生成失败：${(r && r.message) || '未知原因'}`, 'error'); return }
-  // 走主进程剪贴板（file:// 起源下 navigator.clipboard 会静默 reject）
-  const c: any = await t.clipboardWriteText(r.snippet)
-  if (c && c.ok !== false) props.toast(`已复制 ${m.name} 的配置段 —— 打开对方配置文件粘贴保存即可`, 'success')
-  else props.toast(`复制失败：${(c && (c.error || c.message)) || '剪贴板不可用'}`, 'error')
-}
-
-/** 卡006（2026-10-03）：自装指令 —— A 路线第三渠道。复制一段贴给目标 agent 的完整指令，
- *  技能卡复制与配置写入全部由对方现地完成（耗它自己的 token，方寸仍零写入）。 */
-async function copyMcpSelfInstall(m: McpTargetUi): Promise<void> {
-  const t: any = window.tegula
-  if (typeof t.mcpSelfInstall !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
-  const r: any = await t.mcpSelfInstall(m.id, mcpEntry.value)
-  if (!r || !r.ok) { props.toast(`生成失败：${(r && r.message) || '未知原因'}`, 'error'); return }
-  const c: any = await t.clipboardWriteText(r.prompt)
-  if (c && c.ok !== false) props.toast(`已复制给 ${m.name} 的自装指令 —— 打开对方粘贴，让它自己装`, 'success')
-  else props.toast(`复制失败：${(c && (c.error || c.message)) || '剪贴板不可用'}`, 'error')
-}
-
-/**
- * 接入 Hermes（2026-11-06 暮雨：“Hermes 要接，而且应该通过方寸去接”）。
- *
- * 与“复制配置段 / 让它自装”的区别：这一步**真的会改** Hermes 的 config.yaml。
- * 所以先确认（把路径、只加不删、先备份三件事说清），再调主进程；
- * 主进程侧另有四条纪律（备份 / 文本插入 / 原子写 / 写后自证），见 hermesLink.ts。
- */
-async function linkHermesInto(m: McpTargetUi): Promise<void> {
-  const t: any = window.tegula
-  if (typeof t.mcpLinkHermes !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
-  const where = m.configPath || '（未检测到配置文件）'
-  const yes = await askConfirm(
-    '这一步会修改 Hermes 的配置文件：\n' + where + '\n\n'
-    + '只往 mcp_servers 下加一条 fangcun（缩进 2），其它内容一个字不动；\n'
-    + '写之前先备份成同目录 config.yaml.bak-fangcun-<时间戳>，写完会把新增块抠掉与原文逐字节比对。\n\n'
-    + '继续吗？'
-  )
-  if (!yes) { props.toast('已取消，Hermes 的配置文件没有改动', 'info'); return }
-  const r: any = await t.mcpLinkHermes(mcpEntry.value)
-  if (r && r.ok) props.toast(r.message || '已接入 Hermes', r.changed ? 'success' : 'info')
-  else props.toast('接入失败：' + ((r && (r.message || r.error)) || '未知原因'), 'error')
-  await loadMcpInfo()
-}
-
-async function openMcpConfig(m: McpTargetUi): Promise<void> {
-  const t: any = window.tegula
-  if (typeof t.mcpOpenConfig !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
-  const r: any = await t.mcpOpenConfig(m.id)
-  if (r && r.ok) props.toast(r.message || `已打开 ${m.name} 的配置文件`, 'success')
-  else props.toast(`打开失败：${(r && r.message) || '未知原因'}`, 'error')
-}
-
-const busy = computed(() => dshLoading.value || mcpLoading.value)
+const busy = computed(() => dshLoading.value)
 
 async function reloadAll(): Promise<void> {
-  await Promise.all([loadDshPlugin(), loadMcpInfo()])
+  await loadDshPlugin()
 }
 
 onMounted(() => {
   void loadDshPlugin()
-  void loadMcpInfo()
 })
 </script>

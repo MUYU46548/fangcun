@@ -26,6 +26,14 @@ Module._resolveFilename = function (request, ...args) {
 const TEST_ROOT = mkTmpPath('fc-mcpconn-')
 process.env.FC_TEST_USERDATA = TEST_ROOT
 process.env.LOCALAPPDATA = path.join(TEST_ROOT, 'localappdata')
+// 2026-12-25：商汤小浣熊（box-agent）的 MCP / 技能落点也关进沙盒，不读用户真实 ~/.box-agent
+const BOX_AGENT_HOME = path.join(TEST_ROOT, 'boxagent')
+process.env.FC_BOXAGENT_HOME = BOX_AGENT_HOME
+// 2026-12-26：DSH 插件 / 千问办公连接器配置检测也关进沙盒（不读用户真实 ~/.dsh / ~/.qwenworkcn）
+const DSH_HOME = path.join(TEST_ROOT, 'dsh')
+process.env.FC_DSH_HOME = DSH_HOME
+const QWEN_HOME = path.join(TEST_ROOT, '.qwenworkcn')
+process.env.FC_QWENWORK_HOME = QWEN_HOME
 
 const DIST = path.resolve(__dirname, '../../desktop/dist/main')
 
@@ -95,15 +103,43 @@ function main() {
   check('配置段不带 cwd（三个入口均实测 cwd 无关）',
     entries.every(e => !('cwd' in e)), JSON.stringify(entries))
 
+  // ── 2026-12-26：接入检测现场（DSH 专属插件 / 千问办公连接器 / 旧路径 / 不可知）──
+  //   先把“真装了”的现场造出来：DSH 有 profile + dsh-fangcun 已进 bundles；
+  //   千问办公有 v*/identities/*/connectors/configs/*/mcp.json 且条目指向当前入口。
+  const dshProfile = path.join(DSH_HOME, 'profiles', 'desktop')
+  const dshPatch = path.join(dshProfile, 'cordis.patch.yml')
+  const dshPkg = path.join(dshProfile, 'package.json')
+  const dshModPkg = path.join(dshProfile, 'node_modules', 'dsh-fangcun', 'package.json')
+  const writeDsh = (bundled, withMcp) => {
+    fs.mkdirSync(path.dirname(dshModPkg), { recursive: true })
+    fs.writeFileSync(dshPatch,
+      (withMcp ? mod.buildMcpSnippet('dsh', 'A').snippet + '\n' : '') + '- id: ui-settings\n  enabled: true\n', 'utf-8')
+    fs.writeFileSync(dshPkg, JSON.stringify({
+      name: 'dsh-profile-desktop',
+      dependencies: { 'dsh-fangcun': 'link:E:/tmp/dsh-fangcun' },
+      dsh: { profile: { bundles: bundled ? ['@deepseek-ai/dsh-base', 'dsh-fangcun'] : ['@deepseek-ai/dsh-base'] } },
+    }, null, 2), 'utf-8')
+    fs.writeFileSync(dshModPkg, JSON.stringify({ name: 'dsh-fangcun', version: '0.8.2' }, null, 2), 'utf-8')
+  }
+  writeDsh(true, false)
+  const qwenCfg = path.join(QWEN_HOME, 'v2', '1', 'identities', 'test-ident', 'connectors', 'configs', 'cfg-hash', 'mcp.json')
+  fs.mkdirSync(path.dirname(qwenCfg), { recursive: true })
+  const qwenSnip = mod.buildMcpSnippet('qwenwork', 'A').snippet
+  fs.writeFileSync(qwenCfg, qwenSnip, 'utf-8')
+
   // ── ② 六家目标 + 官方格式 ───────────────────────────────────────
   const targets = mod.detectMcpTargets()
   const ids = targets.map(t => t.id)
-  check('八家目标齐全（六家官方落点 + WorkBuddy + 千问办公）',
-    ['dsh', 'claudecode', 'cursor', 'codex', 'opencode', 'hermes', 'workbuddy', 'qwenwork'].every(x => ids.includes(x)),
+  check('九家目标齐全（六家官方落点 + WorkBuddy + 千问办公 + 商汤小浣熊）',
+    ['dsh', 'claudecode', 'cursor', 'codex', 'opencode', 'hermes', 'workbuddy', 'qwenwork', 'raccoon'].every(x => ids.includes(x)),
     ids.join(','))
   const dsh = targets.find(t => t.id === 'dsh')
   check('DSH 本机检测到（~/.dsh/profiles/<p>/cordis.patch.yml 真实存在）',
     dsh.detected === true && !!dsh.configPath && fs.existsSync(dsh.configPath), dsh.evidence)
+  check('★ DSH 专属插件已进 bundles → 报“已接入（DSH 插件）”，不再只认 cordis.patch.yml 的手工 MCP',
+    dsh.state === 'linked' && dsh.kind === 'plugin' && dsh.linked === true
+      && /dsh-fangcun/.test(String(dsh.linkedDetail)),
+    JSON.stringify({ state: dsh.state, kind: dsh.kind, linked: dsh.linked, detail: dsh.linkedDetail }))
 
   // ── WorkBuddy（2026-10-03 用户：“似乎没有让 WorkBuddy 自装接入 MCP 的选项”）──
   {
@@ -131,8 +167,9 @@ function main() {
   {
     const qw = targets.find(t => t.id === 'qwenwork')
     check('★ 千问办公在目标清单里（用户要的接入选项）', !!qw, '')
-    check('★ 千问办公 configPath 必须是 undefined（连接器配置由它自己管：不猜、不写）',
-      qw && qw.configPath === undefined, JSON.stringify(qw && qw.configPath))
+    check('★ 千问办公连接器配置可只读找到（v*/identities/*/connectors/configs/*/mcp.json），有 fangcun → 已接入',
+      qw && qw.configPath === qwenCfg && qw.linked === true && qw.state === 'linked' && qw.kind === 'mcp',
+      JSON.stringify(qw && { configPath: qw.configPath, linked: qw.linked, state: qw.state, kind: qw.kind }))
     check('★ 千问办公的 howTo 点名生效路径“技能·扩展 → 连接器 → 添加”（不是已经跑不通的自动 add）',
       qw && /技能·扩展/.test(qw.howTo) && /连接器/.test(qw.howTo) && /粘贴/.test(qw.howTo),
       qw && qw.howTo.slice(0, 80))
@@ -158,6 +195,97 @@ function main() {
       p.ok ? p.prompt.split('\n').slice(10, 18).join(' | ') : p.message)
   }
 
+  // ── 商汤小浣熊（@raccoon/office-desktop，2026-12-25）：落点来自 app.asar 源码 ──
+  //    MCP 配置：<box-agent home>/config/mcp.json（mcpServers）；技能：<box-agent home>/skills/<名>/SKILL.md
+  {
+    const boxCfg = path.join(BOX_AGENT_HOME, 'config', 'mcp.json')
+    fs.mkdirSync(path.dirname(boxCfg), { recursive: true })
+    fs.writeFileSync(boxCfg, JSON.stringify({ mcpServers: {} }, null, 2), 'utf-8')
+    const rc = mod.detectMcpTargets().find(t => t.id === 'raccoon')
+    check('★ 商汤小浣熊在目标清单里，且被检测到（FC_BOXAGENT_HOME 沙盒）', !!rc && rc.detected === true, JSON.stringify(rc && { id: rc.id, detected: rc.detected }))
+    check('★ 商汤小浣熊 configPath = <box-agent home>/config/mcp.json（不猜、不写）',
+      rc && rc.configPath === boxCfg, rc && rc.configPath)
+    check('★ 商汤小浣熊尚未接入时 linked=false（配置文件真实存在但无 fangcun 条目）',
+      rc && rc.linked === false, JSON.stringify(rc && rc.linked))
+    check('  商汤小浣熊 howTo 点名 mcpServers 与技能落点',
+      rc && /mcpServers/.test(rc.howTo)
+        && rc.howTo.includes(path.join(BOX_AGENT_HOME, 'skills', 'fangcun-bridge', 'SKILL.md')),
+      rc && rc.howTo.slice(0, 100))
+    const snip = mod.buildMcpSnippet('raccoon', 'A')
+    let parsed = null
+    try { parsed = JSON.parse(snip.snippet) } catch { /* 下面断言会红 */ }
+    const fq = parsed && parsed.mcpServers && parsed.mcpServers.fangcun
+    check('★ 商汤小浣熊配置段 = mcpServers JSON，且带真实入口与 env',
+      snip.ok && !!fq && fq.command === entryA.command
+        && Array.isArray(fq.args) && fq.args[0] === entryA.args[0]
+        && fq.env && fq.env.ELECTRON_RUN_AS_NODE === '1',
+      snip.snippet.slice(0, 240))
+    const p = mod.buildSelfInstallPrompt('raccoon', 'A')
+    const normP = p.ok ? p.prompt.replace(/\\\\/g, '\\') : ''
+    check('★ 商汤小浣熊自装指令：给出技能源与目标绝对落点、配置落点、自检/汇报',
+      p.ok && /源文件：.+fangcun-bridge[\\/]+SKILL\.md/.test(p.prompt)
+        && new RegExp(BOX_AGENT_HOME.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&') + '[\\\\/]+skills[\\\\/]+fangcun-bridge[\\\\/]+SKILL\\.md').test(normP)
+        && normP.includes(path.join(BOX_AGENT_HOME, 'config', 'mcp.json'))
+        && /自检/.test(p.prompt) && /汇报/.test(p.prompt),
+      p.ok ? p.prompt.split('\n').slice(0, 12).join(' | ') : p.message)
+    check('★ 商汤小浣熊自装指令：MCP 段要把 fangcun 并进 mcpServers，不是覆盖别的服务',
+      p.ok && /mcpServers\.fangcun|并进 mcpServers/.test(p.prompt) && /不要删/.test(p.prompt),
+      p.ok ? p.prompt.slice(0, 300) : p.message)
+    fs.writeFileSync(boxCfg, JSON.stringify({ mcpServers: { fangcun: { command: 'x', args: ['y'] } } }, null, 2), 'utf-8')
+    const rc2 = mod.detectMcpTargets().find(t => t.id === 'raccoon')
+    check('★ 商汤小浣熊配置里写了 fangcun 之后 linked 变 true（接入判据不是“装了软件就算”）',
+      rc2 && rc2.linked === true, JSON.stringify(rc2 && rc2.linked))
+    check('★ 商汤小浣熊配置指向不存在的旧入口 → state=outdated（配置过期，不是“已接入”就算完）',
+      rc2 && rc2.state === 'outdated' && rc2.outdated === true, JSON.stringify(rc2 && { state: rc2.state, outdated: rc2.outdated }))
+    fs.writeFileSync(boxCfg, mod.buildMcpSnippet('raccoon', 'A').snippet, 'utf-8')
+    const rc3 = mod.detectMcpTargets().find(t => t.id === 'raccoon')
+    check('★ 换成指向当前安装的配置段 → state=linked',
+      rc3 && rc3.state === 'linked' && rc3.outdated === false, JSON.stringify(rc3 && { state: rc3.state, outdated: rc3.outdated }))
+  }
+
+  // ── 2026-12-26：DSH 插件没启用 / 只有旧 MCP / 没装；千问办公过期 / 未接入 / 不可知 ──
+  {
+    writeDsh(false, false)
+    const d1 = mod.detectMcpTargets().find(t => t.id === 'dsh')
+    check('★ 反例：dsh-fangcun 装了但没进 bundles → state=not-linked 且说明“装了不会加载”',
+      d1 && d1.state === 'not-linked' && d1.kind === 'plugin' && d1.outdated === false
+        && /没进 DSH bundles/.test(String(d1.linkedDetail)),
+      JSON.stringify(d1 && { state: d1.state, kind: d1.kind, detail: d1.linkedDetail }))
+
+    writeDsh(false, true)
+    const d2 = mod.detectMcpTargets().find(t => t.id === 'dsh')
+    check('★ 插件没进 bundles、只有旧手工 MCP 桥 → 按 MCP 条目判已接入（kind=mcp），不假报插件已接',
+      d2 && d2.linked === true && d2.kind === 'mcp' && d2.state !== 'not-linked',
+      JSON.stringify(d2 && { state: d2.state, kind: d2.kind, linked: d2.linked }))
+
+    fs.rmSync(DSH_HOME, { recursive: true, force: true })
+    const d3 = mod.detectMcpTargets().find(t => t.id === 'dsh')
+    check('★ DSH 不在场 → detected=false（不再凭目录/残留报已检测到）',
+      d3 && d3.detected === false, JSON.stringify(d3 && { detected: d3.detected, state: d3.state }))
+
+    // 千问办公：配置指向旧路径 → 配置过期
+    const staleQwen = JSON.parse(qwenSnip)
+    staleQwen.mcpServers.fangcun.command = 'C:\\old\\方寸.exe'
+    staleQwen.mcpServers.fangcun.args = ['C:\\old\\resources\\app.asar\\dist\\main\\mcp\\bridge-standalone.js']
+    fs.writeFileSync(qwenCfg, JSON.stringify(staleQwen, null, 2), 'utf-8')
+    const q2 = mod.detectMcpTargets().find(t => t.id === 'qwenwork')
+    check('★ 千问办公配置指向旧路径 → state=outdated（提示更新，不是只说已接入）',
+      q2 && q2.linked === true && q2.state === 'outdated' && q2.outdated === true,
+      JSON.stringify(q2 && { state: q2.state, outdated: q2.outdated }))
+
+    fs.writeFileSync(qwenCfg, JSON.stringify({ mcpServers: { other: { command: 'x' } } }, null, 2), 'utf-8')
+    const q3 = mod.detectMcpTargets().find(t => t.id === 'qwenwork')
+    check('★ 千问办公连接器里没有 fangcun → state=not-linked',
+      q3 && q3.linked === false && q3.state === 'not-linked',
+      JSON.stringify(q3 && { state: q3.state, linked: q3.linked }))
+
+    fs.rmSync(path.join(QWEN_HOME, 'v2'), { recursive: true, force: true })
+    const q4 = mod.detectMcpTargets().find(t => t.id === 'qwenwork')
+    check('★ 找不到千问办公连接器配置 → state=unknown、linked=undefined（不猜成“没装”）',
+      q4 && q4.state === 'unknown' && q4.linked === undefined,
+      JSON.stringify(q4 && { state: q4.state, linked: q4.linked }))
+  }
+
   // ── 防回归：外部应用的安装路径不许写死（改用 probeExternalApp 从环境根探测）──
   {
     const mcTs = fs.readFileSync(path.join(DIST, '..', '..', 'src', 'main', 'services', 'mcpConnect.ts'), 'utf-8')
@@ -168,6 +296,9 @@ function main() {
       '')
     check('★★ 千问办公走 probeQwenWork / qwenworkHome（不写死任何用户目录）',
       /probeQwenWork\(\)/.test(mcTs) && /qwenworkHome\(\)/.test(mcTs) && /probeQwenWork\(\)/.test(agTs),
+      '')
+    check('★★ 商汤小浣熊走 probeRaccoon / boxAgentHome（不写死任何用户目录）',
+      /probeRaccoon\(\)/.test(mcTs) && /boxAgentHome\(\)/.test(mcTs) && /probeRaccoon\(\)/.test(agTs),
       '')
   }
 

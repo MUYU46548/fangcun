@@ -31,19 +31,34 @@
         <div><span class="k">创建</span><span class="v">{{ formatDate(previewTask.created) }}</span></div>
         <div><span class="k">更新</span><span class="v">{{ formatDate(previewTask.updated) }}</span></div>
       </div>
-      <!-- 2026-12-03（卡 `阻塞链看不出卡在谁…ab848e07`）：直接挡着这张卡的阻塞源，
-           点一下跳到那张卡；没被挡就明说「没被挡」，不空着让人猜。 -->
+      <!-- 2026-12-25（筹划 sh-20261223-20lqur）：在等谁 + 出处 + 可判“此项无效”；
+           显式答“无”和改前旧卡的“未填”分开显示。 -->
       <div class="blk-row" data-task-blockers>
-        <span class="k">卡在谁</span>
+        <span class="k">在等谁</span>
         <span class="v">
-          <button v-for="b in previewBlockers.list" :key="b.id" type="button" class="blk-chip"
-            :title="'跳到挡着它的那张卡：' + b.id"
-            @click="openTaskById(b.id)">
-            <span class="blk-t">{{ b.title }}</span>
-            <i v-if="b.status" class="blk-st">{{ b.status }}</i>
-          </button>
-          <span v-if="!previewBlockers.known" class="blk-none" title="阻塞链还没读到，不写「没被挡」">读不到</span>
-          <span v-else-if="!previewBlockers.list.length" class="blk-none">没被挡</span>
+          <template v-if="previewWaiting.known">
+            <template v-if="previewWaiting.entries.length">
+              <span v-for="e in previewWaiting.entries" :key="e.key" class="blk-chip-wrap">
+                <button v-if="e.kind === 'task' && e.blockerId" type="button" class="blk-chip"
+                  :title="'跳到挡着它的那张卡：' + e.blockerId"
+                  @click="openTaskById(e.blockerId)">
+                  <span class="blk-t">{{ e.target }}</span>
+                  <i v-if="e.status" class="blk-st">{{ e.status }}</i>
+                </button>
+                <span v-else class="blk-chip is-static">
+                  <span class="blk-t">{{ e.target }}</span>
+                  <i class="blk-st">{{ e.targetKind }}</i>
+                </span>
+                <span v-if="e.source" class="blk-src" :data-task-blocker-source="e.key">出处：{{ e.source }}</span>
+                <Button variant="ghost" size="tool" :data-task-blocker-not="e.key"
+                  title="判定此项为无效阻塞：撤掉这一条并留痕"
+                  @click="removePreviewBlocker(e)">此项无效</Button>
+              </span>
+            </template>
+            <span v-else-if="previewWaiting.explicit === 'none'" class="blk-none" data-task-blocker-none>无（新建卡时答的）</span>
+            <span v-else class="blk-none" data-task-blocker-unfilled>未填（改前建的旧卡）</span>
+          </template>
+          <span v-else class="blk-none" title="在等谁还没读到，不写“没被挡”">读不到{{ previewWaiting.error ? '：' + previewWaiting.error : '' }}</span>
         </span>
       </div>
       <!-- 上次驳回（2026-10-30 暮雨第 2 条）：理由可选、可改、退回返工后仍在卡上。
@@ -310,8 +325,9 @@ const ctl = props.ctl
 // ── 状态 ──────────────────────────────────────────────────────────────
 const previewTask = toRef(ctl, 'previewTask')
 const previewArch = toRef(ctl, 'previewArch')
-/** 卡在谁（2026-12-03）：直接挡着这张卡的阻塞源；点击跳过去由父组件开卡 */
-const previewBlockers = toRef(ctl, 'previewBlockers')
+/** 在等谁（2026-12-25）：卡阻塞 + 等待旗；点击任务跳过去由父组件开卡 */
+const previewWaiting = toRef(ctl, 'previewWaiting')
+const removePreviewBlocker = ctl.removePreviewBlocker
 const openTaskById = ctl.openTaskById
 /** 对照镜：body 已经在预览对象里，直接算 —— 不新增 IPC，也不多读一次盘。 */
 const mirror = computed(() => extractMirror(previewTask.value?.body || ''))

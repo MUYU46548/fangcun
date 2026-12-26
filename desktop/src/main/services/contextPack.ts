@@ -27,7 +27,8 @@ import { getBlockerChains } from '../data/tasks'
 // 2026-12-06：项目级「在等谁」在 task-data/flags.yaml；读失败必须说，不能假装"没有在等"
 import { loadFlags } from './blockFlags'
 // 2026-12-06：任务书里的「阻塞」段是纯逻辑（shared），取数在这里
-import { buildBlockerBrief, extractDependencies, type InferredDependency } from '../../shared/blockerBrief'
+import { buildBlockerBrief } from '../../shared/blockerBrief'
+import { NO_PROJECT_ID } from '../../shared/blockerWait'
 import { isFrozenTask } from '../../shared/frozen'
 import { loadDecisions } from '../data/decisions'
 import { buildProjectAlias, decisionMatchesProject } from '../../shared/decisionScope'
@@ -338,29 +339,6 @@ function blockerBriefLines(pid: string, cards: any[]): string[] {
     return t ? { id: String(t.id), title: String(t?.fm?.title || t.id), status: String(t?.fm?.status || '') } : null
   }
 
-  /**
-   * 方案 D（2026-12-08 · 卡 `阻塞方案-d…9cfccfa9`）：`阻塞:` 为空时，从**正文**抽依赖。
-   *
-   * 三条边界（与 `shared/blockerBrief` 的抽取器配套）：
-   *   ① 只抽**这次任务书涉及的卡**（`cards`），不扫全库 —— 扫全库既慢又会把别项目的依赖带进来；
-   *   ② 已经写了 `阻塞:` 的卡**跳过**：字段是权威，正文只做兜底（有权威就不许再叠推断）；
-   *   ③ 抽取结果**不写回**任何文件 —— 只是让 AI 这回看得见。
-   */
-  const inferred: InferredDependency[] = []
-  for (const t of (Array.isArray(cards) ? cards : [])) {
-    if (!t) continue
-    const id = String(t.id || '').trim()
-    if (!id) continue
-    // 权威字段非空 → 不抽（否则同一张卡会同时出现"事实"和"推断"两套说法）
-    const bl = asList(t?.fm?.blockers)
-    if (bl.length) continue
-    // ⚠ 用 **frontmatter 之外的正文**：`阻塞:` 等字段不该被当正文抽
-    let body = ''
-    try { body = stripFrontmatter(String(t.body || '')) } catch { body = String(t.body || '') }
-    if (!body.trim()) continue
-    inferred.push(...extractDependencies(id, String(t?.fm?.title || id), body))
-  }
-
   const brief = buildBlockerBrief({
     projectId: pid,
     cards: (Array.isArray(cards) ? cards : []).map((t) => ({
@@ -373,7 +351,6 @@ function blockerBriefLines(pid: string, cards: any[]): string[] {
     flags,
     projects,
     nextCardOf,
-    inferred,
   })
   const lines = brief.lines.slice()
   if (flagsError) lines.unshift(`- ⚠ 项目级旗读取失败：${flagsError}（不是「没有在等」）`)
@@ -1281,6 +1258,8 @@ export interface DispatchOptions {
    * 仍然只对登记了仓库路径的项目生效；没仓库的照旧跳过。
    */
   readOnly?: boolean
+  /** 2026-12-25：不挂项目的筹划开工 —— 走 DSH 默认工作区，账 / 冷却记“无项目”桶 */
+  noProject?: boolean
 }
 
 /**
@@ -1525,7 +1504,8 @@ export function dispatchMessageToDsh(
    */
   receipt?: { stageId?: string; planFile?: string },
 ): DispatchResult {
-  const pid = String(projectId || '').trim()
+  const noProject = opts?.noProject === true || String(projectId || '').trim() === NO_PROJECT_ID
+  const pid = String(projectId || '').trim() || (noProject ? NO_PROJECT_ID : '')
   if (!pid) return { ok: false, error: '没给项目 id' }
   const kind = normalizeDispatchKind(kindRaw)
   const pre = String(prefix || '').trim()
@@ -1587,7 +1567,7 @@ export function dispatchMessageToDsh(
   // ①b 开工前安全闸（2026-11-29；2026-12-02 起脏工作区不再拦）。
   //    detached HEAD / 快照失败仍**失败即停，一个文件都不写**；
   //    脏工作区带着文件清单继续走 —— 任务书里点名“不要一起提交”（见下面 fileOverlap）。
-  const gateResult = preflightBeforeDispatch(pid, kind, opts)
+  const gateResult = noProject ? {} : preflightBeforeDispatch(pid, kind, opts)
   if (gateResult.block) {
     return {
       ok: false,
@@ -1627,7 +1607,7 @@ export function dispatchMessageToDsh(
   // 测试 / 会话），任务卡、日志、决定不是这条线的输入。问题本体在问答记录里，由插件读。
   const qaDispatch = kind === 'plan'
     && /<!--\s*fc-plan\s+v1[\s\S]*?^\s*mode:\s*qa\s*$/m.test(pre)
-  const r = (shapeDispatch || qaDispatch)
+  const r = (shapeDispatch || qaDispatch || noProject)
     ? { ok: true, projectId: pid, projectName: '', text: pre, missing: [] as string[] }
     : buildContextPack(pid, logId
       ? {
@@ -1647,14 +1627,14 @@ export function dispatchMessageToDsh(
     const stamp = at.replace(/[-:T]/g, '').slice(0, 14)
     const p = path.join(dir, `dispatch-${String(r.projectId)}-${stamp}.md`)
     // 2026-12-05：规划派单 = 任务书 + 硬证据包 + 上下文包。证据包只在 plan 上，work 不塞。
-    const evidence = kind === 'plan' && !shapeDispatch && !qaDispatch ? buildPlanEvidence(String(r.projectId)) : ''
+    const evidence = kind === 'plan' && !shapeDispatch && !qaDispatch && !noProject ? buildPlanEvidence(String(r.projectId)) : ''
     // 2026-12-15（卡 299b3560）：项目模板配置（工作规则 / 技能 / DSH 归属）随任务书下发；
     // 没有套过模板的项目返回空串，老行为逐字不变。
-    const projectConfig = (shapeDispatch || qaDispatch) ? '' : renderProjectConfigForDispatch(String(r.projectId))
+    const projectConfig = (shapeDispatch || qaDispatch || noProject) ? '' : renderProjectConfigForDispatch(String(r.projectId))
     // 2026-12-23：项目硬规范（Spec）随每一单下发；没有 Spec 也带警告块（不让模型自行加功能）。
-    const projectSpec = (shapeDispatch || qaDispatch) ? '' : renderSpecForDispatch(String(r.projectId))
-    const head = (shapeDispatch || qaDispatch) ? '' : [pre, projectSpec, projectConfig, evidence].filter(Boolean).join('\n\n')
-    const baseText = (shapeDispatch || qaDispatch)
+    const projectSpec = (shapeDispatch || qaDispatch || noProject) ? '' : renderSpecForDispatch(String(r.projectId))
+    const head = (shapeDispatch || qaDispatch || noProject) ? '' : [pre, projectSpec, projectConfig, evidence].filter(Boolean).join('\n\n')
+    const baseText = (shapeDispatch || qaDispatch || noProject)
       ? String(r.text)
       : (head ? `${head}\n\n---\n\n${String(r.text)}` : String(r.text))
     // 2026-11-29：任务书里要改的文件，如果工作区里已有未提交改动（通常是另一个 agent 的活），

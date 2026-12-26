@@ -20,7 +20,20 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { app } from 'electron'
-import { cliRuns, fangcunConfigHit, dshHome, probeClaudeCode, probeWorkBuddy, probeQwenWork, qwenworkHome } from './probe'
+import {
+  boxAgentHome,
+  cliRuns,
+  dshHome,
+  dshInstalled,
+  fangcunConfigHit,
+  findQwenworkMcpConfig,
+  probeClaudeCode,
+  probeDshFangcunPlugin,
+  probeQwenWork,
+  probeRaccoon,
+  probeWorkBuddy,
+  qwenworkHome,
+} from './probe'
 
 export type McpEntryId = 'A' | 'B' | 'C'
 
@@ -62,6 +75,20 @@ export interface McpTarget {
   linked?: boolean
   /** 为什么这么判（人话 + 实际命中处；界面徽章 title 用） */
   linkedDetail?: string
+  /**
+   * 通道状态（2026-12-26）：
+   *   linked     = 配置文件里条目指向当前安装，或 DSH 专属插件已进 bundles
+   *   outdated   = 条目在，但 command/args 不指向当前安装（方寸搬到别处 / 重装过）
+   *   not-linked = 落点可知且确实没有 fangcun 条目
+   *   unknown    = 落点不可知或找不到配置（不猜、不假装知道）
+   */
+  state?: 'linked' | 'outdated' | 'not-linked' | 'unknown'
+  /** 通道形态：DSH 专属插件 / MCP 配置 / 暂不可知 */
+  kind?: 'plugin' | 'mcp' | 'unknown'
+  /** 方向明确的“配置过期”：条目在但需要更新（= state === 'outdated'） */
+  outdated?: boolean
+  /** 配置落点可知、只是文件还没创建（= 可以判“未接入”，不是“不可知”） */
+  configPathKnown?: boolean
   /** 一句话步骤：配置段贴到哪、怎么生效 */
   howTo: string
 }
@@ -74,6 +101,84 @@ function isDir(p: string): boolean {
 }
 function home(...seg: string[]): string {
   return path.join(os.homedir(), ...seg)
+}
+
+function stripCommentLines(text: string): string {
+  return String(text || '').split(/\r?\n/).filter((line) => {
+    const t = line.trim()
+    return !!t && !t.startsWith('#') && !t.startsWith('//') && !t.startsWith(';')
+  }).join('\n')
+}
+
+/** 从配置原文里抠出它指向的 bridge-standalone.js 路径（JSON / YAML / TOML 都能认） */
+function configuredBridgePaths(text: string): string[] {
+  const norm = stripCommentLines(text).replace(/\\\\/g, '\\')
+  const out: string[] = []
+  for (const m of norm.matchAll(/"([^"\r\n]+)"/g)) {
+    const v = m[1].trim()
+    if (/bridge-standalone\.js$/i.test(v.replace(/\//g, '\\'))) out.push(v)
+  }
+  for (const line of norm.split(/\r?\n/)) {
+    if (!/bridge-standalone\.js/i.test(line)) continue
+    const m = /([A-Za-z]:[\\/][^\r\n"'`,}\]]*?bridge-standalone\.js)/i.exec(line)
+    if (m) out.push(m[1].trim())
+  }
+  return Array.from(new Set(out.map((p) => p.replace(/\//g, '\\'))))
+}
+
+/**
+ * 桥脚本路径在不在。
+ * Electron 的 fs 能 stat 进 app.asar；纯 Node（e2e / dev 脚本）不能 ——
+ * 所以 asar 内路径退一步看归档本体在不在，不让“读不到内部”被误判成“配置过期”。
+ */
+function bridgePathExists(p: string): boolean {
+  try { if (fs.statSync(p).isFile()) return true } catch { /* 可能在 asar 里 */ }
+  const m = /^(.*?\.asar)([\\/].+)$/i.exec(p)
+  if (!m) return false
+  try { return fs.statSync(m[1]).isFile() } catch { return false }
+}
+
+/** 把配置文件里**属于 fangcun 条目**的那几行抠出来（JSON / YAML / TOML 都按缩进截） */
+function fangcunBlocks(text: string): string {
+  const lines = stripCommentLines(text).replace(/\\\\/g, '\\').split(/\r?\n/)
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if (!/fangcun/i.test(lines[i])) continue
+    const startIndent = (lines[i].match(/^\s*/) || [''])[0].length
+    if (/\{.*\}/.test(lines[i]) || /\[.*\]/.test(lines[i])) { out.push(lines[i]); continue }
+    const buf = [lines[i]]
+    for (let j = i + 1; j < lines.length; j++) {
+      const raw = lines[j]
+      if (!raw.trim()) continue
+      const ind = (raw.match(/^\s*/) || [''])[0].length
+      if (ind <= startIndent) break
+      buf.push(raw)
+    }
+    out.push(buf.join('\n'))
+  }
+  return out.join('\n')
+}
+
+function configEntryState(cfgPath: string): { linked: boolean; where: string; outdated: boolean } {
+  const hit = fangcunConfigHit(cfgPath)
+  if (!hit.linked) return { linked: false, where: '', outdated: false }
+  let text = ''
+  try {
+    text = fs.readFileSync(cfgPath, 'utf-8')
+  } catch {
+    // 读不出来时保留“有条目”的事实，但不许把它判成“当前”（说不清就标过期）
+    return { linked: true, where: hit.where, outdated: true }
+  }
+  // “指向当前安装”的判据是**配置里的桥脚本路径真实存在**（而不是必须等于当前进程的路径）：
+  //   开发态（electron.exe + 仓库 dist）与安装态（方寸.exe + app.asar）都能判对方配的是有效入口；
+  //   只有方寸搬家 / 卸载重装后旧路径不存在了，才标“配置过期”。
+  // 另外入口 A 必须带 ELECTRON_RUN_AS_NODE=1（少了它方寸会按 GUI 启动）；入口 C 用 node 启动则不需要。
+  const clean = fangcunBlocks(text) || stripCommentLines(text)
+  const hasBridgeFile = configuredBridgePaths(clean).some(bridgePathExists)
+  const hasRunAsNode = /electron_run_as_node/i.test(clean)
+  const usesNode = /\bnode(?:\.exe)?\b/i.test(clean)
+  const current = hasBridgeFile && (hasRunAsNode || usesNode)
+  return { linked: true, where: hit.where, outdated: !current }
 }
 
 // ── 入口解析（本机安装路径，动态） ─────────────────────────────────────
@@ -198,7 +303,7 @@ export function listMcpEntries(): McpEntry[] {
 export function detectMcpTargets(): McpTarget[] {
   const out: McpTarget[] = []
 
-  // ① DSH：profiles 下的 cordis.patch.yml（本机 desktop 档）
+  // ① DSH：profiles 下的 cordis.patch.yml（手工 MCP 桥）+ 方寸专属插件 dsh-fangcun
   {
     const profilesDir = path.join(dshHome(), 'profiles')
     let patch: string | undefined
@@ -214,13 +319,16 @@ export function detectMcpTargets(): McpTarget[] {
       patch = prefer.map(p => found.find(f => path.basename(path.dirname(f)) === p)).find(Boolean)
         || found[0]
     }
+    const plugin = probeDshFangcunPlugin()
+    const installed = dshInstalled() || !!patch
     out.push({
       id: 'dsh',
       name: 'DSH (DeepSeek Harness)',
-      detected: !!patch,
-      evidence: patch || profilesDir,
+      detected: installed,
+      evidence: patch || (plugin.found ? plugin.profileDir : profilesDir),
       configPath: patch,
-      howTo: '把配置段原样追加到 cordis.patch.yml 顶层数组末尾 —— 它是 insert: 形式（裸行在 DSH 里是“按 id 覆盖”，id 不存在会被直接跳过、不给任何提示，2026-10-03 实测），存完立即生效、无需重启。技能卡复制到 ~/.dsh/skills/<名>/SKILL.md（目录不存在先建）。',
+      configPathKnown: installed,
+      howTo: 'DSH 的方寸专属插件 dsh-fangcun 自带接入（直连命名管道，不需要在 cordis.patch.yml 里写 MCP）；没装插件时才用配置段：把配置段原样追加到 cordis.patch.yml 顶层数组末尾 —— 它是 insert: 形式（裸行在 DSH 里是“按 id 覆盖”，id 不存在会被直接跳过、不给任何提示，2026-10-03 实测），存完立即生效、无需重启。技能卡复制到 ~/.dsh/skills/<名>/SKILL.md（目录不存在先建）。',
     })
   }
 
@@ -250,6 +358,7 @@ export function detectMcpTargets(): McpTarget[] {
       detected: isDir(dir),
       evidence: isFile(cfg) ? cfg : dir,
       configPath: isFile(cfg) ? cfg : undefined,
+      configPathKnown: isDir(dir),
       howTo: '把 fangcun 这条并进 ~/.cursor/mcp.json 的 mcpServers（文件没有就按配置段整份新建），重启 Cursor 生效。',
     })
   }
@@ -263,6 +372,7 @@ export function detectMcpTargets(): McpTarget[] {
       detected: isFile(cfg) || isDir(home('.codex')),
       evidence: isFile(cfg) ? cfg : home('.codex'),
       configPath: isFile(cfg) ? cfg : undefined,
+      configPathKnown: isDir(home('.codex')),
       howTo: '把配置段追加到 ~/.codex/config.toml 末尾（节名必须是 mcp_servers 下划线写法），codex mcp list 验证。',
     })
   }
@@ -279,6 +389,7 @@ export function detectMcpTargets(): McpTarget[] {
       detected: isDir(dir) && cliRuns('opencode --version'),
       evidence: cfg || dir,
       configPath: cfg,
+      configPathKnown: isDir(dir),
       howTo: '把配置段并进 opencode.json 的 mcp 对象（fangcun: {type:"local", command:[...]}），重启 OpenCode。',
     })
   }
@@ -293,6 +404,7 @@ export function detectMcpTargets(): McpTarget[] {
       detected: isFile(cfg) || isDir(hHome),
       evidence: isFile(cfg) ? cfg : hHome,
       configPath: isFile(cfg) ? cfg : undefined,
+      configPathKnown: isFile(cfg) || isDir(hHome),
       howTo: `把配置段并进 ${cfg} 的 mcp_servers，会话里 /reload-mcp 即连（技能卡另见上方“装到别的 agent”）。`,
     })
   }
@@ -307,6 +419,7 @@ export function detectMcpTargets(): McpTarget[] {
       detected: wb.detected,
       evidence: wb.evidence,
       // configPath 刻意留 undefined：方寸不猜它的配置位置，界面因此不显示“📂 打开配置文件”
+      linkedDetail: 'WorkBuddy 是打包应用，MCP 配置文件位置方寸无法确认（不猜）—— 无法自动确认；点“🤖 让它自装”由它自己找到配置并写入',
       howTo: 'WorkBuddy 是打包过的应用，MCP 配置文件位置方寸无法确认（不猜、不代写）。点“🤖 让它自装”把指令贴给 WorkBuddy —— 由它自己找到配置文件并写入，装完自己验证再向你汇报。',
     })
   }
@@ -317,13 +430,36 @@ export function detectMcpTargets(): McpTarget[] {
   //    只能人到“技能·扩展 → 连接器 → 添加”粘贴 JSON 保存 —— howTo 直接写这条生效路径。
   {
     const qw = probeQwenWork()
+    const cfg = findQwenworkMcpConfig()
     out.push({
       id: 'qwenwork',
       name: '千问办公',
       detected: qw.detected,
-      evidence: qw.evidence,
-      // configPath 刻意留 undefined（连接器配置由千问办公自己管）
-      howTo: '千问办公的自定义 MCP 在“技能·扩展 → 连接器 → 添加”里粘贴 JSON 保存（方寸不猜配置落点、不代写）。当前版本禁止自动写入 stdio MCP：点“📋 复制配置段”把 JSON 粘过去，或点“🤖 让它自装”生成指令贴给千问办公（它会把同一段 JSON 交给你粘贴）。保存后重启千问办公、新开会话生效。',
+      evidence: cfg || qw.evidence,
+      configPath: cfg,
+      configPathKnown: !!cfg,
+      // 只读探测它的连接器配置；写入仍由用户/千问办公自己做（方寸不代写）
+      linkedDetail: cfg ? undefined : '没找到千问办公的连接器配置文件（查过 ~/.qwenworkcn/v*/…/identities/*/connectors/configs/*/mcp.json）—— 无法自动确认；可在千问办公“技能·扩展 → 连接器”里确认',
+      howTo: cfg
+        ? `千问办公的自定义 MCP 存在 ${cfg}（方寸只读检测，不代写）。要改或加：技能·扩展 → 连接器 → 添加 → 粘贴 JSON → 保存，重启千问办公、新开会话生效。`
+        : '千问办公的自定义 MCP 在“技能·扩展 → 连接器 → 添加”里粘贴 JSON 保存（方寸只读检测，找不到配置文件时以它界面为准；不代写）。当前版本禁止自动写入 stdio MCP：点“📋 复制配置段”把 JSON 粘过去，或点“🤖 让它自装”生成指令贴给千问办公（它会把同一段 JSON 交给你粘贴）。保存后重启千问办公、新开会话生效。',
+    })
+  }
+
+  // ⑨ 商汤小浣熊（@raccoon/office-desktop）：用户 MCP 落点是 app.asar 源码里的固定位置
+  //    `<box-agent home>/config/mcp.json`（mcpServers 对象）—— 落点可知，但不代写。
+  //    2026-12-25：用户装了商汤小浣熊，要求与其它渠道并排接入。
+  {
+    const rc = probeRaccoon()
+    const cfg = path.join(boxAgentHome(), 'config', 'mcp.json')
+    out.push({
+      id: 'raccoon',
+      name: '商汤小浣熊',
+      detected: rc.detected,
+      evidence: isFile(cfg) ? cfg : rc.evidence,
+      configPath: isFile(cfg) ? cfg : undefined,
+      configPathKnown: isDir(boxAgentHome()),
+      howTo: `把配置段并进 ${cfg} 的 mcpServers（文件没有就按配置段整份新建），保存后重启小浣熊或新开会话生效；技能卡复制到 ${path.join(boxAgentHome(), 'skills', 'fangcun-bridge', 'SKILL.md')}（也可点“🤖 让它自装”由它自己完成）。`,
     })
   }
 
@@ -331,12 +467,63 @@ export function detectMcpTargets(): McpTarget[] {
   // “已检测到”只说明这台机器装了这个软件；“已接入”才说明方寸那条真的落地了。
   // 落点不可知（configPath 为 undefined）就留 undefined —— 不猜、也不假装知道。
   for (const t of out) {
-    if (!t.configPath) continue
-    const hit = fangcunConfigHit(t.configPath)
-    t.linked = hit.linked
-    t.linkedDetail = hit.linked
-      ? `${t.configPath} 里已有 fangcun 条目（${hit.where}）`
-      : `${t.configPath} 里还没有 fangcun 条目 —— 用“📋 复制配置段”贴进去（注释里出现 fangcun 不算）`
+    if (t.state) continue
+    if (t.configPath) {
+      const st = configEntryState(t.configPath)
+      t.linked = st.linked
+      t.kind = 'mcp'
+      if (!st.linked) {
+        t.state = 'not-linked'
+        t.outdated = false
+        t.linkedDetail = `${t.configPath} 里还没有 fangcun 条目 —— 用“📋 复制配置段”贴进去（注释里出现 fangcun 不算）`
+      } else if (st.outdated) {
+        t.state = 'outdated'
+        t.outdated = true
+        t.linkedDetail = `${t.configPath} 里有 fangcun 条目（${st.where}），但它没指向当前这版方寸的入口 —— 复制新配置段覆盖旧条目（或让它自装）`
+      } else {
+        t.state = 'linked'
+        t.outdated = false
+        t.linkedDetail = `${t.configPath} 里已有 fangcun 条目（${st.where}），且指向当前安装的方寸`
+      }
+    } else if (t.configPathKnown) {
+      t.linked = false
+      t.kind = t.kind || 'mcp'
+      t.state = 'not-linked'
+      t.outdated = false
+      t.linkedDetail = `${t.name} 已检测到，但还没找到 fangcun 配置 —— 用“📋 复制配置段”接入`
+    } else {
+      t.linked = undefined
+      t.kind = t.kind || 'unknown'
+      t.state = 'unknown'
+      t.linkedDetail = t.linkedDetail
+        || `方寸读不到 ${t.name} 的配置落点 —— 无法自动确认，请点“🤖 让它自装”或到它的界面里确认`
+    }
+  }
+
+  // DSH 的真身接入是专属插件（直连命名管道），不是 cordis.patch.yml 里的 mcp-fangcun。
+  // 插件进了 bundles 就必须报“已接入”；只装了没进 bundles 要说清“装了但没启用”。
+  {
+    const dshT = out.find((t) => t.id === 'dsh')
+    const plugin = probeDshFangcunPlugin()
+    if (dshT && plugin.found) {
+      if (plugin.bundled) {
+        dshT.linked = true
+        dshT.state = 'linked'
+        dshT.kind = 'plugin'
+        dshT.outdated = false
+        dshT.configPathKnown = true
+        dshT.linkedDetail = `${plugin.name} ${plugin.version || '(版本未知)'} 已进 DSH bundles（profile=${plugin.profile}）；它自带命名管道接入，不需要在 cordis.patch.yml 写 MCP`
+      } else if (dshT.linked !== true) {
+        dshT.linked = false
+        dshT.state = 'not-linked'
+        dshT.kind = 'plugin'
+        dshT.outdated = false
+        dshT.linkedDetail = `${plugin.name} ${plugin.version || '(版本未知)'} 已经装了，但没进 DSH bundles —— 装了不会加载；把它加进 profiles/${plugin.profile}/package.json 的 dsh.profile.bundles`
+      }
+    } else if (dshT && dshT.linked !== true && dshT.state === 'not-linked') {
+      dshT.kind = 'plugin'
+      dshT.linkedDetail = `${dshT.linkedDetail || ''}${dshT.linkedDetail ? '；' : ''}DSH 插件 dsh-fangcun 也没装 —— 到“插件”页看怎么装`
+    }
   }
 
   return out
@@ -447,6 +634,13 @@ export function buildMcpSnippet(targetId: string, entryId: McpEntryId):
           mcpServers: { fangcun: env ? { command: cmd, args, env } : { command: cmd, args } },
         }, null, 2),
       }
+    case 'raccoon':
+      return {
+        ok: true, message: '',
+        snippet: JSON.stringify({
+          mcpServers: { fangcun: env ? { command: cmd, args, env } : { command: cmd, args } },
+        }, null, 2),
+      }
     case 'qwenwork': {
       // 千问办公没有方寸可写的配置文件：自定义 MCP 只能在“技能·扩展 → 连接器 → 添加”里
       // 由人粘贴 JSON 保存。2026-12-23 实机：让 agent 走内置连接器管理 add 会被安全策略
@@ -525,6 +719,40 @@ export function buildSelfInstallPrompt(targetId: string, entryId: McpEntryId):
     }
   }
 
+  // ── 商汤小浣熊专用（2026-12-25）──────────────────────────────────────────
+  // 落点已从 app.asar 源码核实：配置 = ~/.box-agent/config/mcp.json（mcpServers），
+  // 技能 = ~/.box-agent/skills/<名>/SKILL.md。直接把两个绝对落点写出来，省掉对方猜目录。
+  if (targetId === 'raccoon') {
+    const homeDir = boxAgentHome()
+    const cfg = path.join(homeDir, 'config', 'mcp.json')
+    const skillDest = path.join(homeDir, 'skills', 'fangcun-bridge', 'SKILL.md')
+    return {
+      ok: true, message: '',
+      prompt: [
+        '你是商汤小浣熊（办公小浣熊 / box-agent）。请自行完成“方寸（fangcun）任务看板”的接入 —— 照下面做：',
+        '',
+        '1）安装技能卡（复制这一个文件，不要改写）：',
+        skill
+          ? `   源文件：${skill}`
+          : '   源文件：本机未找到随包技能卡，请从方寸仓库 skills/fangcun-bridge/SKILL.md 取',
+        `   目标：${skillDest}`,
+        '   只装 fangcun-bridge。复制后用读文件工具读回，确认与源文件字节一致。',
+        '',
+        '2）配置 MCP：',
+        `   目标文件：${cfg}（JSON，顶层是 mcpServers 对象）`,
+        '   文件或目录不存在时：先看小浣熊是否已启动过；仍没有就创建目录并新建 {"mcpServers": {}}。',
+        '   把下面 JSON 里的 mcpServers.fangcun 条目并进目标文件的 mcpServers（已有别的服务不要删）：',
+        ...sn.snippet.split('\n').map(l => '   ' + l),
+        '   ⚠ command / args / env 一个字都不要改；env.ELECTRON_RUN_AS_NODE=1 不能省：',
+        '     少了它方寸会以 GUI 模式启动，本机会拉起 GPU 进程并连崩（客户端看到的是“服务瞬间消失”）。',
+        '   保存后重启小浣熊（或新开会话）让 MCP 生效。',
+        '',
+        '3）自检：列出你加载到的技能与方寸 MCP 工具（如 list_tasks / search_tasks），',
+        '   真调一次只读的 list_tasks 验证；然后向用户汇报：技能装到哪了、配置写到哪了、怎么验证的。',
+      ].join('\n'),
+    }
+  }
+
   const cfg = t.configPath
     || '未检测到现成的配置文件 —— 按你自己的文档定位（方寸不猜、不替你写）'
   // 落点不可知的目标（WorkBuddy）：配置段只是"通用形状"，必须明确让它按自家格式改写。
@@ -541,7 +769,8 @@ export function buildSelfInstallPrompt(targetId: string, entryId: McpEntryId):
     skill
       ? `   源文件：${skill}`
       : '   源文件：本机未找到随包技能卡，请从方寸仓库 skills/fangcun-bridge/ 取 SKILL.md',
-    '   复制到你自己的技能目录（按你自己的规则放，装完确认重启后能加载）。',
+    '   复制到你自己的技能目录；已知落点：DSH ~/.dsh/skills/<名>/SKILL.md、Hermes %LOCALAPPDATA%/hermes/skills/<名>/SKILL.md、商汤小浣熊 ~/.box-agent/skills/<名>/SKILL.md；',
+    '   其他客户端按你自己的规则放，装完确认重启后能加载。',
     '',
     '2）配置 MCP 服务（配置段已按你家格式生成，可直接使用）：',
     `   目标配置文件：${cfg}`,

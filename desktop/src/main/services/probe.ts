@@ -155,6 +155,131 @@ export function qwenworkHome(): string {
   return process.env.FC_QWENWORK_HOME || path.join(os.homedir(), '.qwenworkcn')
 }
 
+/**
+ * 商汤小浣熊（@raccoon/office-desktop）的 box-agent 数据/配置根 —— 默认 `~/.box-agent`。
+ *
+ * 落点来自本机安装包 `app.asar` 源码，不是猜的：
+ *   · `build/electron/main/agent/boxAgentConfig.js:892` → MCP 配置在 `<root>/config/mcp.json`
+ *   · `build/electron/main/agent/boxAgentManager.js:10056` → 技能目录在 `<root>/skills`
+ *
+ * `FC_BOXAGENT_HOME` 是**测试专用**的重定向（与 FC_DSH_HOME / FC_QWENWORK_HOME 同一套约定）：
+ * e2e 要真跑“装到小浣熊”这条写路径，不重定向就会写进用户真实的 ~/.box-agent/skills。
+ */
+export function boxAgentHome(): string {
+  return process.env.FC_BOXAGENT_HOME || path.join(os.homedir(), '.box-agent')
+}
+
+function readJsonFile(p: string): any {
+  try { return JSON.parse(fs.readFileSync(p, 'utf-8')) } catch { return null }
+}
+
+/** DSH 本体在不在（profile 根或安装目录至少有一个）—— 不只是“cordis.patch.yml 在不在” */
+export function dshInstalled(): boolean {
+  if (isDir(path.join(dshHome(), 'profiles'))) return true
+  const localAppData = String(process.env.LOCALAPPDATA || '').trim()
+  return !!localAppData && isDir(path.join(localAppData, 'Programs', 'DeepSeek Harness'))
+}
+
+export interface DshFangcunPluginProbe {
+  found: boolean
+  profile: string
+  profileDir: string
+  name: string
+  version: string
+  /** 进了 dsh.profile.bundles = 宿主会加载；只装进 node_modules 不算启用 */
+  bundled: boolean
+  spec: string
+}
+
+/**
+ * 某个 DSH profile 里有没有方寸插件（dsh-fangcun），以及它是否进了 bundles。
+ *
+ * 2026-12-26：DSH 的真实接入形态是专属插件直连命名管道，**不是**在 cordis.patch.yml
+ * 里写 mcp-fangcun。此前只读 cordis.patch.yml 那一行，于是本机明明装了 dsh-fangcun
+ * （profiles/desktop/package.json：dependencies + dsh.profile.bundles 都有），
+ * 插件页却显示“方寸未接入”。这里只读 package.json 与 node_modules 的版本，零写入。
+ */
+export function probeDshFangcunPlugin(): DshFangcunPluginProbe {
+  const profilesDir = path.join(dshHome(), 'profiles')
+  const prefer = ['desktop', 'web', 'headless']
+  let profiles: string[] = []
+  try {
+    profiles = fs.readdirSync(profilesDir).filter((n) => isDir(path.join(profilesDir, n)))
+  } catch { profiles = [] }
+  const ordered = [
+    ...prefer.filter((p) => profiles.includes(p)),
+    ...profiles.filter((p) => !prefer.includes(p)).sort(),
+  ]
+  for (const profile of ordered) {
+    const profileDir = path.join(profilesDir, profile)
+    const pkg = readJsonFile(path.join(profileDir, 'package.json')) || {}
+    const deps: Record<string, string> = pkg && pkg.dependencies && typeof pkg.dependencies === 'object'
+      ? pkg.dependencies : {}
+    const bundles: string[] = Array.isArray(pkg?.dsh?.profile?.bundles)
+      ? pkg.dsh.profile.bundles.map((x: unknown) => String(x)) : []
+    const names = Array.from(new Set([...Object.keys(deps), ...bundles])).filter((n) => /fangcun/i.test(n))
+    for (const name of names) {
+      const modPkg = readJsonFile(path.join(profileDir, 'node_modules', name, 'package.json')) || {}
+      return {
+        found: true,
+        profile,
+        profileDir,
+        name,
+        version: String(modPkg.version || ''),
+        bundled: bundles.includes(name),
+        spec: String(deps[name] || ''),
+      }
+    }
+  }
+  return { found: false, profile: '', profileDir: '', name: '', version: '', bundled: false, spec: '' }
+}
+
+/**
+ * 千问办公（QwenWorkCN）的连接器配置落点。
+ *
+ * 2026-12-26 实机只读核实：`~/.qwenworkcn/v2/1/identities/<id>/connectors/configs/<hash>/mcp.json`
+ * （顶层 mcpServers；`builtin/mcp.json` 不算）。它此前被当成“落点不可知”，于是用户已经在
+ * 千问办公里加了 fangcun，方寸还说“部分接入/未接入”。这里只读找配置；找不到就返回 undefined
+ * （由调用方说“无法自动确认”，不编）。
+ */
+export function findQwenworkMcpConfig(): string | undefined {
+  const root = qwenworkHome()
+  let versionDirs: string[] = []
+  try {
+    versionDirs = fs.readdirSync(root)
+      .filter((n) => /^v\d+$/.test(n) && isDir(path.join(root, n)))
+      .sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)))
+  } catch { return undefined }
+  const cands: string[] = []
+  for (const v of versionDirs) {
+    const vdir = path.join(root, v)
+    const parents = [vdir]
+    try {
+      for (const child of fs.readdirSync(vdir)) {
+        if (isDir(path.join(vdir, child))) parents.push(path.join(vdir, child))
+      }
+    } catch { /* 读不到就只看 vdir */ }
+    for (const parent of parents) {
+      const idRoot = path.join(parent, 'identities')
+      if (!isDir(idRoot)) continue
+      let identities: string[] = []
+      try { identities = fs.readdirSync(idRoot).filter((n) => isDir(path.join(idRoot, n))) } catch { identities = [] }
+      for (const ident of identities) {
+        const cfgRoot = path.join(idRoot, ident, 'connectors', 'configs')
+        if (!isDir(cfgRoot)) continue
+        let configs: string[] = []
+        try { configs = fs.readdirSync(cfgRoot) } catch { configs = [] }
+        for (const c of configs) {
+          const p = path.join(cfgRoot, c, 'mcp.json')
+          if (isFile(p)) cands.push(p)
+        }
+      }
+    }
+  }
+  // 有 fangcun 条目的那份优先（一个 identity 可能不止一份配置）
+  return cands.find((p) => fangcunConfigHit(p).linked) || cands[0]
+}
+
 export interface ExternalAppProbe {
   detected: boolean
   /** 检测依据（命中的可执行文件，或查过哪些环境根）—— 界面上显示，便于核对 */
@@ -217,4 +342,11 @@ export function probeQwenWork(): ExternalAppProbe {
   const homeDir = qwenworkHome()
   if (isDir(homeDir)) return { detected: true, evidence: homeDir, dir: homeDir }
   return probeExternalApp(['QwenWorkCN'], ['QwenWorkCN.exe', 'Launcher.exe'])
+}
+
+/** 商汤小浣熊：数据根在就先算检测到；否则按安装根找本体（不写死任何用户路径） */
+export function probeRaccoon(): ExternalAppProbe {
+  const homeDir = boxAgentHome()
+  if (isDir(homeDir)) return { detected: true, evidence: homeDir, dir: homeDir }
+  return probeExternalApp(['@raccoonoffice-desktop'], ['商汤小浣熊.exe'])
 }

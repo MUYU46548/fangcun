@@ -56,7 +56,7 @@ const logRaw = () => { try { return fs.readFileSync(gate.writeLogPath(), 'utf-8'
 console.log('== ① 默认档位 = 读写（写放行、破坏性关）==')
 {
   check('★★ 默认档位是 write（不是 read —— 别把存量 agent 一夜锁死）', gate.getWriteMode() === 'write', gate.getWriteMode())
-  const c = call('create_task', { title: '写口闸测试卡', body: '不该出现在审计里的正文' })
+  const c = call('create_task', { title: '写口闸测试卡', body: '不该出现在审计里的正文', waiting_on: '无' })
   check('★★ 读写档：create_task 放行', c.isError === false && c.json && c.json.ok === true, c.text)
   const d = call('delete_task', { id: c.json.id })
   check('★★ 读写档：delete_task 被拒（破坏性默认关）', d.isError === true && /破坏性/.test(d.json?.error || d.text), d.text)
@@ -69,7 +69,7 @@ console.log('== ② 只读档：写一律拒，读照常 ==')
 {
   const set = gate.setWriteMode('read', 'test')
   check('★ 改档成功且回读一致', set.ok === true && set.mode === 'read' && set.previous === 'write', JSON.stringify(set))
-  const c = call('create_task', { title: '只读档不该落卡' })
+  const c = call('create_task', { title: '只读档不该落卡', waiting_on: '无' })
   check('★★ 只读档：create_task 被拒', c.isError === true && /只读/.test(c.json?.error || c.text), c.text)
   const u = call('update_task', { id: 'x', fields: { title: 'y' } })
   check('★★ 只读档：update_task 也被拒', u.isError === true && /只读/.test(u.json?.error || u.text), u.text)
@@ -82,7 +82,7 @@ console.log('== ② 只读档：写一律拒，读照常 ==')
 console.log('== ③ 读写+破坏性档：删卡放行 ==')
 {
   gate.setWriteMode('destructive', 'test')
-  const c = call('create_task', { title: '待删除卡' })
+  const c = call('create_task', { title: '待删除卡', waiting_on: '无' })
   const d = call('delete_task', { id: c.json.id })
   check('★★ 破坏性档：delete_task 放行', d.isError === false && d.json && d.json.ok === true, d.text)
   gate.setWriteMode('write', 'test')
@@ -92,9 +92,9 @@ console.log('== ④ 写侧留痕（含被拒、含客户端名、不抄正文）
 {
   // 清一份干净的留痕：换 dataDir 不现实，直接把文件截断
   try { fs.writeFileSync(gate.writeLogPath(), '', 'utf-8') } catch { /* ignore */ }
-  call('create_task', { title: '留痕卡', body: '不该出现在审计里的正文', project: 'fangcun-base' }, 'Hermes')
+  call('create_task', { title: '留痕卡', body: '不该出现在审计里的正文', project: 'fangcun-base', waiting_on: '无' }, 'Hermes')
   gate.setWriteMode('read', 'test')
-  call('create_task', { title: '被拒的卡' }, 'Cursor')
+  call('create_task', { title: '被拒的卡', waiting_on: '无' }, 'Cursor')
   const raw = logRaw()
   check('★★ 留痕文件落在数据根 task-data 下', gate.writeLogPath().replace(/\\/g, '/').endsWith('data/.mcp-writes.jsonl'))
   check('★★ 成功写下的一条有客户端名', /"client":"Hermes"/.test(raw), raw.slice(0, 300))

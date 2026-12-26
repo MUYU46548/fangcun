@@ -19,6 +19,7 @@ import { startIdleReminder, stopIdleReminder } from './main/services/idleReminde
 import { syncSelfRepoOnBoot } from './main/services/selfSync'
 import { autoCheckSkills } from './main/services/skillInstaller'
 import { installLogAutoClose } from './main/services/logAutoClose'
+import { runBlockerReworkCleanup } from './main/services/blockerWait'
 import { planWindowBoot, planSecondInstance } from './shared/windowBoot'
 import * as appLog from './main/services/appLog'
 
@@ -472,6 +473,11 @@ whenReadyIfLocked(() => {
   }
 
   boot('MCP 服务', () => startMCPServer())
+  // 2026-12-25（筹划 sh-20261223-20lqur）：旧旗 + 所有卡旧 `阻塞` 字段一次性清掉，不备份；只跑一次。
+  boot('阻塞旧数据清理', () => {
+    const r = runBlockerReworkCleanup()
+    if (!r.ok) appLog.warn('blockers', '旧数据清理失败（下次启动再试）', { error: r.error })
+  })
   boot('静默备份调度', () => startScheduler())
   boot('通知扫描器', () => startScanner())
   boot('挂机提醒', () => startIdleReminder())

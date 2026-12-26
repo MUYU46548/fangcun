@@ -38,6 +38,8 @@ process.env.FC_DSH_HOME = DSH_HOME
 process.env.LOCALAPPDATA = LOCAL
 // 2026-12-23：千问办公技能目标也关进沙盒（不碰用户真实 ~/.qwenworkcn）
 process.env.FC_QWENWORK_HOME = path.join(TEST_ROOT, 'qwenwork')
+// 2026-12-25：商汤小浣熊（box-agent）技能目标也关进沙盒（不碰用户真实 ~/.box-agent）
+process.env.FC_BOXAGENT_HOME = path.join(TEST_ROOT, 'boxagent')
 
 const DIST = path.resolve(__dirname, '../../desktop/dist/main')
 const REPO = path.resolve(__dirname, '../..')
@@ -142,6 +144,30 @@ async function main() {
   check('★ 装完之后千问办公的“技能副本已装”为真', qw && qw.skillLinked === true, JSON.stringify(qw && qw.skillLinked))
 }
 
+// 商汤小浣熊（2026-12-25）：目标清单 + 可直装 + 沙盒技能目录（FC_BOXAGENT_HOME 测试专用）
+{
+  const fakeRc = process.env.FC_BOXAGENT_HOME
+  fs.mkdirSync(fakeRc, { recursive: true })
+  let rc = agents.detectAgentTargets(hermesSkillsDir).find(t => t.id === 'raccoon')
+  check('★ 目标清单里有商汤小浣熊，且是可直装目标', !!rc && rc.mode === 'installable', JSON.stringify(rc && { id: rc.id, mode: rc.mode }))
+  check('★ 商汤小浣熊被检测到（FC_BOXAGENT_HOME 沙盒）', rc && rc.detected === true, rc && rc.evidence)
+  check('★ 商汤小浣熊技能落点 = <box-agent home>/skills',
+    rc && path.resolve(rc.skillsDir) === path.resolve(path.join(fakeRc, 'skills')), rc && rc.skillsDir)
+  const irc = skillsMod.installSkillsTo('raccoon')
+  check('★ 装到商汤小浣熊：fangcun-bridge 落进技能目录，Hermes 专属技能不装',
+    irc.errors.length === 0 && irc.installed.indexOf('fangcun-bridge') >= 0
+      && irc.installed.indexOf('skill-management-policy') < 0, JSON.stringify(irc))
+  const rcSkill = path.join(fakeRc, 'skills', 'fangcun-bridge', 'SKILL.md')
+  check('  商汤小浣熊侧副本存在且与真源一致',
+    fs.existsSync(rcSkill)
+      && fs.readFileSync(rcSkill, 'utf-8') === fs.readFileSync(path.join(REPO, 'skills', 'fangcun-bridge', 'SKILL.md'), 'utf-8'),
+    rcSkill)
+  const irc2 = skillsMod.installSkillsTo('raccoon')
+  check('  再装一次：跳过（幂等）', irc2.installed.length === 0 && irc2.skipped.indexOf('fangcun-bridge') >= 0, JSON.stringify(irc2))
+  rc = agents.detectAgentTargets(hermesSkillsDir).find(t => t.id === 'raccoon')
+  check('★ 装完之后商汤小浣熊的“技能副本已装”为真', rc && rc.skillLinked === true, JSON.stringify(rc && rc.skillLinked))
+}
+
 // ── 场景 B：装上技能副本 → skillLinked 变真 ──────────────────────────
   const inst = skillsMod.installSkillsTo('dsh')
   check('★ 装到 DSH：该分发的技能落到 DSH 技能目录（Hermes 专属技能不装进去）',
@@ -160,12 +186,27 @@ async function main() {
   const dshNow = agents.detectAgentTargets(hermesSkillsDir).find(t => t.id === 'dsh')
   check('★ 装完之后 DSH 的“技能副本已装”变真（徽章会显示 已接入）',
     dshNow && dshNow.skillLinked === true, JSON.stringify(dshNow && dshNow.skillLinked))
+  check('★ 装完之后 DSH 的技能副本是“最新”（skillOutdated=false）',
+    dshNow && dshNow.skillOutdated === false, JSON.stringify(dshNow && dshNow.skillOutdated))
 
   // 幂等
   const inst2 = skillsMod.installSkillsTo('dsh')
   check('  再装一次：全部跳过（幂等）',
     inst2.installed.length === 0 && inst2.skipped.length >= 1 && inst2.skipped.indexOf('fangcun-bridge') >= 0,
     JSON.stringify(inst2))
+
+  // ── 2026-12-26：技能副本被改脏 → skillOutdated=true（接入页标“技能：有更新”）──
+  fs.writeFileSync(dshSkill, '---\nname: fangcun-bridge\n---\n旧版内容\n', 'utf-8')
+  const dshDirty = agents.detectAgentTargets(hermesSkillsDir).find(t => t.id === 'dsh')
+  check('★ 技能副本内容与真源不一致 → skillOutdated=true 且 linkDetail 写明有更新',
+    dshDirty && dshDirty.skillLinked === true && dshDirty.skillOutdated === true
+      && /有更新/.test(String(dshDirty.linkDetail)),
+    JSON.stringify(dshDirty && { linked: dshDirty.skillLinked, outdated: dshDirty.skillOutdated, detail: dshDirty.linkDetail }))
+  const instDirty = skillsMod.installSkillsTo('dsh')
+  check('★ 对“有更新”的副本再装一次 → 真覆盖回真源',
+    instDirty.installed.indexOf('fangcun-bridge') >= 0
+      && fs.readFileSync(dshSkill, 'utf-8') === fs.readFileSync(path.join(REPO, 'skills', 'fangcun-bridge', 'SKILL.md'), 'utf-8'),
+    JSON.stringify(instDirty))
 
   // 未知目标 → 显式报错，不静默当 Hermes
   const bad = skillsMod.installSkillsTo('nope')

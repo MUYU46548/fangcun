@@ -177,9 +177,9 @@ check('★★ update_task 直接改 status 也被拒（防绕道）', c.isError 
 check('★★ update_task 被拒后状态不动', statusOf('memo-missing') === '待办', statusOf('memo-missing'))
 
 // ④ create_task 绕道：直接建在「待审批」
-const d = call('create_task', { title: '绕道建备忘', status: '待审批', type: 'plan-memo', body: '## 现状\\n- 无\\n' })
+const d = call('create_task', { title: '绕道建备忘', status: '待审批', type: 'plan-memo', body: '## 现状\\n- 无\\n', waiting_on: '无' })
 check('★★ 直接建「待审批」的 plan-memo 也被拒', d.isError === true && d.body.code === 'plan-interrogation-required', JSON.stringify(d.body))
-const e = call('create_task', { title: '合规建备忘', status: '待审批', type: 'plan-memo', body: memoBody() })
+const e = call('create_task', { title: '合规建备忘', status: '待审批', type: 'plan-memo', body: memoBody(), waiting_on: '无' })
 check('★★ 带六答直接建「待审批」的 plan-memo → 放行', e.isError === false && e.body.ok === true, JSON.stringify(e.body))
 
 // ⑤ 普通卡进待审批不拦（闸不能变成"所有卡都要答六问"）

@@ -107,6 +107,34 @@
           </div>
         </div>
 
+        <!-- 2026-12-25（筹划 sh-20261223-20lqur）：按项目分桶，含“无项目”桶。
+             挂空项目的筹划派单照走全局闸，用量记在这里，花费照样能看到。 -->
+        <div class="usage-buckets" data-usage-buckets>
+          <div class="ubk-head">
+            <b>按项目分桶</b>
+            <em>含“无项目”桶：挂空项目的派单用量记在这里</em>
+          </div>
+          <div v-if="usageBucketLoading" class="ubk-note">正在读用量分桶…</div>
+          <div v-else-if="usageBucketError" class="ubk-error" data-usage-buckets-error>读不到用量分桶：{{ usageBucketError }}（不是“没有用量”）</div>
+          <div v-else-if="!usageBucketRows.length" class="ubk-note">还没有用量记录。</div>
+          <div v-else class="ubk-grid">
+            <div class="ubk-row ubk-row-head">
+              <span class="ubk-name">项目 / 桶</span>
+              <span class="ubk-num">调用</span>
+              <span class="ubk-num">输入</span>
+              <span class="ubk-num">输出</span>
+              <span class="ubk-num">合计</span>
+            </div>
+            <div class="ubk-row" v-for="row in usageBucketRows" :key="row.project" :data-usage-bucket="row.project">
+              <span class="ubk-name">{{ row.name || row.project }}</span>
+              <span class="ubk-num">{{ row.calls }}</span>
+              <span class="ubk-num">{{ fmtTok(row.prompt_tokens) }}</span>
+              <span class="ubk-num">{{ fmtTok(row.completion_tokens) }}</span>
+              <span class="ubk-num"><b>{{ fmtTok(row.total_tokens) }}</b></span>
+            </div>
+          </div>
+        </div>
+
         <!-- Token 预算（2026-11-21 · 暮雨：“用户如果自设 token 预算可以图像化体现就更好了”）
              只做可视化：方寸读不到订阅的 5h/周/月配额，不拿它冒充“额度”。
              预算存 prefs（fc_usage_budget_tokens），未设时**不画 0% 环**——那会把“没设”说成“没超”。 -->
@@ -376,6 +404,34 @@ const tab = ref<'overview' | 'ledger' | 'diff'>('overview')
 /** 2026-12-19（B 档）：首屏三处状态分开 —— 正在读 / 读不到 / 真的没有调用，不许闪成“没有”。 */
 const costLoaded = ref(false)
 const retryBusy = ref(false)
+const usageBucketRows = ref<any[]>([])
+const usageBucketError = ref('')
+const usageBucketLoading = ref(true)
+
+async function loadUsageBuckets(): Promise<void> {
+  usageBucketLoading.value = true
+  usageBucketError.value = ''
+  try {
+    const api: any = (window as any).tegula
+    if (typeof api?.usageBuckets !== 'function') {
+      usageBucketError.value = '这个版本没有按项目分桶的通道（需要完全退出再打开，让后台一起更新）'
+      usageBucketRows.value = []
+      return
+    }
+    const r: any = await api.usageBuckets()
+    if (!r || r.ok === false) {
+      usageBucketError.value = String(r?.error || '未知原因')
+      usageBucketRows.value = []
+      return
+    }
+    usageBucketRows.value = Array.isArray(r.rows) ? r.rows : []
+  } catch (e: any) {
+    usageBucketError.value = String(e?.message || e)
+    usageBucketRows.value = []
+  } finally {
+    usageBucketLoading.value = false
+  }
+}
 
 // 用量概览：本月大数 + 每日柱 + 按当前速度外推。
 // 只画本机实测；方寸拿不到订阅的 5h/周/月限额，**不编额度**。
@@ -672,6 +728,7 @@ async function retryCost(): Promise<void> {
 onMounted(async () => {
   // 先报“正在读”，两次读取都回来再决定显示哪一态（不再先闪“没有调用”）
   const initPromise = Promise.resolve(ctl.initCost())
+  void loadUsageBuckets()
   // 真身优先（localStorage 可能因为换 origin 被清空）
   try {
     const p: any = await (window as any).tegula?.prefsGet?.()

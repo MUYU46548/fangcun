@@ -126,6 +126,7 @@ const SETTINGS_INDEX: SettingHit[] = [
   { tab: 'general', anchor: 'set-theme', label: '外观主题', kw: '主题 皮肤 颜色 外观 亮色 黛粉' },
   { tab: 'general', anchor: 'set-appearance', label: '外观形态（扁平 / 阴影）', kw: '外观 扁平 阴影 投影 卡' },
   { tab: 'general', anchor: 'set-memory', label: '记忆（开关 / 预算 / 待审批提醒）', kw: '记忆 预算 注入 简报 提醒 待审批 core' },
+  { tab: 'general', anchor: 'set-shape-log', label: '日志（筹划派单自动生成 / 关闭）', kw: '日志 筹划 派单 自动 接力 徽章 验收' },
   { tab: 'data', anchor: 'set-data-dir', label: '数据目录（修改 / 打开）', kw: '数据 目录 路径 迁移 打开 修改' },
   { tab: 'data', anchor: 'set-log-retain', label: '日志清理保留天数', kw: '日志 清理 保留 归档 超期 天数' },
   { tab: 'data', anchor: 'set-board-archive', label: '看板归档', kw: '看板 归档 保留 自动 天数' },

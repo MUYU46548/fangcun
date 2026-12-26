@@ -135,6 +135,29 @@ async function onAutoStartChange(e: Event): Promise<void> {
 const autoCheckUpdate = ref(true)
 const autoCheckMsg = ref('')
 
+// 2026-12-25（问卷 `1225-筹划日志与验收联动` S1 A）：筹划派单自动生成日志 —— 默认开，可关。
+const shapeDispatchLog = ref(true)
+const shapeLogMsg = ref('')
+
+async function loadShapeLogPrefs(): Promise<void> {
+  try {
+    const p: any = await (window as any).tegula.prefsGet()
+    shapeDispatchLog.value = p?.shapeDispatchLog !== false
+  } catch { /* 读不到按默认开；不吓用户 */ }
+}
+
+async function saveShapeLogPrefs(): Promise<void> {
+  shapeLogMsg.value = '保存中…'
+  try {
+    const r: any = await (window as any).tegula.prefsSetMany({ shapeDispatchLog: shapeDispatchLog.value })
+    shapeLogMsg.value = r?.ok === false
+      ? ('没存进去：' + (r?.error || '未知原因'))
+      : (shapeDispatchLog.value ? '已开启：筹划派单成功后会自动记一条日志（标题行带“筹划”徽章）。' : '已关闭：筹划派单不再自动记日志；已有日志保留。')
+  } catch (e: any) {
+    shapeLogMsg.value = '没存进去：' + ((e && e.message) || e)
+  }
+}
+
 async function loadAutoCheck(): Promise<void> {
   try {
     const p: any = await (window as any).tegula.prefsGet()
@@ -160,7 +183,7 @@ async function saveAutoCheck(e: Event): Promise<void> {
   }
 }
 
-onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoCheck() })
+onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoCheck(); void loadShapeLogPrefs() })
 </script>
 
 <template>
@@ -367,5 +390,19 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
             <div class="hint">开启后 agent 传 <code>includeRevoked=true</code> 才能查到；关闭时它会收到“用户没允许”的说明，不会把这些记忆说成不存在。</div>
             <div class="hint">「开工常读」是在记忆页勾了「开工时常读」的那几条；这里不用逐条挑。</div>
             <div class="hint" v-if="memoryMsg">{{ memoryMsg }}</div>
+          </div>
+          <!-- 2026-12-25（问卷 S1 A）：筹划派单自动生成日志，默认开，可关 -->
+          <div class="sect" id="set-shape-log" v-show="active">
+            <h4>日志</h4>
+            <label class="chk" title="筹划派单成功后由方寸自动新建一条关联日志；标题行显示“筹划”徽章（不改标题文字），同一筹划多次派单会自动接力（⛓ 续自）。">
+              <input type="checkbox" v-model="shapeDispatchLog" @change="saveShapeLogPrefs" />
+              筹划派单自动生成日志（默认开；可关）
+            </label>
+            <div class="hint">
+              开：每次在筹划页派单（开始对话 / 开工 / 继续派 DSH 开工）成功，方寸自动记一条日志并标“筹划”；
+              同一筹划的多次派单按接力链串起来，上一轮的“下一步”会带进下一轮任务书。<b>关掉只是不再自动生成，已有日志不动</b>。
+              日志点“完成”不会自动验收筹划 —— 验收仍只在筹划页点“验收这份筹划”。
+            </div>
+            <div class="hint" v-if="shapeLogMsg">{{ shapeLogMsg }}</div>
           </div>
 </template>

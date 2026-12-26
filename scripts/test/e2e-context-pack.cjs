@@ -483,7 +483,8 @@ console.log('\n---- 7b. 阻塞段：先解挡它的 + 项目级在等谁 ----')
   check('★★ 规则写清：先做挡它的那张、不因此出问卷',
     bt.includes('先做挡它的那张') && bt.includes('不要因此出问卷'))
   check('★ 写明派单仍由用户点（AI 不能自己开会话）', bt.includes('不能自己开新会话'))
-  check('★ 写明用户侧静默（不报「AI 正在解 N 个」）', bt.includes('AI 正在解 N 个'))
+  check('★ 写明用户侧只保留阻塞数量角标、不报“AI 正在解 N 个”',
+    bt.includes('AI 正在解 N 个') && bt.includes('阻塞数量角标'))
 
   const cont = cp.buildContextPack('blk', { mode: 'continuation', taskIds: ['t-blocked'] })
   const ct = String(cont.text || '')
@@ -497,93 +498,20 @@ console.log('\n---- 7b. 阻塞段：先解挡它的 + 项目级在等谁 ----')
   check('★ 卡没被挡 ≠ 项目没在等：项目级仍要写', ft.includes('本项目在等「齐全项目」'))
 }
 
-// ── 7c. 方案 D：从卡正文抽依赖（2026-12-08 · 卡 阻塞方案-d…9cfccfa9）──────
-//
-// 用户原话：「写卡几乎永远是 AI 写，人根本不知道要往里面填什么，看了就想关掉。」
-// 实测：上千张卡里 `阻塞:` 只有 2 张非空，而依赖**早就写在正文里**。
-// 所以这一节钉四件（都是"会造假"的地方）：
-//   ① 正文写着「等裁决后再动手」的卡，任务书阻塞段能读到它；
-//   ② 抽取项**必须带出处**（第 N 行第 M 句）—— 无出处 = 0；
-//   ③ 已写 `阻塞:` 的卡**不再**被抽（权威字段优先，不许两套说法并存）；
-//   ④ 反例：正文没有依赖语义的卡，不许出现在抽取段里（误报 = 红）。
-console.log('\n---- 7c. 方案 D：从正文抽依赖（推断，带出处，不写回）----')
+// ── 7c. 推断层已删除（2026-12-25 · 筹划 sh-20261223-20lqur）──────────────
+// 用户签收：删掉“正文写着在等（AI 推断、点一下写回）”一层；不再从正文扫关键词。
+console.log('\n---- 7c. 推断层已删除：不再从正文扫依赖 ----')
 {
-  const mkCard = (id, title, status, bodyLines, blockers = []) => [
-    '---', `id: ${id}`, `标题: ${title}`, '项目: [blk]', `状态: ${status}`,
-    '优先级: 中', '创建: 1791000000', '更新: 1791000000', '来源: human',
-    '指派: hermes', '验收: 暮雨', `阻塞: [${(Array.isArray(blockers) ? blockers : []).join(', ')}]`,
-    '---', ...bodyLines, '',
-  ].join('\n')
-
-  // ① 正文写着依赖语气 → 该被抽到
-  fs.writeFileSync(path.join(DATA, 'task-data', 't-inf.md'), mkCard('t-inf', '国名排法对照', '待办', [
-    '## 方案',
-    '',
-    '- 先把三种排法都画出来。',
-    '- 放入问卷 `sitian-观感` 里，等裁决后再动手。',
-    '',
-  ]), 'utf-8')
-  // ② 已写 `阻塞:` 的卡：正文里**也**有依赖语气，但权威字段优先，不该被抽
-  fs.writeFileSync(path.join(DATA, 'task-data', 't-inf-authoritative.md'), mkCard('t-inf-authoritative', '已有权威字段的卡', '待办', [
-    '## 方案',
-    '',
-    '- 依赖 `three@0.128.0` 才能跑。',
-    '',
-  ], ['t-dep']), 'utf-8')
-  // ③ 反例：正文没有任何依赖语义 —— 不许出现
-  fs.writeFileSync(path.join(DATA, 'task-data', 't-noinf.md'), mkCard('t-noinf', '纯技术活', '待办', [
-    '## 方案',
-    '',
-    '- 把 core.py 的解析入口改成流式。',
-    '- 加三条单测。',
-    '',
-  ]), 'utf-8')
-
   const blk2 = cp.buildContextPack('blk')
   const bt2 = String(blk2.text || '')
-
-  check('★★ 正文写着「等裁决后再动手」的卡，任务书阻塞段能读到它',
-    bt2.includes('国名排法对照') || bt2.includes('等裁决后再动手'), bt2.slice(bt2.indexOf('正文里写着'), bt2.indexOf('正文里写着') + 200))
-  check('★★ 抽取项必须标「推断」（不是当事实用）', bt2.includes('推断'))
-  check('★★ 抽取项必须带出处：第 N 行第 M 句',
-    /推断 · 来自正文第 \d+ 行第 \d+ 句/.test(bt2), bt2.slice(bt2.indexOf('推断'), bt2.indexOf('推断') + 160))
-  check('★★ 抽取项带命中词（可复核"为什么这条被判成依赖"）', /命中词：/.test(bt2))
-  check('★★ 明说不写回卡片（AI 不许改用户数据）',
-    bt2.includes('不写回') || bt2.includes('不写回卡片'), bt2.slice(bt2.indexOf('正文里写着'), bt2.indexOf('正文里写着') + 400))
-
-  // ③ 权威字段优先：那张卡已写 `阻塞: [t-dep]`，不该再被抽成"推断"
-  check('★★ 已有 `阻塞:` 的卡**不再**被抽（权威字段优先，不许两套说法并存）',
-    !/已有权威字段的卡[\s\S]{0,80}推断 · 来自正文/.test(bt2),
-    bt2.slice(bt2.indexOf('已有权威字段的卡'), bt2.indexOf('已有权威字段的卡') + 160))
-
-  // ④ 反例：纯技术活不许出现在抽取段
-  const infBlock = bt2.slice(bt2.indexOf('- 正文里写着依赖的'), bt2.indexOf('- 先解哪个'))
-  check('★★ 反例：正文没有依赖语义的卡，不许出现在抽取段里（误报 = 红）',
-    infBlock.indexOf('纯技术活') < 0, infBlock.slice(0, 200))
-
-  // 无出处 = 0：抽取器直接测（不经过渲染），拿不到行号的条目一律不许产出
-  {
-    // ⚠ shared 编译到 `dist/shared/`（不是 `dist/main/shared/`）—— 与 e2e-roadmap-focus 同一路径
-    const bb = require(path.join(REPO, 'desktop', 'dist', 'shared', 'blockerBrief.js'))
-    const got = bb.extractDependencies('t-x', '标题', '- 依赖：先等 A 落地。\n- 普通一句。')
-    check('★★ 无出处的阻塞项 = 0（每条抽取都带 line/sentence）',
-      Array.isArray(got) && got.length >= 1 && got.every((d) => Number(d.line) > 0 && Number(d.sentence) > 0),
-      JSON.stringify(got))
-    const none = bb.extractDependencies('t-y', '标题', '- 把解析入口改成流式。\n- 加三条单测。')
-    check('★★ 反例：没有依赖语气 → 一条都不抽（宁可漏，不可滥）',
-      Array.isArray(none) && none.length === 0, JSON.stringify(none))
-    check('★★ frontmatter 里的 `阻塞:` 字段不会被当成正文抽',
-      bb.extractDependencies('t-z', '标题', '- 依赖 three 才能跑。').length === 1)
-
-    // 2026-12-08 实测踩到：第一版会把**否定句**也抽出来 —— 三张卡的正文说的正好相反。
-    // 这是"误报"最恶性的一种：AI 会拿"不依赖 X"去排"被 X 挡着"的顺序。
-    check('★★ 否定语境不许抽：不依赖 / 零依赖 / 不再依赖',
-      bb.extractDependencies('t-n', '标题', [
-        '- 有 KEY → 方寸自己调（用于**不**依赖 DSH 的场景）',
-        '盘点结论（零 AI 依赖 / 0.5.22 已发布）',
-        '- 参考图不再依赖 DSH 附件缓存。',
-      ].join('\n')).length === 0, JSON.stringify(bb.extractDependencies('t-n', '标题', '不依赖 DSH 的场景')))
-  }
+  check('★★ 任务书阻塞段不再出现“正文写着依赖 / 推断”',
+    !bt2.includes('正文里写着依赖') && !bt2.includes('正文写着依赖')
+      && !bt2.includes('推断 · 来自正文') && !bt2.includes('正文里写着在等'))
+  const bb = require(path.join(REPO, 'desktop', 'dist', 'shared', 'blockerBrief.js'))
+  check('★★ 抽取器已删除（blockerBrief 不再导出 extractDependencies）',
+    typeof bb.extractDependencies === 'undefined')
+  check('★ 阻塞段仍保留“被挡的卡 / 先解哪个 / 项目级”',
+    bt2.includes('被挡的卡') && bt2.includes('先解哪个') && bt2.includes('项目级'))
 }
 
 console.log('\n---- 8. 登记表：新鲜度写在标题上、别打双标签 ----')

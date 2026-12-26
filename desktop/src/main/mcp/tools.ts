@@ -6,6 +6,7 @@ import * as tasks from '../data/tasks'
 import * as services from '../services'
 // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：项目级「在等谁」的写口 + target 三类归类（同一份纯逻辑）
 import { addFlag } from '../services/blockFlags'
+import * as blockerWait from '../services/blockerWait'
 import { classifyBlockerTarget } from '../../shared/blockerBrief'
 import * as logs from '../services/logs'
 // 2026-12-09（想法功能重做）：把想法接进 agent 的施工链路。
@@ -278,7 +279,8 @@ export const MCP_TOOLS: MCPTool[] = [
     description: 'Create a new task. 干完活要写的是任务卡 —— 不是执行日志（日志对 agent 只读，2026-11-19 起写口已移除）。'
       + '日志「下一步」里的真欠账也用它落成卡，再在日志该条末尾标 `处置：@序号 已转卡 <卡id>`。'
       + '定向规划的产物用 `type: plan-memo` + tags ["规划","定向","规划备忘"] + status 待审批：'
-      + '它会进「作战计划 → 规划备忘」，不进任务列表，也不是任务。',
+      + '它会进“作战计划 → 规划备忘”，不进任务列表，也不是任务。'
+      + '⚠ 新建卡必须回答 `waiting_on`（在等谁）：写“无”表示不等任何东西；有就写等某张任务卡（卡 id 或 任务:<id>）或 项目:<id或名> / 外部:<说明> / 人:<名字>，多条用“；”隔开。不写会被拒收。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -290,8 +292,12 @@ export const MCP_TOOLS: MCPTool[] = [
         body: { type: 'string', description: 'Task body/content' },
         clarify: { type: 'string', description: '澄清问卷卷名：声明了就必须答完并批准，卡才能进「待办」（2026-11-09 硬锁）' },
         type: { type: 'string', description: '卡类型。定向规划的产物用 `plan-memo`：它不是任务，会进「作战计划 → 规划备忘」，不进任务列表。' },
+        waiting_on: {
+          type: 'string',
+          description: '在等谁（新建卡必答）：写“无”表示不等任何东西；有就写等某张任务卡（卡 id 或 任务:<id>）或 项目:<id或名> / 外部:<说明> / 人:<名字>，多条用“；”隔开。写任务卡会落卡的 `阻塞` 字段，写项目/外部/人会落 flags.yaml 的 waiting 旗并带出处。不写（或写空）会被拒收。',
+        },
       },
-      required: ['title'],
+      required: ['title', 'waiting_on'],
     },
   },
   {
@@ -1580,7 +1586,7 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
         }
       }
       try {
-        const task = tasks.createTask({
+        const r = blockerWait.createTaskWithWaiting({
           title: args.title,
           status: args.status,
           project: args.project,
@@ -1590,8 +1596,23 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
           clarify: args.clarify,
           type: args.type,
           attachments: Array.isArray(args.attachments) ? args.attachments.map((x: any) => String(x)) : undefined,
+          waitingOn: args.waiting_on,
         })
-        return { content: [{ type: 'text', text: JSON.stringify({ ok: true, id: task.id }) }] }
+        if (!r.ok) {
+          return { content: [{ type: 'text', text: JSON.stringify({
+            ok: false,
+            code: r.code || 'waiting-required',
+            error: r.error || '新建卡必须回答“在等谁”',
+            ...(r.task ? { id: r.task.id } : {}),
+          }) }], isError: true }
+        }
+        return { content: [{ type: 'text', text: JSON.stringify({
+          ok: true,
+          id: r.task.id,
+          waiting_on: String(r.task.fm?.waiting_on || ''),
+          blockers: Array.isArray(r.task.fm?.blockers) ? r.task.fm.blockers : [],
+          flags: (r.flags || []).length,
+        }) }] }
       } catch (e: any) {
         // 进队列闸会在这里抛（声明了澄清卷但没过）—— 原样回，别让 agent 以为是内部错误
         return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: String(e?.message || e) }) }], isError: true }
@@ -3391,7 +3412,7 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
         const rows = members.slice(0, Number(args.limit) > 0 ? Number(args.limit) : 50).map((l: any) => ({
           id: l.id, title: l.title, status: logs.logStatusText(l), project: l.project,
           created: l.created, completed: l.completed || '', taskId: l.taskId || '', running: !!l.running,
-          continuesFrom: l.continueFrom || '', isHead: !l.continueFrom, isTail: false,
+          continuesFrom: l.continueFrom || '', fromShape: l.fromShape || '', isHead: !l.continueFrom, isTail: false,
         }))
         if (rows.length) rows[rows.length - 1].isTail = true
         return { content: [{ type: 'text', text: JSON.stringify(rows, null, 2) }] }
@@ -3403,7 +3424,7 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
       const rows = logs.listLogs(filter).slice(0, limit).map((l: any) => ({
         id: l.id, title: l.title, status: logs.logStatusText(l), project: l.project,
         created: l.created, completed: l.completed || '', taskId: l.taskId || '', running: !!l.running,
-        continuesFrom: l.continueFrom || '',
+        continuesFrom: l.continueFrom || '', fromShape: l.fromShape || '',
         // 主日志 + 附属（2026-10-30 第 4 条）：agent 也要能看见"这一轮还有哪几条并行通道"
         attached: Array.isArray(l.attached) ? l.attached : [],
       }))
@@ -3445,7 +3466,7 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
         created: entry.created, completed: entry.completed || '', running: !!entry.running,
         taskId: entry.taskId || '', agentName: entry.agentName || '',
         content: entry.content, nextSteps: entry.nextSteps || '',
-        continuesFrom: entry.continueFrom || '',
+        continuesFrom: entry.continueFrom || '', fromShape: entry.fromShape || '',
         attachments: atts,
         // 给 agent 的一句人话（它能读到这条提示，就不会再说"只有文本"）
         attachmentsHint: atts.length

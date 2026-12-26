@@ -260,11 +260,11 @@ console.log('\n== ⑥b input_gate list 模式：给 fangcun_context 的旧答摘
 
 console.log('\n== ⑥c create_task 用前检索强制闸：标题是已定案旧题 → 拒建 ==')
 {
-  const hit = tools.handleMCPToolCall('create_task', { title: OLD_ASK, project: 'fangcun-base' })
+  const hit = tools.handleMCPToolCall('create_task', { title: OLD_ASK, project: 'fangcun-base', waiting_on: '无' })
   const body = JSON.parse(String(hit && hit.content && hit.content[0] ? hit.content[0].text : '{}'))
   check('★★ 用已答旧题当卡标题 → isError + old-answer-hit', hit.isError === true && body.code === 'old-answer-hit', JSON.stringify({ code: body.code, error: body.error }))
   check('★★ 拒绝回执带回旧答与来源（bank:Q-0001）', body.gate && body.gate.source === 'bank:Q-0001' && body.gate.answer === OLD_ANSWER, JSON.stringify(body.gate))
-  const okRes = tools.handleMCPToolCall('create_task', { title: '加一个仪表盘导出按钮', project: 'fangcun-base' })
+  const okRes = tools.handleMCPToolCall('create_task', { title: '加一个仪表盘导出按钮', project: 'fangcun-base', waiting_on: '无' })
   const okBody = JSON.parse(String(okRes && okRes.content && okRes.content[0] ? okRes.content[0].text : '{}'))
   check('★ 普通新卡照常建（不误伤）', !okRes.isError && okBody.ok === true && !!okBody.id, JSON.stringify(okBody))
 }

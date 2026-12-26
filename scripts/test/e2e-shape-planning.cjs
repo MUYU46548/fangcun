@@ -40,6 +40,7 @@ try {
   const shape = require(path.join(DIST, 'data', 'shapePlanning.js'))
   const cp = require(path.join(DIST, 'services', 'contextPack.js'))
   const cfg = require(path.join(DIST, 'services', 'dispatchConfig.js'))
+  const logsService = require(path.join(DIST, 'services', 'logs.js'))
 
   const empty = shape.listShapeRecords()
   check('没有筹划目录 → 空列表，不是“读不到”', empty.ok === true && empty.records.length === 0, JSON.stringify(empty))
@@ -128,10 +129,24 @@ try {
   const badLink = shape.linkShapeProject(id, '../etc')
   check('项目 id 不合法直接拒（不做路径拼接）', badLink.ok === false)
 
+  // 2026-12-25（筹划 sh-20261223-20lqur）：挂到项目可改可清空；挂空走 DSH 默认工作区。
+  const cleared = shape.linkShapeProject(id, '')
+  check('★★ 挂到项目可清空：project 为空、回到 signed',
+    cleared.ok === true && cleared.record && cleared.record.project === '' && cleared.record.status === 'signed',
+    JSON.stringify(cleared).slice(0, 180))
+  const clearedPrompt = shape.shapeWorkPrompt(id)
+  check('★★ 挂空后仍可生成开工提示词，并写明用 DSH 默认工作区',
+    clearedPrompt.ok === true && /未挂项目（使用 DSH 默认工作区）/.test(clearedPrompt.text || ''),
+    String(clearedPrompt.text || '').slice(0, 220))
+  const relinked = shape.linkShapeProject(id, 'newproj')
+  check('★★ 重新挂回项目：signed → project',
+    relinked.ok === true && relinked.record && relinked.record.project === 'newproj' && relinked.record.status === 'project',
+    JSON.stringify(relinked).slice(0, 160))
+
   // 兜底开工：复制开工提示词（2026-12-23）—— 说明全文 + 项目 + 技术规范，任意 AI 可开工
   const noProjShape = shape.createShapeRecord({ idea: '还没挂项目的筹划' })
   const earlyPrompt = shape.shapeWorkPrompt(noProjShape.record.id)
-  check('★ 没挂项目不能生成开工提示词（不凭空开工）', earlyPrompt.ok === false, JSON.stringify(earlyPrompt))
+  check('★ 没出稿不能生成开工提示词（不凭空开工）', earlyPrompt.ok === false, JSON.stringify(earlyPrompt))
   const wp = shape.shapeWorkPrompt(id)
   check('★★ 挂项目后可生成开工提示词：内嵌说明全文 + 验收标准 + 边界 + 项目',
     wp.ok === true && /【按筹划开工】/.test(wp.text || '')
@@ -148,6 +163,53 @@ try {
   check('列表反映最新状态（dispatched / 有文档）',
     list2.records[0].status === 'dispatched' && list2.records[0].hasDoc === true && list2.records[0].hasSheet === true,
     JSON.stringify(list2.records[0]))
+
+  // ── 2026-12-25（问卷 1225-筹划日志与验收联动）：筹划验收 + 自动日志 + 接力链 ──
+  {
+    const beforeAccept = shape.readShapeRecord(id).record
+    const logA = logsService.createLog('谈筹划：一屏看施工进度的小工具', 'newproj', '由筹划页派给 DSH 开始对话。', undefined, {
+      fromShape: id, agentName: 'DSH', nextSteps: '第一轮下一步：把说明问完',
+    })
+    check('★ 自动日志：createLog 接受 fromShape 并落盘（返回 id）',
+      logA.ok === true && !!logA.data?.id, JSON.stringify(logA).slice(0, 180))
+    const logB = logsService.createLog('开工接力：一屏看施工进度的小工具', 'newproj', '由筹划页派给 DSH 开工。', undefined, {
+      fromShape: id, continueFrom: logA.data.id, agentName: 'DSH', nextSteps: '',
+    })
+    const gotA = logsService.getLog(logA.data.id)
+    const gotB = logsService.getLog(logB.data.id)
+    check('★ 自动日志：from_shape 读回不丢，承接日志的 continueFrom 指向上一轮（接力链）',
+      gotA && gotA.fromShape === id && gotB && gotB.fromShape === id && gotB.continueFrom === logA.data.id,
+      JSON.stringify({ a: gotA && gotA.fromShape, b: gotB && gotB.fromShape, cf: gotB && gotB.continueFrom }))
+    const rawLog = fs.readFileSync(path.join(TMP, 'docs', '执行日志', logA.data.id + '.md'), 'utf8')
+    check('★ 自动日志：frontmatter 真落 from_shape（不是只在内存里）',
+      /from_shape:\s*/.test(rawLog) && rawLog.indexOf(id) >= 0, rawLog.slice(0, 120))
+    check('★ 自动日志：logsForShape 按创建先后返回全部关联日志（含 对话 + 开工）',
+      logsService.logsForShape(id).map((l) => l.id).join(',') === [logA.data.id, logB.data.id].join(','),
+      JSON.stringify(logsService.logsForShape(id).map((l) => l.id)))
+    logsService.updateLog(logA.data.id, { nextSteps: '改过' })
+    check('  自动日志：改下一步不会把 from_shape 写丢（parse→render 白名单没漏）',
+      logsService.getLog(logA.data.id)?.fromShape === id)
+    const notShape = logsService.logsForShape('sh-not-there')
+    check('  logsForShape 不串到别的筹划', notShape.length === 0, JSON.stringify(notShape))
+
+    const earlyAccept = shape.acceptShapeRecord('sh-not-there')
+    check('反例：没有的筹划不能验收', earlyAccept.ok === false)
+    const acc = shape.acceptShapeRecord(id)
+    check('★ 筹划验收：dispatched → accepted，带验收时间',
+      acc.ok === true && acc.record?.status === 'accepted' && !!acc.record?.acceptedAt,
+      JSON.stringify(acc).slice(0, 160))
+    const redispatchWhileAccepted = shape.markShapeDispatched(id)
+    check('★ 已验收不能再重派：先撤回验收', redispatchWhileAccepted.ok === false)
+    const reopened = shape.reopenShapeAcceptance(id)
+    check('★ 撤回验收：accepted → dispatched，清掉验收时间（留后悔药）',
+      reopened.ok === true && reopened.record?.status === 'dispatched' && !reopened.record?.acceptedAt,
+      JSON.stringify(reopened).slice(0, 160))
+    const acceptAgain = shape.acceptShapeRecord(id)
+    const reopenAgain = shape.reopenShapeAcceptance(id)
+    check('  重复验收幂等 + 再撤回回到 dispatched，后续派单测试不受影响',
+      acceptAgain.ok === true && reopenAgain.ok === true && beforeAccept.status === 'dispatched',
+      JSON.stringify({ a: acceptAgain.ok, r: reopenAgain.ok }))
+  }
 
   const badId = shape.readShapeRecord('../../evil')
   check('坏 id 被拒（不读路径外的文件）', badId.ok === false)

@@ -1,12 +1,12 @@
 <!--
-  技能（2026-11-20 重排 · 暮雨：“技能页签该大改了，过时内容一堆……又丑又乱，需要美化”）
+  接入（原“技能”页；2026-12-26 1225 日志续作改名并收回 MCP 常驻通道）
 
-  ## 这一页现在只回答三件事
-    ① 方寸自带哪几个技能、各自什么状态（装没装 / 是不是旧版）；
-    ② 想装到哪去（本机检测到的 agent 可直装，其余给文件由它自己装）；
+  ## 这一页回答的事
+    ① 每个客户端装没装、技能副本在不在/新不新、常驻通道（MCP 或 DSH 插件）接没接入/配置有没有过期；
+    ② 方寸自带哪几个技能、怎么装到本机客户端；
     ③ 上次自动同步到底跑没跑、是不是已经过期。
-  「DSH 插件」与「接入 MCP」**已搬到独立的「插件」页**（views/PluginsView.vue）——
-  它们是常驻通道，不是提示词，混在这里会让两件事都读不清（也是这一页“又丑又乱”的主因）。
+  “DSH 插件”诊断在独立“插件”页（views/PluginsView.vue）—— 它是方寸自己的 DSH 专属项目；
+  给别的 AI 工具的 MCP 接入材料回本页，和技能放在同一个客户端行里看。
 
   ⚠ 四个注入项都不是数据，而是“本页没有的能力”：
     toast        —— 提示条是全站状态，不归这一页；
@@ -28,17 +28,18 @@
       <!-- ── 页头：一句话说清“这是什么”，动作分主次两行 ─────────────────── -->
       <header class="sk-head">
         <div class="sk-head-main">
-          <h3>技能</h3>
+          <h3>接入</h3>
           <p class="sk-head-sub">
-            技能本质只是<strong>给 AI 的一段提示</strong>，不是插件 —— 复制给 AI，它自己装，省得手抄出错。
-            要装的是<strong>常驻工具接入</strong>（DSH 插件 / MCP），请前往“插件”页。
+            让 AI 工具能长期用上方寸，两件事都在这一页：<strong>技能</strong>是给它的一段提示词，
+            <strong>常驻通道</strong>（DSH 插件 / MCP）让它在每次会话里都能查到、改到方寸。
+            客户端装没装、技能新不新、通道通没通，下面分开写清楚。
           </p>
         </div>
         <div class="sk-head-acts">
           <Button variant="primary" size="tool" @click="importSkillViaPicker('file')" title="选一个 .zip 或 .md 技能包导入">📥 导入技能…</Button>
           <Button variant="outline" size="tool" @click="importSkillViaPicker('folder')" title="选一个技能文件夹（内有 SKILL.md）导入">📁 导入文件夹…</Button>
           <Button variant="outline" size="tool" @click="installAllDetected()"
-        title="把随包分发的技能复制到本机检测到的 agent（DSH / Hermes / 千问办公）并逐个复核">⚡ 装到本机 agent</Button>
+        title="把随包分发的技能复制到本机检测到的 agent（DSH / Hermes / 千问办公 / 商汤小浣熊）并逐个复核">⚡ 装到本机 agent</Button>
           <Button variant="outline" size="tool" @click="openSkillsDir('resources')" title="打开随包分发的技能目录">📂 技能目录</Button>
           <Button variant="outline" size="tool" @click="loadSkills()">刷新</Button>
         </div>
@@ -53,6 +54,10 @@
         <div class="sk-sum-cell">
           <span class="sk-sum-k">清单版本</span>
           <span class="sk-sum-v">{{ skillsManifestVersion || '—' }}</span>
+        </div>
+        <div class="sk-sum-cell" :class="{ 'is-warn': clientChannelCount.linked < clientChannelCount.detected }">
+          <span class="sk-sum-k">通道已接入</span>
+          <span class="sk-sum-v">{{ clientChannelCount.linked }} / {{ clientChannelCount.detected }}</span>
         </div>
         <div v-for="t in targetSummary" :key="t.id" class="sk-sum-cell"
              :class="{ 'is-warn': t.present && t.ok < t.total, 'is-off': !t.present }">
@@ -107,17 +112,6 @@
         </div>
       </details>
 
-      <!-- 维护机制说清楚（2026-10-03 用户问“方寸自带 skill 后续如何保持更新和维护？”）
-           答案就在这段里 —— 但它是“读一次就够”的背景知识，默认收起，不占第一屏。 -->
-      <details class="sk-note">
-        <summary>技能是怎么随方寸一起更新的？</summary>
-        <div class="sk-note-body">
-        技能随方寸版本分发：<strong>升级方寸后启动会自动把新版同步到本机已检测到的 agent（DSH / Hermes / 千问办公 等）</strong>
-          （装着的版本和方寸自带的不一样就重装）；只能手动导入的 agent，用卡片上的“真源指纹”
-          对照你拖进去的那份是不是同一版。
-        </div>
-      </details>
-
       <div v-if="skillsError" class="skills-error">{{ skillsError }}</div>
       <div v-else-if="skillsLoading" class="plg-empty">读取中…</div>
       <div v-else-if="!skillsList.length" class="empty-state">
@@ -125,6 +119,83 @@
         <div class="empty-text">没找到技能清单 — 检查 skills/manifest.json 是否随包分发</div>
       </div>
       <template v-else>
+        <!-- ── ① 客户端接入状态（2026-12-26：MCP 从“插件”页收回；技能 + 常驻通道一起看）── -->
+        <section class="sk-sec">
+          <div class="sk-sec-h">
+            <h4>客户端接入状态</h4>
+            <span class="sk-sec-sub">
+              每行三件事分开看：<strong>客户端装没装</strong> · <strong>技能副本在不在、是不是最新</strong> ·
+              <strong>常驻通道（DSH 插件 / MCP）接没接入、配置有没有过期</strong>。
+              方寸只读探测；落点不可知就写“无法自动确认”，不猜、不替它造目录。
+            </span>
+          </div>
+          <div class="mcp-entry-pick" data-mcp-entry-pick>
+            <span class="mcp-entry-label">MCP 配置写法：</span>
+            <Button v-for="e in mcpEntries" :key="e.id"
+                    :variant="e.id === mcpEntry ? 'primary' : 'outline'" size="tool"
+                    :disabled="!e.available" @click="mcpEntry = e.id"
+                    :title="e.available ? e.usage : e.detail">
+              {{ e.label }}{{ e.available ? '' : '（不可用）' }}
+            </Button>
+            <span v-if="mcpEntryDetail" class="mcp-entry-note">{{ mcpEntryDetail }}</span>
+          </div>
+          <div class="skills-agents" data-client-status>
+            <div v-if="mcpInfoError" class="skills-error">{{ mcpInfoError }}</div>
+            <div v-if="agentsError" class="skills-error">{{ agentsError }}</div>
+            <div v-if="(agentsLoading || mcpLoading) && !clientRows.length" class="plg-empty">检测中…</div>
+            <div v-else-if="!clientRows.length && !mcpInfoError && !agentsError" class="plg-empty">本机没检测到任何已装客户端 —— 不是“还在检测”</div>
+            <div v-for="c in clientRows" :key="c.id" class="agent-row" :data-client-row="c.id">
+              <div class="agent-line1">
+                <span class="agent-name">{{ c.name }}</span>
+                <span class="agent-state">已检测到客户端</span>
+                <span class="agent-link" :class="'agent-link-' + c.skillClass"
+                      :title="c.skillTitle" data-client-skill>技能：{{ c.skillText }}</span>
+                <span class="agent-link" :class="'agent-link-' + c.channelClass"
+                      :title="c.channelTitle" data-client-channel>通道：{{ c.channelText }}</span>
+                <Button v-if="c.mode === 'installable' && (c.skillState === 'missing' || c.skillState === 'outdated')"
+                        variant="primary" size="tool" @click="installSkillFor(c.id)">
+                  {{ c.skillState === 'outdated' ? '⬆ 更新技能' : '⚡ 装技能' }}
+                </Button>
+                <Button v-if="c.channelAction === 'plugin'" variant="outline" size="tool"
+                        @click="goto && goto('plugins')" title="看 DSH 插件的版本、兼容与派单诊断">🔌 看插件诊断</Button>
+                <template v-else>
+                  <Button variant="primary" size="tool" @click="copyMcpSnippetFor(c.id)"
+                          title="生成按本机安装路径的配置段并复制">📋 复制配置段</Button>
+                  <Button variant="outline" size="tool" @click="copyMcpSelfInstallFor(c.id)"
+                          title="生成一段贴给它的自装指令，由它自己找到配置并验证">🤖 让它自装</Button>
+                  <Button v-if="c.configPath" variant="outline" size="tool"
+                          @click="openMcpConfigFor(c.id)" title="打开对方的配置文件">📂 打开配置文件</Button>
+                  <Button v-if="c.id === 'hermes' && c.configPath && c.channelState === 'not-linked'"
+                          variant="primary" size="tool" @click="linkHermesFor(c.id)"
+                          title="把 fangcun 那条写进 Hermes 的 mcp_servers（先备份，只加不删，写后自证）">⚡ 接入到 Hermes</Button>
+                </template>
+                <Button v-if="c.mode === 'manual'" variant="outline" size="tool"
+                        @click="openAgentTargetById(c.id)">▶ 打开 {{ c.name }}</Button>
+                <Button v-if="c.mode === 'manual' && skillsList.length" variant="outline" size="tool"
+                        @click="copyFirstSkillPrompt()" title="复制安装提示词（把技能装到它自己身上）">📋 安装提示词</Button>
+              </div>
+              <div class="agent-evidence" :title="c.evidence">{{ c.evidence }}</div>
+              <div class="agent-howto">{{ c.howTo }}</div>
+            </div>
+            <div v-if="undetectedClients.length" class="sk-agents-off" title="这些客户端本机没检测到；方寸不会给它们造目录">
+              本机未检测到：{{ undetectedClients.map(a => a.name).join('、') }}
+            </div>
+          </div>
+          <!-- 维护机制说清楚（2026-10-03 / 2026-12-26：技能与通道更新后怎么到客户端） -->
+          <details class="sk-note">
+            <summary>技能和常驻通道怎么更新、怎么长期维护？</summary>
+            <div class="sk-note-body">
+              <p><strong>技能：</strong>随方寸版本分发。升级方寸后启动会自动把新版同步到本机已检测到的可直装客户端（DSH / Hermes / 千问办公 / 商汤小浣熊）——
+                装着的副本和方寸自带的不一样就重装；上方有逐文件指纹与“现在同步”。有更新时客户端行会标“技能：有更新”，点“更新技能”即可；
+                只能手动导入的客户端，用技能卡上的“真源指纹”对照你拖进去的那份是不是同一版。</p>
+              <p><strong>常驻通道（MCP）：</strong>配置里存的是方寸安装路径（程序与桥脚本）。方寸升级但安装路径不变时，配置不用改；
+                如果方寸搬家 / 卸载重装导致旧路径失效，这里会标“通道：配置过期，要更新”—— 点“复制配置段”覆盖旧条目，或点“让它自装”由它自己改。
+                DSH 用专属插件 dsh-fangcun，升级在 DSH 侧；版本与兼容诊断在“插件”页。</p>
+              <p><strong>只读探测：</strong>方寸不猜客户端配置落点、不写别家配置（Hermes 的“接入到 Hermes”是唯一例外，会先备份再写）。</p>
+            </div>
+          </details>
+        </section>
+
         <!-- ── ① 方寸自带（随包分发，靠 manifest 登记）────────────────── -->
         <section class="sk-sec">
           <div class="sk-sec-h">
@@ -189,46 +260,6 @@
           </div>
         </section>
 
-        <!-- ── ③ 装到本机 agent（2026-11-21：不再围绕 Hermes 组织）────── -->
-        <section class="sk-sec">
-          <div class="sk-sec-h">
-            <h4>装到本机 agent</h4>
-        <span class="sk-sec-sub">只列本机实际检测到的；DSH / Hermes / 千问办公 可直装，其余只给文件 —— 别人的目录不猜、不写</span>
-          </div>
-          <!-- 三态而不是两态（2026-10-23）：原来只有“有数据 / 检测中…”两种，于是**通道不存在**时
-               会永远停在“检测中…”—— 那不是检测中，是根本读不到（界面说假话）。
-               现在：读失败 → 明说；还在读 → 检测中；读到了但为空 → 本机没检测到。 -->
-          <div class="skills-agents">
-            <div v-if="agentsError" class="skills-error">{{ agentsError }}</div>
-            <div v-else-if="agentsLoading && !agentTargets.length" class="plg-empty">检测中…</div>
-            <div v-else-if="!detectedAgents.length" class="plg-empty">本机没检测到可装的 agent —— 不是“还在检测”</div>
-            <div v-for="a in detectedAgents" :key="a.id" class="agent-row">
-              <div class="agent-line1">
-                <span class="agent-name">{{ a.name }}</span>
-                <span class="agent-mode" :class="a.mode === 'installable' ? 'can' : 'manual'">
-                  {{ a.mode === 'installable' ? '可直装' : '给文件手动导入' }}
-                </span>
-                <Button v-if="a.mode === 'installable'"
-                        variant="primary" size="tool" @click="installToTarget(a)">⚡ 装到 {{ a.name }}</Button>
-                <Button v-if="a.mode !== 'installable'" variant="outline" size="tool"
-                        @click="openAgentTarget(a)">▶ 打开 {{ a.name }}</Button>
-                <!-- 清单为空时**不渲染**这个按钮：传空串过去只会拿到一句“没有可显示的技能路径”，
-                     是“点了就报错”的那类死按钮（主进程侧也已单独兜底）。 -->
-                <Button v-if="a.mode !== 'installable' && skillsList.length"
-                  variant="outline" size="tool" @click="revealSkillPath(skillsList[0].absPath)">
-                  📂 显示一份 SKILL.md
-                </Button>
-                <span v-if="a.linkText" class="agent-link" :class="'agent-link-' + a.linkClass"
-                      :title="a.linkDetail">{{ a.linkText }}</span>
-              </div>
-              <div class="agent-evidence" :title="a.evidence">{{ a.evidence }}</div>
-              <div class="agent-howto">{{ a.howTo }}</div>
-            </div>
-            <div v-if="undetectedAgents.length" class="sk-agents-off" title="这些 agent 本机没装；方寸不会给它们造目录">
-              本机未检测到：{{ undetectedAgents.map(a => a.name).join('、') }}
-            </div>
-          </div>
-        </section>
       </template>
     </main>
 </template>
@@ -247,6 +278,8 @@ const props = defineProps<{
   copy: (text: unknown, okMsg: string) => Promise<boolean>
   pulse: () => void
   dragAlive: boolean
+  /** 跳到别的页签（例如去“插件”页看 DSH 插件诊断）；不传时按钮只是不显示 */
+  goto?: (view: string) => void
 }>()
 
 // ── 技能安装专区（2026-09-26 卡 038）────────────────────────────────────
@@ -349,7 +382,6 @@ const detectedAgents = computed(() => {
   const rows = (agentTargets.value || []).filter(a => a.detected)
   return rows.slice().sort((a, b) => rankAgent(a) - rankAgent(b))
 })
-const undetectedAgents = computed(() => (agentTargets.value || []).filter(a => !a.detected))
 function rankAgent(a: AgentTargetUi): number {
   if (a.id === 'dsh') return 0
   if (a.id === 'hermes') return 1
@@ -433,7 +465,7 @@ async function verifySkillsNow(): Promise<void> {
   try {
     await Promise.all([loadSkillSync(), loadSkills()])
     const rows = skillsLive.value.filter(t => t.present)
-    if (!rows.length) { props.toast('没有检测到可核验的 agent（DSH / Hermes / 千问办公 都不在本机）', 'info'); return }
+    if (!rows.length) { props.toast('没有检测到可核验的 agent（DSH / Hermes / 千问办公 / 商汤小浣熊 都不在本机）', 'info'); return }
     const total = rows.reduce((n, t) => n + t.checks.length, 0)
     const ok = rows.reduce((n, t) => n + t.checks.filter(c => c.match).length, 0)
     if (ok === total && total > 0) props.toast(`核验完成：${ok}/${total} 个技能副本与真源逐字节一致（两边 md5 已列在下方凭据里）`, 'success')
@@ -460,7 +492,7 @@ async function syncSkillsNow(): Promise<void> {
       const checks = t.reduce((a: number, x: any) => a + ((x.checks || []).length), 0)
       const okChecks = t.reduce((a: number, x: any) => a + ((x.checks || []).filter((c: any) => c.match).length), 0)
       const proof = checks ? `，复核 ${okChecks}/${checks} 个文件一致` : ''
-      if (bad) props.toast(`同步跑完了，但有 ${bad} 个目标没通过复核${proof}（技能页上方有逐文件凭据）`, 'error')
+      if (bad) props.toast(`同步跑完了，但有 ${bad} 个目标没通过复核${proof}（接入页上方有逐文件凭据）`, 'error')
       else props.toast(n ? `已同步 ${n} 个技能副本${proof}` : `已是最新，没有需要更新的${proof}`, 'success')
       await loadSkillSync()
       await loadSkills()
@@ -573,7 +605,7 @@ async function installAllDetected(): Promise<void> {
   const t: any = window.tegula
   if (typeof t.skillsInstallTo !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
   const rows = detectedAgents.value.filter(a => a.mode === 'installable')
-    if (!rows.length) { props.toast('本机没有可直装的 agent（DSH / Hermes / 千问办公 都没检测到）', 'info'); return }
+    if (!rows.length) { props.toast('本机没有可直装的 agent（DSH / Hermes / 千问办公 / 商汤小浣熊 都没检测到）', 'info'); return }
   let installed = 0
   const failed: string[] = []
   for (const a of rows) {
@@ -582,10 +614,10 @@ async function installAllDetected(): Promise<void> {
     else installed += (r.installed || []).length
   }
   props.toast(failed.length
-    ? `装到本机 agent：失败 ${failed.join('、')}（技能页上方有明细）`
+    ? `装到本机 agent：失败 ${failed.join('、')}（接入页上方有明细）`
     : `装到本机 agent：${installed ? `更新 ${installed} 个副本` : '已是最新'} —— 已重新读盘复核`,
     failed.length ? 'error' : 'success')
-  await Promise.all([loadSkills(), loadAgents(), loadSkillSync()])
+  await Promise.all([loadSkills(), loadAgents(), loadSkillSync(), loadMcpInfo()])
 }
 
 // ── 技能直接导入（2026-09-26 卡 005）──────────────────────────────────────
@@ -669,15 +701,19 @@ async function removeImportedSkill(im: { name: string; dir: string }): Promise<v
  *
  * 事实（本机查过）：本机只有 ~/.hermes/skills 与 ~/.config/opencode，没有 .claude/.codex/.cursor；
  * WorkBuddy 是打包过的 Electron 应用，技能目录不在 %APPDATA%\WorkBuddy（空的）——**我们不能猜、不能瞎写**。
- * 所以：能直装的是 Hermes / DSH / 千问办公；其余的给“显示 SKILL.md + 打开对方”，用户拖一下即可。
+ * 所以：能直装的是 Hermes / DSH / 千问办公 / 商汤小浣熊；其余的给“显示 SKILL.md + 打开对方”，用户拖一下即可。
  */
 interface AgentTargetUi {
   id: string; name: string; mode: 'installable' | 'manual'
   detected: boolean; evidence: string; skillsDir?: string; openPath?: string; howTo: string
   /** 卡 011：技能副本 / MCP 配置两个事实（undefined = 该目标落点不可知，不猜） */
   skillLinked?: boolean; mcpLinked?: boolean; linkDetail?: string
-  /** 由上面两个事实算出的徽章（在 loadAgents 里算好，模板直接读） */
-  linkText?: string; linkClass?: string
+  /** 2026-12-26：技能是否落后 / 通道是否过期 / 通道状态与形态（与主进程同一份判据） */
+  skillOutdated?: boolean; mcpOutdated?: boolean
+  channelState?: 'linked' | 'outdated' | 'not-linked' | 'unknown'
+  channelKind?: 'plugin' | 'mcp' | 'unknown'
+  channelDetail?: string
+  configPath?: string
 }
 const agentTargets = ref<AgentTargetUi[]>([])
 /** 还在读（模板靠它区分“检测中”与“真没有”——两个态文案完全不同） */
@@ -685,14 +721,187 @@ const agentsLoading = ref(true)
 /** 读失败/没通道时的一句人话；空 = 正常 */
 const agentsError = ref('')
 
-/** “已接入”徽章：两个事实都说 true→已接入；都说 false→未接入；一半→部分；有不可知→不可知 */
-function agentLinkBadge(a: AgentTargetUi): { text: string; cls: string } {
-  const known = [a.skillLinked, a.mcpLinked].filter(v => v !== undefined) as boolean[]
-  const yes = known.filter(Boolean).length
-  if (!known.length) return { text: '接入状态不可知', cls: 'unknown' }
-  if (yes === known.length && known.length === 2) return { text: '已接入', cls: 'linked' }
-  if (yes === 0) return { text: '未接入', cls: 'none' }
-  return { text: '部分接入', cls: 'partial' }
+// ── 2026-12-26：客户端接入状态（客户端 / 技能 / 通道 三层分开说）─────────────
+// 2026 用户原话：“已经装了说没装，没装的说装了，到底装没装？” + “MCP 在技能页签反而看不到”。
+// 所以：MCP 材料从“插件”页收回本页；每个客户端一行，三个事实分别给结论与证据。
+interface McpEntryUi { id: string; label: string; available: boolean; detail: string; usage: string }
+interface McpTargetUi {
+  id: string; name: string; detected: boolean; evidence: string; configPath?: string; howTo: string
+  linked?: boolean; linkedDetail?: string
+  state?: 'linked' | 'outdated' | 'not-linked' | 'unknown'
+  kind?: 'plugin' | 'mcp' | 'unknown'
+  outdated?: boolean
+}
+const mcpEntries = ref<McpEntryUi[]>([])
+const mcpTargets = ref<McpTargetUi[]>([])
+const mcpEntry = ref('A')
+const mcpInfoError = ref('')
+const mcpLoading = ref(true)
+const mcpEntryDetail = computed(() => {
+  const e = mcpEntries.value.find((x) => x.id === mcpEntry.value)
+  if (!e) return ''
+  return e.available ? e.usage : e.detail
+})
+
+type SkillRowState = 'current' | 'outdated' | 'missing' | 'manual' | 'unknown'
+type ChannelRowState = 'linked' | 'outdated' | 'not-linked' | 'unknown'
+interface ClientRow {
+  id: string
+  name: string
+  detected: boolean
+  mode?: 'installable' | 'manual'
+  skillState: SkillRowState
+  skillText: string
+  skillClass: string
+  skillTitle: string
+  channelState: ChannelRowState
+  channelKind?: 'plugin' | 'mcp' | 'unknown'
+  channelText: string
+  channelClass: string
+  channelTitle: string
+  channelAction: 'plugin' | 'mcp'
+  configPath?: string
+  evidence: string
+  howTo: string
+}
+const INSTALLABLE_IDS = new Set(['dsh', 'hermes', 'qwenwork', 'raccoon'])
+const CLIENT_ORDER = ['dsh', 'hermes', 'qwenwork', 'raccoon', 'workbuddy', 'claudecode', 'codex', 'cursor', 'opencode']
+function rankClient(id: string): number {
+  const i = CLIENT_ORDER.indexOf(id)
+  return i >= 0 ? i : 50
+}
+
+const clientRows = computed<ClientRow[]>(() => {
+  const agentById = new Map(agentTargets.value.map((a) => [a.id, a]))
+  const mcpById = new Map(mcpTargets.value.map((m) => [m.id, m]))
+  const ids = Array.from(new Set([...mcpTargets.value.map((m) => m.id), ...agentTargets.value.map((a) => a.id)]))
+  const rows: ClientRow[] = []
+  for (const id of ids) {
+    const a = agentById.get(id)
+    const m = mcpById.get(id)
+    const detected = !!(m?.detected || a?.detected)
+    if (!detected) continue
+    const name = m?.name || a?.name || id
+    const mode = a?.mode
+    let skillState: SkillRowState
+    if (mode === 'manual') skillState = 'manual'
+    else if (a?.skillLinked === true) skillState = a.skillOutdated ? 'outdated' : 'current'
+    else if (a?.skillLinked === false) skillState = 'missing'
+    else if (INSTALLABLE_IDS.has(id)) skillState = 'unknown'
+    else skillState = 'manual'
+    const skillText = ({
+      current: '已装（最新）',
+      outdated: '有更新',
+      missing: '未装',
+      manual: '手动安装，方寸看不到',
+      unknown: '无法确认',
+    } as Record<SkillRowState, string>)[skillState]
+    const skillClass = ({
+      current: 'linked',
+      outdated: 'partial',
+      missing: 'none',
+      manual: 'unknown',
+      unknown: 'unknown',
+    } as Record<SkillRowState, string>)[skillState]
+    const skillPath = a?.skillsDir ? `${a.skillsDir}/fangcun-bridge/SKILL.md` : '（技能目录未知）'
+    const skillTitle = skillState === 'current'
+      ? `技能副本：${skillPath} —— 与方寸自带版本一致`
+      : skillState === 'outdated'
+        ? `技能副本：${skillPath} —— 内容与方寸自带版本不一致，需要更新`
+        : skillState === 'missing'
+          ? `技能副本还没装：点“装技能”写入 ${a?.skillsDir || '对方技能目录'}`
+          : skillState === 'manual'
+            ? '这个客户端只给文件手动导入，方寸不猜它的技能目录，也不能替你核对'
+            : '技能状态读不到（缺少检测结果，不猜）'
+
+    const channelState = (m?.state || a?.channelState || 'unknown') as ChannelRowState
+    const channelKind = m?.kind || a?.channelKind
+    const channelText = channelState === 'linked'
+      ? (channelKind === 'plugin' ? '已接入（DSH 插件）' : '已接入（MCP）')
+      : channelState === 'outdated'
+        ? '配置过期，要更新'
+        : channelState === 'not-linked'
+          ? '未接入'
+          : '无法自动确认'
+    const channelClass = channelState === 'linked'
+      ? 'linked'
+      : channelState === 'outdated'
+        ? 'partial'
+        : channelState === 'not-linked'
+          ? 'none'
+          : 'unknown'
+    const channelTitle = m?.linkedDetail || a?.channelDetail
+      || (channelState === 'unknown' ? '方寸读不到它的配置落点，无法确认' : '')
+    const channelAction: 'plugin' | 'mcp' = channelKind === 'plugin' ? 'plugin' : 'mcp'
+    const configPath = m?.configPath || a?.configPath
+    const evidenceBits: string[] = []
+    if (a?.skillsDir) evidenceBits.push(`技能目录：${a.skillsDir}`)
+    if (channelKind === 'plugin' && channelState === 'linked') evidenceBits.push('通道：DSH 插件 dsh-fangcun（诊断在“插件”页）')
+    else if (configPath) evidenceBits.push(`通道配置：${configPath}`)
+    else if (m?.evidence) evidenceBits.push(`通道证据：${m.evidence}`)
+    const howTo = [m?.howTo, mode === 'manual' ? a?.howTo : ''].filter(Boolean).join(' ')
+    rows.push({
+      id, name, detected, mode,
+      skillState, skillText, skillClass, skillTitle,
+      channelState, channelKind, channelText, channelClass, channelTitle, channelAction,
+      configPath,
+      evidence: evidenceBits.join(' ｜ '),
+      howTo,
+    })
+  }
+  return rows.sort((x, y) => rankClient(x.id) - rankClient(y.id))
+})
+
+const undetectedClients = computed(() => {
+  const seen = new Set<string>()
+  const out: { id: string; name: string }[] = []
+  for (const m of mcpTargets.value) {
+    const a = agentTargets.value.find((x) => x.id === m.id)
+    if (m.detected || a?.detected) continue
+    if (seen.has(m.id)) continue
+    seen.add(m.id)
+    out.push({ id: m.id, name: m.name })
+  }
+  for (const a of agentTargets.value) {
+    if (a.detected || seen.has(a.id)) continue
+    seen.add(a.id)
+    out.push({ id: a.id, name: a.name })
+  }
+  return out.sort((x, y) => rankClient(x.id) - rankClient(y.id))
+})
+
+const clientChannelCount = computed(() => {
+  const rows = clientRows.value
+  return { detected: rows.length, linked: rows.filter((r) => r.channelState === 'linked').length }
+})
+
+async function loadMcpInfo(): Promise<void> {
+  mcpLoading.value = true
+  try {
+    const t: any = window.tegula
+    if (typeof t.mcpInfo !== 'function') {
+      mcpEntries.value = []
+      mcpTargets.value = []
+      mcpInfoError.value = '当前主进程没有“MCP 接入信息”这个通道（旧版本）—— 这一块读不到'
+      return
+    }
+    const r: any = await t.mcpInfo()
+    if (r && r.ok) {
+      mcpEntries.value = r.entries || []
+      mcpTargets.value = r.targets || []
+      const firstOk = (r.entries || []).find((e: any) => e.available)
+      if (firstOk && !(r.entries || []).some((e: any) => e.id === mcpEntry.value && e.available)) {
+        mcpEntry.value = firstOk.id
+      }
+      mcpInfoError.value = ''
+    } else {
+      mcpInfoError.value = (r && r.message) || '读取 MCP 接入信息失败'
+    }
+  } catch (e: any) {
+    mcpInfoError.value = '读取 MCP 接入信息失败：' + (e?.message || e)
+  } finally {
+    mcpLoading.value = false
+  }
 }
 
 async function loadAgents(): Promise<void> {
@@ -707,10 +916,7 @@ async function loadAgents(): Promise<void> {
     }
     const r: any = await t.agentsList()
     const raw: AgentTargetUi[] = Array.isArray(r) ? r : (r && r.agents) || []
-    agentTargets.value = raw.map(a => {
-      const b = agentLinkBadge(a)
-      return { ...a, linkText: b.text, linkClass: b.cls }
-    })
+    agentTargets.value = raw
   } catch (e: any) {
     agentTargets.value = []
     agentsError.value = '读取 agent 列表失败：' + (e?.message || e)
@@ -737,6 +943,78 @@ async function installToTarget(a: AgentTargetUi): Promise<void> {
   }
   await loadSkills()
   await loadAgents()
+}
+
+/** 客户端行上的“装技能 / 更新技能”：agent 列表还没到位时也能直接走同一通道 */
+async function installSkillFor(id: string): Promise<void> {
+  const a = agentTargets.value.find((x) => x.id === id)
+  if (a) { await installToTarget(a); return }
+  const name = mcpTargets.value.find((x) => x.id === id)?.name || id
+  await installToTarget({ id, name, mode: 'installable', detected: true, evidence: '', howTo: '' })
+}
+
+async function openAgentTargetById(id: string): Promise<void> {
+  const a = agentTargets.value.find((x) => x.id === id)
+  if (!a) { props.toast('没找到这个客户端的检测记录', 'error'); return }
+  await openAgentTarget(a)
+}
+
+async function copyFirstSkillPrompt(): Promise<void> {
+  const sk = skillsList.value.find((x) => x.id === 'fangcun-bridge') || skillsList.value[0]
+  if (!sk) { props.toast('技能清单还是空的，读不到可复制的安装提示词', 'error'); return }
+  await copySkillPrompt(sk)
+}
+
+async function copyMcpSnippetFor(id: string): Promise<void> {
+  const m = mcpTargets.value.find((x) => x.id === id)
+  if (!m) { props.toast('没找到这个客户端的接入信息', 'error'); return }
+  const t: any = window.tegula
+  if (typeof t.mcpSnippet !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
+  const r: any = await t.mcpSnippet(id, mcpEntry.value)
+  if (!r || !r.ok) { props.toast(`生成失败：${(r && r.message) || '未知原因'}`, 'error'); return }
+  const c: any = await t.clipboardWriteText(r.snippet)
+  if (c && c.ok !== false) props.toast(`已复制 ${m.name} 的配置段 —— 打开对方配置文件粘贴保存即可`, 'success')
+  else props.toast(`复制失败：${(c && (c.error || c.message)) || '剪贴板不可用'}`, 'error')
+}
+
+async function copyMcpSelfInstallFor(id: string): Promise<void> {
+  const m = mcpTargets.value.find((x) => x.id === id)
+  if (!m) { props.toast('没找到这个客户端的接入信息', 'error'); return }
+  const t: any = window.tegula
+  if (typeof t.mcpSelfInstall !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
+  const r: any = await t.mcpSelfInstall(id, mcpEntry.value)
+  if (!r || !r.ok) { props.toast(`生成失败：${(r && r.message) || '未知原因'}`, 'error'); return }
+  const c: any = await t.clipboardWriteText(r.prompt)
+  if (c && c.ok !== false) props.toast(`已复制给 ${m.name} 的自装指令 —— 打开对方粘贴，让它自己装`, 'success')
+  else props.toast(`复制失败：${(c && (c.error || c.message)) || '剪贴板不可用'}`, 'error')
+}
+
+async function openMcpConfigFor(id: string): Promise<void> {
+  const t: any = window.tegula
+  if (typeof t.mcpOpenConfig !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
+  const r: any = await t.mcpOpenConfig(id)
+  if (r && r.ok) props.toast(r.message || '已打开配置文件', 'success')
+  else props.toast(`打开失败：${(r && (r.message || r.error)) || '未知原因'}`, 'error')
+}
+
+/** 唯一会写别家配置的通道（只 Hermes；先备份、只加不删、写后自证） */
+async function linkHermesFor(id: string): Promise<void> {
+  const m = mcpTargets.value.find((x) => x.id === id)
+  if (!m) return
+  const t: any = window.tegula
+  if (typeof t.mcpLinkHermes !== 'function') { props.toast('当前主进程是旧版本，没有这个通道', 'error'); return }
+  const where = m.configPath || '（未检测到配置文件）'
+  const yes = await askConfirm(
+    '这一步会修改 Hermes 的配置文件：\n' + where + '\n\n'
+    + '只往 mcp_servers 下加一条 fangcun（缩进 2），其它内容一个字不动；\n'
+    + '写之前先备份成同目录 config.yaml.bak-fangcun-<时间戳>，写完会把新增块抠掉与原文逐字节比对。\n\n'
+    + '继续吗？'
+  )
+  if (!yes) { props.toast('已取消，Hermes 的配置文件没有改动', 'info'); return }
+  const r: any = await t.mcpLinkHermes(mcpEntry.value)
+  if (r && r.ok) props.toast(r.message || '已接入 Hermes', r.changed ? 'success' : 'info')
+  else props.toast('接入失败：' + ((r && (r.message || r.error)) || '未知原因'), 'error')
+  await Promise.all([loadMcpInfo(), loadAgents()])
 }
 
 async function openAgentTarget(a: AgentTargetUi): Promise<void> {
@@ -772,5 +1050,6 @@ onMounted(() => {
   void loadSkills()
   void loadAgents()
   void loadSkillSync()
+  void loadMcpInfo()
 })
 </script>

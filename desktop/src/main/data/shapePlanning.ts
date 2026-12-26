@@ -209,6 +209,7 @@ export function normalizeShapeRecord(raw: any, fallbackId = ''): ShapeRecord {
     updatedAt: asString(raw && raw.updatedAt) || created,
     project: asString(raw && raw.project).trim(),
     sessionId: asString(raw && raw.sessionId).trim(),
+    ...(asString(raw && raw.acceptedAt).trim() ? { acceptedAt: asString(raw && raw.acceptedAt).trim() } : {}),
     rounds,
     rejected,
     open: asStringArray(raw && raw.open),
@@ -365,8 +366,7 @@ export function signShapeRecord(idRaw: string): { ok: boolean; status?: ShapeSta
 
 export function linkShapeProject(idRaw: string, projectRaw: string): { ok: boolean; error?: string; record?: ShapeRecord } {
   const project = asString(projectRaw).trim()
-  if (!project) return { ok: false, error: '缺项目 id' }
-  if (!/^[A-Za-z0-9._-]+$/.test(project)) return { ok: false, error: '项目 id 不合法' }
+  if (project && !/^[A-Za-z0-9._-]+$/.test(project)) return { ok: false, error: '项目 id 不合法' }
   const r = readShapeRecord(idRaw)
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
   if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
@@ -375,7 +375,12 @@ export function linkShapeProject(idRaw: string, projectRaw: string): { ok: boole
     return { ok: false, error: '先签收这份筹划，再挂到项目' }
   }
   rec.project = project
-  if (rec.status === 'signed' || rec.status === 'project') rec.status = 'project'
+  if (!project) {
+    // 2026-12-25（筹划 sh-20261223-20lqur）：挂到项目可清空；挂空后派单走 DSH 默认工作区。
+    if (rec.status === 'project') rec.status = 'signed'
+  } else if (rec.status === 'signed' || rec.status === 'project') {
+    rec.status = 'project'
+  }
   rec.updatedAt = nowIso()
   const w = writeShapeRecord(rec)
   if (!w.ok) return { ok: false, error: w.error }
@@ -390,8 +395,44 @@ export function markShapeDispatched(idRaw: string, sessionIdRaw?: string): { ok:
   if (rec.status === 'draft' || rec.status === 'talking' || rec.status === 'ready') {
     return { ok: false, error: '先签收这份筹划，再派出去开工' }
   }
+  if (rec.status === 'accepted') {
+    return { ok: false, error: '这份筹划已验收；要重派请先撤回验收' }
+  }
   if (sessionIdRaw) rec.sessionId = asString(sessionIdRaw).trim()
   rec.status = 'dispatched'
+  rec.updatedAt = nowIso()
+  const w = writeShapeRecord(rec)
+  if (!w.ok) return { ok: false, error: w.error }
+  return { ok: true, record: rec }
+}
+
+/** 用户验收这份筹划（2026-12-25 问卷：以筹划验收为准；日志完成不会自动走到这里）。 */
+export function acceptShapeRecord(idRaw: string): { ok: boolean; error?: string; record?: ShapeRecord } {
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划（可能被删了）' }
+  const rec = r.record
+  if (rec.status === 'accepted') return { ok: true, record: rec }
+  if (rec.status !== 'dispatched') {
+    return { ok: false, error: '先派给 DSH 开工，再来验收这份筹划' }
+  }
+  rec.status = 'accepted'
+  rec.acceptedAt = nowIso()
+  rec.updatedAt = nowIso()
+  const w = writeShapeRecord(rec)
+  if (!w.ok) return { ok: false, error: w.error }
+  return { ok: true, record: rec }
+}
+
+/** 撤回验收（误点/还要继续做）：accepted → dispatched，清 acceptedAt。 */
+export function reopenShapeAcceptance(idRaw: string): { ok: boolean; error?: string; record?: ShapeRecord } {
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划（可能被删了）' }
+  const rec = r.record
+  if (rec.status !== 'accepted') return { ok: false, error: '这份筹划还没验收' }
+  rec.status = 'dispatched'
+  rec.acceptedAt = undefined
   rec.updatedAt = nowIso()
   const w = writeShapeRecord(rec)
   if (!w.ok) return { ok: false, error: w.error }
@@ -481,22 +522,23 @@ export function shapeWorkPrompt(idRaw: string): { ok: boolean; error?: string; t
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
   if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
   const rec = r.record
-  if (!rec.project) return { ok: false, error: '先签收并挂到一个项目，才能生成开工提示词' }
   if (!rec.doc || !rec.sheet) return { ok: false, error: '还没出稿，没有可开工的说明' }
   const ex = exportShapeMarkdown(idRaw)
   if (!ex.ok) return { ok: false, error: ex.error || '导出筹划说明失败' }
-  let projectName = rec.project
+  let projectName = rec.project || ''
   let projectRepo = ''
-  try {
-    for (const p of parseRegistry(true) as any[]) {
-      if (String(p?.id || '') === rec.project) {
-        projectName = String(p?.name || rec.project)
-        projectRepo = String(p?.repo || '').trim()
-        break
+  if (rec.project) {
+    try {
+      for (const p of parseRegistry(true) as any[]) {
+        if (String(p?.id || '') === rec.project) {
+          projectName = String(p?.name || rec.project)
+          projectRepo = String(p?.repo || '').trim()
+          break
+        }
       }
-    }
-  } catch { /* 读不到 registry 就只给项目 id */ }
-  const extra = renderSpecForDispatch(rec.project)
+    } catch { /* 读不到 registry 就只给项目 id */ }
+  }
+  const extra = rec.project ? renderSpecForDispatch(rec.project) : ''
   const text = buildShapeWorkPrompt(rec, {
     docPath: String(ex.path || '').replace(/\\/g, '/'),
     docRelPath: `task-data/筹划/${idRaw.trim()}.md`,

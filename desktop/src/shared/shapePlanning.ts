@@ -14,7 +14,7 @@
 
 export const SHAPE_VERSION = 1
 
-export const SHAPE_STATUSES = ['draft', 'talking', 'ready', 'signed', 'project', 'dispatched'] as const
+export const SHAPE_STATUSES = ['draft', 'talking', 'ready', 'signed', 'project', 'dispatched', 'accepted'] as const
 export type ShapeStatus = typeof SHAPE_STATUSES[number]
 
 export const SHAPE_STATUS_LABEL: Record<ShapeStatus, string> = {
@@ -24,6 +24,7 @@ export const SHAPE_STATUS_LABEL: Record<ShapeStatus, string> = {
   signed: '已签收',
   project: '已立项',
   dispatched: '已派单',
+  accepted: '已验收',
 }
 
 /** 说明文档的六节；“还没定的”单独用 record.open，避免两处各写一份。 */
@@ -135,6 +136,8 @@ export interface ShapeRecord {
   project?: string
   /** 当前筹划会话（DSH sessionId）；没有就为空 */
   sessionId?: string
+  /** 用户验收通过的时间（ISO）；没验收为空 */
+  acceptedAt?: string
   rounds: ShapeRound[]
   rejected: ShapeRejected[]
   open: string[]
@@ -212,6 +215,9 @@ export function buildShapeWorkPrompt(rec: ShapeRecord, opts: ShapeWorkPromptOpti
     const name = String(opts.projectName || project)
     lines.push(`项目：${name}${name !== project ? `（${project}）` : ''}`)
     if (opts.projectRepo) lines.push(`项目仓库：${opts.projectRepo}`)
+  } else {
+    // 2026-12-25（筹划 sh-20261223-20lqur）：挂空也能派单，工作区用 DSH 默认工作区。
+    lines.push('项目：未挂项目（使用 DSH 默认工作区）')
   }
   if (opts.docPath) lines.push(`先读筹划说明：${opts.docPath}${opts.docRelPath ? `（${opts.docRelPath}）` : ''}`)
   lines.push('下面附上筹划说明全文（外部 AI 读不到本机路径时按这份正文做）：')

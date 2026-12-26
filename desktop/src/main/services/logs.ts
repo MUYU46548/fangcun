@@ -159,6 +159,12 @@ export interface LogEntry {
    */
   fromTodo?: string
   /**
+   * 来源筹划 id（2026-12-25 问卷 `1225-筹划日志与验收联动`）：
+   * 筹划派单自动生成的日志带 `from_shape`，卡面标题行据此显示独立“筹划”徽章（不改标题文字）；
+   * 日志完成不会自动验收筹划（验收仍只由用户在筹划页点）。只在有值时落盘。
+   */
+  fromShape?: string
+  /**
    * 附属日志（2026-10-30 暮雨第 4 条）。
    *
    * 用户原话：“我要的就是一篇主日志带若干附属日志，一起绑定，一键全进行中，一键全完成”。
@@ -190,6 +196,14 @@ function getLogsDir(): string {
 export function logsForTask(taskId: string): LogEntry[] {
   if (!taskId) return []
   return listLogs().filter(l => logTaskIds(l).includes(taskId))
+}
+
+/** 反向索引：某个筹划关联的全部日志（含已完成/已归档；按创建时间从老到新，接力链顺序） */
+export function logsForShape(shapeId: string): LogEntry[] {
+  if (!shapeId) return []
+  return listLogs()
+    .filter(l => String(l.fromShape || '') === String(shapeId))
+    .sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')))
 }
 
 /** 把日志的关联任务归一成数组（taskIds 优先，兼容历史上的单个 taskId） */
@@ -302,6 +316,8 @@ function parseLogFile(filePath: string): LogEntry | null {
       priority: raw.priority ? String(raw.priority) : undefined,
       // 卡 004 来源链：同上，白名单漏列 = 下一次写回把来源静默删掉
       fromTodo: raw.from_todo ? String(raw.from_todo) : undefined,
+      // 来源筹划（2026-12-25）：白名单漏列 = 下一次写回把筹划徽章静默删掉
+      fromShape: raw.from_shape ? String(raw.from_shape) : undefined,
       // 附属日志（2026-10-30 第 4 条）：与 tasks/attachments 同款，块式与内联两种写法都认
       attached: parseAttachments(raw.attached).slice(0, 20),
     }
@@ -355,6 +371,8 @@ function renderLog(log: LogEntry): string {
   if (log.priority) fm.priority = log.priority
   // 卡 004 来源链（由待办转来）：同样只在有值时落盘
   if (log.fromTodo) fm.from_todo = log.fromTodo
+  // 来源筹划（2026-12-25）：只在有值时落盘
+  if (log.fromShape) fm.from_shape = log.fromShape
   // 改正文的时间戳（2026-10-18）：只在有值时落盘，历史日志零变化
   if (log.edited) fm.edited = log.edited
   let fmText = yaml.dump(fm, { lineWidth: -1, noRefs: true, flowLevel: -1 })
@@ -579,7 +597,7 @@ export function createLog(
   project: string,
   content: string,
   taskId?: string,
-  extra?: { sessionId?: string; agentName?: string; prevAgentName?: string; logDate?: string; taskIds?: string[]; nextSteps?: string; continueFrom?: string; priority?: string; fromTodo?: string },
+  extra?: { sessionId?: string; agentName?: string; prevAgentName?: string; logDate?: string; taskIds?: string[]; nextSteps?: string; continueFrom?: string; priority?: string; fromTodo?: string; fromShape?: string },
 ): { ok: boolean; data?: LogEntry; error?: string } {
   const dir = getLogsDir()
   const id = genId()
@@ -613,6 +631,8 @@ export function createLog(
     priority: extra?.priority ? String(extra.priority).trim() : undefined,
     // 卡 004：由待办转来时记来源（防重 + 卡面徽章）；普通新建不写
     fromTodo: extra?.fromTodo ? String(extra.fromTodo).trim() : undefined,
+    // 2026-12-25：筹划派单自动生成的日志记来源筹划（卡面“筹划”徽章 + 筹划分组）
+    fromShape: extra?.fromShape ? String(extra.fromShape).trim() : undefined,
   }
   atomicallyWrite(path.join(dir, `${id}.md`), renderLog(log))
   return { ok: true, data: log }

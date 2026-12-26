@@ -91,18 +91,15 @@ contextBridge.exposeInMainWorld('tegula', {
   findBlockers: () => ipcRenderer.invoke('findBlockers'),
   // 阻塞 v8（2026-12-05 · 规划备忘 …a7a73999）：挂旗 / 停摆 / 项目本周
   blockersOverview: () => ipcRenderer.invoke('blockers:overview'),
-  flagAdd: (input: { subject: string; kind?: 'waiting' | 'parked'; note?: string; target?: string; by?: string }) =>
+  flagAdd: (input: { subject: string; kind?: 'waiting' | 'parked'; note?: string; target?: string; by?: string; source?: string }) =>
     ipcRenderer.invoke('flags:add', input),
   flagClose: (id: string) => ipcRenderer.invoke('flags:close', id),
   setWeekly: (input: { project: string; text: string }) => ipcRenderer.invoke('flags:setWeekly', input),
-  // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：正文写着在等（AI 推断）→ 写回 / 忽略 / 撤销
-  blockersInferred: (opts?: { project?: string }) => ipcRenderer.invoke('blockers:inferred', opts),
-  blockerPromoteInferred: (input: { key: string; project?: string }) =>
-    ipcRenderer.invoke('blockers:promoteInferred', input),
-  blockerDismissInferred: (input: { key: string; project?: string }) =>
-    ipcRenderer.invoke('blockers:dismissInferred', input),
-  blockerUndoInferred: (input: { key: string; project?: string }) =>
-    ipcRenderer.invoke('blockers:undoInferred', input),
+  // 2026-12-25（筹划 sh-20261223-20lqur）：卡面角标 / 卡详情 / 阻塞页共用同一份“在等谁”
+  blockersCards: () => ipcRenderer.invoke('blockers:cards'),
+  blockerCard: (id: string) => ipcRenderer.invoke('blockers:card', id),
+  blockerRemove: (input: { kind: 'task' | 'flag'; cardId?: string; blockerId?: string; flagId?: string }) =>
+    ipcRenderer.invoke('blockers:remove', input),
   batchEdit: (ids: string[], fields: any) => ipcRenderer.invoke('batchEdit', ids, fields),
   batchArchive: (ids: string[]) => ipcRenderer.invoke('batchArchive', ids),
   batchDelete: (ids: string[]) => ipcRenderer.invoke('batchDelete', ids),
@@ -156,7 +153,7 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   // 2026-11-24（暮雨第 1 条）：多带一个 logId —— 派单成功后把那**一条**日志标进行中。
   // 不传 = 与之前逐字一致（项目页派的单不涉及日志）。
   // 2026-12-08（卡 1207-1）：opts.receipt 记「这一单为哪一阶段派的」（只有阶段派单会传）。
-  dispatchMessageDsh: (projectId: string, kind: 'work' | 'plan', message: string, logId?: string, opts?: { allowDirty?: boolean; receipt?: { stageId?: string; planFile?: string } }) =>
+  dispatchMessageDsh: (projectId: string, kind: 'work' | 'plan', message: string, logId?: string, opts?: { allowDirty?: boolean; receipt?: { stageId?: string; planFile?: string }; noProject?: boolean }) =>
     ipcRenderer.invoke('context:dispatchMessage', projectId, kind, message, logId, opts),
   /**
    * 派单总闸（2026-11-21）：读四项设置 + 今天几单 + 闸门（默认关）。
@@ -302,7 +299,7 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   logsList: (filter?: any) => ipcRenderer.invoke('logs:list', filter),
   logsForTask: (taskId: string) => ipcRenderer.invoke('logs:forTask', taskId),
   logsGet: (id: string) => ipcRenderer.invoke('logs:get', id),
-  logsCreate: (title: string, project: string, content: string, taskId?: string, extra?: { sessionId?: string; agentName?: string; prevAgentName?: string; logDate?: string; taskIds?: string[]; nextSteps?: string; continueFrom?: string; priority?: string; fromTodo?: string }) => ipcRenderer.invoke('logs:create', title, project, content, taskId, extra),
+  logsCreate: (title: string, project: string, content: string, taskId?: string, extra?: { sessionId?: string; agentName?: string; prevAgentName?: string; logDate?: string; taskIds?: string[]; nextSteps?: string; continueFrom?: string; priority?: string; fromTodo?: string; fromShape?: string }) => ipcRenderer.invoke('logs:create', title, project, content, taskId, extra),
   logsUpdate: (id: string, updates: any) => ipcRenderer.invoke('logs:update', id, updates),
   /** 该日志本地留着的历史版本（最新在前）—— 列表带标题 / 时间 / 大小 */
   logsVersions: (id: string) => ipcRenderer.invoke('logs:versions', id),
@@ -468,6 +465,7 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   llmUsageStats: (days?: number) => ipcRenderer.invoke('llm:usageStats', days),
   /** 月度花销（2026-10-22 · 03 任务三）：按自然月切，不是滚动 30 天 */
   llmUsageMonthly: (months?: number) => ipcRenderer.invoke('llm:usageMonthly', months),
+  usageBuckets: () => ipcRenderer.invoke('llm:usageBuckets'),
   /** 模型单价（2026-10-25 卡 005 B 档）：元/百万 tokens，用户自己填；空表 = 一律未折算 */
   llmGetPrices: () => ipcRenderer.invoke('llm:getPrices'),
   llmSetPrices: (rows: any) => ipcRenderer.invoke('llm:setPrices', rows),
@@ -515,6 +513,9 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
     ipcRenderer.invoke('shape:markDispatched', id, sessionId),
   shapeMarkTalking: (id: string, sessionId?: string) =>
     ipcRenderer.invoke('shape:markTalking', id, sessionId),
+  shapeAccept: (id: string) => ipcRenderer.invoke('shape:accept', id),
+  shapeReopenAccept: (id: string) => ipcRenderer.invoke('shape:reopenAccept', id),
+  shapeLogs: (id: string) => ipcRenderer.invoke('shape:logs', id),
   shapeExport: (id: string) => ipcRenderer.invoke('shape:export', id),
   shapeWorkPrompt: (id: string) => ipcRenderer.invoke('shape:workPrompt', id),
   // 项目问答（2026-12-23）：一个问题一张卡；提问题交给后台 DSH agent

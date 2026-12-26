@@ -556,20 +556,20 @@ export function detectDshPlugin(appVersion = ''): DshPluginStatus {
   })
   checks.push({
     key: 'dsh', label: 'DSH 基座',
-    status: installed ? (dshVer.version ? 'ok' : 'unknown') : 'bad',
+    status: installed ? (dshVer.version ? 'ok' : 'unknown') : 'unknown',
     detail: installed
       ? (dshVer.version ? `v${dshVer.version}` : '装了 DSH，但读不到基座版本（不影响用，只是没法核对兼容表）')
-      : '本机没装 DSH —— 这一块只读，不给它造目录',
-    action: installed ? '' : '先安装 DeepSeek Harness，再回来装 dsh-fangcun',
+      : '本机没装 DSH —— 推荐客户端，不是必需；不用 DSH 时不需要 dsh-fangcun 插件',
+    action: '',
   })
   checks.push({
     key: 'plugin', label: '方寸插件',
     status: !installed ? 'unknown' : (!plugins.length ? 'bad' : (!plugin?.bundled ? 'bad' : (plugin.version && cmpVersion(plugin.version, MIN_SIGNED_PLUGIN) < 0 ? 'bad' : 'ok'))),
     detail: !plugins.length
-      ? (installed ? '没装 dsh-fangcun —— 方寸的 MCP / 派单都不通' : 'DSH 不在场，无法判断')
+      ? (installed ? '没装 dsh-fangcun —— 方寸的 MCP / 派单都不通' : 'DSH 不在场；不用 DSH 时不需要 dsh-fangcun 插件')
       : `${plugin?.name} ${plugin?.version || '(版本未知)'}${plugin?.bundled ? '（已进 bundles）' : '（**没进 bundles**：装了也不会加载）'}`,
     action: !plugins.length
-      ? '在 DSH 里装 dsh-fangcun（npm 包 / GitHub Release 的 tgz 都行）'
+      ? (installed ? '在 DSH 里装 dsh-fangcun（npm 包 / GitHub Release 的 tgz 都行）' : '')
       : (!plugin?.bundled
         ? '把 dsh-fangcun 加进 profile 的 dsh.profile.bundles'
         : (plugin.version && cmpVersion(plugin.version, MIN_SIGNED_PLUGIN) < 0
@@ -647,7 +647,7 @@ export function detectDshPlugin(appVersion = ''): DshPluginStatus {
 
   let summary: string
   if (!installed) {
-    summary = '本机没装 DSH —— 这一块只读，不给它造目录'
+    summary = '本机没装 DSH（推荐客户端，非必需）—— 不用 DSH 时不需要 dsh-fangcun；可直接到“接入”页接你正在用的客户端'
   } else if (!plugins.length) {
     summary = '本机装了 DSH，但没装方寸插件（dsh-fangcun）—— 装上它方寸就能被 DSH 直接用'
   } else {

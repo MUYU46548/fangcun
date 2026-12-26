@@ -472,7 +472,6 @@ function main() {
       ['看板', '列视图', 'plugins-page', 'plugins'],
       // 2026-12-23：装到本机 agent 区（含千问办公行）与 MCP 接入区（A/C 入口 + 千问办公行）滚到该区再拍
       ['看板', '列视图', 'skills-agents', 'skillsagents'],
-      ['看板', '列视图', 'plugins-mcp', 'pluginsmcp'],
       ['待办', '卡片网格', 'todo-grid'],
       // 没有视图切换器的页签：view 传空，driver 只会切页签
       ['日历', '', 'calendar'],
@@ -496,6 +495,10 @@ function main() {
       ['规划', '筹划', 'planning-shape-talking', 'shapetalking'],
       ['规划', '筹划', 'planning-shape-signed', 'shapesigned'],
       ['规划', '筹划', 'planning-shape-link', 'shapelink'],
+      // 2026-12-26（1225 日志续作）：筹划记录多了必乱 —— 侧栏筛选 / 查找 / 排序（搜索“导出”后的命中态）
+      ['规划', '筹划', 'planning-shape-filter', 'shapefilter'],
+      // 2026-12-25（问卷 1225-筹划日志与验收联动）：筹划已派单 —— 关联日志（接力链）+ 继续派 DSH 开工 + 验收这份筹划
+      ['规划', '筹划', 'planning-shape-dispatched', 'shapedispatched'],
       // 2026-12-15：新建项目弹窗不再接规划模板（用户：“怎么变成新建项目的一部分了？”）——
       // 这一张改为拍“登记表单本身”，证明它干净、模板没再混进去。
       ['项目', '项目墙', 'project-new-clean', 'projnewclean'],
@@ -544,6 +547,8 @@ function main() {
       ['看板', '列视图', 'settings-llm', 'llmui'],
       // 2026-09-29：日志（ID 芯片）与设置（主题色板 / 日志清理）各留一张证据
       ['日志', '', 'logs'],
+      // 2026-12-25（问卷 S2 A / S4 A）：日志卡标题行独立“筹划”徽章 + 关联筹划日志完成前确认
+      ['日志', '', 'logs-shape-badge', 'logshape'],
       // 2026-12-07（暮雨：「凡是涉及视觉的东西永远丑而且不自知」）：
       // 派单成功那条 toast 是**最长、信息最多**的一条 —— 但整套截图里从来没拍过它。
       // 没拍过 = 没人看过 = 丑了也没人知道。补一张，逼自己看清楚。
@@ -585,6 +590,8 @@ function main() {
       // 2026-11-20：记忆开关（默认开）—— 拍「通用」底部的记忆小节，目检三件事：
       // 总开关在、两个子开关在、说明写清"只影响 agent 自动读写"。
       ['设置', '', 'settings-memory', 'memset'],
+      // 2026-12-25（问卷 S1 A）：设置·通用·日志 —— 筹划派单自动生成日志（默认开，可关）
+      ['设置', '', 'settings-shape-log', 'shapelogset'],
       // 2026-10-25：新建日志弹窗的附件区（暮雨第 4 / 7 条）—— 要点：按钮不再置灰、
       // 有“Ctrl+V 粘图”提示、粘一张图后出现“待挂 1 个”的虚线胶囊。
       ['日志', '', 'log-new-attach', 'lognew'],
@@ -614,6 +621,15 @@ function main() {
       // 2026-11-08：使用手册整页重排（暮雨第 1 条：“? 打开的是手册，样式和其他页格格不入”）
       // 走顶栏那个 ? 按钮进（页签名可能被收进「更多」，按文字点不到）。
       ['看板', '列视图', 'help-manual', 'helptab'],
+      // 2026-12-25：手册新增“安装、首次配置与 AI 接入（前置与依赖）”一节
+      ['看板', '列视图', 'help-setup', 'helpsetup'],
+      // 2026-12-26：手册“九、AI 辅助”与页面地图要跟着页签归位（接入页 / 插件页）
+      ['看板', '列视图', 'help-ai', 'helpai'],
+      ['看板', '列视图', 'help-map', 'helpmap'],
+      // 2026-12-25：没装 DSH 时插件页给“可选、非必需”的说明，不把推荐插件当故障
+      ['看板', '列视图', 'plugins-dsh-absent', 'pluginsabsent'],
+      // 2026-12-25：首次启动向导第一屏补上“DSH 推荐但非必需；不用 DSH 不需插件”
+      ['看板', '列视图', 'setup-wizard', 'wizard'],
       // 2026-12-18（用户：关于页 LOGO 一直错，没人真正看过它）：
       // 把“关于方寸”弹窗本身纳入截图清单；以后改品牌资产必须留下前后图。
       ['看板', '列视图', 'about-modal', 'aboutmodal'],
@@ -652,13 +668,10 @@ function main() {
       ['推荐执行', '', 'today-view', 'today'],
       // 2026-12-05（卡 阻塞 v8）：阻塞页三层（停摆 / 挂旗 / 项目本周）
       ['看板', '列视图', 'blockers', 'blockers'],
-      // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：阻塞页「正文写着在等」——
-      // AI 推断的依赖带出处、标「AI 推的」、写回可撤。同一页，另拍一张是为了
-      // 让这块**单独进截图清单**（没进清单 = 没人看过 = 丑了也不知道）。
-      ['看板', '列视图', 'blockers-inferred', 'blockersinferred'],
-      // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：信息卡墙 —— 用户拍板「不需要这种标签」，
-      // 这张图用来确认卡面不再出现「被卡 N / 挡 N」（改前那张会拍到 .pwc-blk）。
-      ['看板', '信息卡墙', 'board-cards-no-blocker-badge', 'nobadge'],
+      // 2026-12-25（筹划 sh-20261223-20lqur）：卡面阻塞角标 + 点开后的在等谁/出处/此项无效。
+      ['看板', '列视图', 'blocker-badge', 'blockerbadge'],
+      // 2026-12-25：信息卡墙也带阻塞角标（同一份数据，三种摆法不重不漏）。
+      ['看板', '信息卡墙', 'board-cards-blocker-badge', 'wallbadge'],
       // 2026-12-19（卡 40e612b6 续作）：项目页旧“让 DSH 做规划…”入口已物理移除，
       // 旧规划派单弹窗（plan-dialog / plan-artifact）不再从项目页进入，对应截图一并移除。
       // 2026-12-05：规划备忘卡详情里的「方案拷问」条（与列表同一判定，卡面只读标红）。
@@ -770,6 +783,24 @@ const SHOT_PRIOR = {
   const linkRow = document.querySelector('[data-shape-link-modal] [data-shape-link-project="demo"]')
   if (linkRow) { linkRow.click(); await sleep(250) }
   ` : ''}
+  ` : ''}
+  ${extra === 'shapedispatched' ? `
+  // 2026-12-25（问卷 1225-筹划日志与验收联动）：已派单状态 —— 关联日志（对话 + 开工接力）+ 继续派 / 验收按钮
+  const shD = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+  if (shD) {
+    window.__fcTest.setShapes(window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
+      ? Object.assign({}, s, { status: 'dispatched', project: 'demo2', acceptedAt: undefined }) : s))
+    window.__fcTest.setLogs([
+      { id: 'log-shot-shape-talk', title: '谈筹划：施工调度小工具', project: 'demo2', status: 'completed', project: 'demo2',
+        created: '2026-12-25T02:00:00.000Z', content: '由筹划页派给 DSH 开始对话。', fromShape: 'sh-20261222-demo' },
+      { id: 'log-shot-shape-work', title: '开工接力：施工调度小工具', project: 'demo2', status: 'active', running: true,
+        created: '2026-12-25T03:00:00.000Z', content: '由筹划页派给 DSH 开工（接力上一轮）。', fromShape: 'sh-20261222-demo',
+        continueFrom: 'log-shot-shape-talk', nextSteps: '下一轮：把导出补上' },
+    ])
+    await sleep(3000)
+    const recD = document.querySelector('[data-shape-record="sh-20261222-demo"]')
+    if (recD) { recD.click(); await sleep(700) }
+  }
   ` : ''}
   ${extra === 'plananswer' ? `
   // 规划页页内答题完成态：先切到“问卷”页签（默认停在“计划”，不再整页像问卷）；
@@ -1122,10 +1153,8 @@ const SHOT_PRIOR = {
   const pcard = all('#board .col > .card')[0]
   if (pcard) pcard.click()
   await sleep(800)` : ''}
-  ${extra === 'nobadge' ? `
-  // 2026-12-06（卡 阻塞大改--阶段12…4998a755）：卡片墙的阻塞索引只在 openCard / 阻塞页时拉；
-  // 不先点开一张卡，旧代码的「被卡 N」也不会渲染（拍出来 before===after 的假证据）。
-  // 所以：先回列视图点开一张卡 → 关掉 → 再切信息卡墙拍。
+  ${extra === 'wallbadge' ? `
+  // 2026-12-25（筹划 sh-20261223-20lqur）：卡片墙也带阻塞角标；先回列视图点开一张卡再切墙。
   const colBtn = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('列视图') >= 0)
   if (colBtn) { colBtn.click(); await sleep(700) }
   const nbCard = all('#board .col > .card')[0]
@@ -1135,6 +1164,11 @@ const SHOT_PRIOR = {
   if (nbOv) { nbOv.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await sleep(500) }
   const cardsBtn = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('信息卡墙') >= 0)
   if (cardsBtn) { cardsBtn.click(); await sleep(900) }
+` : ''}
+  ${extra === 'blockerbadge' ? `
+  // 2026-12-25：点开卡面阻塞角标，拍“在等谁 + 出处 + 此项无效”。
+  const blkB = document.querySelector('[data-blk-badge="task-demo-011"]')
+  if (blkB) { blkB.click(); await sleep(500) }
 ` : ''}
   ${extra === 'ctxmenu' ? `
   // 任务卡右键菜单（2026-10-14 第 ④ 步第二单）：在列视图第一张卡上派发 contextmenu，
@@ -1529,19 +1563,12 @@ const SHOT_PRIOR = {
   if (iqcCard) iqcCard.click()
   await sleep(900)
 ` : ''}
-  ${extra === 'blockers' || extra === 'blockersinferred' ? `
+  ${extra === 'blockers' ? `
   // 2026-12-05 / 2026-12-06：阻塞页在「更多」里，先展开菜单。
   // v9 主清单 = 在等谁（A 在等 B → 下一张）；停摆 / 本周 / 谁挡谁收在「其它」折叠里。
-  // 2026-12-09：同一页还有「正文写着在等」（AI 推断）—— 这张图要拍到它。
   const moreBtn = all('#views .more-btn')[0]
   if (moreBtn) { moreBtn.click(); await sleep(450) }
   clickText('阻塞'); await sleep(900)
-  ${extra === 'blockersinferred' ? `
-  // 2026-12-09：这一张专门拍「正文写着在等」整块（页面上它在「在等谁」下面）——
-  // 不滚下去的话 4 行里最后一行在 900px 视口外，等于这一块从来没被完整看过。
-  const infSec = document.querySelector('main.blockers-view [data-bl-layer="inferred"]')
-  if (infSec) { infSec.scrollIntoView({ block: 'start' }); await sleep(350) }
-  ` : ''}
 ` : ''}
   ${extra === 'plandlg' ? `
   // 2026-12-05：规划弹窗（靶子两问）。项目页 → 「让 DSH 做规划…」→ 弹窗。
@@ -1799,6 +1826,39 @@ const SHOT_PRIOR = {
   if (qb) qb.click()
   await sleep(900)
 ` : ''}
+  ${extra === 'helpsetup' ? `
+  const qb2 = all('button').find((b) => (b.textContent || '').trim() === '?')
+  if (qb2) qb2.click()
+  await sleep(900)
+  const setupToc = all('.help-view .help-toc-item').find((b) => (b.textContent || '').indexOf('十七、') >= 0)
+  if (setupToc) { setupToc.click(); await sleep(600) }
+` : ''}
+  ${extra === 'helpai' ? `
+  const qb3 = all('button').find((b) => (b.textContent || '').trim() === '?')
+  if (qb3) qb3.click()
+  await sleep(900)
+  const aiToc = all('.help-view .help-toc-item').find((b) => (b.textContent || '').indexOf('九、') >= 0)
+  if (aiToc) { aiToc.click(); await sleep(600) }
+` : ''}
+  ${extra === 'helpmap' ? `
+  const qb4 = all('button').find((b) => (b.textContent || '').trim() === '?')
+  if (qb4) qb4.click()
+  await sleep(900)
+  const mapToc = all('.help-view .help-toc-item').find((b) => (b.textContent || '').indexOf('四、每个页签') >= 0)
+  if (mapToc) { mapToc.click(); await sleep(600) }
+  const mapBody = document.querySelector('.help-view .help-content')
+  if (mapBody) mapBody.scrollTop = mapBody.scrollHeight
+  await sleep(300)
+` : ''}
+  ${extra === 'pluginsabsent' ? `
+  window.__fcTest.setDshAbsent(true)
+  {
+    const mb = document.querySelector('#views .more-btn')
+    if (mb) { mb.click(); await sleep(400) }
+    const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('插件') >= 0)
+    if (opt) { opt.click(); await sleep(900) }
+  }
+` : ''}
   ${extra === 'moremenu' ? `
   const mBtn = document.querySelector('#views .more-btn')
   if (mBtn) mBtn.click()
@@ -1931,18 +1991,47 @@ const SHOT_PRIOR = {
   if (ms) ms.scrollIntoView({ block: 'center' })
   await sleep(500)
 ` : ''}
-  ${extra === 'skills' || extra === 'plugins' || extra === 'skillsagents' || extra === 'pluginsmcp' ? `
+  ${extra === 'shapelogset' ? `
+  // 2026-12-25（问卷 S1 A）：滚到设置页“日志”小节 —— 筹划派单自动生成日志（默认开，可关）
+  const logSec = document.getElementById('set-shape-log')
+  if (logSec) logSec.scrollIntoView({ block: 'center' })
+  await sleep(500)
+` : ''}
+  ${extra === 'logshape' ? `
+  // 2026-12-25（问卷 S2 A）：日志卡标题行独立“筹划”徽章 —— 点一下打开筹划记录
+  window.__fcTest.setLogs([
+    { id: 'log-shot-shape-talk', title: '谈筹划：施工调度小工具', project: 'demo', status: 'completed',
+      created: '2026-12-25T02:00:00.000Z', content: '由筹划页派给 DSH 开始对话。', fromShape: 'sh-20261222-demo' },
+    { id: 'log-shot-shape-work', title: '开工接力：施工调度小工具', project: 'demo', status: 'active', running: true,
+      created: '2026-12-25T03:00:00.000Z', content: '由筹划页派给 DSH 开工（接力上一轮）。', fromShape: 'sh-20261222-demo',
+      continueFrom: 'log-shot-shape-talk', nextSteps: '下一轮：把导出补上' },
+    { id: 'log-shot-plain', title: '普通日志：没有筹划徽章', project: 'demo', status: 'active',
+      created: '2026-12-25T04:00:00.000Z', content: '普通内容。' },
+  ])
+  clickText('看板'); await sleep(450); clickText('日志'); await sleep(700)
+` : ''}
+  ${extra === 'skills' || extra === 'plugins' || extra === 'skillsagents' ? `
   // 2026-11-20：技能页 / 插件页都在「更多」里 —— 先开更多再点页签（见 CASES_ALL 那段注释）。
   // 2026-11-21：插件页截图要同时看见“密钥缺失 → 生成密钥”这个主动修复入口。
   ${extra === 'plugins' ? `if (window.__fcTest && window.__fcTest.setDshSecretMissing) window.__fcTest.setDshSecretMissing(true)` : ''}
   {
     const mb0 = document.querySelector('#views .more-btn')
     if (mb0) { mb0.click(); await sleep(400) }
-    const lab = ${JSON.stringify(extra === 'skills' || extra === 'skillsagents' ? '技能' : '插件')}
+    const lab = ${JSON.stringify(extra === 'skills' || extra === 'skillsagents' ? '接入' : '插件')}
     const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf(lab) >= 0)
     if (opt) { opt.click(); await sleep(900) }
     ${extra === 'skillsagents' ? `const ae = document.querySelector('.skills-view .skills-agents'); if (ae) ae.scrollIntoView({ block: 'start' }); await sleep(500)` : ''}
-    ${extra === 'pluginsmcp' ? `const me = document.querySelector('.plugins-view .mcp-connect'); if (me) me.scrollIntoView({ block: 'start' }); await sleep(500)` : ''}
+  }
+` : ''}
+  ${extra === 'shapefilter' ? `
+  // 2026-12-26：筹划侧栏搜索“导出” —— 列表只剩命中那条，计数变成 1 / 2
+  {
+    const sq = document.querySelector('[data-shape-search]')
+    if (sq) {
+      sq.value = '导出'
+      sq.dispatchEvent(new Event('input', { bubbles: true }))
+      await sleep(900)
+    }
   }
 ` : ''}
   ${extra === 'aboutmodal' ? `
@@ -1993,7 +2082,8 @@ const SHOT_PRIOR = {
     const next = () => {
       if (n >= CASES.length) return done()
       const [page, view, name, extra, vtBudget] = CASES[n++]
-    fs.writeFileSync(harnessPath, harness(driver(page, view, extra), ACK_SEED + VER_SEED + 'window.__FC_SHOT=true;\n'), 'utf-8')
+    fs.writeFileSync(harnessPath, harness(driver(page, view, extra), ACK_SEED + VER_SEED + 'window.__FC_SHOT=true;\n'
+      + (extra === 'wizard' ? 'window.__FC_FIRST_RUN=true;\n' : '')), 'utf-8')
       const shotProf = mkProfile('fc-shot-')
       const png = path.join(outDir, name + '.png')
       // ⚠ 先删旧图再拍：判据是“这张图是**这次**拍出来的”，不是“目录里有这么个文件”。

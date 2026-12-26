@@ -38,7 +38,7 @@
          2026-09-28：文案与 onAppDrop 的 toast 对齐 —— 此前这里只写了“待办”“日志”，
          漏了明明支持导入的“技能”页（两个提示互相矛盾）。 -->
     <div v-if="globalDropHint" class="drop-hint global">
-      当前页签不支持导入文件 —— 请到“待办”“日志”或“技能”页签再拖入
+       当前页签不支持导入文件 —— 请到“待办”“日志”或“接入”页签再拖入
     </div>
 
     <!-- Top bar -->
@@ -581,7 +581,8 @@
     <!-- 技能安装专区（2026-10-23 拆成组件 · 拆分计划第 1 批第 6 块）。
          四个注入项都不是数据，而是这一页没有的能力：提示条 / 复制 / 拖拽心跳 / 心跳状态。 -->
     <SkillsView v-else-if="curView === 'skills'" :key="viewEpoch"
-      :toast="showToast" :copy="copyWithToast" :pulse="dragPulse" :drag-alive="dragAlive" />
+      :toast="showToast" :copy="copyWithToast" :pulse="dragPulse" :drag-alive="dragAlive"
+      :goto="navigateTo" />
 
     <!-- 插件（2026-11-20）：DSH 插件 + MCP 接入材料。整页只读、只给材料，
          数据由组件自己 onMounted 拉（两条通道：mcpDshPlugin / mcpInfo）。 -->
@@ -777,7 +778,7 @@
     <!-- 规划页（2026-12-19 重做）：只留一个入口 —— 本地项目现状 + “让 DSH 做规划”。
          规划是一次 DSH 会话里的对话：不出现模式选择、待答问题、确认、导出这些把会话搬回方寸的东西。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :key="viewEpoch" :projects="projectStats"
-      :mode="planMode" :ctl="projectsCtl"
+      :mode="planMode" :ctl="projectsCtl" :shape-focus="shapeFocus"
       @plan-chat="dispatchPlanningChat"
       @open-task="openTaskById"
       @open-file="openPlanningFile"
@@ -830,6 +831,7 @@
 
     <!-- 全站共享应用内确认框（2026-12-23 · 卡 b2991aea）：替代各页签原生 window.confirm -->
     <AppConfirmDialog />
+    <ShapeDraftLeaveDialog />
 
     <!-- 全组完成二次确认（2026-12-23）：照抄待办页 TodoConfirmDialog 的应用内确认框 -->
     <LogGroupConfirmDialog v-if="logGroupConfirm_" :ctl="logGroupConfirmCtl" />
@@ -953,6 +955,9 @@ import { toPlain } from '../shared/plain'
 // 2026-12-05（卡 `续作单上下文再精简…703cee59`）：日志续作单的正文规则（纯函数，可机判）
 import { buildLogDispatchMessage } from '../shared/logDispatchMessage'
 import { buildShapeWorkPrompt, SHAPE_DOC_SECTIONS } from '../shared/shapePlanning'
+import { shouldMarkLogRunning } from '../shared/dispatchDelivery'
+import { NO_PROJECT_ID } from '../shared/blockerWait'
+import { guardShapeDraftLeave } from './composables/shapeDraft'
 // 2026-12-21（拷问第二刀）：用户点“深入拷问”才拼这份任务书并开单独 DSH 会话（二次意见）
 import { buildDeepInterrogationPrompt } from '../shared/interrogationDeep'
 // UI 基座 Button（2026-11-17 A1）：老 .ghost 的默认档 = size "tool"（28/8/12px/内距 14）
@@ -1028,6 +1033,7 @@ import ProjectNewModal from './components/ProjectNewModal.vue'
 import AiDocModal from './components/AiDocModal.vue'
 import CostConfirmModal from './components/CostConfirmModal.vue'
 import AppConfirmDialog from './components/AppConfirmDialog.vue'
+import ShapeDraftLeaveDialog from './components/ShapeDraftLeaveDialog.vue'
 import LogGroupConfirmDialog from './components/LogGroupConfirmDialog.vue'
 import QuestionnaireModal from './components/QuestionnaireModal.vue'
 import PlansModal from './components/PlansModal.vue'
@@ -1868,6 +1874,21 @@ const PV_VIEWS: string[] = ['tiles', 'overview', 'master', 'trip', 'tier', 'mism
 const PLAN_MODE_KEY = 'fc_plan_mode'
 // 2026-12-22 用户拍板：筹划是规划页首个子页签（默认）；原“选项目 + 让 DSH 做规划”收进第二个子页签“项目规划”。
 const planMode = ref<'shape' | 'project'>(readUiPref<'shape' | 'project'>(PLAN_MODE_KEY, 'shape'))
+/** 从日志卡“筹划”徽章跳过来时要选中的筹划 id；n 每次自增，重复点同一条也能触发 */
+const shapeFocus = ref<{ id: string; n: number } | null>(null)
+
+/**
+ * 2026-12-25：日志卡片标题行的“筹划”徽章点一下 → 切到规划页·筹划并选中这张筹划。
+ * 用递增的 nonce 而不是裸 id：同一张筹划连着点两次也能触发 ShapeView 重新选中。
+ */
+function openShapeFromLog(id: string): void {
+  const sid = String(id || '').trim()
+  if (!sid) return
+  planMode.value = 'shape'
+  saveUiPref(PLAN_MODE_KEY, 'shape')
+  shapeFocus.value = { id: sid, n: (shapeFocus.value?.n || 0) + 1 }
+  curView.value = 'roadmap'
+}
 
 
 /** 当前页签可选的视图（空数组 = 这个页签没有多视图，页头整条不渲染） */
@@ -1927,7 +1948,7 @@ const pageheadHint = computed(() =>
     : viewHint.value)
 
 /** 切视图：只改"摆法"，数据与筛选一律不动 */
-function setViewMode(v: string): void {
+async function setViewMode(v: string): Promise<void> {
   // 2026-11-29（暮雨：「鼠标悬浮消不掉」）：换摆法必然重排卡，指针下的那张卡会被替换掉，
   // 而 mouseleave 只在**同一个元素**离开时触发 → 浮层就留在屏幕上。换摆法时先主动清一次。
   onCardLeave()
@@ -1941,6 +1962,10 @@ function setViewMode(v: string): void {
     boardView.value = v === 'list' ? 'list' : v === 'cards' ? 'cards' : 'cols'
     saveUiPref(BOARD_VIEW_KEY, boardView.value)
   } else if (curView.value === 'roadmap') {
+    // 2026-12-25（筹划 sh-20261223-20lqur）：离开筹划输入框前，有没发出的草稿先提醒。
+    if (planMode.value === 'shape' && v !== 'shape') {
+      if (!(await guardShapeDraftLeave())) return
+    }
     planMode.value = v === 'project' ? 'project' : 'shape'
     saveUiPref(PLAN_MODE_KEY, planMode.value)
   }
@@ -2613,7 +2638,7 @@ const views = [
   { id: 'trash', label: '回收站' },
   { id: 'launchpad', label: '启动台' },
   { id: 'decisions', label: '决策' },
-  { id: 'skills', label: '技能' },
+  { id: 'skills', label: '接入' },
   // 插件（2026-11-20）：紧挨“技能”放 —— 两者最容易被混为一谈，摆在一起才好对照
   // （技能 = 提示词，复制过去 agent 自己装；插件 = 常驻通道，装错了是“连不上”）。
   { id: 'plugins', label: '插件' },
@@ -3337,7 +3362,11 @@ function loadViewData(v: string) {
 }
 
 /** 唯一跳转入口：入栈 + 加载。所有视图跳转都必须走它，否则“返回”会丢来源 */
-function navigateTo(v: string) {
+async function navigateTo(v: string): Promise<void> {
+  // 2026-12-25（筹划 sh-20261223-20lqur）：离开筹划输入框前，有没发出的草稿先提醒（先存后提醒）。
+  if (curView.value === 'roadmap' && planMode.value === 'shape' && v !== 'roadmap') {
+    if (!(await guardShapeDraftLeave())) return
+  }
   if (v !== curView.value) {
     viewHistory.value.push(curView.value)
     if (viewHistory.value.length > 20) viewHistory.value.shift()
@@ -3357,15 +3386,19 @@ function switchView(v: string) {
 }
 
 /** 返回上一个视图（出栈，不再入栈） */
-function goBack() {
+async function goBack(): Promise<void> {
   // 2026-12-01（用户第 2 条）：项目页的二级摆法（主从 / 概览 / 作战计划…）先回项目墙，
   // 不要一步跳出项目页 —— 历史栈只记**页签**，不记二级视图，旧实现会直接弹到更早的看板。
   if (curView.value === 'projects' && pvView.value !== 'tiles') {
     setViewMode('tiles')
     return
   }
-  const prev = viewHistory.value.pop()
+  const prev = viewHistory.value[viewHistory.value.length - 1]
   if (!prev) return
+  if (curView.value === 'roadmap' && planMode.value === 'shape' && prev !== 'roadmap') {
+    if (!(await guardShapeDraftLeave())) return
+  }
+  viewHistory.value.pop()
   curView.value = prev
   loadViewData(prev)
 }
@@ -4339,6 +4372,15 @@ async function loadLogsForTask(taskId: string) {
  *  不能只指望人回头去日志页的分区里翻那条卡（那时它已经不在眼前了）。
  */
 async function quickCompleteLog(log: any) {
+  if (log?.fromShape) {
+    const ok = await askConfirm({
+      title: '完成筹划日志',
+      message: `这条日志关联筹划 ${String(log.fromShape)}。\n完成日志不会自动验收筹划（要验收请在规划页点“验收这份筹划”）。\n继续完成这条日志？`,
+      confirmText: '继续完成',
+      cancelText: '先不完成',
+    })
+    if (!ok) return
+  }
   const days = logRetainDefault.value
   try {
     const r = await window.tegula.logsComplete(log.id, days, '')
@@ -4587,6 +4629,7 @@ function applySortMode(list: Task[]): Task[] {
 function openCard(t: Task) {
   if (!blockersLoaded.value) void loadBlockerChains()
   previewTask.value = t
+  void loadPreviewWaiting(t.id)
   loadLogsForTask(t.id)
   void loadTaskCommits(t.id)
 }
@@ -4907,11 +4950,15 @@ async function dispatchToDsh(
   opts?: {
     confirmed?: boolean
     receipt?: { stageId?: string; planFile?: string }
+    /** 不挂项目的筹划开工：走 DSH 默认工作区，账/冷却记“无项目”桶 */
+    noProject?: boolean
     /** 下面三句只给“本来就是确认界面”之外的调用方换文案；不传则与旧话术逐字一致 */
     titleText?: string
     detailText?: string
     confirmText?: string
     whatText?: string
+    /** 派单成功后回调（不含确认/失败路径）；用于筹划派单自动记日志等后置动作 */
+    onSuccess?: (r: any) => void | Promise<void>
   },
 ): Promise<boolean> {
   if (!p?.id) return false
@@ -4959,10 +5006,14 @@ async function dispatchToDsh(
     if (!go) return false
     // 2026-12-02：脏工作区不再拦（用户工作流：没提交也要派，让 AI 检查再提交）。
     // 安全闸只剩 detached HEAD / 快照失败等“真不能开工”的情形，由主进程原样返回报错。
+    const sendOpts = {
+      ...(opts?.receipt ? { receipt: opts.receipt } : {}),
+      ...(opts?.noProject ? { noProject: true } : {}),
+    }
     const send = () => message.trim() && typeof tegula.dispatchMessageDsh === 'function'
       // 第 5 个参数只放 receipt（2026-12-08 · 卡 1207-1）：主进程据此把这一单记到阶段上。
       // 不传 receipt 时与之前逐字一致（项目级派单不带阶段）。
-      ? tegula.dispatchMessageDsh(pid, kind, message, undefined, opts?.receipt ? { receipt: opts.receipt } : undefined)
+      ? tegula.dispatchMessageDsh(pid, kind, message, undefined, Object.keys(sendOpts).length ? sendOpts : undefined)
       : tegula.dispatchDsh(pid, kind)
     const r: any = await send()
     if (!r || r.ok === false) {
@@ -5018,6 +5069,9 @@ async function dispatchToDsh(
     //    （暮雨的截图里「标为进行中 / 完成 / 彻底删除」和回执文字叠成一团）。
     //    合法值只有 success / error / info（见 `showToast` 签名与 app.css 的 #toast.* 三条）。
     showToast(bits.join('；'), queuedOnly ? 'info' : (overlap.length ? 'error' : 'success'))
+    if (opts?.onSuccess) {
+      try { await opts.onSuccess(r) } catch (e: any) { showToast('派单已发出，但后置记录失败：' + (e?.message || e), 'error') }
+    }
     void refreshDispatchGate()
     // 2026-12-03：队列里现在多了一份（或已被取走）—— 立刻重读，让日志页/卡面马上有数
     void refreshPendingDispatches()
@@ -5063,15 +5117,91 @@ async function dispatchPlanningChat(p: { id: string; name?: string; question?: s
  * 记录 id 直接当派单的 project 标识：主进程的 `dispatchMessageToDsh` 对 shape 分支
  * 不拼上下文包、不读卡；DSH 插件按 `task-data/筹划/<id>.json` 开筹划会话。
  */
+async function shapeAutoLogEnabled(): Promise<boolean> {
+  try {
+    const p: any = await (window as any).tegula?.prefsGet?.()
+    return p?.shapeDispatchLog !== false
+  } catch { return true }
+}
+
+async function shapeLogsOf(id: string): Promise<any[]> {
+  const api: any = (window as any).tegula
+  if (!id || typeof api?.shapeLogs !== 'function') return []
+  try {
+    const r: any = await api.shapeLogs(id)
+    if (r && r.ok === false) return []
+    return Array.isArray(r?.logs) ? r.logs : (Array.isArray(r) ? r : [])
+  } catch { return [] }
+}
+
+/**
+ * 2026-12-25（问卷 1225-筹划日志与验收联动：S1 A / S2 A / S3 配合接力 / S4 A / S5 A）。
+ * 筹划派单成功后由方寸自动写一条关联日志：
+ *   · 标题不带“（筹划）”前缀（标识走日志卡片标题行的独立徽章，fromShape）
+ *   · continueFrom 指向上一条关联日志 —— 同一筹划多次派单形成接力链
+ *   · 只在派单成功后写；派单取消/失败不落空日志
+ *   · 日志完成不自动验收筹划（验收只由用户在筹划页点）
+ */
+async function createShapeDispatchLog(rec: any, kind: 'talk' | 'work', r: any, prev: any | null): Promise<string> {
+  const api: any = (window as any).tegula
+  if (typeof api?.logsCreate !== 'function') return ''
+  const shapeId = String(rec?.id || '').trim()
+  if (!shapeId) return ''
+  const shapeTitle = String(rec?.title || shapeId)
+  const project = String(rec?.project || '')
+  const title = kind === 'talk'
+    ? `谈筹划：${shapeTitle}`
+    : (prev ? `开工接力：${shapeTitle}` : `开工：${shapeTitle}`)
+  const lines: string[] = []
+  if (kind === 'talk') {
+    lines.push('由筹划页派给 DSH 开始对话。', '', `筹划：${shapeTitle}（${shapeId}）`,
+      `筹划记录：task-data/筹划/${shapeId}.json`, '', '等待 DSH 在筹划会话里把说明写回。')
+  } else {
+    lines.push(prev ? '由筹划页派给 DSH 开工（接力上一轮）。' : '由筹划页派给 DSH 开工。', '',
+      `筹划：${shapeTitle}（${shapeId}）`,
+      `项目：${project || '未挂项目（走 DSH 默认工作区）'}`,
+      `筹划说明：task-data/筹划/${shapeId}.md`)
+    if (prev) {
+      const pNext = String(prev.nextSteps || '').trim()
+      lines.push(`上一轮日志：${prev.id}（${prev.title || ''}）`)
+      if (pNext) lines.push('', '上一轮写回的下一步：', pNext)
+    }
+    lines.push('', '按筹划说明里的验收标准推进；这一轮没做完，就把下一步写回本日志，下一次派单会接着它走。')
+  }
+  const created: any = await api.logsCreate(title, project, lines.join('\n'), undefined, {
+    fromShape: shapeId,
+    ...(prev?.id ? { continueFrom: String(prev.id) } : {}),
+    agentName: 'DSH',
+    nextSteps: kind === 'talk'
+      ? '等在 DSH 里把说明问完并写回；回来在筹划页签收这份筹划。'
+      : '这一轮没做完的下一步写在这里；下一次“继续派 DSH 开工”会接着它走。',
+  })
+  if (!created?.ok || !created?.data?.id) return ''
+  if (shouldMarkLogRunning(r?.delivery)) {
+    try { await api.logsSetRunning?.(created.data.id, true) } catch { /* 标不上不算建日志失败 */ }
+  }
+  try { await loadLogs() } catch { /* 日志页下一次刷新会重读 */ }
+  return String(created.data.id || '')
+}
+
 async function dispatchShape(record: any): Promise<boolean> {
   const rid = String(record?.id || '').trim()
   if (!rid) return false
+  const shape = {
+    id: rid,
+    title: String(record?.title || rid),
+    project: String(record?.project || ''),
+  }
   const marker = [
     '<!-- fc-plan v1',
     'mode: shape',
     `id: ${rid}`,
     '-->',
   ].join('\n')
+  const autoLog = await shapeAutoLogEnabled()
+  const prevLogs = autoLog ? await shapeLogsOf(rid) : []
+  const prev = prevLogs.length ? prevLogs[prevLogs.length - 1] : null
+  let logErrShown = false
   const ok = await dispatchToDsh({ id: rid, name: String(record?.title || rid) }, 'plan', marker, {
     confirmed: false,
     titleText: `让 DSH 把这件事想清楚：${String(record?.title || rid)}`,
@@ -5080,6 +5210,14 @@ async function dispatchShape(record: any): Promise<boolean> {
       + '可能产生真实模型费用。派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。',
     confirmText: '继续（会开 DSH 筹划会话）',
     whatText: '筹划会话',
+    onSuccess: async (r: any) => {
+      if (!autoLog) return
+      const logId = await createShapeDispatchLog(shape, 'talk', r, prev)
+      if (!logId && !logErrShown) {
+        logErrShown = true
+        showToast('筹划对话已发出，但自动日志没写成（可以在日志页手工补一条）', 'error')
+      }
+    },
   })
   if (ok) {
     try {
@@ -5100,15 +5238,15 @@ async function dispatchShapeWork(record: any): Promise<boolean> {
   const rec = record && typeof record === 'object' ? record : {}
   const id = String(rec.id || '').trim()
   const project = String(rec.project || '').trim()
-  if (!id || !project) {
-    showToast('先签收，并把它挂到一个已登记项目（可选已有项目，也可新建）—— 有了目标项目才谈得上派活开工', 'error')
+  if (!id) {
+    showToast('缺筹划 id，派不出去', 'error')
     return false
   }
-  if (rec.status === 'dispatched') {
-    showToast('这份筹划已经派过开工了；要重派请先确认不是重复', 'error')
+  if (rec.status === 'accepted') {
+    showToast('这份筹划已验收；要接着做，请先在筹划页撤回验收', 'error')
     return false
   }
-  if (rec.status !== 'signed' && rec.status !== 'project') {
+  if (rec.status !== 'signed' && rec.status !== 'project' && rec.status !== 'dispatched') {
     showToast('先签收这份筹划，再派给 AI 开工', 'error')
     return false
   }
@@ -5124,18 +5262,52 @@ async function dispatchShapeWork(record: any): Promise<boolean> {
     return false
   }
   const docPath = String(ex.path || '').replace(/\\/g, '/')
-  const message = buildShapeWorkPrompt(rec as any, {
+  const continuing = rec.status === 'dispatched'
+  const autoLog = await shapeAutoLogEnabled()
+  const prevLogs = autoLog ? await shapeLogsOf(id) : []
+  const prev = prevLogs.length ? prevLogs[prevLogs.length - 1] : null
+  let message = buildShapeWorkPrompt(rec as any, {
     docPath,
     docRelPath: `task-data/筹划/${id}.md`,
   })
-  const ok = await dispatchToDsh({ id: project, name: String(rec.title || project) }, 'work', message, {
+  // 2026-12-25（S3 改答：上下文有限，可能五六条日志/会话才做完，要配合日志接力）：
+  // 接力派单把上一轮日志的“下一步”一起带进任务书，下一轮不用从零讲。
+  if (prev) {
+    const pNext = String(prev.nextSteps || '').trim()
+    message += '\n\n## 上一轮接力\n'
+      + `上一轮日志：${prev.id}（${String(prev.title || '')}）\n`
+      + `上一轮写回的下一步：\n${pNext || '（上一轮没写下一步）'}\n`
+      + '继续按筹划说明推进；这一轮没做完，就把下一步写回新日志，下一次派单会接着它。\n'
+  }
+  // 2026-12-25（筹划 sh-20261223-20lqur）：挂空不拦，走 DSH 默认工作区；
+  // 总闸 / 冷却 / 在途 / 日上限照全局，用量记“无项目”桶。
+  const noProject = !project
+  const targetId = project || NO_PROJECT_ID
+  let logErrShown = false
+  const ok = await dispatchToDsh({ id: targetId, name: noProject ? NO_PROJECT_ID : String(rec.title || project) }, 'work', message, {
     confirmed: false,
-    titleText: `按筹划开工：${String(rec.title || id)}`,
-    detailText: '这会读这份已签收的筹划说明，并在 DSH 里开一个开工会话：它会按说明里的目标、边界和验收标准干活。'
+    noProject,
+    titleText: `${continuing ? '继续按筹划开工（接力）' : '按筹划开工'}：${String(rec.title || id)}`,
+    detailText: (continuing
+      ? '这次是接力派单：会把上一轮日志的“下一步”一起带进任务书，再在 DSH 里开一个新会话（上下文有限时，一份筹划要五六轮才做得完）；'
+        + '仍受总闸 / 冷却 / 在途 / 日上限约束；'
+      : (noProject
+      ? '这份筹划没有挂项目：这会在 DSH 里开一个开工会话，工作区用 DSH 默认工作区；'
+      : '这会读这份已签收的筹划说明，并在 DSH 里开一个开工会话：它会按说明里的目标、边界和验收标准干活。'))
+      + '仍受总闸 / 冷却 / 在途 / 日上限约束；'
+      + (noProject ? '用量记入“无项目”桶。' : '')
       + '可能产生真实费用。派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。'
       + '⚠ 这单的操作权限由 DSH 当前默认权限档决定。',
     confirmText: '继续（会开 DSH 开工会话）',
-    whatText: '筹划开工',
+    whatText: continuing ? '筹划接力开工' : '筹划开工',
+    onSuccess: async (r: any) => {
+      if (!autoLog) return
+      const logId = await createShapeDispatchLog(rec, 'work', r, prev)
+      if (!logId && !logErrShown) {
+        logErrShown = true
+        showToast('筹划开工已发出，但自动日志没写成（可以在日志页手工补一条）', 'error')
+      }
+    },
   })
   if (ok) {
     try {
@@ -6722,7 +6894,7 @@ function onAppDrop(e: DragEvent): void {
   dragResetAll()
   if (DROP_IMPORT_VIEWS.includes(curView.value)) return
   e.preventDefault()
-  showToast('当前页签不支持导入文件 —— 请到“待办”“日志”或“技能”页签再拖入', 'info')
+  showToast('当前页签不支持导入文件 —— 请到“待办”“日志”或“接入”页签再拖入', 'info')
 }
 
 function onTodoDrop(e: DragEvent) {
@@ -9525,24 +9697,63 @@ const logEditCtl = reactive({
  *   在前面构建会撞 TDZ。弹窗本身由父组件的 `v-if="previewTask"` 决定挂不挂。
  */
 /**
- * 详情弹窗「卡在谁」：直接挡着这张卡的**未终态**阻塞源。
- * 数据源就是 `blockerChains`（getBlockerChains），不另算一套；终态源不算"挡着"。
+ * 详情弹窗“在等谁”（2026-12-25 · 筹划 sh-20261223-20lqur）。
+ * 与卡面角标、阻塞页主清单读同一份数据（卡 `阻塞` + flags.yaml）；
+ * 显式答“无”和旧卡“未填”分开显示，旧卡不批量补。
  */
-const previewBlockers = computed(() => {
-  const id = previewTask.value?.id
-  const list: { id: string; title: string; status: string }[] = []
-  if (!id) return { known: blockersLoaded.value, list }
-  const closed = ['完成', '驳回', '已取消']
-  for (const s of (blockerChains.value || []) as any[]) {
-    if (!s || !s.id) continue
-    if (closed.includes(String(s.status || ''))) continue
-    const blocked = Array.isArray(s.blockedTasks) ? s.blockedTasks : []
-    if (blocked.some((t: any) => t && t.id === id)) {
-      list.push({ id: String(s.id), title: String(s.title || s.id), status: String(s.status || '') })
-    }
-  }
-  return { known: blockersLoaded.value, list }
+const previewWaiting = ref<{ known: boolean; explicit: string; entries: any[]; error: string }>({
+  known: false, explicit: '', entries: [], error: '',
 })
+async function loadPreviewWaiting(id: string): Promise<void> {
+  const api: any = (window as any).tegula
+  if (!id || typeof api?.blockerCard !== 'function') {
+    previewWaiting.value = { known: false, explicit: '', entries: [], error: '这个版本没有读取在等谁的通道' }
+    return
+  }
+  try {
+    const r: any = await api.blockerCard(id)
+    if (!r || r.ok === false || !r.card) {
+      previewWaiting.value = { known: false, explicit: '', entries: [], error: String(r?.error || '读不到') }
+      return
+    }
+    previewWaiting.value = {
+      known: true,
+      explicit: String(r.card.explicit || ''),
+      entries: Array.isArray(r.card.entries) ? r.card.entries : [],
+      error: '',
+    }
+  } catch (e: any) {
+    previewWaiting.value = { known: false, explicit: '', entries: [], error: String(e?.message || e) }
+  }
+}
+async function removePreviewBlocker(entry: any): Promise<void> {
+  const id = String(previewTask.value?.id || '')
+  if (!id || !entry) return
+  try {
+    const api: any = (window as any).tegula
+    if (typeof api?.blockerRemove !== 'function') {
+      showToast('这个版本还没有撤除阻塞的通道（需要完全退出再打开，让后台一起更新）', 'error')
+      return
+    }
+    const res: any = await api.blockerRemove({
+      kind: entry.kind,
+      cardId: id,
+      blockerId: entry.blockerId || undefined,
+      flagId: entry.flagId || undefined,
+    })
+    if (!res || res.ok === false) {
+      showToast(String(res?.error || '没撤掉'), 'error')
+      return
+    }
+    await loadPreviewWaiting(id)
+    try {
+      const t: any = await api.getTask(id)
+      if (t) previewTask.value = t
+    } catch { /* 卡片本体刷新失败不影响列表已消失 */ }
+  } catch (e: any) {
+    showToast('撤掉失败：' + String(e?.message || e), 'error')
+  }
+}
 
 const taskPreviewCtl = reactive({
   previewTask, previewArch, rejectEdit, rejectEditText, rejectSaving,
@@ -9552,9 +9763,8 @@ const taskPreviewCtl = reactive({
   logStatusClass, logStatusLabel,
   restoreTask, openReview, forceCloseTask, openDirectReject, archiveTask, signAndApplySmap,
   openEdit, openCalAssignTask, copyId, openTaskFile, copyTaskClick, deleteTask,
-  // 2026-12-03（卡 `阻塞链看不出卡在谁…ab848e07`）：详情里要能直接看到「卡在谁」，
-  // 点一下跳到那张源卡 —— 用户两次原话都是"全靠我自己记"。
-  previewBlockers, openTaskById,
+  // 2026-12-25：详情里直接看“在等谁 + 出处”，每条可判“此项无效”，与卡面角标同一份数据。
+  previewWaiting, removePreviewBlocker, openTaskById,
   // 2026-11-15：详情弹窗「操作」行也放一枚「📐 派工单」——
   // 它原来只在右键菜单里，而右键没有任何视觉提示，等于藏起来了。
   copyTaskAsDispatch,
@@ -9574,6 +9784,7 @@ const boardViewCtl = reactive({
   groupMode, batchMode, selectedBatch, collapsedGroups, dragoverCol, draggingId,
   onDragStart, onDragOver, onDrop, onCardEnter, onCardLeave, onCardMenuPick,
   openCard, openColumnMenu, openReview, copyId, cw,
+  openTaskById,
   toggleGroup, groupCollapsed, groupAllSelected, groupSomeSelected, toggleGroupSelect,
   toggleBatchSelect, isStale, isOverdue, cardDate, projShort, normProject, rejectReasonOf,
 })
@@ -9625,6 +9836,7 @@ const logsViewCtl = reactive({
   // 单条
   openNewLog, openLog, openLogMenu, onLogCardClick, openRelay, openLogPurge,
   copyId, copyLogAsPrompt, copyLogsAsPrompt, askConvertLog, openLogPreview,
+  openShape: openShapeFromLog,
   dispatchLogToDsh, logDispatchSending,
   // 总闸默认关 + 日志页冷却（2026-11-21 · b71e7c6b）：与项目页共用同一套显示
   dispatchEnabled, dispatchDisabledHint, logDispatchButtonText, dispatchCoolLeft,

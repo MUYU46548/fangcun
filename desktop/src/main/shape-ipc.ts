@@ -3,7 +3,9 @@
  * 只读写 `task-data/筹划/` 下的独立记录；不碰任务卡、问卷、决定。
  */
 import { guardedHandle } from './guarded-ipc'
+import { logsForShape } from './services/logs'
 import {
+  acceptShapeRecord,
   createShapeRecord,
   exportShapeMarkdown,
   linkShapeProject,
@@ -11,6 +13,7 @@ import {
   markShapeDispatched,
   markShapeTalking,
   readShapeRecord,
+  reopenShapeAcceptance,
   shapeWorkPrompt,
   signShapeRecord,
 } from './data/shapePlanning'
@@ -30,6 +33,12 @@ export function registerShapeIpcHandlers(): void {
   })
   guardedHandle('shape:markTalking', (_event: any, id: string, sessionId?: string) => {
     return markShapeTalking(String(id || ''), sessionId === undefined ? '' : String(sessionId))
+  })
+  guardedHandle('shape:accept', (_event: any, id: string) => acceptShapeRecord(String(id || '')))
+  guardedHandle('shape:reopenAccept', (_event: any, id: string) => reopenShapeAcceptance(String(id || '')))
+  guardedHandle('shape:logs', (_event: any, id: string) => {
+    const shapeId = String(id || '').trim()
+    return { ok: true, logs: logsForShape(shapeId) }
   })
   guardedHandle('shape:export', (_event: any, id: string) => exportShapeMarkdown(String(id || '')))
   guardedHandle('shape:workPrompt', (_event: any, id: string) => shapeWorkPrompt(String(id || '')))

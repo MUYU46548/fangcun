@@ -8,6 +8,7 @@
 import { guardedHandle } from './guarded-ipc'
 import { getPrices, setPrices } from './llm/prices'
 import { usageStats, usageByMonth } from './llm/trace'
+import { collectUsageBuckets } from './services/usageBuckets'
 
 export function registerLlmIpcHandlers(): void {
   // 2026-10-17 暮雨第 10 条“花销可见”：把 ai-trace.jsonl 里的 token 汇总算出个准数。
@@ -22,6 +23,8 @@ export function registerLlmIpcHandlers(): void {
     const n = Number(months)
     return { months: usageByMonth(Number.isFinite(n) && n > 0 ? Math.min(n, 24) : 3) }
   })
+  // 2026-12-25（筹划 sh-20261223-20lqur）：按项目分桶，含“无项目”桶（挂空派单的用量记在这里）。
+  guardedHandle('llm:usageBuckets', () => collectUsageBuckets())
 
   // 单价表（2026-10-25 卡 005 B 档）：用户自己填，方寸不预置任何默认价。
   guardedHandle('llm:getPrices', () => getPrices())

@@ -1,5 +1,5 @@
 <!--
-  筹划（2026-12-22）
+  筹划（2026-12-22；2026-12-26 侧栏加筛选 / 查找 / 排序）
 
   项目页签下的新子页签：在方寸这边只做入口 / 记录 / 产物 / 签收 / 派单 / 立项。
   对话和“要不要”的按钮全在 DSH 的筹划会话里 —— 这里不摆问题、不设回合、不做证据页。
@@ -34,15 +34,27 @@
           @keydown.meta.enter.prevent="startShape"
         ></textarea>
         <div class="sh-composer-foot">
-          <span class="sh-hint">Ctrl + Enter 也可以；想到哪写到哪，不用整理。</span>
-          <Button
-            variant="primary"
-            size="tool"
-            data-shape-start
-            :disabled="busy || !draft.trim()"
-            @click="startShape"
-          >{{ busy ? '正在开…' : '开始筹划' }}</Button>
+          <span class="sh-hint">Ctrl + Enter 也可以；想到哪写到哪，不用整理。草稿自动存在本机；多个窗口同时写时以最后写入者为准。</span>
+          <span class="sh-composer-acts">
+            <Button
+              v-if="draft.trim()"
+              variant="ghost"
+              size="tool"
+              data-shape-discard
+              :disabled="busy"
+              @click="discardDraft"
+            >丢弃草稿</Button>
+            <Button
+              variant="primary"
+              size="tool"
+              data-shape-start
+              :disabled="busy || !draft.trim()"
+              @click="startShape"
+            >{{ busy ? '正在开…' : '开始筹划' }}</Button>
+          </span>
         </div>
+        <p v-if="draft.trim()" class="sh-draft-note" data-shape-draft-saved>{{ savedLine }}</p>
+        <p v-if="shapeDraft.restored && draft.trim()" class="sh-draft-note" data-shape-draft-restored>已恢复上次没发出的草稿。</p>
         <p v-if="error" class="sh-error" role="alert" data-shape-error>{{ error }}</p>
         <p v-else-if="notice" class="sh-notice" role="status" data-shape-notice>{{ notice }}</p>
       </div>
@@ -52,14 +64,50 @@
       <aside class="sh-side" aria-label="筹划记录">
         <div class="sh-side-head">
           <h3>筹划记录</h3>
-          <span v-if="!listError && !loading" class="sh-count">{{ list.length }}</span>
+          <span v-if="!listError && !loading" class="sh-count"
+                :title="activeFilter ? '筛选后 / 全部' : '全部筹划记录'">{{ resultCountText }}</span>
+        </div>
+        <div class="sh-filters" data-shape-filters>
+          <input
+            v-model="query"
+            class="sh-filter-search"
+            type="search"
+            autocomplete="off"
+            placeholder="搜标题 / 想法 / 项目 / 状态 / ID…"
+            aria-label="搜索筹划记录"
+            data-shape-search
+          />
+          <div class="sh-filter-row">
+            <select v-model="statusFilter" class="sh-filter" aria-label="按状态筛选" data-shape-filter-status>
+              <option value="">全部状态</option>
+              <option v-for="st in SHAPE_STATUSES" :key="st" :value="st">{{ statusLabel(st) }}</option>
+            </select>
+            <select v-model="sortBy" class="sh-filter" aria-label="排序方式" data-shape-sort>
+              <option value="updated-desc">最近更新在前</option>
+              <option value="updated-asc">最早更新在前</option>
+              <option value="status">按状态分组</option>
+              <option value="title-asc">按标题</option>
+            </select>
+          </div>
+          <div class="sh-filter-row">
+            <select v-model="projectFilter" class="sh-filter" aria-label="按项目筛选" data-shape-filter-project>
+              <option value="">全部项目</option>
+              <option v-for="p in projectOptions" :key="p.value" :value="p.value">{{ p.label }}（{{ p.count }}）</option>
+            </select>
+            <Button v-if="activeFilter" variant="ghost" size="tool" data-shape-clear-filter
+                    title="清空搜索、状态与项目筛选，恢复全部记录" @click="clearFilters">清空筛选</Button>
+          </div>
         </div>
         <p v-if="loading" class="sh-muted">正在读筹划…</p>
         <p v-else-if="listError" class="sh-error" role="alert">{{ listError }}</p>
         <p v-else-if="!list.length" class="sh-empty-side">还没有筹划。上面写一句，就开一间。</p>
+        <p v-else-if="!filteredList.length" class="sh-empty-side">
+          没有符合筛选的筹划，换个词或清空筛选。
+          <Button variant="ghost" size="tool" @click="clearFilters">清空筛选</Button>
+        </p>
         <div v-else class="sh-list">
           <button
-            v-for="s in list"
+            v-for="s in filteredList"
             :key="s.id"
             type="button"
             class="sh-item"
@@ -95,6 +143,16 @@
             </div>
             <h3 class="sh-detail-title" data-shape-detail-title>{{ detail.title }}</h3>
             <blockquote class="sh-quote" data-shape-idea-quote>{{ detail.idea }}</blockquote>
+            <div
+               v-if="detail.status === 'signed' || detail.status === 'project' || detail.status === 'dispatched' || detail.status === 'accepted'"
+              class="sh-project-line"
+              data-shape-project-line
+            >
+              <span class="sh-project-k">挂到项目</span>
+              <span class="sh-project-v" data-shape-project-value>{{
+                detail.project ? projectLabel(detail.project) : '未挂项目（派单走 DSH 默认工作区）'
+              }}</span>
+            </div>
             <p v-if="detailError" class="sh-error" role="alert">{{ detailError }}</p>
             <div class="sh-actions">
               <template v-if="detail.status === 'draft'">
@@ -110,26 +168,67 @@
                 <span class="sh-action-hint">看完再签。想改，就回 DSH 里接着说。</span>
               </template>
               <template v-else-if="detail.status === 'signed'">
-                <Button variant="primary" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">挂到已有项目</Button>
+                <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">派给 DSH 开工</Button>
+                <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">挂到已有项目</Button>
                 <Button variant="outline" size="tool" data-shape-new-project :disabled="busy" @click="newProject(detail)">新建项目…</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">选一个已登记项目挂过去，或新建一个；挂上后就能派 DSH 开工。</span>
+                <span class="sh-action-hint">不挂项目也能派单（走 DSH 默认工作区）；挂到项目后派单会带上项目仓库与技术规范。</span>
               </template>
               <template v-else-if="detail.status === 'project'">
                 <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">派给 DSH 开工</Button>
                 <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制开工提示词</Button>
+                <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">改挂项目</Button>
+                <Button variant="outline" size="tool" data-shape-link-none-detail :disabled="busy" @click="clearProject(detail)">挂空</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份说明和验收标准；没有 DSH 就复制开工提示词丢给任意 AI。</span>
+                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份说明和验收标准；也可以改挂或挂空（挂空走 DSH 默认工作区）。</span>
               </template>
               <template v-else-if="detail.status === 'dispatched'">
                 <span class="sh-done-line" data-shape-dispatched>已派给 DSH 开工</span>
+                <Button variant="primary" size="tool" data-shape-continue-work :disabled="busy" @click="work(detail)">继续派 DSH 开工</Button>
+                <Button variant="success" size="tool" data-shape-accept :disabled="busy" @click="accept(detail)">验收这份筹划</Button>
                 <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制开工提示词</Button>
+                <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">改挂项目</Button>
+                <Button variant="outline" size="tool" data-shape-link-none-detail :disabled="busy" @click="clearProject(detail)">挂空</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">要换别的 AI 开工：复制开工提示词，粘贴过去即可。</span>
+                <span class="sh-action-hint">上下文不够就继续派 DSH 开工接力 —— 下一轮日志会接在上一轮后面，上一轮写回的“下一步”也会带进任务书。做完点“验收这份筹划”；要换别的 AI 可复制开工提示词。</span>
+              </template>
+              <template v-else-if="detail.status === 'accepted'">
+                <span class="sh-done-line" data-shape-accepted>已验收{{ detail.acceptedAt ? ' · ' + when(detail.acceptedAt) : '' }}</span>
+                <Button variant="outline" size="tool" data-shape-reopen-accept :disabled="busy" @click="reopenAccept(detail)">撤回验收</Button>
+                <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
+                <span class="sh-action-hint">这份筹划已验收、到此终结。要接着做就先撤回验收，再继续派 DSH 开工接力。</span>
               </template>
             </div>
             <p v-if="progressLine" class="sh-progress" data-shape-progress>{{ progressLine }}</p>
           </header>
+
+          <!-- 2026-12-25（问卷 S1/S3/S5）：筹划派单自动生成的关联日志（可能五六条，按接力链顺序老→新） -->
+          <section
+            v-if="linkedLogs.length || detail.status === 'dispatched' || detail.status === 'accepted'"
+            class="sh-logs"
+            data-shape-logs
+            aria-label="关联日志"
+          >
+            <div class="sh-logs-head">
+              <h4 class="sh-block-title">关联日志</h4>
+              <span class="sh-logs-count" data-shape-logs-count>{{ linkedLogs.length }} 条</span>
+              <span v-if="linkedLogs.length" class="sh-logs-done">{{ linkedLogsDone }} / {{ linkedLogs.length }} 已完成或已归档</span>
+            </div>
+            <p v-if="!linkedLogs.length" class="sh-muted" data-shape-logs-empty>
+              还没有关联日志 —— 设置 → 通用 → 日志里的“筹划派单自动生成日志”可能关掉了，或这一单来自旧版本。
+            </p>
+            <ul v-else class="sh-logs-list">
+              <li v-for="l in linkedLogs" :key="l.id" class="sh-log-row" :data-shape-log="l.id">
+                <span class="sh-log-status" :class="'is-' + String(l.status || '')">{{ linkedLogStatusText(l) }}</span>
+                <span class="sh-log-title">{{ l.title || '(无标题)' }}</span>
+                <span class="sh-log-id" :title="l.id">{{ l.id }}</span>
+                <span class="sh-log-date">{{ when(l.created) }}</span>
+              </li>
+            </ul>
+            <p class="sh-action-hint">
+              日志完成不会自动验收筹划；验收请点“验收这份筹划”。没做完就继续派 DSH 开工接力，下一轮日志会自动接在上一轮后面。
+            </p>
+          </section>
 
           <section v-if="detail.sheet" class="sh-sheet" aria-label="一眼全">
             <h4 class="sh-block-title">一眼全</h4>
@@ -215,6 +314,7 @@
           <h3 id="shape-link-title" class="sh-link-title">挂到已有项目</h3>
           <p class="sh-link-lead">
             这份筹划已经签收。点一行选中，再点下面的“挂到这个项目”，挂上后就能派 DSH 开工；不用再为它新建一个项目。
+            不挂项目也能派单（走 DSH 默认工作区）。
           </p>
           <input
             v-model="linkQuery"
@@ -252,6 +352,7 @@
           <div class="acts">
             <button type="button" class="ghost" :disabled="linkBusy" @click="closeLinkPicker">取消</button>
             <button type="button" class="ghost" :disabled="linkBusy" @click="newFromLinkPicker">新建项目…</button>
+            <button type="button" class="ghost" :disabled="linkBusy" data-shape-link-none @click="clearLinkProject">不挂项目</button>
             <button
               type="button"
               class="pri"
@@ -267,23 +368,49 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { projectLabel } from '../composables/useProjectNames'
+import { askConfirm } from '../appConfirm'
+import {
+  clearShapeDraft,
+  initShapeDraft,
+  registerShapeDraft,
+  saveShapeDraft,
+  shapeDraft,
+} from '../composables/shapeDraft'
+import { formatDateTime } from '../../shared/time'
 import {
   SHAPE_DOC_SECTIONS,
+  SHAPE_STATUSES,
   shapeStatusLabel,
   type ShapeRecord,
   type ShapeSummary,
 } from '../../shared/shapePlanning'
+import {
+  filterShapeSummaries,
+  isActiveShapeFilter,
+  shapeProjectOptions,
+  type ShapeSortKey,
+} from '../../shared/shapeFilters'
 
-const props = defineProps<{ ctl: any }>()
+const props = defineProps<{ ctl: any; focusShape?: { id: string; n: number } | null }>()
 const ctl = props.ctl
 
 const list = ref<ShapeSummary[]>([])
 const selectedId = ref('')
 const detail = ref<ShapeRecord | null>(null)
-const draft = ref('')
+/** 2026-12-26：侧栏筛选 / 查找 / 排序（只影响列表，不改记录） */
+const query = ref('')
+const statusFilter = ref('')
+const projectFilter = ref('')
+const sortBy = ref<ShapeSortKey>('updated-desc')
+/** 关联日志（由展现 fetch；按创建时间老→新，接力链顺序） */
+const linkedLogs = ref<any[]>([])
+const draft = computed({
+  get: () => shapeDraft.text,
+  set: (v: string) => { shapeDraft.text = String(v ?? '') },
+})
 const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
@@ -297,6 +424,16 @@ const linkRec = ref<ShapeRecord | null>(null)
 const linkPickId = ref('')
 const linkQuery = ref('')
 const linkBusy = ref(false)
+let draftSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+const savedLine = computed(() => {
+  if (!shapeDraft.savedAt) return '草稿还没保存 —— 停手约 0.5 秒后自动存到本机。'
+  try {
+    return `草稿已自动保存于 ${formatDateTime(new Date(shapeDraft.savedAt).toISOString())}（多个窗口同时写时以最后写入者为准）`
+  } catch {
+    return '草稿已自动保存（多个窗口同时写时以最后写入者为准）'
+  }
+})
 
 function api(): any {
   return (window as any).tegula
@@ -316,6 +453,27 @@ function when(iso: unknown): string {
 
 function statusLabel(s: unknown): string {
   return shapeStatusLabel(s)
+}
+
+// ── 2026-12-26：列表筛选 / 查找 / 排序 ─────────────────────────────────
+const currentFilter = computed(() => ({
+  query: query.value,
+  status: statusFilter.value,
+  project: projectFilter.value,
+  sort: sortBy.value,
+}))
+const filteredList = computed(() => filterShapeSummaries(list.value, currentFilter.value, { labelOf: projectLabel }))
+const projectOptions = computed(() => shapeProjectOptions(list.value, (id) => projectLabel(id)))
+const activeFilter = computed(() => isActiveShapeFilter(currentFilter.value))
+const resultCountText = computed(() => activeFilter.value
+  ? `${filteredList.value.length} / ${list.value.length}`
+  : String(list.value.length))
+
+function clearFilters(): void {
+  query.value = ''
+  statusFilter.value = ''
+  projectFilter.value = ''
+  sortBy.value = 'updated-desc'
 }
 
 function notify(msg: string, kind: 'success' | 'error' | 'info' = 'info'): void {
@@ -353,9 +511,22 @@ const progressLine = computed(() => {
   }
   if (d.status === 'draft') return '还没发起对话。'
   if (d.status === 'ready') return '说明和表已经写好，等你签收。'
-  if (d.status === 'signed') return '已签收。下一步：挂到已有项目，或新建项目，再派单。'
+  if (d.status === 'signed') return '已签收。下一步：不挂项目也能直接派单（走 DSH 默认工作区），或挂到已有 / 新建项目。'
+  if (d.status === 'dispatched') return ''
+  if (d.status === 'accepted') return ''
   return ''
 })
+
+const linkedLogsDone = computed(() => linkedLogs.value.filter((l) => l && (l.status === 'completed' || l.status === 'archived')).length)
+const linkedLogsIncomplete = computed(() => linkedLogs.value.filter((l) => l && l.status !== 'completed' && l.status !== 'archived'))
+
+function linkedLogStatusText(l: any): string {
+  if (!l) return ''
+  if (l.status === 'active') return l.running ? '进行中' : '待处理'
+  if (l.status === 'completed') return '已完成'
+  if (l.status === 'archived') return '已归档'
+  return String(l.status || '')
+}
 
 const linkProjects = computed(() => {
   const all = Array.isArray(ctl.projects) ? ctl.projects : []
@@ -375,6 +546,7 @@ const linkPickVisible = computed(() => linkProjects.value.some((p: any) => p.id 
 
 async function loadDetail(id = selectedId.value): Promise<void> {
   detailError.value = ''
+  linkedLogs.value = []
   if (!id) { detail.value = null; return }
   const a = api()
   if (typeof a?.shapeRead !== 'function') {
@@ -390,6 +562,15 @@ async function loadDetail(id = selectedId.value): Promise<void> {
     }
     if (!r || !r.exists || !r.record) { detail.value = null; return }
     detail.value = r.record as ShapeRecord
+    const st = String((r.record as any).status || '')
+    if (st && st !== 'draft' && typeof a.shapeLogs === 'function') {
+      try {
+        const lr: any = await a.shapeLogs(id)
+        linkedLogs.value = lr && lr.ok !== false && Array.isArray(lr.logs) ? lr.logs : []
+      } catch { linkedLogs.value = [] }
+    } else {
+      linkedLogs.value = []
+    }
   } catch (e: any) {
     detailError.value = '读不到这条筹划：' + String((e && e.message) || e)
   }
@@ -411,8 +592,12 @@ async function refresh(initial = false): Promise<void> {
     }
     list.value = Array.isArray(r?.records) ? (r.records as ShapeSummary[]) : []
     listError.value = ''
+    const visible = filteredList.value
     if (!selectedId.value || !list.value.some((x) => x.id === selectedId.value)) {
-      selectedId.value = list.value[0]?.id || ''
+      // 有筛选时落到第一条可见记录；没有匹配就保留现有详情（不因为筛选把详情清空）
+      selectedId.value = visible[0]?.id || list.value[0]?.id || ''
+    } else if (visible.length && !visible.some((x) => x.id === selectedId.value)) {
+      selectedId.value = visible[0].id
     }
     await loadDetail()
   } catch (e: any) {
@@ -430,26 +615,66 @@ async function select(id: string): Promise<void> {
   await loadDetail(id)
 }
 
-async function startShape(): Promise<void> {
-  const idea = draft.value.trim()
-  if (!idea) { error.value = '先说一句你想做成什么样'; return }
+/** 当前选中的记录被筛掉 → 自动落到第一条可见记录（清空筛选不会切走选中的那条） */
+watch(filteredList, (rows) => {
+  if (!rows.length) return
+  if (rows.some((r) => r.id === selectedId.value)) return
+  selectedId.value = rows[0].id
+  error.value = ''
+  notice.value = ''
+  void loadDetail(rows[0].id)
+})
+
+function flushDraftNow(): void {
+  if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null }
+  const text = String(shapeDraft.text || '')
+  if (!text.trim()) {
+    saveShapeDraft('')
+    shapeDraft.savedAt = 0
+    return
+  }
+  saveShapeDraft(text)
+  shapeDraft.savedAt = Date.now()
+}
+
+async function discardDraft(): Promise<void> {
   if (busy.value) return
+  if (!String(shapeDraft.text || '').trim()) return
+  const ok = await askConfirm({
+    title: '丢弃筹划草稿',
+    message: '这份还没发出的草稿会从本机清掉，找不回来。确定丢弃？',
+    confirmText: '丢弃草稿',
+    cancelText: '留着',
+    tone: 'danger',
+  })
+  if (!ok) return
+  clearShapeDraft()
+  error.value = ''
+  notice.value = '草稿已丢弃。'
+}
+
+async function startShape(): Promise<boolean> {
+  const idea = draft.value.trim()
+  if (!idea) { error.value = '先说一句你想做成什么样'; return false }
+  if (busy.value) return false
   error.value = ''
   notice.value = ''
   const a = api()
   if (typeof a?.shapeStart !== 'function') {
     error.value = '这个版本的方寸还没有筹划通道 —— 请更新后再试'
-    return
+    return false
   }
   busy.value = true
+  shapeDraft.submitting = true
   try {
     const r: any = await a.shapeStart({ idea })
     if (!r || r.ok === false) {
       error.value = String((r && r.error) || '没能开始筹划')
-      return
+      return false
     }
     const rec = r.record as ShapeRecord
-    draft.value = ''
+    // 提交成功才清草稿；失败（上面 return false）保留原样，回来还能接着写。
+    clearShapeDraft()
     selectedId.value = String(rec?.id || '')
     await refresh(true)
     notice.value = '记录已经留在这里，正在让 DSH 开筹划会话…'
@@ -458,10 +683,13 @@ async function startShape(): Promise<void> {
       ? '已交给 DSH —— 去 DSH 的会话里挑、否；想清楚后说“行了”，说明和表会出现在这里。'
       : '记录已经建好，但派单没发出去（可能取消了费用确认，或 DSH 派单总闸关着）。修好后点“开始对话”。'
     await refresh(false)
+    return true
   } catch (e: any) {
     error.value = '没能开始筹划：' + String((e && e.message) || e)
+    return false
   } finally {
     busy.value = false
+    shapeDraft.submitting = false
   }
 }
 
@@ -490,11 +718,76 @@ async function sign(rec: ShapeRecord | null): Promise<void> {
     if (r && r.ok === false) {
       notify(String(r.error || '签收失败'), 'error')
     } else {
-      notify('已签收。下一步：挂到已有项目，或新建项目，再派单。', 'success')
+      notify('已签收。下一步：不挂项目也能直接派单（走 DSH 默认工作区），或挂到已有 / 新建项目。', 'success')
       await refresh(false)
     }
   } catch (e: any) {
     notify('签收失败：' + String((e && e.message) || e), 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+/**
+ * 2026-12-25（问卷 S3/S4）：以筹划验收为准。
+ * 日志里的“完成”不会走到这里（它只提示关联筹划待验收）；验收按钮只在筹划页（dispatched 状态）。
+ */
+async function accept(rec: ShapeRecord | null): Promise<void> {
+  if (!rec || busy.value) return
+  if (rec.status !== 'dispatched') {
+    notify('先派给 DSH 开工，再来验收这份筹划', 'info')
+    return
+  }
+  const incomplete = linkedLogsIncomplete.value
+  const msg = incomplete.length
+    ? `还有 ${incomplete.length} 条关联日志没完成（共 ${linkedLogs.value.length} 条）。\n验收会把筹划标为已验收；日志完成状态不会因验收而改变。\n确定按说明里的验收标准通过吗？`
+    : (linkedLogs.value.length
+      ? `共 ${linkedLogs.value.length} 条关联日志已全部完成 / 归档。\n确定按说明里的验收标准通过吗？`
+      : '这份筹划没有关联日志可参考（可能自动日志关掉了，或来自旧版本）。\n确定按说明里的验收标准通过吗？')
+  const yes = await askConfirm({
+    title: '验收这份筹划',
+    message: msg,
+    confirmText: '验收通过',
+    cancelText: '再看看',
+  })
+  if (!yes) return
+  busy.value = true
+  try {
+    const r: any = await api()?.shapeAccept?.(rec.id)
+    if (!r || r.ok === false) {
+      notify(String(r?.error || '验收失败（这个版本的方寸可能还不支持）'), 'error')
+      return
+    }
+    notify('已验收。这份筹划到此终结；要接着做可以先撤回验收。', 'success')
+    await refresh(false)
+  } catch (e: any) {
+    notify('验收失败：' + String((e && e.message) || e), 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+/** 撤回验收：accepted → dispatched（误点 / 还要继续做时的后悔药）。 */
+async function reopenAccept(rec: ShapeRecord | null): Promise<void> {
+  if (!rec || busy.value) return
+  const yes = await askConfirm({
+    title: '撤回验收',
+    message: '把这份筹划从“已验收”退回“已派单”？之后可以继续派 DSH 开工接力，或重新验收。',
+    confirmText: '撤回验收',
+    cancelText: '不撤回',
+  })
+  if (!yes) return
+  busy.value = true
+  try {
+    const r: any = await api()?.shapeReopenAccept?.(rec.id)
+    if (!r || r.ok === false) {
+      notify(String(r?.error || '撤回失败（这个版本的方寸可能还不支持）'), 'error')
+      return
+    }
+    notify('已撤回验收，回到“已派单”。可以继续派 DSH 开工接力。', 'success')
+    await refresh(false)
+  } catch (e: any) {
+    notify('撤回验收失败：' + String((e && e.message) || e), 'error')
   } finally {
     busy.value = false
   }
@@ -586,6 +879,49 @@ function newFromLinkPicker(): void {
   if (rec) newProject(rec)
 }
 
+/** 2026-12-25（筹划 sh-20261223-20lqur）：挂到项目可清空；挂空后派单走 DSH 默认工作区。 */
+async function clearProject(rec: ShapeRecord | null): Promise<void> {
+  if (!rec || busy.value) return
+  busy.value = true
+  try {
+    const r: any = await api()?.shapeLinkProject?.(rec.id, '')
+    if (!r || r.ok === false) {
+      notify(String(r?.error || '没挂空（这个版本的方寸可能还不支持）'), 'error')
+      return
+    }
+    notify('已挂空。派单会走 DSH 默认工作区，用量记入“无项目”桶。', 'success')
+    await refresh(false)
+  } catch (e: any) {
+    notify('挂空失败：' + String((e && e.message) || e), 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function clearLinkProject(): Promise<void> {
+  if (linkBusy.value) return
+  const rec = linkRec.value
+  if (!rec) return
+  linkBusy.value = true
+  try {
+    const r: any = await api()?.shapeLinkProject?.(rec.id, '')
+    if (!r || r.ok === false) {
+      notify(String(r?.error || '没挂空（这个版本的方寸可能还不支持）'), 'error')
+      return
+    }
+    linkPickOpen.value = false
+    linkPickId.value = ''
+    linkQuery.value = ''
+    linkRec.value = null
+    notify('已挂空。派单会走 DSH 默认工作区，用量记入“无项目”桶。', 'success')
+    await refresh(false)
+  } catch (e: any) {
+    notify('挂空失败：' + String((e && e.message) || e), 'error')
+  } finally {
+    linkBusy.value = false
+  }
+}
+
 /** 兜底开工（2026-12-23）：把说明全文 + 项目信息 + 技术规范内嵌成提示词，粘给任意 AI 都能开工 */
 async function copyPrompt(rec: ShapeRecord | null): Promise<void> {
   if (!rec || busy.value) return
@@ -631,7 +967,39 @@ async function work(rec: ShapeRecord | null): Promise<void> {
   }
 }
 
+// ── 2026-12-25（筹划 sh-20261223-20lqur）：草稿先存后提醒 ─────────────────
+initShapeDraft()
+let unregisterDraft: (() => void) | null = null
+watch(draft, (v) => {
+  if (draftSaveTimer) clearTimeout(draftSaveTimer)
+  draftSaveTimer = setTimeout(() => {
+    draftSaveTimer = null
+    const text = String(v || '')
+    if (!text.trim()) {
+      saveShapeDraft('')
+      shapeDraft.savedAt = 0
+      return
+    }
+    saveShapeDraft(text)
+    shapeDraft.savedAt = Date.now()
+  }, 500)
+})
+
+function onShapeBeforeUnload(e: BeforeUnloadEvent): void {
+  flushDraftNow()
+  if (!String(shapeDraft.text || '').trim() || shapeDraft.submitting) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+function onShapeVisibility(): void {
+  if (typeof document !== 'undefined' && document.hidden) flushDraftNow()
+}
+
 onMounted(() => {
+  unregisterDraft = registerShapeDraft({ flush: flushDraftNow, submit: startShape })
+  if (typeof window !== 'undefined') window.addEventListener('beforeunload', onShapeBeforeUnload)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onShapeVisibility)
+  if (props.focusShape?.id) selectedId.value = props.focusShape.id
   void refresh(true)
   timer = setInterval(() => {
     if (pollBusy || busy.value) return
@@ -641,7 +1009,21 @@ onMounted(() => {
   }, 2500)
 })
 
+watch(() => props.focusShape?.n, () => {
+  const fid = props.focusShape?.id
+  if (!fid) return
+  selectedId.value = fid
+  void loadDetail(fid)
+})
+
 onUnmounted(() => {
+  flushDraftNow()
+  // 再进来时从本机存储恢复（刷新/重启/切走再回来走同一条路）
+  shapeDraft.ready = false
+  if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null }
+  if (unregisterDraft) { unregisterDraft(); unregisterDraft = null }
+  if (typeof window !== 'undefined') window.removeEventListener('beforeunload', onShapeBeforeUnload)
+  if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onShapeVisibility)
   if (timer) clearInterval(timer)
 })
 </script>
@@ -843,6 +1225,59 @@ onUnmounted(() => {
   color: var(--accent);
   font-size: 12px;
   text-align: center;
+}
+
+.sh-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 4px 10px;
+}
+
+.sh-filter-search,
+.sh-filter {
+  box-sizing: border-box;
+  height: 30px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font: inherit;
+  font-size: 13px;
+}
+
+.sh-filter-search {
+  width: 100%;
+  padding: 0 9px;
+}
+
+.sh-filter-search::placeholder {
+  color: var(--ui-muted-foreground);
+}
+
+.sh-filter-search:focus-visible,
+.sh-filter:focus-visible {
+  outline: none;
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 2px var(--tint);
+}
+
+.sh-filter-search:hover,
+.sh-filter:hover {
+  border-color: var(--accent-soft);
+}
+
+.sh-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sh-filter-row .sh-filter {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
 }
 
 .sh-list {
@@ -1359,7 +1794,107 @@ onUnmounted(() => {
 
 .sh-link-modal .acts {
   margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
+
+.sh-link-modal .acts button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.sh-composer-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sh-draft-note {
+  margin: 0;
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.sh-project-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--tint-3);
+}
+
+.sh-project-k {
+  color: var(--ui-muted-foreground);
+  font-size: 13px;
+}
+
+.sh-project-v {
+  color: var(--ui-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+/* 2026-12-25：筹划关联日志（S1/S3/S5）—— 沿用本页 tint/border 令牌，不另起颜色 */
+.sh-logs {
+  margin: 12px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--tint-3);
+}
+.sh-logs-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.sh-logs-count,
+.sh-logs-done {
+  font-size: 12px;
+  color: var(--ui-muted-foreground);
+}
+.sh-logs-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sh-log-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--card);
+}
+.sh-log-status {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  color: var(--ui-foreground);
+  background: var(--tint);
+  white-space: nowrap;
+}
+.sh-log-status.is-completed { color: var(--ok-text); background: var(--tint-3); border-color: var(--success); }
+.sh-log-status.is-archived { color: var(--ui-muted-foreground); }
+.sh-log-title { font-size: 13px; font-weight: 600; color: var(--ui-foreground); }
+.sh-log-id { font-size: 12px; color: var(--ui-muted-foreground); font-family: ui-monospace, Consolas, monospace; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-log-date { font-size: 12px; color: var(--ui-muted-foreground); margin-left: auto; }
 
 @media (max-width: 1100px) {
   .sh-hero {

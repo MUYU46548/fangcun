@@ -1,7 +1,7 @@
 ---
 name: fangcun-bridge
 description: 方寸（tegula）↔ 任意 agent 接线卡（agent 中立）。要查询/修改方寸任务、读项目状态或阻塞链、**出问卷让用户答题、提阶段卡、写决策、记记忆** 时加载：两个 stdio 入口选型、named pipe 自检、工具边界、**照抄即用的调用配方（别去读源码猜参数）**、写操作规则。
-version: 1.19.0
+version: 1.20.0
 metadata:
   hermes:
     tags: [fangcun, 方寸, mcp, bridge, 接线卡]
@@ -12,9 +12,10 @@ metadata:
 
 **仓库真源**：`fangcun/skills/fangcun-bridge/SKILL.md`（本文件是它的副本）。
 
-本卡 **agent 中立**：DSH / Claude Code / Cursor / OpenCode / Codex / Hermes 通用。
+本卡 **agent 中立**：DSH / Claude Code / Cursor / OpenCode / Codex / Hermes / 千问办公 / 商汤小浣熊 通用。
 各家落点不同（技能目录与配置文件位置由各家自己的文档规定，方寸不猜、不代写）：
-方寸桌面版设置页“接入其他 Agent”提供**按本机安装路径生成的配置段 + 一键复制 + 打开目标文件**按钮。
+方寸桌面版“插件”页的“接入其他 AI 工具”提供**按本机安装路径生成的配置段 + 一键复制 + 打开目标文件 + 让它自装**按钮；
+“技能”页的“装到本机 agent”可直接装进 DSH / Hermes / 千问办公 / 商汤小浣熊（小浣熊的技能落点是 `~/.box-agent/skills/<名>/SKILL.md`）。
 Hermes 侧的自动装卡与覆盖策略是特例（`skills/manifest.json` 登记 + hash 比对），见 `skill-management-policy`。
 
 ---
@@ -101,7 +102,7 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 
 <!-- MCP-TOOLS:BEGIN -->
 
-> 由 `scripts/gen-skill-tools.cjs` 从 `desktop/src/main/mcp/tools.ts` 生成，共 **68** 个。
+> 由 `scripts/gen-skill-tools.cjs` 从 `desktop/src/main/mcp/tools.ts` 生成，共 **57** 个。
 > **不要手改这一段**，改工具后跑一次生成脚本。**也不用去读源码** —— 这张表就是现场。
 
 | 工具 | 干什么 |
@@ -110,7 +111,7 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `search_tasks` | Full-text search across task titles, bodies, and tags |
 | `get_task` | Get a single task by ID |
 | `create_task` | Create a new task. |
-| `idea_add` | 记一条念头（2026-12-09）。 |
+| `idea_add` | 记一条念头（2026-12-23 想法重做）。 |
 | `idea_list` | 列出念头（只读）。 |
 | `arch_generate` | 让方寸给某个已登记项目**生成架构图**（只读扫描，零模型）。 |
 | `plan_draft` | ⚠ 2026-11-20 起 BYOK 已退役：方寸不再自己调模型，本工具保留名称/参数以兼容旧脚本，调用会返回「请在 DSH 桌面版里做规划」的提示，不花 token、不写草案。 |
@@ -132,8 +133,8 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 | `decision_list` | READ-ONLY. |
 | `decision_propose` | PROPOSE a decision (决策卡). |
 | `project_charter` | READ-ONLY. |
-| `spec_get` | READ-ONLY. 项目技术规范（Spec，在项目仓库立项契约.md 的 `## 技术规范（Spec）` 节；旧 task-data/规范 仅兼容读）：版本 + S-xx 硬规范 + OUT-xx 明确不做 + 待拍板提议。用户专属，AI 不得直接改。 |
-| `spec_propose` | PROPOSE only: 提 Spec 变更提议（写待拍板提议，不改立项契约/规范正文）；用户采纳后才生效。 |
+| `spec_get` | READ-ONLY. |
+| `spec_propose` | Propose a change to the project hard spec (never edits the spec itself). |
 | `memory_search` | READ-ONLY. |
 | `memory_read` | READ-ONLY. |
 | `memory_core` | READ-ONLY. |

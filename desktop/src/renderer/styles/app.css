@@ -4078,6 +4078,11 @@ button[data-cost]::after {
 .log-prio-badge.lp-high { background: var(--tint-3); color: var(--danger-text); border: 1px solid var(--danger); }
 .log-prio-badge.lp-mid { background: var(--tint-3); color: var(--warn-text); border: 1px solid var(--warning); }
 .log-prio-badge.lp-low { background: var(--tint-3); color: var(--muted); border: 1px solid var(--border); }
+/* 2026-12-25（问卷 S2 A）：筹划派单生成的日志 —— 标题行独立“筹划”徽章（不改标题文字）。
+   配色与 .log-from 同族（accent on tint），点击打开筹划记录；不是第四种日志状态。 */
+.log-shape-badge { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 6px; flex: none; line-height: 1.5;
+  color: var(--accent); background: var(--tint); border: 1px solid var(--accent-soft); cursor: pointer; white-space: nowrap; }
+.log-shape-badge:hover { border-color: var(--accent); }
 .log-card-date { font-size: 12px; color: var(--muted); }
 .log-card-body { font-size: 12px; color: var(--muted); margin-bottom: 6px; line-height: 1.4; }
 .log-card-meta { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; gap: 10px; font-size: 12px; color: var(--muted); }
@@ -5181,9 +5186,16 @@ button[data-cost]::after {
 .sk-note-body { margin-top: 6px; padding: 8px 12px; border-left: 2px solid var(--accent-soft);
   background: var(--tint-3); border-radius: 0 8px 8px 0; line-height: 1.7; }
 .sk-note-body strong { color: var(--ink); font-weight: 600; }
+.sk-note-body p { margin: 0 0 6px; }
+.sk-note-body p:last-child { margin-bottom: 0; }
 
 /* 空/错误态（两页共用一句人话，不用再各写一套） */
 .plg-empty { font-size: 14px; color: var(--muted); line-height: 1.6; padding: 4px 0; }
+/* 2026-12-25：DSH 未安装时的可选说明 —— 不用把推荐客户端当成“故障” */
+.plg-optional { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--tint-3); font-size: 13px; line-height: 1.65; color: var(--ink); }
+.plg-optional b { display: block; margin-bottom: 4px; font-size: 14px; }
+.plg-optional .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
 
 /* 问卷入口（2026-11-05）：和 ⌂ / ? 同一组，所以字体跟随 .nav；角标只在有待答时出现 */
 .qn-entry { font-size: 12px; font-weight: 600; }
@@ -5310,7 +5322,7 @@ button[data-cost]::after {
    留着规则等于给已删除的形态打掩护（check-ui-freeze 的同类教训）。 */
 /* MCP 接入材料区（卡 002 · A 路线）：2026-11-20 搬到插件页，外层给 .plg-card */
 .mcp-connect { margin-top: 0; padding-top: 10px; }
-.mcp-entry-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; }
+.mcp-entry-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; margin-bottom: 8px; }
 .mcp-entry-label { font-size: 12px; color: var(--muted); }
 .mcp-entry-note { font-size: 12px; color: var(--muted); }
 
@@ -6113,3 +6125,27 @@ button[data-cost]::after {
    不再渲染，原先的离屏隐藏补丁（`.pv-planning .plp-next` 等与 `.plp-legacy-plan-entry`）
    已随规划页重做移除；旧规划页代码的物理退场归 6a9f8c49。 */
 .plp-plan-retired { margin-top: 8px; }
+
+/* ── 2026-12-25（筹划 sh-20261223-20lqur）：在等谁 / 阻塞角标 / 用量分桶 ── */
+.bl-source { font-size: 12px; color: var(--muted); line-height: 1.6; word-break: break-word; }
+.blk-chip-wrap { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
+  padding: 3px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--tint-3); }
+.blk-chip.is-static { cursor: default; }
+.blk-chip.is-static:hover { border-color: var(--warning-line); }
+.blk-src { font-size: 12px; color: var(--muted); line-height: 1.6; max-width: 100%; word-break: break-word; }
+
+.usage-buckets { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--card); }
+.ubk-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.ubk-head b { font-size: 14px; color: var(--ink); }
+.ubk-head em { font-style: normal; font-size: 12px; color: var(--muted); }
+.ubk-note { font-size: 13px; color: var(--muted); line-height: 1.6; }
+.ubk-error { font-size: 13px; color: var(--danger-text, var(--danger)); line-height: 1.6; }
+.ubk-grid { display: flex; flex-direction: column; gap: 2px; }
+.ubk-row { display: grid; grid-template-columns: minmax(120px, 1.4fr) repeat(4, minmax(64px, 1fr));
+  gap: 8px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--border); font-size: 13px; }
+.ubk-row:first-child { border-top: 0; }
+.ubk-row-head { color: var(--muted); font-size: 12px; }
+.ubk-name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ubk-num { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.ubk-num b { color: var(--ink); }

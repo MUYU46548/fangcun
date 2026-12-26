@@ -222,6 +222,11 @@
         <div class="log-card-head">
           <span v-if="log.pinned" class="log-pin" title="已置顶：钉在列表最上面">📌</span>
           <span class="log-status-badge" :class="logStatusClass(log)">{{ logStatusLabel(log) }}</span>
+          <!-- 2026-12-25（问卷 S2 A）：筹划派单自动生成的日志在标题行挂独立“筹划”徽章（不改标题文字）；
+               点一下切到规划页·筹划并选中对应记录。 -->
+          <span v-if="log.fromShape" class="log-shape-badge" :data-log-shape="log.fromShape"
+            :title="'筹划派单（' + log.fromShape + '）—— 点击打开筹划记录'"
+            @click.stop="ctl.openShape?.(log.fromShape)">筹划</span>
           <!-- 2026-11-01：日志不再有“⏳ 等你确认”—— 收口属于任务卡（待验收），日志只记过程。 -->
           <!-- 卡 001：标了优先级的日志在卡面上直接看得见（不标就不占位，历史日志零变化） -->
           <span v-if="log.priority" class="log-prio-badge" :class="'lp-' + logPrioKey(log.priority)"

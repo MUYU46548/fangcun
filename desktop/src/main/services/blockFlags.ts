@@ -32,6 +32,8 @@ export interface FlagRecord {
   target: string
   since: string
   by: string
+  /** 出处（2026-12-25）：自动写回时记“新建卡时答的在等谁：…”；人工旗可空 */
+  source: string
   closed: string
 }
 
@@ -61,6 +63,7 @@ function normalizeFlag(raw: any): FlagRecord | null {
     target: str(raw.target),
     since: str(raw.since),
     by: str(raw.by) || 'human',
+    source: str(raw.source),
     closed: str(raw.closed),
   }
 }
@@ -109,6 +112,9 @@ export function addFlag(input: {
   note?: string
   target?: string
   by?: string
+  source?: string
+  /** 允许同一 subject+kind 同时挂多条（新建卡一次答了多个在等谁时用） */
+  allowDuplicate?: boolean
 }): { ok: boolean; flag?: FlagRecord; existed?: boolean; error?: string } {
   const subject = str(input?.subject)
   if (!subject) return { ok: false, error: '要给 subject（卡 id 或项目 id）' }
@@ -116,8 +122,10 @@ export function addFlag(input: {
   if (kind && !FLAG_KINDS.includes(kind)) return { ok: false, error: `kind 只能是 ${FLAG_KINDS.join(' / ')}` }
   const cur = loadFlags()
   if (!cur.ok) return { ok: false, error: cur.error }
-  const same = cur.doc.flags.find((f) => f.subject === subject && f.kind === (kind || 'parked') && !f.closed)
-  if (same) return { ok: true, flag: same, existed: true }
+  if (!input?.allowDuplicate) {
+    const same = cur.doc.flags.find((f) => f.subject === subject && f.kind === (kind || 'parked') && !f.closed)
+    if (same) return { ok: true, flag: same, existed: true }
+  }
   const now = new Date().toISOString()
   const flag: FlagRecord = {
     id: `flag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
@@ -127,6 +135,7 @@ export function addFlag(input: {
     target: str(input?.target),
     since: now,
     by: str(input?.by) || 'human',
+    source: str(input?.source),
     closed: '',
   }
   const next = { ...cur.doc, flags: [...cur.doc.flags, flag] }

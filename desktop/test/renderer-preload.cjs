@@ -247,6 +247,8 @@ const store = {
   ],
   /** 诊断页“生成派单密钥”测试用：true = 插件状态里密钥还没生成 */
   dshSecretMissing: false,
+  /** 2026-12-25：造“本机没装 DSH”的现场（DSH 是可选客户端，不是故障） */
+  dshAbsent: false,
   // 记忆层（2026-11-17）· 夹具默认给**真形状的三条**：
   // 一条事故、一条纪律、一条已撤销。为什么不全空 —— 空数组会让
   // "列表渲染出来了吗"和"筛选生效了吗"永远无法区分（本仓栽过）。
@@ -493,7 +495,7 @@ const store = {
       // 夹具没有它 → 「复制为派工单」被闸拒，那一串断言从 11-09 起一直是红的（只是没人跑）。
       clarify: '司天-宪法层', project: 'demo', tags: [], body: '正文', deadline: FIX_DEADLINE,
       created: '2026-09-20T00:00:00.000Z', updated: '2026-09-01T00:00:00.000Z',
-      fm: { id: 'task-demo-001', title: '演示任务', status: '待办', priority: '高', project: 'demo', clarify: '司天-宪法层' },
+      fm: { id: 'task-demo-001', title: '演示任务', status: '待办', priority: '高', project: 'demo', clarify: '司天-宪法层', waiting_on: '无' },
       path: 'C:/mock/task-data/task-demo-001.md',
     },
     // 分组视图用：一个查不到名字的项目 id（标签必须回退成 id，不能空白）+ 一个完全没项目的
@@ -501,7 +503,7 @@ const store = {
       id: 'task-demo-002', title: '幽灵项目任务', status: '待办', priority: '中',
       project: 'ghost-proj', tags: [], body: '',
       created: '2026-09-05T00:00:00.000Z', updated: '2026-09-10T00:00:00.000Z',
-      fm: { id: 'task-demo-002', title: '幽灵项目任务', status: '待办', priority: '中', project: 'ghost-proj' },
+      fm: { id: 'task-demo-002', title: '幽灵项目任务', status: '待办', priority: '中', project: 'ghost-proj', waiting_on: '项目:演示项目' },
       path: 'C:/mock/task-data/task-demo-002.md',
     },
     {
@@ -529,7 +531,7 @@ const store = {
       id: 'task-demo-011', title: '日历密度样例一', status: '进行中', priority: '中',
       project: 'demo', tags: [], body: '', deadline: FIX_DEADLINE,
       created: '2026-08-01T00:00:00.000Z', updated: '2026-08-01T00:00:00.000Z',
-      fm: { id: 'task-demo-011', title: '日历密度样例一', status: '进行中', priority: '中', project: 'demo' },
+      fm: { id: 'task-demo-011', title: '日历密度样例一', status: '进行中', priority: '中', project: 'demo', waiting_on: 'task-demo-001' },
       path: 'C:/mock/task-data/task-demo-011.md',
     },
     {
@@ -557,6 +559,21 @@ const store = {
   ],
   // 筹划（2026-12-22）：与主进程 task-data/筹划/<id>.json 同一形状。
   shapes: [SHAPE_DEMO_PROJECT, SHAPE_DEMO_TALKING],
+  // 2026-12-25（筹划 sh-20261223-20lqur）：阻塞重做夹具 —— 旗与卡级阻塞共用一份，
+  // “不是”会真的把它们从这份夹具里撤掉，界面重读就能验到。
+  blockerFlags: [
+    { id: 'flag-1', subject: 'task-demo-002', kind: 'waiting', note: '等接口', target: 'demo', since: '2026-11-25T00:00:00.000Z', by: 'human', source: '人工挂旗', closed: '' },
+    { id: 'flag-ai-1', subject: 'task-demo-005', kind: 'waiting', note: '新建卡时答的在等谁：人:暮雨', target: '人:暮雨', since: '2026-12-08T00:00:00.000Z', by: 'ai', source: '新建卡时答的在等谁：人:暮雨', closed: '' },
+  ],
+  cardBlockers: [
+    {
+      cardId: 'task-demo-011', cardTitle: '日历密度样例一', cardStatus: '进行中', project: 'demo',
+      blockerId: 'task-demo-001', blockerTitle: '演示任务', blockerStatus: '待办',
+      source: '新建卡时答的在等谁：task-demo-001',
+    },
+  ],
+  shapeFailNext: false,
+  usageBucketsError: '',
   // 项目问答（2026-12-23）：一条带证据的已答（标“新”）+ 一条在查
   qa: [
     {
@@ -677,6 +694,74 @@ if (typeof window !== 'undefined' && window.__FC_SHOT) {
 
 function rec(name, args) {
   store.calls.push({ name, args: JSON.parse(JSON.stringify(args || [])) })
+}
+
+/** 2026-12-25（筹划 sh-20261223-20lqur）：卡面角标 / 卡详情 / 阻塞页共用的夹具视图。 */
+function mockBlockerCards() {
+  const flags = (store.blockerFlags || []).filter((f) => !f.closed)
+  const projectNames = { demo: '演示项目', demo2: '第二个项目' }
+  const allTasks = (store.tasks || []).concat(store.archived || [])
+  const out = {}
+  const ensure = (id, title, status, project) => {
+    if (!out[id]) {
+      out[id] = {
+        cardId: id, cardTitle: title || id, cardStatus: status || '', project: project || '',
+        waitingOn: '', explicit: 'unfilled', entries: [],
+      }
+    }
+    return out[id]
+  }
+  for (const t of allTasks) {
+    const id = String(t.id || '')
+    if (!id) continue
+    const fm = t.fm || {}
+    const c = ensure(id, t.title || fm.title || id, t.status || fm.status || '', t.project || fm.project || '')
+    const waitingOn = String(fm.waiting_on || t.waiting_on || '').trim()
+    if (waitingOn) c.waitingOn = waitingOn
+    const blockers = Array.isArray(fm.blockers) ? fm.blockers : (Array.isArray(t.blockers) ? t.blockers : [])
+    for (const bid of blockers) {
+      const b = allTasks.find((x) => String(x.id || '') === String(bid))
+      const st = String((b && (b.status || (b.fm && b.fm.status))) || '')
+      if (!b || ['完成', '驳回', '已取消'].includes(st)) continue
+      c.entries.push({
+        key: `task:${id}:${bid}`, kind: 'task', blockerId: String(bid),
+        target: String((b && (b.title || (b.fm && b.fm.title))) || bid),
+        targetKind: '任务', status: st,
+        source: `新建卡时答的在等谁：${waitingOn}`,
+      })
+    }
+  }
+  for (const f of flags) {
+    const id = String(f.subject || '')
+    if (!id) continue
+    const c = ensure(id, id, '', '')
+    let target = String(f.target || '')
+    let targetKind = '外部'
+    const m = /^(项目|外部|人)\s*[:：]\s*(.*)$/.exec(target)
+    if (m) { targetKind = m[1]; target = m[2] }
+    else if (projectNames[target]) { targetKind = '项目'; target = projectNames[target] }
+    c.entries.push({
+      key: `flag:${id}:${f.id}`, kind: 'flag', flagId: f.id, target, targetRaw: String(f.target || ''),
+      targetKind, source: String(f.source || f.note || ''), by: String(f.by || ''),
+    })
+  }
+  for (const r of (store.cardBlockers || [])) {
+    const id = String(r.cardId || '')
+    if (!id) continue
+    const c = ensure(id, r.cardTitle || id, r.cardStatus || '', r.project || '')
+    const key = `task:${id}:${r.blockerId}`
+    if (!c.entries.some((e) => e.key === key)) {
+      c.entries.push({
+        key, kind: 'task', blockerId: String(r.blockerId || ''),
+        target: String(r.blockerTitle || r.blockerId || ''), targetKind: '任务',
+        status: String(r.blockerStatus || ''), source: String(r.source || ''),
+      })
+    }
+  }
+  for (const c of Object.values(out)) {
+    c.explicit = c.entries.length ? 'waiting' : (c.waitingOn === '无' ? 'none' : (c.waitingOn ? 'waiting' : 'unfilled'))
+  }
+  return out
 }
 
 /**
@@ -960,7 +1045,7 @@ if (typeof window !== 'undefined' && window.__FC_SHOT && projectMemoryStore['fan
 
 contextBridge.exposeInMainWorld('tegula', {
   // ── 启动期必需面 ────────────────────────────────────────────────
-  isFirstRun: () => { rec('isFirstRun'); return false },
+  isFirstRun: () => { rec('isFirstRun'); return typeof window !== 'undefined' && !!window.__FC_FIRST_RUN },
   getDataDir: () => { rec('getDataDir'); return 'C:/mock-data' },
   selfCheck: () => { rec('selfCheck'); return ok({ message: 'OK' }) },
   taskFieldSpecs: () => {
@@ -1326,8 +1411,8 @@ contextBridge.exposeInMainWorld('tegula', {
     return { ok: true, path: '（夹具）', projectId: String(projectId || ''), chars: 1234, missing: [], at: '2026-11-17T00:00:00.000Z', kind: kind || 'work', cooldownMs: 10000, enabled: true, reason: 'ok' }
   },
   /** 带任务书的派单（2026-11-20 · D-150）：文档拆卡 / 出单改走这里；必须 rec 真任务书。 */
-  dispatchMessageDsh: (projectId, kind, message) => {
-    rec('dispatchMessageDsh', [projectId, kind, message])
+  dispatchMessageDsh: (projectId, kind, message, logId, opts) => {
+    rec('dispatchMessageDsh', [projectId, kind, message, logId, opts])
     return { ok: true, path: '（夹具）', projectId: String(projectId || ''), chars: String(message || '').length + 1234, missing: [], at: '2026-11-20T00:00:00.000Z', kind: kind || 'work', cooldownMs: 10000, enabled: true, reason: 'ok' }
   },
   /**
@@ -1476,18 +1561,13 @@ contextBridge.exposeInMainWorld('tegula', {
   // 阻塞 v8（2026-12-05 · 规划备忘 …a7a73999）：三层夹具 —— 停摆 2/5、挂着 1 面旗、本周一条
   blockersOverview: () => {
     rec('blockersOverview')
+    const allFlags = Array.isArray(store.blockerFlags) ? store.blockerFlags : []
     return {
       ok: true,
-      // 2026-12-06（阻塞 v9 · 卡 `方寸--推荐执行…` 步骤 3）：target 指向「演示项目」而不是 demo2 ——
-      // demo2 只有一张「待验收」的卡，取不到「下一张」，那条"点卡名就打开它"就永远验不到。
-      // 演示项目有「待办」卡（task-demo-001 高），下一张才有东西可点。
-      flags: [
-        { id: 'flag-1', subject: 'task-demo-002', kind: 'waiting', note: '等接口', target: 'demo', since: '2026-11-25T00:00:00.000Z', by: 'human', closed: '' },
-        // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：AI 从正文抽出后写回的旗 —— 界面必须标「AI 推的」
-        { id: 'flag-ai-1', subject: 'task-demo-005', kind: 'waiting', note: '正文写着：等裁决后再动手（第 12 行第 2 句）', target: '人:暮雨', since: '2026-12-08T00:00:00.000Z', by: 'ai', closed: '' },
-      ],
-      flagCount: 2,
-      closedCount: 1,
+      flags: allFlags.filter((f) => !f.closed),
+      flagCount: allFlags.length,
+      closedCount: allFlags.filter((f) => !!f.closed).length,
+      cardBlockers: (store.cardBlockers || []).slice(),
       weekly: { demo: { text: '修阻塞页', at: '2026-12-01T00:00:00.000Z' } },
       stale: {
         visible: [
@@ -1499,9 +1579,66 @@ contextBridge.exposeInMainWorld('tegula', {
       },
     }
   },
-  flagAdd: (input) => { rec('flagAdd', [input]); return { ok: true, flag: { id: 'flag-new', ...input } } },
-  flagClose: (id) => { rec('flagClose', [id]); return { ok: true } },
+  flagAdd: (input) => {
+    rec('flagAdd', [input])
+    const f = {
+      id: 'flag-new-' + (seq++), subject: String((input && input.subject) || ''),
+      kind: String((input && input.kind) || 'parked'), note: String((input && input.note) || ''),
+      target: String((input && input.target) || ''), since: new Date().toISOString(),
+      by: String((input && input.by) || 'human'), source: String((input && input.source) || ''), closed: '',
+    }
+    if (!Array.isArray(store.blockerFlags)) store.blockerFlags = []
+    store.blockerFlags.push(f)
+    return { ok: true, flag: f }
+  },
+  flagClose: (id) => {
+    rec('flagClose', [id])
+    const f = (store.blockerFlags || []).find((x) => x.id === String(id || ''))
+    if (f) f.closed = new Date().toISOString()
+    return { ok: true }
+  },
   setWeekly: (input) => { rec('setWeekly', [input]); return { ok: true } },
+  blockersCards: () => { rec('blockersCards'); return { ok: true, cards: mockBlockerCards() } },
+  blockerCard: (id) => {
+    rec('blockerCard', [id])
+    const cards = mockBlockerCards()
+    return { ok: true, card: cards[String(id || '')] || null }
+  },
+  blockerRemove: (input) => {
+    rec('blockerRemove', [input])
+    const kind = String((input && input.kind) || '')
+    if (kind === 'flag') {
+      const f = (store.blockerFlags || []).find((x) => x.id === String((input && input.flagId) || ''))
+      if (!f || f.closed) return { ok: false, error: '这条旗已经不在了（刷新再看）' }
+      f.closed = new Date().toISOString()
+      const cardId = String(f.subject || '')
+      const stillFlag = (store.blockerFlags || []).some((x) => !x.closed && String(x.subject || '') === cardId)
+      const t = (store.tasks || []).find((x) => String(x.id || '') === cardId)
+      if (t && !stillFlag) {
+        const fm = t.fm || {}
+        if (!Array.isArray(fm.blockers) || fm.blockers.length === 0) fm.waiting_on = '无'
+      }
+      return { ok: true }
+    }
+    if (kind === 'task') {
+      const cardId = String((input && input.cardId) || '')
+      const blockerId = String((input && input.blockerId) || '')
+      let removed = false
+      const idx = (store.cardBlockers || []).findIndex((r) => String(r.cardId || '') === cardId
+        && String(r.blockerId || '') === blockerId)
+      if (idx >= 0) { store.cardBlockers.splice(idx, 1); removed = true }
+      for (const t of (store.tasks || [])) {
+        if (String(t.id || '') !== cardId) continue
+        const fm = t.fm || {}
+        if (Array.isArray(fm.blockers)) { fm.blockers = fm.blockers.filter((x) => String(x) !== blockerId); removed = true }
+        if (Array.isArray(t.blockers)) { t.blockers = t.blockers.filter((x) => String(x) !== blockerId); removed = true }
+        const hasFlag = (store.blockerFlags || []).some((f) => !f.closed && String(f.subject || '') === cardId)
+        if ((!Array.isArray(fm.blockers) || fm.blockers.length === 0) && !hasFlag) fm.waiting_on = '无'
+      }
+      return removed ? { ok: true } : { ok: false, error: '这条阻塞已经不在了（刷新再看）' }
+    }
+    return { ok: false, error: 'kind 只能是 task / flag' }
+  },
   // 2026-12-09（卡 阻塞大改--阶段12…4998a755）：正文写着在等（AI 推断）——
   // 三条夹具：能挂旗的 / 认不出在等谁的 / 已写回可撤销的。
   blockersInferred: () => {
@@ -2294,7 +2431,11 @@ contextBridge.exposeInMainWorld('tegula', {
     const l = { id: nextId('log'), title, project, content, taskId, status: 'active', created: new Date().toISOString(),
       ...(extra && extra.priority ? { priority: extra.priority } : {}),
       // 卡 004：来源链随 extra 落到夹具上，防重断言才验得到真路径
-      ...(extra && extra.fromTodo ? { fromTodo: extra.fromTodo } : {}) }
+      ...(extra && extra.fromTodo ? { fromTodo: extra.fromTodo } : {}),
+      ...(extra && extra.fromShape ? { fromShape: extra.fromShape } : {}),
+      ...(extra && extra.continueFrom ? { continueFrom: extra.continueFrom } : {}),
+      ...(extra && extra.nextSteps ? { nextSteps: extra.nextSteps } : {}),
+      ...(extra && extra.agentName ? { agentName: extra.agentName } : {}) }
     store.logs.push(l)
     return ok({ log: l, data: l })
   },
@@ -3078,24 +3219,49 @@ contextBridge.exposeInMainWorld('tegula', {
   // ── 装到别的 agent（2026-09-26 回执：只有 Hermes 可装；2026-10-03 卡 011：加 DSH）──
   agentsList: () => {
     rec('agentsList')
+    if (Array.isArray(store.agentsOverride)) return ok({ agents: JSON.parse(JSON.stringify(store.agentsOverride)) })
     return ok({ agents: [
-      { id: 'hermes', name: 'Hermes', mode: 'installable', detected: true,
-        evidence: 'C:/mock/hermes/skills', skillsDir: 'C:/mock/hermes/skills', howTo: '点上面“⚡ 装到 Hermes”',
-        skillLinked: true, mcpLinked: false, linkDetail: '技能副本已装 · MCP 配置未含 fangcun' },
       { id: 'dsh', name: 'DSH (DeepSeek Harness)', mode: 'installable', detected: true,
-        evidence: 'C:/mock/home/.dsh/profiles/desktop/cordis.patch.yml', skillsDir: 'C:/mock/home/.dsh/skills',
-        skillLinked: false, mcpLinked: true, linkDetail: '技能副本未装 · MCP 配置含 fangcun',
-        howTo: '点“⚡ 装到 DSH”写进 ~/.dsh/skills/<名>/SKILL.md' },
+        evidence: 'C:/mock/home/.dsh/profiles/desktop', skillsDir: 'C:/mock/home/.dsh/skills',
+        skillLinked: true, skillOutdated: true, mcpLinked: true,
+        channelState: 'linked', channelKind: 'plugin',
+        channelDetail: 'dsh-fangcun 0.8.2 已进 DSH bundles（profile=desktop）；它自带命名管道接入',
+        configPath: 'C:/mock/home/.dsh/profiles/desktop/cordis.patch.yml',
+        linkDetail: '技能副本已装（有更新）· 通道已接入（DSH 插件）',
+        howTo: 'DSH 的方寸专属插件 dsh-fangcun 自带接入（直连命名管道）；版本与兼容诊断在“插件”页' },
+      { id: 'hermes', name: 'Hermes', mode: 'installable', detected: true,
+        evidence: 'C:/mock/hermes/skills', skillsDir: 'C:/mock/hermes/skills',
+        skillLinked: true, skillOutdated: false, mcpLinked: true,
+        channelState: 'linked', channelKind: 'mcp',
+        channelDetail: 'C:/mock/hermes/config.yaml 里已有 fangcun 条目，且指向当前安装的方寸',
+        configPath: 'C:/mock/hermes/config.yaml',
+        linkDetail: '技能副本已装（最新）· MCP 配置含 fangcun（指向当前安装）',
+        howTo: '把配置段并进 C:/mock/hermes/config.yaml 的 mcp_servers，会话里 /reload-mcp 即连' },
       { id: 'qwenwork', name: '千问办公', mode: 'installable', detected: true,
         evidence: 'C:/mock/home/.qwenworkcn', skillsDir: 'C:/mock/home/.qwenworkcn/skills',
-        skillLinked: false, linkDetail: '技能副本未装',
-        howTo: '点“⚡ 装到千问办公”写进 ~/.qwenworkcn/skills/<名>/SKILL.md' },
+        skillLinked: true, skillOutdated: false, mcpLinked: true,
+        channelState: 'linked', channelKind: 'mcp',
+        channelDetail: 'C:/mock/home/.qwenworkcn/v2/1/identities/demo/connectors/configs/x/mcp.json 里已有 fangcun 条目',
+        configPath: 'C:/mock/home/.qwenworkcn/v2/1/identities/demo/connectors/configs/x/mcp.json',
+        linkDetail: '技能副本已装（最新）· MCP 配置含 fangcun（指向当前安装）',
+        howTo: '千问办公的自定义 MCP 在“技能·扩展 → 连接器 → 添加”里粘贴 JSON 保存' },
+      { id: 'raccoon', name: '商汤小浣熊', mode: 'installable', detected: true,
+        evidence: 'C:/mock/home/.box-agent', skillsDir: 'C:/mock/home/.box-agent/skills',
+        skillLinked: true, skillOutdated: false, mcpLinked: true,
+        channelState: 'linked', channelKind: 'mcp',
+        channelDetail: 'C:/mock/home/.box-agent/config/mcp.json 里已有 fangcun 条目',
+        configPath: 'C:/mock/home/.box-agent/config/mcp.json',
+        linkDetail: '技能副本已装（最新）· MCP 配置含 fangcun（指向当前安装）',
+        howTo: '把配置段并进 C:/mock/home/.box-agent/config/mcp.json 的 mcpServers' },
       { id: 'workbuddy', name: 'WorkBuddy', mode: 'manual', detected: true,
         evidence: 'C:/Program Files/WorkBuddy/WorkBuddy.exe', openPath: 'C:/Program Files/WorkBuddy/WorkBuddy.exe',
-        linkDetail: '（落点不可知）',
+        linkDetail: '（落点不可知：技能目录 / MCP 配置位置本机确认不了 —— 不猜）',
         howTo: '显示 SKILL.md → 打开 WorkBuddy 的导入技能面板 → 拖进去' },
       { id: 'claudecode', name: 'Claude Code', mode: 'manual', detected: false,
         evidence: 'C:/mock/home/.claude', howTo: '—' },
+      { id: 'codex', name: 'Codex', mode: 'manual', detected: true,
+        evidence: 'C:/mock/home/.codex', openPath: 'C:/mock/home/.codex',
+        howTo: '点“📂 显示 SKILL.md”，按 Codex 的技能目录放' },
     ] })
   },
   skillsInstallTo: (targetId) => {
@@ -3114,24 +3280,47 @@ contextBridge.exposeInMainWorld('tegula', {
         { id: 'A', label: '推荐 · 用方寸自带的运行环境（能读能写）', available: true, usage: '能看卡，也能建卡、改卡、改状态；方寸桌面版要开着', detail: '' },
         { id: 'C', label: '备选 · 用电脑上的 Node 运行（能读能写）', available: false, usage: '', detail: '本机没找到 Node' },
       ],
-      targets: [
-        // 2026-11-06：多了 `linked`（配置文件里到底有没有 fangcun 条目）——
-        // 暮雨：“方寸已有专属 DSH 插件，但技能页签中完全无体现。”
-        // 三行各司其职：Hermes=装了但没接入（验"方寸未接入"+“⚡ 接入到 Hermes”按钮）、
-        // DSH=没装（反例：不许说接入）、Cursor=装且已接入（验"方寸已接入"）。
-        { id: 'hermes', name: 'Hermes', detected: true, evidence: 'C:/mock/hermes/config.yaml',
-          configPath: 'C:/mock/hermes/config.yaml', linked: false,
-          linkedDetail: 'C:/mock/hermes/config.yaml 里还没有 fangcun 条目',
-          howTo: '复制配置段 → 打开配置文件粘贴保存' },
-        { id: 'dsh', name: 'DSH', detected: false, evidence: 'C:/mock/home/.dsh/cordis.patch.yml',
-          configPath: 'C:/mock/home/.dsh/cordis.patch.yml', howTo: '复制配置段 → 粘贴保存' },
-        { id: 'cursor', name: 'Cursor', detected: true, evidence: 'C:/mock/cursor/mcp.json',
-          configPath: 'C:/mock/cursor/mcp.json', linked: true,
-          linkedDetail: 'C:/mock/cursor/mcp.json 里已有 fangcun 条目（第 7 行 "fangcun": {）',
-          howTo: '复制配置段 → 粘贴保存' },
-        { id: 'qwenwork', name: '千问办公', detected: true, evidence: 'C:/mock/home/.qwenworkcn',
-          howTo: '点“🤖 让它自装”把指令贴给千问办公 —— 它用内置连接器管理加 fangcun（方寸不猜配置文件）' },
-      ],
+      targets: Array.isArray(store.mcpTargetsOverride)
+        ? JSON.parse(JSON.stringify(store.mcpTargetsOverride))
+        : [
+          // 2026-12-26：一个客户端三种事实（客户端 / 技能 / 通道）——
+          // 默认现场：DSH/Hermes/千问/小浣熊已接入；Codex 未接入；WorkBuddy 无法确认；
+          // Claude Code / Cursor / OpenCode 不在场。
+          { id: 'dsh', name: 'DSH (DeepSeek Harness)', detected: true,
+            evidence: 'C:/mock/home/.dsh/profiles/desktop/cordis.patch.yml',
+            configPath: 'C:/mock/home/.dsh/profiles/desktop/cordis.patch.yml', linked: true,
+            state: 'linked', kind: 'plugin',
+            linkedDetail: 'dsh-fangcun 0.8.2 已进 DSH bundles（profile=desktop）；它自带命名管道接入，不需要在 cordis.patch.yml 写 MCP',
+            howTo: 'DSH 的方寸专属插件 dsh-fangcun 自带接入（直连命名管道）；版本与兼容诊断在“插件”页' },
+          { id: 'hermes', name: 'Hermes', detected: true, evidence: 'C:/mock/hermes/config.yaml',
+            configPath: 'C:/mock/hermes/config.yaml', linked: true, state: 'linked', kind: 'mcp',
+            linkedDetail: 'C:/mock/hermes/config.yaml 里已有 fangcun 条目，且指向当前安装的方寸',
+            howTo: '把配置段并进 C:/mock/hermes/config.yaml 的 mcp_servers，会话里 /reload-mcp 即连' },
+          { id: 'qwenwork', name: '千问办公', detected: true,
+            evidence: 'C:/mock/home/.qwenworkcn/v2/1/identities/demo/connectors/configs/x/mcp.json',
+            configPath: 'C:/mock/home/.qwenworkcn/v2/1/identities/demo/connectors/configs/x/mcp.json',
+            linked: true, state: 'linked', kind: 'mcp',
+            linkedDetail: 'C:/mock/home/.qwenworkcn/v2/1/identities/demo/connectors/configs/x/mcp.json 里已有 fangcun 条目',
+            howTo: '千问办公的自定义 MCP 在“技能·扩展 → 连接器 → 添加”里粘贴 JSON 保存' },
+          { id: 'raccoon', name: '商汤小浣熊', detected: true, evidence: 'C:/mock/home/.box-agent/config/mcp.json',
+            configPath: 'C:/mock/home/.box-agent/config/mcp.json', linked: true, state: 'linked', kind: 'mcp',
+            linkedDetail: 'C:/mock/home/.box-agent/config/mcp.json 里已有 fangcun 条目，且指向当前安装的方寸',
+            howTo: '把配置段并进 ~/.box-agent/config/mcp.json 的 mcpServers，或点“🤖 让它自装”' },
+          { id: 'workbuddy', name: 'WorkBuddy', detected: true,
+            evidence: 'C:/Program Files/WorkBuddy/WorkBuddy.exe',
+            linkedDetail: 'WorkBuddy 是打包应用，MCP 配置文件位置方寸无法确认（不猜）—— 无法自动确认',
+            howTo: '点“🤖 让它自装”把指令贴给 WorkBuddy —— 由它自己找到配置文件并写入' },
+          { id: 'codex', name: 'Codex', detected: true, evidence: 'C:/mock/home/.codex/config.toml',
+            configPath: 'C:/mock/home/.codex/config.toml', linked: false, state: 'not-linked', kind: 'mcp',
+            linkedDetail: 'C:/mock/home/.codex/config.toml 里还没有 fangcun 条目 —— 用“📋 复制配置段”贴进去',
+            howTo: '把配置段追加到 ~/.codex/config.toml 末尾（节名必须是 mcp_servers 下划线写法）' },
+          { id: 'claudecode', name: 'Claude Code', detected: false, evidence: 'C:/mock/home/.claude',
+            howTo: 'claude mcp add fangcun ...' },
+          { id: 'cursor', name: 'Cursor', detected: false, evidence: 'C:/mock/cursor',
+            howTo: '把 fangcun 这条并进 ~/.cursor/mcp.json 的 mcpServers' },
+          { id: 'opencode', name: 'OpenCode', detected: false, evidence: 'C:/mock/opencode',
+            howTo: '把配置段并进 opencode.json 的 mcp 对象' },
+        ],
     })
   },
   mcpSnippet: (targetId, entryId) => {
@@ -3159,6 +3348,15 @@ contextBridge.exposeInMainWorld('tegula', {
   mcpDshPlugin: () => {
     rec('mcpDshPlugin')
     const VER = window.__FC_VER || '0.0.0'
+    if (store.dshAbsent) {
+      return ok({
+        dshHome: 'C:/mock/.dsh', installed: false, dshVersion: '', dshVersionFrom: '',
+        profile: 'desktop', profileDir: '', plugins: [],
+        pipe: { path: '\\\\.\\pipe\\tegula-mcp', alive: true },
+        dispatch: { dir: 'C:/mock/fangcun/.dispatch-dsh', pending: 0, rejected: 0, secret: { present: false, path: '', pluginPath: '', same: false }, last: null, recent: [] },
+ checks: [], verdict: '', summary: '本机没装 DSH（推荐客户端，非必需）—— 不用 DSH 时不需要 dsh-fangcun；可直接到“接入”页接你正在用的客户端',
+      })
+    }
     return ok({
       dshHome: 'C:/mock/.dsh',
       installed: true,
@@ -3787,6 +3985,18 @@ contextBridge.exposeInMainWorld('tegula', {
   // 月度花销（2026-10-22 · 03 任务三）：按自然月。夹具刻意两个月、其中一条无 usage。
   // 2026-11-21：月份改成**跟着今天走**。原来写死 2026-10，页面却一直印“本月 TOKEN”，
   // 于是测试与界面一起把“上个月”说成本月 —— 这种夹具本身就是假绿。
+  // 2026-12-25（筹划 sh-20261223-20lqur）：按项目分桶（含“无项目”桶）。
+  usageBuckets: () => {
+    rec('usageBuckets')
+    if (store.usageBucketsError) return { ok: false, error: String(store.usageBucketsError), rows: [] }
+    return {
+      ok: true,
+      rows: [
+        { project: 'demo', name: '演示项目', calls: 3, prompt_tokens: 1200, completion_tokens: 300, total_tokens: 1500, external_calls: 3 },
+        { project: '无项目', name: '无项目', calls: 2, prompt_tokens: 800, completion_tokens: 200, total_tokens: 1000, external_calls: 2 },
+      ],
+    }
+  },
   llmUsageMonthly: () => {
     rec('llmUsageMonthly')
     if (store.usageMonthsError) throw new Error(store.usageMonthsError)
@@ -4461,6 +4671,7 @@ contextBridge.exposeInMainWorld('tegula', {
     const idea = String((input && input.idea) || '').trim()
     rec('shapeStart', [input])
     if (!idea) return { ok: false, error: '先说一句你想做成什么样' }
+    if (store.shapeFailNext) { store.shapeFailNext = false; return { ok: false, error: '夹具：筹划记录写不进去' } }
     const at = new Date().toISOString()
     const id = 'sh-mock-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)
     const title = String((input && input.title) || idea).trim()
@@ -4491,7 +4702,11 @@ contextBridge.exposeInMainWorld('tegula', {
     if (!row) return { ok: false, error: '没有这条筹划' }
     if (row.status === 'draft' || row.status === 'talking' || row.status === 'ready') return { ok: false, error: '先签收这份筹划，再挂到项目' }
     row.project = pid
-    if (row.status === 'signed' || row.status === 'project') row.status = 'project'
+    if (!pid) {
+      if (row.status === 'project') row.status = 'signed'
+    } else if (row.status === 'signed' || row.status === 'project') {
+      row.status = 'project'
+    }
     row.updatedAt = new Date().toISOString()
     return { ok: true, record: shapeCopy(row) }
   },
@@ -4515,6 +4730,38 @@ contextBridge.exposeInMainWorld('tegula', {
     row.status = 'dispatched'
     row.updatedAt = new Date().toISOString()
     return { ok: true, record: shapeCopy(row) }
+  },
+  shapeAccept: (id) => {
+    const rid = String(id || '')
+    rec('shapeAccept', [rid])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划' }
+    if (row.status === 'accepted') return { ok: true, record: shapeCopy(row) }
+    if (row.status !== 'dispatched') return { ok: false, error: '先派给 DSH 开工，再来验收这份筹划' }
+    row.status = 'accepted'
+    row.acceptedAt = new Date().toISOString()
+    row.updatedAt = row.acceptedAt
+    return { ok: true, record: shapeCopy(row) }
+  },
+  shapeReopenAccept: (id) => {
+    const rid = String(id || '')
+    rec('shapeReopenAccept', [rid])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划' }
+    if (row.status !== 'accepted') return { ok: false, error: '这份筹划还没验收' }
+    row.status = 'dispatched'
+    delete row.acceptedAt
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, record: shapeCopy(row) }
+  },
+  shapeLogs: (id) => {
+    const rid = String(id || '')
+    rec('shapeLogs', [rid])
+    const rows = (store.logs || [])
+      .filter((l) => String(l.fromShape || '') === rid)
+      .slice()
+      .sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')))
+    return { ok: true, logs: JSON.parse(JSON.stringify(rows)) }
   },
   shapeWorkPrompt: (id) => {
     const rid = String(id || '')
@@ -5141,6 +5388,23 @@ contextBridge.exposeInMainWorld('__fcTest', {
   /** 筹划夹具（2026-12-22）：清空 / 注入 / 读回；验空态、状态流与签收用 */
   setShapes: (list) => { store.shapes = Array.isArray(list) ? shapeCopy(list) : []; rec('setShapes'); return store.shapes.length },
   shapes: () => shapeCopy(store.shapes || []),
+  /** 2026-12-26：客户端接入状态夹具（技能 / 通道）——传 null 恢复默认 */
+  setAgents: (list) => {
+    store.agentsOverride = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : null
+    rec('setAgents')
+    return Array.isArray(store.agentsOverride) ? store.agentsOverride.length : 0
+  },
+  setMcpTargets: (list) => {
+    store.mcpTargetsOverride = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : null
+    rec('setMcpTargets')
+    return Array.isArray(store.mcpTargetsOverride) ? store.mcpTargetsOverride.length : 0
+  },
+  agents: () => JSON.parse(JSON.stringify(store.agentsOverride || [])),
+  mcpTargets: () => JSON.parse(JSON.stringify(store.mcpTargetsOverride || [])),
+  setShapeFailNext: (v) => { store.shapeFailNext = v !== false; return store.shapeFailNext },
+  setUsageBucketsError: (msg) => { store.usageBucketsError = msg ? String(msg) : ''; return store.usageBucketsError },
+  setBlockerFlags: (list) => { store.blockerFlags = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : []; return store.blockerFlags.length },
+  setCardBlockers: (list) => { store.cardBlockers = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : []; return store.cardBlockers.length },
   /** 派单四项的假桩真身（调试"界面显示的是不是回读值"用） */
   dispatchSettings: () => ({ ...store.dispatchSettings }),
   // 作战计划夹具复位（2026-11-03）：裁决会改 PLAN_DOCS，后面的每日推进面断言要靠它
@@ -5238,6 +5502,8 @@ contextBridge.exposeInMainWorld('__fcTest', {
   },
   /** 2026-11-21：把“派单密钥还没生成”这个形态造出来，验主动修复按钮 */
   setDshSecretMissing: (v) => { store.dshSecretMissing = v !== false; return store.dshSecretMissing },
+  /** 2026-12-25：DSH 未安装形态 */
+  setDshAbsent: (v) => { store.dshAbsent = v !== false; return store.dshAbsent },
   resetPlanDocs: () => {
     const p0 = PLAN_DOCS[0].stages.find(s => s.id === 'P0')
     if (p0) { p0.status = '已冻结'; p0.verdict = '通过 · 2026-10-29'; p0.rejectReason = '' }

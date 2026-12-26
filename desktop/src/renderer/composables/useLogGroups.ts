@@ -303,9 +303,13 @@ export function useLogGroups(deps: Deps) {
   function completeLogGroupItem(main: any): void {
     if (!main || main.status === 'archived') return
     const n = Math.max(0, (Array.isArray(main.attached) ? main.attached.length : 0))
+    const members = [main, ...(Array.isArray(main.attached) ? main.attached.map((id: string) => logs.value.find((l: any) => l.id === id)) : [])]
+      .filter(Boolean)
+    const shaped = members.filter((l: any) => !!l.fromShape).length
     logGroupConfirm_.value = {
       title: '全组完成',
-      message: `把“${main.title || main.id}”和${n ? `全部 ${n} 条附属日志` : '这条日志'}一起标为完成？\n已完成 / 已归档的会跳过；完成后可点撤销条撤回。`,
+      message: `把“${main.title || main.id}”和${n ? `全部 ${n} 条附属日志` : '这条日志'}一起标为完成？\n已完成 / 已归档的会跳过；完成后可点撤销条撤回。`
+        + (shaped ? `\n其中 ${shaped} 条关联筹划：完成日志不会自动验收筹划。` : ''),
       confirmText: '确认完成',
       main,
     }

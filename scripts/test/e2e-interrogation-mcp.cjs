@@ -133,7 +133,7 @@ check('★★ 同项目已有一堆「进行中」→ 新卡照样放行（没�
 check('★★ 放行后状态真的变了', statusOf('task-wip') === '进行中', statusOf('task-wip'))
 
 // 绕道：直接建一张「进行中」的卡
-const k = call('create_task', { title: '绕道建卡', status: '进行中' })
+const k = call('create_task', { title: '绕道建卡', status: '进行中', waiting_on: '无' })
 check('★★ 直接建「进行中」的卡也被拒（闸不能只挂在 move_status 上）', k.isError === true && k.body.code === 'gate-required', JSON.stringify(k.body))
 
 console.log(JSON.stringify(out))

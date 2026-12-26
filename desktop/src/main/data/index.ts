@@ -415,6 +415,10 @@ export interface TaskFrontmatter {
   updated?: string
   expected_update?: string  // optimistic lock
   blockers?: string[]
+  /** 新建卡时回答的“在等谁”（2026-12-25）：显式“无”或原始答案；旧卡没有 = 未填 */
+  waiting_on?: string
+  /** 卡的 `阻塞` 字段每条的出处（JSON 字符串，键是阻塞卡 id）；旧卡没有 */
+  blocker_sources?: string
   /** 规划附件（2026-12-06 · 卡 51fab4c5）：相对数据根的路径；文件本体在 task-data/plans/_attachments/ */
   attachments?: string[]
   /** 澄清卷名（2026-11-11 · 进队列锁）：声明了就必须过闸才能变「待办」 */
@@ -497,6 +501,8 @@ export const TASK_FIELD_SPECS: readonly TaskFieldSpec[] = [
     hint: '自由分类，能搜能筛；不会变成页签' },
   { key: 'blockers', label: '阻塞', type: 'list', span: 'full', placeholder: '逗号分隔的任务 ID',
     hint: '只填“做完它才能开始”的卡 —— 填"相关"的卡会让阻塞页失真' },
+  { key: 'waiting_on', label: '在等谁', type: 'text', span: 'full', placeholder: '新建卡时答的：无 / 任务:<id> / 项目:<名> / 外部:<事> / 人:<名>',
+    hint: '新建卡必须回答一次；写“无”是显式答案。旧卡留空 = 未填，不批量补', visibleWhen: { hasValue: true } },
   { key: 'memo', label: '附言', type: 'textarea', span: 'full', placeholder: '给执行者的一句提醒',
     hint: '不进正文，只给执行的人看' },
   // 驳回理由（2026-10-30 暮雨第 2 条）：可选（有些卡一看就是错的，不必逼人写作文）、
@@ -597,6 +603,8 @@ export const FIELD_MAP: Record<string, string> = {
   '指派': 'assignee',
   '验收': 'review',
   '阻塞': 'blockers',
+  '在等谁': 'waiting_on',
+  '阻塞出处': 'blocker_sources',
   '附言': 'memo',
   '资源': 'resources',
   '方案': 'plan',
@@ -645,7 +653,7 @@ const REVERSE_FIELD_MAP: Record<string, string> = Object.fromEntries(
 // Preferred output order for frontmatter fields
 const FM_ORDER = [
   'id', 'title', 'project', 'status', 'priority', 'assignee', 'tags',
-  'created', 'updated', 'blockers', 'expected_update', 'batch', 'start', 'deadline',
+  'created', 'updated', 'blockers', 'waiting_on', 'blocker_sources', 'expected_update', 'batch', 'start', 'deadline',
   'source', 'review', 'memo', 'resources', 'plan', 'result_log',
   'reject_reason', 'reject_at', 'architecture',
   // 认领（2026-10-22 · 学信箱模式的 claim/ack）：与 dispatch_time 同属“机器写的时刻”，

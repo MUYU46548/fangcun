@@ -139,7 +139,7 @@ check('★★ 日志读口仍在（list_logs / search_logs / get_log / inject_lo
 {
   // 2026-12-05：待验收闸要求「开工拷问 + 结果记录」，夹具必须按真实卡写全，否则测的是闸不是权限
   const nt = call('create_task', {
-    title: '收口权限测试卡', project: 'fm-demo', status: '待办',
+    title: '收口权限测试卡', project: 'fm-demo', status: '待办', waiting_on: '无',
     body: [
       '## 开工拷问',
       '- 证据：scripts/test/e2e-mcp-logs.cjs 的 create_task 夹具',

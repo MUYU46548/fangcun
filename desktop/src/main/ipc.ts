@@ -15,7 +15,7 @@ import * as planAttachments from './services/planAttachments'
 // 2026-12-05（卡 阻塞 v8）：挂旗 / 停摆 / 项目本周 —— 数据层在 services/blockFlags
 import * as blockFlags from './services/blockFlags'
 // 2026-12-09（卡 阻塞大改--阶段12…4998a755 待办第 1 条）：正文抽到的依赖的写回 / 撤销
-import * as blockerInfer from './services/blockerInfer'
+import * as blockerWait from './services/blockerWait'
 // 记忆层（2026-11-17）：界面读口。写口暂不开 —— 原文逐字录入靠 agent 落盘，
 // 界面上「新建记忆」会诱导随手写摘要，那正好破坏这条记忆的价值。
 import * as memoryService from './services/memory'
@@ -465,18 +465,26 @@ export function registerIpcHandlers(): void {
   // ── 阻塞 v8：挂旗 / 停摆 / 项目本周（2026-12-05 · 规划备忘 …a7a73999）──
   // 旗与「本周」落 task-data/flags.yaml；停摆是确定性扫描（不调模型、不自动改状态）。
   guardedHandle('blockers:overview', () => {
-    try { return { ok: true, ...blockFlags.blockersOverview() } } catch (e: any) {
+    try {
+      const ov = blockFlags.blockersOverview()
+      const cards = blockerWait.cardBlockerRows()
+      return {
+        ok: ov.ok && cards.ok,
+        ...ov,
+        ...(cards.error ? { error: [ov.error, cards.error].filter(Boolean).join('；') } : {}),
+        cardBlockers: cards.rows,
+      }
+    } catch (e: any) {
       return { ok: false, error: String(e?.message || e), flags: [], stale: { visible: [], rest: 0, total: 0 } }
     }
   })
   guardedHandle('flags:add', (_e, input?: any) => blockFlags.addFlag(input || {}))
   guardedHandle('flags:close', (_e, id?: string) => blockFlags.closeFlag(String(id || '')))
   guardedHandle('flags:setWeekly', (_e, input?: any) => blockFlags.setWeekly(String(input?.project || ''), String(input?.text || '')))
-  // 正文写着在等（AI 推断）→ 写回 / 忽略 / 撤销。写回只在人点了才发生（问卷 S2=B）。
-  guardedHandle('blockers:inferred', (_e, opts?: any) => blockerInfer.listInferred(opts || {}))
-  guardedHandle('blockers:promoteInferred', (_e, input?: any) => blockerInfer.promoteInferred(input || {}))
-  guardedHandle('blockers:dismissInferred', (_e, input?: any) => blockerInfer.dismissInferred(input || {}))
-  guardedHandle('blockers:undoInferred', (_e, input?: any) => blockerInfer.undoInferred(input || {}))
+  // 2026-12-25（筹划 sh-20261223-20lqur）：卡面角标 / 卡详情 / 阻塞页共用同一份“在等谁”。
+  guardedHandle('blockers:cards', () => blockerWait.cardWaitingMap())
+  guardedHandle('blockers:card', (_e, id?: string) => blockerWait.cardWaiting(String(id || '')))
+  guardedHandle('blockers:remove', (_e, input?: any) => blockerWait.removeBlocker(input || {}))
 
   // ── Plan System ─────────────────────────────────────────────────────
   guardedHandle('createPlan', (_event, fields: any) => {
@@ -1500,7 +1508,7 @@ export function registerIpcHandlers(): void {
     return logsService.getLog(id)
   })
 
-  guardedHandle('logs:create', (_event, title: string, project: string, content: string, taskId?: string, extra?: { sessionId?: string; agentName?: string; prevAgentName?: string; logDate?: string; taskIds?: string[]; nextSteps?: string; continueFrom?: string; priority?: string; fromTodo?: string }) => {
+  guardedHandle('logs:create', (_event, title: string, project: string, content: string, taskId?: string, extra?: { sessionId?: string; agentName?: string; prevAgentName?: string; logDate?: string; taskIds?: string[]; nextSteps?: string; continueFrom?: string; priority?: string; fromTodo?: string; fromShape?: string }) => {
     return logsService.createLog(title, project, content, taskId, extra)
   })
 

@@ -199,6 +199,10 @@ export interface NewTaskFields {
   tags?: string[]
   body?: string
   blockers?: string[]
+  /** 新建卡时回答的“在等谁”（2026-12-25）：显式“无”或原始答案 */
+  waitingOn?: string
+  /** 卡的 `阻塞` 每条出处（JSON 字符串） */
+  blockerSources?: string
   deadline?: string
   /**
    * 澄清卷名（2026-11-11 · 进队列锁）。不传时从正文的 `## 澄清问卷` 标记里认 ——
@@ -283,6 +287,11 @@ export function createTask(fields: NewTaskFields): Task {
     attachments: Array.isArray(fields.attachments) ? fields.attachments.map(String) : [],
     deadline: fields.deadline || undefined,
   }
+  // 2026-12-25（筹划 sh-20261223-20lqur）：新建卡必须回答“在等谁”；这里只落值，拒收在工具层。
+  const waitingOn = String(fields.waitingOn || '').trim()
+  if (waitingOn) fm.waiting_on = waitingOn
+  const blockerSources = String(fields.blockerSources || '').trim()
+  if (blockerSources) fm.blocker_sources = blockerSources
   if (clarify) (fm as any).clarify = clarify
   // 2026-11-26：`type` 只写显式给了的值（不给默认值 —— 默认值会让存量卡都多一行）
   const type = String(fields.type || '').trim()

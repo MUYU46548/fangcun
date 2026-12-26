@@ -502,6 +502,30 @@ function main() {
       hits.length === 0, hits.slice(0, 6).join(' | '))
   }
 
+  // ── J. 接入页改名后的旧页签导流（2026-12-26 · 卡 57a1d1d3）──
+  // 页签语义已归位：接入 = 技能 + 常驻通道；插件 = 方寸自己的 DSH 插件。
+  // 手册 / howTo / 插件页 summary 不能再把用户送去旧页签，否则照着点空。
+  {
+    const readSrc = (rel) => {
+      const p = path.join(REPO, rel)
+      return fs.existsSync(p) ? fs.readFileSync(p, 'utf-8') : ''
+    }
+    const hitLines = (txt, re) => txt.split('\n')
+      .map((line, i) => (re.test(line) ? `${i + 1}: ${line.trim().slice(0, 100)}` : ''))
+      .filter(Boolean)
+    const ug = readSrc('desktop/src/renderer/utils/userGuide.ts')
+    const dp = readSrc('desktop/src/main/services/dshPlugin.ts')
+    const ag = readSrc('desktop/src/main/services/agents.ts')
+    check('★★ 手册 / 插件页不再把 MCP 导去旧页签（无“接入其他 AI 工具” / “插件 → 接入”）',
+      !/接入其他 AI 工具/.test(ug) && !/插件\s*→\s*接入/.test(ug) && !/接入其他 AI 工具/.test(dp),
+      [...hitLines(ug, /接入其他 AI 工具|插件\s*→\s*接入/), ...hitLines(dp, /接入其他 AI 工具/)].join(' | '))
+    check('★★ 接入页目标 howTo 不再说“MCP 接入见下方 / 见插件页”',
+      !/MCP 接入见(下方|“插件”页)/.test(ag),
+      hitLines(ag, /MCP 接入见(下方|“插件”页)/).join(' | '))
+    check('★ 手册页面地图已写“接入 —— 技能 + 常驻通道”“插件 —— 方寸自己的 DSH 插件”',
+      /接入\s*——\s*技能\s*\+\s*常驻通道/.test(ug) && /插件\s*——\s*方寸自己的 DSH 插件/.test(ug))
+  }
+
   console.log(`\n通过 ${pass} / 失败 ${fail}`)
   if (fail) {
     console.log('失败项：')

@@ -91,9 +91,19 @@ export function useLogStatusActions(deps: Deps) {
     }
   }
 
-  function completeLogItem(id: string) {
+  async function completeLogItem(id: string) {
     const log = logs.value.find(l => l.id === id)
     if (!log) return
+    // 2026-12-25（问卷 S4 A）：关联筹划的日志仍可点完成，但先确认，并明说不会自动验收筹划。
+    if (log.fromShape) {
+      const ok = await askConfirm({
+        title: '完成筹划日志',
+        message: `这条日志关联筹划 ${String(log.fromShape)}。\n完成日志不会自动验收筹划 —— 要验收请到规划页点“验收这份筹划”。\n继续完成这条日志？`,
+        confirmText: '继续完成',
+        cancelText: '先不完成',
+      })
+      if (!ok) return
+    }
     logEdit_.value = { ...log, taskIds: normalizeLogTaskIds(log) }
     resetLogHistory()
     logCompleting.value = true

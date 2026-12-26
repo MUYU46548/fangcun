@@ -34,7 +34,9 @@ export function useLogMaintenance(deps: Deps) {
   async function executeBatchLogComplete() {
     const ids = [...selectedLogBatch.value]
     if (ids.length === 0) return
-    if (!await askConfirm(`批量完成 ${ids.length} 条日志？`)) return
+    const shaped = ids.filter((id) => !!visibleLogs.value.find((l: any) => l.id === id)?.fromShape).length
+    if (!await askConfirm(`批量完成 ${ids.length} 条日志？`
+      + (shaped ? `\n其中 ${shaped} 条关联筹划：完成日志不会自动验收筹划。` : ''))) return
     let ok = 0
     const done: string[] = []
     for (const id of ids) {
