@@ -83,6 +83,7 @@ function main() {
   const prefs = require(path.join(DIST, 'services', 'prefs.js'))
   const mk1 = memory.createMemory({
     type: '教训', claim: 'e2e 通知：审批后应自动消解', evidence: 'e2e-notifications 夹具', source: 'test',
+    why: 'e2e 通知夹具：漏记会丢审批提醒',
   }, { pending: true })
   check('记忆夹具：待审批条目写入成功', mk1.ok === true, JSON.stringify(mk1))
   const ms1 = notifier.syncMemoryPendingNotifications()
@@ -100,6 +101,7 @@ function main() {
   // 关掉「待审批提醒」：已有通知自动消解，新待审批也不再推
   const mk2 = memory.createMemory({
     type: '教训', claim: 'e2e 通知：关提醒后不该再推', evidence: 'e2e-notifications 夹具 2', source: 'test',
+    why: 'e2e 通知夹具：关提醒后不应再推',
   }, { pending: true })
   check('记忆夹具 2：待审批写入成功', mk2.ok === true, JSON.stringify(mk2))
   prefs.setPref('memoryNotify', false)

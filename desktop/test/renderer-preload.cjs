@@ -289,6 +289,7 @@ const store = {
       title: 'agent 提案：待审批的一条', summary: '用户通过前不算数。',
       confidence: 0.7, importance: 4, pinned: false, legacy: false,
       evidence: '用户通过前不算数。',
+      source: 'e2e 渲染夹具', why: '待审批夹具：漏记会重复犯错', safe: true,
       file: 'memory/incidents/d.md', tags: ['待审批'],
     },
     // 2026-12-09（用户第 4 条：「方寸内依然有大量 project-3 等我看不懂的东西」）：
@@ -687,6 +688,7 @@ if (typeof window !== 'undefined' && window.__FC_SHOT) {
       title: '数据与代码分家', summary: '公开仓库只放代码与演示数据。',
       confidence: 0.8, importance: 4, pinned: false, legacy: false,
       evidence: 'docs/ 含真实项目名与本机路径，所以不入库。',
+      source: '演示夹具', why: '不记会把真实项目名与本机路径带进公开仓库。',
       file: 'memory/demo/c.md', tags: ['数据'],
     },
   ]
@@ -1971,10 +1973,15 @@ contextBridge.exposeInMainWorld('tegula', {
       }
       return true
     })
+    const safeRows = rows.map((r) => {
+      if (r.status !== '待审批') return r
+      const safe = !!(String(r.why || '').trim() && String(r.evidence || '').trim() && String(r.source || '').trim())
+      return { ...r, safe, unsafeReasons: safe ? [] : ['缺 why / 证据 / 来源'] }
+    })
     return {
       ok: true,
       total: rows.length,
-      rows,
+      rows: safeRows,
       returned: rows.length,
       overview: memOverview(),
       // 2026-11-29：筛选/编辑的项目下拉都从这份目录取（不在记忆里出现过的项目也要能选）
@@ -1993,6 +2000,8 @@ contextBridge.exposeInMainWorld('tegula', {
       text: `---\nid: ${hit.id}\n---\n\n## 记忆\n\n${hit.claim || hit.title}\n\n## 证据\n\n${hit.evidence || hit.summary || ''}\n`,
       claim: hit.claim || hit.title,
       evidence: hit.evidence || hit.summary || '',
+      why: hit.why || '',
+      rejectReason: hit.rejectReason || '',
     } : { ok: false, error: 'not found' }
   },
   memoryOverview: () => {
@@ -2092,6 +2101,7 @@ contextBridge.exposeInMainWorld('tegula', {
     if (!claim) return { ok: false, error: 'claim/标题不能空' }
     if (!evidence) return { ok: false, error: '证据/原文不能空' }
     if (!String(i.source || '').trim()) return { ok: false, error: '来源不能空' }
+    if (!String(i.why || '').trim()) return { ok: false, code: 'missing-why', error: '缺“为什么值得记”（不记会怎样）' }
     const id = `mem-20261118-${String((store.memory || []).length + 1).padStart(2, '0')}`
     const file = `memory/claims/${id}.md`
     const projectRaw = String(i.project || '')
@@ -2102,7 +2112,7 @@ contextBridge.exposeInMainWorld('tegula', {
       status: i.status || '有效', impact: i.impact || '', claim, title: claim, summary: claim,
       evidence, confidence: Number.isFinite(Number(i.confidence)) ? Number(i.confidence) : 0.7,
       importance: Number(i.importance) || 3, pinned: i.pinned === true, legacy: false,
-      file, source: i.source, tags: i.tags || [],
+      file, source: i.source, why: String(i.why || ''), rejectReason: '', tags: i.tags || [],
     })
     store.memoryOverview = {
       total: store.memory.length,
@@ -2143,6 +2153,7 @@ contextBridge.exposeInMainWorld('tegula', {
     hit.importance = Number(i.importance) || hit.importance
     hit.pinned = i.pinned === true ? true : (i.pinned === false ? false : hit.pinned)
     hit.source = i.source || hit.source
+    if (i.why !== undefined) hit.why = String(i.why || '')
     return { ok: true, file, id: hit.id, claim }
   },
   // 2026-11-30：回收站通道补桩（此前界面只有一个批量入口，测试从没走过单条）。
@@ -2176,8 +2187,8 @@ contextBridge.exposeInMainWorld('tegula', {
     store.memoryTrash = (store.memoryTrash || []).filter((r) => String(r.file).split('/').pop() !== String(name))
     return { ok: true }
   },
-  memorySetStatus: (file, status, reason) => {    rec('memorySetStatus', [file, status, reason || ''])
-    cloneGuard('memorySetStatus', [file, status, reason || ''])
+  memorySetStatus: (file, status, reason, rejectReason) => {    rec('memorySetStatus', [file, status, reason || '', rejectReason || ''])
+    cloneGuard('memorySetStatus', [file, status, reason || '', rejectReason || ''])
     const hit = (store.memory || []).find((r) => r.file === file)
     if (!hit) return { ok: false, error: 'not found' }
     if (status !== '有效' && status !== '已撤销' && status !== '待审批') {
@@ -2185,6 +2196,7 @@ contextBridge.exposeInMainWorld('tegula', {
     }
     hit.status = status
     if (status === '已撤销' && reason) hit.approvalNote = String(reason)
+    if (status === '已撤销') hit.rejectReason = String(rejectReason || '不值得记')
     store.memoryOverview = {
       total: (store.memory || []).length,
       effective: (store.memory || []).filter((r) => r.status === '有效').length,
@@ -2235,7 +2247,7 @@ contextBridge.exposeInMainWorld('tegula', {
         id, type: '教训', scope: '', project: '', time: '2026-11-20T00:00:00+08:00',
         status: '待审批', impact: '', claim: '导入的', title: '导入的', summary: '导入的',
         confidence: 0.7, importance: 3, pinned: false, source: 'e2e 导入', evidence: '原文',
-        file, tags: [], legacy: false,
+        why: '导入夹具：漏记会重复犯错', rejectReason: '', file, tags: [], legacy: false,
       })
     }
     store.memoryOverview = {
@@ -2261,6 +2273,90 @@ contextBridge.exposeInMainWorld('tegula', {
       ],
       prompt: '[source: log:demo] 测试日志\n用户说：先读文件再改。\n\n## 已有记忆（3 条）\n- [mem-1] 教训：先读文件\n\n## 待审批（1 条）\n- [mem-2] 纪律：先报路径\n\n请用 memory_write 逐条写入；只能落待审批；确需更新用 supersedes。',
     }
+  },
+  memoryPendingInbox: () => {
+    rec('memoryPendingInbox')
+    const items = (store.memory || []).filter((r) => r.status === '待审批').map((r) => {
+      const safe = !!(String(r.why || '').trim() && String(r.evidence || '').trim() && String(r.source || '').trim())
+      return { ...r, safe, unsafeReasons: safe ? [] : ['缺“为什么值得记”'] }
+    })
+    return { ok: true, total: items.length, safeCount: items.filter((x) => x.safe).length, items }
+  },
+  memoryReviewDue: () => {
+    rec('memoryReviewDue')
+    return { ok: true, days: 180, total: 3, due: 0, unknownDate: 0, items: [] }
+  },
+  memoryReviewRenew: (file) => {
+    rec('memoryReviewRenew', [file])
+    return { ok: true, file, id: String(file || '').split('/').pop().replace(/\.md$/, '') }
+  },
+  memoryCleanupPlan: () => {
+    rec('memoryCleanupPlan')
+    const rows = (store.memory || []).slice()
+    const applied = Array.isArray(store.memoryCleanupApplied) ? store.memoryCleanupApplied.slice() : []
+    const effective = rows.filter((r) => r.status === '有效')
+    const mk = (r, reason) => ({
+      id: r.id, file: r.file, claim: r.claim, type: r.type, project: r.project || '',
+      pinned: r.pinned === true, reason,
+    })
+    const obviousRows = effective.filter((r) =>
+      /测试记忆|占位|测试条目/.test(String(r.claim || ''))
+      || !String(r.claim || '').trim() || String(r.claim).trim().length < 10
+      || !String(r.evidence || '').trim() || String(r.evidence).trim().length < 12)
+    const obviousIds = new Set(obviousRows.map((r) => r.id))
+    const rest = effective.filter((r) => !obviousIds.has(r.id))
+    const keepRows = rest.filter((r) => r.pinned === true)
+    const keepIds = new Set(keepRows.map((r) => r.id))
+    const reviewRows = rest.filter((r) => !keepIds.has(r.id))
+    const mkGroup = (key, label, rule, items, clusters) => ({
+      key, label, rule, count: key === 'duplicate' ? items.length : items.length, items, clusters: clusters || [],
+    })
+    return {
+      ok: true, total: effective.length, effective: effective.length,
+      revokedTotal: rows.filter((r) => r.status === '已撤销').length,
+      source: 'ai-overlay', appliedBatches: applied, rules: [],
+      groups: {
+        obvious: mkGroup('obvious', '明显该撤', '空泛/缺原文、测试占位、常识废话、一次性事件、已过时/已修复、错误结论（按规则命中，先看样例再确认）',
+          obviousRows.map((r) => mk(r, '测试/占位记忆')), []),
+        duplicate: mkGroup('duplicate', '重复可合并', '同类型、同作用域，句子覆盖度 ≥ 30% 的簇；合并保留最长原句，其余标已撤销并被合并，文件不删', [], []),
+        review: mkGroup('review', '待核', '其余旧条目（尤其缺“为什么值得记”的）；先保留不动，等你逐条确认',
+          reviewRows.map((r) => mk(r, '旧条目缺“为什么值得记”，保留待核')), []),
+        keep: mkGroup('keep', '保留', '你钉住的条目，或带“为什么值得记”且证据充分的新条目；不动',
+          keepRows.map((r) => mk(r, '你钉住的条目')), []),
+      },
+    }
+  },
+  memoryCleanupApply: (group) => {
+    rec('memoryCleanupApply', [group])
+    cloneGuard('memoryCleanupApply', [group])
+    const batchId = 'clean-demo-01'
+    const rows = (store.memory || []).filter((r) => r.status === '有效')
+    const targets = group === 'obvious'
+      ? rows.filter((r) => /测试记忆|占位|测试条目/.test(String(r.claim || '')))
+      : []
+    if (!targets.length) return { ok: false, error: group === 'obvious' ? '明显该撤这一组没有条目' : '重复可合并这一组没有条目' }
+    store.memoryCleanupBackup = targets.map((r) => ({ id: r.id, status: r.status }))
+    for (const r of targets) {
+      r.status = '已撤销'
+      r.rejectReason = '不值得记'
+      r.approvalNote = '存量清理：明显该撤（测试/占位记忆）'
+    }
+    store.memoryCleanupApplied = (store.memoryCleanupApplied || []).concat([
+      { batchId, at: new Date().toISOString(), group, count: targets.length, merged: 0 },
+    ])
+    return { ok: true, batchId, group, count: targets.length, changed: targets.length, merged: [], clusters: 0 }
+  },
+  memoryCleanupUndo: (batchId) => {
+    rec('memoryCleanupUndo', [batchId])
+    cloneGuard('memoryCleanupUndo', [batchId])
+    store.memoryCleanupApplied = (store.memoryCleanupApplied || []).filter((x) => x.batchId !== batchId)
+    const backup = Array.isArray(store.memoryCleanupBackup) ? store.memoryCleanupBackup : []
+    for (const b of backup) {
+      const hit = (store.memory || []).find((r) => r.id === b.id)
+      if (hit) hit.status = b.status
+    }
+    store.memoryCleanupBackup = []
+    return { ok: true, batchId, restored: backup.length }
   },
 
   /**

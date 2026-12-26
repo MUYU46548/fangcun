@@ -213,7 +213,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     // ① 正常建一条
     const made = mem.createMemory({
       type: '教训', title: '临时根里的一条', body: '原文逐字\n第二行也要在',
-      source: 'e2e-memory（临时根）', project: 'fangcun-base', impact: '高',
+      source: 'e2e-memory（临时根）', project: 'fangcun-base', impact: '高', why: 'e2e 夹具：漏记会重复踩坑',
     })
     check('★★ 能建一条记忆（返回 file 且真落盘）',
       made.ok === true && !!made.file && fs.existsSync(path.join(tmpRoot, made.file)),
@@ -236,13 +236,13 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
       String(made.file))
 
     // ② 必填项缺一个就得拒，而且要说清缺哪个
-    for (const [k, label] of [['type', '类型'], ['title', '标题'], ['body', '原文'], ['source', '来源']]) {
-      const bad = { type: '教训', title: 't', body: 'b', source: 's' }
+    for (const [k, label] of [['type', '类型'], ['title', '标题'], ['body', '原文'], ['source', '来源'], ['why', '为什么值得记']]) {
+      const bad = { type: '教训', title: 't', body: 'b', source: 's', why: '不记会漏' }
       bad[k] = ''
       const r = mem.createMemory(bad)
       check(`★★ 缺「${label}」→ 拒绝并点名`, r.ok === false && String(r.error).indexOf(label) >= 0, r.error || 'ok')
     }
-    const badType = mem.createMemory({ type: '随便写', title: 't', body: 'b', source: 's' })
+    const badType = mem.createMemory({ type: '随便写', title: 't', body: 'b', source: 's', why: '不记会漏' })
     check('★★ 类型不在取值域 → 拒绝（否则界面那排筛选徽章永远命不中它）',
       badType.ok === false && /类型/.test(badType.error), badType.error)
     check('★ 被拒的没留下垃圾文件（临时根里仍只有 1 条 md）',
@@ -263,7 +263,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     // 改动 = 另存新版本（取代）→ 待审批；通过后旧版自动撤销
     const fork = mem.createMemory({
       type: '事故', claim: '改过的标题', evidence: '改过之后的原文', source: 'e2e-memory',
-      supersedes: made.id,
+      supersedes: made.id, why: 'e2e 夹具：新版本要替代旧版',
     }, { pending: true })
     check('★★ 另存新版本（取代）→ 落待审批', fork.ok === true
       && /^状态: 待审批$/m.test(fs.readFileSync(path.join(tmpRoot, fork.file), 'utf-8')),
@@ -280,14 +280,14 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     // 只改证据、claim 原句不变 —— 不能被"旧版自己"判成重复
     const sameFork = mem.createMemory({
       type: '教训', claim: '临时根里的一条', evidence: '只改证据，不动原句',
-      source: 'e2e-memory', supersedes: made.id,
+      source: 'e2e-memory', supersedes: made.id, why: 'e2e 夹具：只改证据也留痕',
     }, { pending: true })
     check('★★ 原句不变、只改证据也能另存新版本（不被旧版判重复）',
       sameFork.ok === true, sameFork.error || '')
     mem.setMemoryStatus(sameFork.file, '已撤销', '测试清理')
 
     // 待审批条目可以改（还没批准，改稿是正常的）
-    const draft = mem.createMemory({ type: '教训', title: '待审批可改', body: '原稿', source: 'e2e-memory' }, { pending: true })
+    const draft = mem.createMemory({ type: '教训', title: '待审批可改', body: '原稿', source: 'e2e-memory', why: 'e2e 夹具：待审批可改' }, { pending: true })
     const draftUpd = mem.updateMemory(draft.file, { type: '教训', title: '待审批改完', body: '改稿', source: 'e2e-memory' })
     check('★★ 待审批条目能原地改（批准前改稿不算违约）',
       draftUpd.ok === true && fs.readFileSync(path.join(tmpRoot, draft.file), 'utf-8').includes('改稿'),
@@ -334,7 +334,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     // 用一条**本块自建**的临时条目做全周期，别动别的夹具（动别人会改后面的计数）。
     {
       const made2 = mem.createMemory({
-        type: '教训', title: '回收站临时条目', body: '这条只用来验证回收站，测完会彻底删掉。', source: 'e2e-memory',
+        type: '教训', title: '回收站临时条目', body: '这条只用来验证回收站，测完会彻底删掉。', source: 'e2e-memory', why: 'e2e 夹具：验证回收站',
       })
       check('★ 回收站夹具建出来了', made2.ok === true, JSON.stringify(made2))
       if (made2.ok) {
@@ -385,7 +385,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     // 判据不是"有个状态字段"，而是：**默认检索看不见、通过后才看见、驳回后仍可找回**。
     const pend = mem.createMemory({
       type: '纪律', title: '待审批的提案', body: '提案原文（未获批前不该算数）',
-      source: 'e2e-memory（临时根）', project: 'fangcun-base', impact: '高',
+      source: 'e2e-memory（临时根）', project: 'fangcun-base', impact: '高', why: 'e2e 夹具：待审批提案',
     }, { pending: true })
     check('★★ agent 写入口能建「待审批」（返回文件且落盘）',
       pend.ok === true && !!pend.file && fs.existsSync(path.join(tmpRoot, pend.file)), pend.error || pend.file)
@@ -425,7 +425,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     const REJECT_TAG = 'zzrejectq'
     const pend2 = mem.createMemory({
       type: '教训', title: '要被驳回的提案 ' + REJECT_TAG, body: '驳回也要留原文',
-      source: 'e2e-memory（临时根）', project: 'fangcun-base',
+      source: 'e2e-memory（临时根）', project: 'fangcun-base', why: 'e2e 夹具：驳回也要留原文',
     }, { pending: true })
     const reject = mem.setMemoryStatus(pend2.file, '已撤销', '证据不足')
     check('★★ 驳回后变已撤销，文件还在、正文没动',
@@ -457,12 +457,12 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     // ⑧ 开工简报：项目 + 跨项目、按影响排序、待审批/已撤销不进
     const pend3 = mem.createMemory({
       type: '教训', title: '简报里的待审批', body: '这条不该进简报',
-      source: 'e2e-memory（临时根）', project: 'fangcun-base', impact: '严重',
+      source: 'e2e-memory（临时根）', project: 'fangcun-base', impact: '严重', why: 'e2e 夹具：简报排除待审批',
     }, { pending: true })
     check('★ 简报用的待审批条目建成功', pend3.ok === true, pend3.error || '')
     const cross = mem.createMemory({
       type: '纪律', title: '跨项目简报条目', body: '跨项目原文',
-      source: 'e2e-memory（临时根）', project: '跨项目', impact: '严重',
+      source: 'e2e-memory（临时根）', project: '跨项目', impact: '严重', why: 'e2e 夹具：跨项目简报条目',
     })
     check('★ 跨项目条目建成功', cross.ok === true, cross.error || '')
     const brief = mem.memoryBriefing('fangcun-base', 5)
@@ -484,7 +484,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     const sumEntry = mem.createMemory({
       type: '事故', claim: '摘要测试：claim 是索引句',
       evidence: '## 定级\n\n**严重** —— 原文仍然逐字保留在证据里。',
-      source: 'e2e-memory（临时根）', project: 'fangcun-base',
+      source: 'e2e-memory（临时根）', project: 'fangcun-base', why: 'e2e 夹具：摘要测试',
     })
     const sumRow = mem.searchMemory({ q: '摘要测试' }).rows[0]
     check('★★ v2：claim 就是检索句，证据保留 Markdown 原文',
@@ -496,7 +496,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     const longBody = '长文'.repeat(2000) // 4000 字符
     const longEntry = mem.createMemory({
       type: '教训', title: '长文读取上限', body: longBody,
-      source: 'e2e-memory（临时根）', project: 'fangcun-base',
+      source: 'e2e-memory（临时根）', project: 'fangcun-base', why: 'e2e 夹具：长文读取上限',
     })
     const rd = mem.readMemory(longEntry.file, 1000)
     check('★★ memory_read 默认/指定上限生效，且 truncated 明说',
@@ -510,6 +510,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
       const tools = require(toolsPath)
       const res = tools.handleMCPToolCall('memory_write', {
         type: '事故', title: 'MCP 写入口提案', body: 'mcp 原文', source: 'e2e-memory（临时根）',
+        why: 'e2e 夹具：验证 MCP 写入口只能落待审批',
       }, {})
       if (res && typeof res.then !== 'function') mcpWrite = res
     } catch (e) {
@@ -529,7 +530,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     for (let i = 0; i < 30; i++) {
       mem.createMemory({
         type: '教训', title: `规模测试 ${i}`, body: `规模测试正文 ${i}`,
-        source: 'e2e-scale', project: 'fangcun-base',
+        source: 'e2e-scale', project: 'fangcun-base', why: 'e2e 规模夹具：验证预算',
       })
     }
     const scale = mem.searchMemory({})
@@ -610,7 +611,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     {
       const pinned = mem.createMemory({
         type: '事实', claim: 'core 计量夹具：钉住条目', evidence: 'core 计量证据',
-        source: 'e2e-memory（临时根）', project: 'fangcun-base', pinned: true,
+        source: 'e2e-memory（临时根）', project: '跨项目', pinned: true, why: 'e2e 夹具：core 计量',
       })
       check('★ core 计量夹具：钉住条目建成功', pinned.ok === true, pinned.error || '')
       mem.generateCore()
@@ -630,7 +631,7 @@ console.log('\n=== ⑥ 写入：建 / 改 / 撤销（临时数据根）===')
     const legacyTag = 'zzlegacyapproval'
     mem.createMemory({
       type: '教训', title: '旧版审批时间 ' + legacyTag, body: '旧版审批时间正文',
-      source: 'e2e-memory（旧版审批）', project: 'fangcun-base',
+      source: 'e2e-memory（旧版审批）', project: 'fangcun-base', why: 'e2e 夹具：旧版审批时间',
     })
     const legacyRow = mem.searchMemory({ q: legacyTag }).rows[0] || {}
     check('★★ 有效但无审批时间的旧条目 → 读口给「历史版本未记录」（不是空串）',

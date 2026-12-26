@@ -196,9 +196,11 @@ def stale_ids(rows, usage_ok, usage, now=None):
 
     ⚠ 为什么要分两列（2026-11-24）：第一版只算"没出现在结果里"，于是把
     「core 每轮都注入的条目」也报成"从没被用到过" —— 那是假红。
+    2026-12-26 口径：只认真使用（read / 简报带入 briefing / 明确引用 cite）；
+    宽泛 search、core 状态探针、整理包批量读取都不算。
     四个出口的性质不同：
-      · core / briefing —— **自动喂给** agent 的（它不需要搜）；
-      · search / read   —— agent **主动去要**的。
+      · briefing —— **自动喂给** agent 的（它不需要搜）；
+      · read / cite —— agent **主动去要**的。
     所以：
       · `never_any`  = 四个出口都没有 → 这条大概率是真没用上，是最该看的；
       · `never_active` = 只被自动喂过、从没被主动搜到 → 是"占着 core 位置但没人问"的信号。
@@ -227,8 +229,9 @@ def stale_ids(rows, usage_ok, usage, now=None):
         for i in ids:
             if not i:
                 continue
-            any_seen.add(str(i))
-            if tool in ('search', 'read'):
+            if tool in ('read', 'briefing', 'cite'):
+                any_seen.add(str(i))
+            if tool in ('read', 'cite'):
                 active_seen.add(str(i))
     never_any = [r['id'] for r in rows if r['id'] and r['id'] not in any_seen]
     never_active = [r['id'] for r in rows if r['id'] and r['id'] not in active_seen]

@@ -244,7 +244,8 @@ export function registerIpcHandlers(): void {
     //（否则「方寸」这种显示名会变成一个只有 1 条的幽灵项目）。
     return { ...r, overview: ov, projectCatalog: memoryService.memoryProjectCatalog() }
   })
-  guardedHandle('memoryRead', (_event, file: string) => memoryService.readMemory(file))
+  // 界面看详情不算 agent “真使用”，不写 usage；agent 的 memory_read 才计。
+  guardedHandle('memoryRead', (_event, file: string) => memoryService.readMemory(file, undefined, '', { record: false }))
   guardedHandle('memoryOverview', () => memoryService.memoryOverview())
   // 开工简报预览（2026-12-02 · 卡 89ff0e4e）：只读，record:false —— 预览不许把使用强度刷上去
   guardedHandle('memoryBriefing', (_event, project: string, opts: any) =>
@@ -289,8 +290,8 @@ export function registerIpcHandlers(): void {
     if (r.ok) { try { memoryService.rebuildIndex() } catch { /* 同上 */ } }
     return r
   })
-  guardedHandle('memorySetStatus', (_event, file: string, status: string, reason?: string) => {
-    const r = memoryService.setMemoryStatus(file, status, reason || '')
+  guardedHandle('memorySetStatus', (_event, file: string, status: string, reason?: string, rejectReason?: string) => {
+    const r = memoryService.setMemoryStatus(file, status, reason || '', rejectReason || '')
     if (r.ok) {
       try { memoryService.rebuildIndex() } catch { /* 同上 */ }
       // 2026-11-25：批准/驳回后立刻同步通知 —— pending 归零就自动消解，不用用户手动点掉
@@ -322,6 +323,18 @@ export function registerIpcHandlers(): void {
     return r
   })
   guardedHandle('memoryOrganize', (_event, input: any) => memoryService.organizeMemories(input || {}))
+  guardedHandle('memoryPendingInbox', () => memoryService.memoryPendingInbox())
+  guardedHandle('memoryReviewDue', () => memoryService.memoryReviewDue())
+  guardedHandle('memoryReviewRenew', (_event, file: string) => memoryService.renewMemoryReview(String(file || '')))
+  guardedHandle('memoryCleanupPlan', () => memoryService.memoryCleanupPlan())
+  guardedHandle('memoryCleanupApply', (_event, group: string) => {
+    const r = memoryService.applyMemoryCleanup(String(group || ''))
+    if (r.ok) {
+      try { notifierService.syncMemoryPendingNotifications() } catch { /* 通知失败不影响清理 */ }
+    }
+    return r
+  })
+  guardedHandle('memoryCleanupUndo', (_event, batchId: string) => memoryService.undoMemoryCleanup(String(batchId || '')))
 
   // 2026-11-20：记忆批量归类/改字段（只动 frontmatter 分类，不碰正文/状态）。
   guardedHandle('memoryBatchUpdate', (_event, files: any, patch: any) => {

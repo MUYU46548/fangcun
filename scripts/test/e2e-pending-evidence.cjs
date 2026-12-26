@@ -89,8 +89,8 @@ check('★ 夹具问卷创建成功', d1.ok === true && d2.ok === true, String(d
 qn.writeAnswers('deck-approved', { answers: { A1: { kind: 'pick', text: 'A' } }, approvedAt: '2026-12-05T01:00:00.000Z' })
 
 // ── 夹具：记忆（真 createMemory）──────────────────────────────────────
-const m1 = mem.createMemory({ type: '事实', claim: '待批记忆', evidence: '证据原文', source: '测试夹具' }, { pending: true })
-const m2 = mem.createMemory({ type: '事实', claim: '有效记忆', evidence: '证据原文', source: '测试夹具' })
+const m1 = mem.createMemory({ type: '事实', claim: '待批记忆', evidence: '证据原文', source: '测试夹具', why: '待批记忆夹具：漏记会误判' }, { pending: true })
+const m2 = mem.createMemory({ type: '事实', claim: '有效记忆', evidence: '证据原文', source: '测试夹具', why: '有效记忆夹具：漏记会误判' })
 check('★ 夹具记忆创建成功', m1.ok === true && m2.ok === true, String(m1.error || m2.error))
 
 // ── 夹具：决策 ────────────────────────────────────────────────────────

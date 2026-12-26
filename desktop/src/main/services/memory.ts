@@ -30,6 +30,14 @@ import {
   MEMORY_BUDGETS, RankableMemory, rankMemories, renderCore, findDuplicate, similarity,
   clamp, numOr, confidenceOf, importanceOf, weightOf,
 } from '../../shared/memoryRank'
+import {
+  type RejectReason, normalizeRejectReason, inferRejectReason,
+  matchRejectRule, rejectRuleTable,
+} from '../../shared/memoryGate'
+import {
+  buildCleanupPlan, obviousCleanupReason, cleanupRejectReason,
+  type CleanupEntry, type CleanupPlan,
+} from '../../shared/memoryCleanup'
 import { activeScopes, filterByScopes, formatScope, scopeOfEntry } from '../../shared/memoryV3'
 import { clusterEntries, mergeCluster, planMerges, type MergeEntry } from '../../shared/memoryMerge'
 import {
@@ -207,6 +215,14 @@ export interface MemoryEntry extends RankableMemory {
   approvalNote?: string
   /** 上次审批/驳回的时间（ISO；2026-11-29 审批留痕） */
   approvalTime?: string
+  /** 为什么值得记：不记会怎样（2026-12-26 新必填；旧条目为空） */
+  why: string
+  /** 驳回原因（七类之一；仅已撤销条目有） */
+  rejectReason: string
+  /** 待审批条目的批量通过安全项（无重复且证据/来源/why 齐） */
+  safe?: boolean
+  /** 为何不是安全项；safe=false 时非空 */
+  unsafeReasons?: string[]
 }
 
 /**
@@ -478,6 +494,10 @@ export function scanEntries(): MemoryEntry[] {
         (String(fm['状态'] || '') === '有效' || String(fm['状态'] || '') === '已撤销')
           ? '历史版本未记录' : ''
       )),
+      why: String(fm['为什么值得记'] || fm['不记会怎样'] || '').trim(),
+      rejectReason: String(fm['状态'] || '') === '已撤销'
+        ? (normalizeRejectReason(fm['驳回原因']) || inferRejectReason(fm['审批备注'] || '', claim))
+        : '',
       tags: Array.isArray(fm['tags']) ? fm['tags'].map((x: any) => String(x)) : [],
       format,
       scopeV3: formatScope(scopeOfEntry(fm)),
@@ -500,6 +520,7 @@ function blankEntry(file: string, claim: string): MemoryEntry {
     evidencePath: '', evidenceAnchor: '', review: '', confidence: 0.7, importance: 3,
     halfLife: 365, pinned: false, weight: 1, supersedes: '', supersededBy: '',
     code: '', tags: [], format: 1, scopeV3: 'world', legacy: true,
+    why: '', rejectReason: '', approvalNote: '', approvalTime: '',
   }
 }
 
@@ -545,6 +566,7 @@ export function rebuildIndex(rowsIn?: MemoryEntry[]): { count: number; path: str
     状态: r.status,
     影响: r.impact,
     来源: r.source,
+    为什么值得记: r.why,
     证据: r.evidencePath,
     证据锚点: r.evidenceAnchor,
     半衰期: r.halfLife,
@@ -556,6 +578,7 @@ export function rebuildIndex(rowsIn?: MemoryEntry[]): { count: number; path: str
     tags: r.tags,
     格式: r.format,
     legacy: r.legacy,
+    驳回原因: r.rejectReason,
   }))
   fs.mkdirSync(memoryDir(), { recursive: true })
   atomicWrite(indexPath(), lines.join('\n') + (lines.length ? '\n' : ''))
@@ -609,6 +632,34 @@ function withUsage<T extends { id: string }>(rows: T[], days = 30): Array<T & { 
   } catch { /* 没有计量就当没有 */ }
   return rows.map((r) => ({ ...r, hits30d: counts.get(r.id), lastAccessed: lastAt.get(r.id) }))
 }
+
+/** 待审批条目的“安全通过”判定：无重复且证据/来源/why 齐，且不命中驳回原因规则。 */
+function pendingSafetyOf(row: MemoryEntry, all: MemoryEntry[]): { safe: boolean; unsafeReasons: string[] } {
+  const reasons: string[] = []
+  if (!String(row.why || '').trim()) reasons.push('缺“为什么值得记”')
+  if (!String(row.evidence || '').trim()) reasons.push('缺证据')
+  if (!String(row.source || '').trim()) reasons.push('缺来源')
+  const ruleHit = matchRejectRule(row.claim)
+  if (ruleHit) reasons.push(`命中驳回规则：${ruleHit.reason}`)
+  const others = all.filter((r) => r.id !== row.id && r.id !== row.supersedes)
+  const activeDup = findDuplicate(row.claim, others.filter((r) => r.status !== '已撤销'), MEMORY_BUDGETS.dedupe)
+  if (activeDup) reasons.push(`与 ${activeDup.item.id} 相似 ${Math.round(activeDup.similarity * 100)}%`)
+  const revokedDup = others
+    .filter((r) => r.status === '已撤销')
+    .map((r) => ({ r, s: similarity(row.claim, r.claim) }))
+    .filter((x) => x.s >= 0.65)
+    .sort((a, b) => b.s - a.s)[0]
+  if (revokedDup) reasons.push(`与已驳回 ${revokedDup.r.id} 相似 ${Math.round(revokedDup.s * 100)}%`)
+  return { safe: reasons.length === 0, unsafeReasons: reasons }
+}
+
+function attachPendingSafety(rows: MemoryEntry[], all: MemoryEntry[]): MemoryEntry[] {
+  return rows.map((r) => {
+    if (r.status !== '待审批') return r
+    return { ...r, ...pendingSafetyOf(r, all) }
+  })
+}
+
 export function searchMemory(q: MemoryQuery = {}): {
   rows: MemoryEntry[]
   total: number
@@ -655,7 +706,7 @@ export function searchMemory(q: MemoryQuery = {}): {
     }
     const sorted = hit.slice().sort((a, b) => at(b) - at(a))
     const limit = Math.max(1, Math.min(50, Number(q.limit) || 10))
-    const rows = sorted.slice(0, limit).map((r) => ({ ...r, score: 0, relevance: 0 }))
+    const rows = attachPendingSafety(sorted.slice(0, limit).map((r) => ({ ...r, score: 0, relevance: 0 })), all)
     const droppedCount = Math.max(0, sorted.length - rows.length)
     return {
       rows,
@@ -682,16 +733,12 @@ export function searchMemory(q: MemoryQuery = {}): {
     maxChars: searchBudget(),
     minScore: q.q ? MEMORY_BUDGETS.minScore : 0,
   })
-  const rows = ranked.rows.map((x) => ({ ...x.item, score: x.score, relevance: x.relevance }))
-  // 记一次召回（2026-11-24）：不改源文件、写失败静默、只记 id。
-  // 它让「哪条从没被用过」变成可算的，而不是要人读全库去判 —— 那是几千万 token 的根源。
-  // 2026-11-27（用户拍板 A）：**空 q 的列表加载不算召回**。页面一打开就把 top-10 记成
-  // "刚用过"，会让新鲜度/使用强度自我固化 —— 这正是"使用率 96.4%"的假象来源。
-  const recallQuery = String(q.q || '').trim()
-  // record=false：全局搜索这类“只读扫描”不能往 usage.jsonl 里塞痕迹。
-  try {
-    if (recallQuery && q.record !== false) recordMemoryUsage('search', rows.map((x) => x.id), recallQuery)
-  } catch { /* 静默 */ }
+  const rows = attachPendingSafety(
+    ranked.rows.map((x) => ({ ...x.item, score: x.score, relevance: x.relevance })),
+    all,
+  )
+  // 2026-12-26：宽泛搜索 / 按需检索不算真使用，不再写 usage.jsonl；
+  // 真使用只认 memory_read、简报带入和明确引用。
   return {
     rows,
     total: ranked.total,
@@ -707,6 +754,8 @@ export function searchMemory(q: MemoryQuery = {}): {
 
 /** 固定核心块的**默认**上限（不是硬上限 —— 见 coreBudget() 的说明） */
 export const MEMORY_CORE_BUDGET = MEMORY_BUDGETS.core
+/** 核心只留用户钉住的这一档，最多 8 条（2026-12-26 筹划） */
+export const MEMORY_CORE_LIMIT = 8
 
 /**
  * 核心预算的**上下限**（用户可调，但别调成 0 或 100000）。
@@ -926,6 +975,8 @@ export function memoryCore(opts: { record?: boolean; rows?: MemoryEntry[] } = {}
   missing: boolean
   updatedAt: string
   pinnedCount: number
+  coreLimit: number
+  coreIds: string[]
   generated: boolean
   /** 钉住但**没装进注入块**的 id（预算不够 / 被截断）：不静默丢，要能看见剪了谁 */
   droppedIds: string[]
@@ -950,7 +1001,7 @@ export function memoryCore(opts: { record?: boolean; rows?: MemoryEntry[] } = {}
   if (!fs.existsSync(target)) {
     return {
       ok: true, text: '', chars: 0, budget: MEMORY_CORE_BUDGET, truncated: false,
-      missing: true, updatedAt: '', pinnedCount: 0, generated: false,
+      missing: true, updatedAt: '', pinnedCount: 0, coreLimit: MEMORY_CORE_LIMIT, coreIds: [], generated: false,
       droppedIds: [], droppedMore: 0,
     }
   }
@@ -984,6 +1035,8 @@ export function memoryCore(opts: { record?: boolean; rows?: MemoryEntry[] } = {}
         .map((x) => x.replace(/^→\s*/, '').trim()),
     )
     const missingIds = pinnedRows.filter((r) => r.id && !present.has(r.id)).map((r) => String(r.id))
+    const coreIds = (String(injected).match(/→\s*(mem-[\w-]+)/g) || [])
+      .map((x) => x.replace(/^→\s*/, '').trim())
     return {
       ok: true,
       text: injected,
@@ -993,6 +1046,8 @@ export function memoryCore(opts: { record?: boolean; rows?: MemoryEntry[] } = {}
       missing: false,
       updatedAt: String(fm['生成'] || fm['更新'] || ''),
       pinnedCount,
+      coreLimit: MEMORY_CORE_LIMIT,
+      coreIds,
       generated: target === full,
       droppedIds: missingIds.slice(0, 20),
       droppedMore: Math.max(0, missingIds.length - 20),
@@ -1000,7 +1055,7 @@ export function memoryCore(opts: { record?: boolean; rows?: MemoryEntry[] } = {}
   } catch {
     return {
       ok: false, text: '', chars: 0, budget: MEMORY_CORE_BUDGET, truncated: false,
-      missing: true, updatedAt: '', pinnedCount: 0, generated: false,
+      missing: true, updatedAt: '', pinnedCount: 0, coreLimit: MEMORY_CORE_LIMIT, coreIds: [], generated: false,
       droppedIds: [], droppedMore: 0,
     }
   }
@@ -1020,7 +1075,20 @@ export function generateCore(rowsIn?: MemoryEntry[]): {
   droppedIds: string[]
   droppedMore: number
 } {
-  const rows = (rowsIn || scanEntries()).filter((r) => r.status === '有效' && !r.expired && r.pinned)
+  const allRows = rowsIn || scanEntries()
+  const pinnedAll = allRows.filter((r) => r.status === '有效' && !r.expired && r.pinned)
+  const typeRank = (t: string) => ({ 事实: 0, 纪律: 1, 事故: 2, 决定: 3, 教训: 4, 偏好: 5 } as Record<string, number>)[t] ?? 9
+  const rows = pinnedAll
+    .filter((r) => !String(r.project || '').trim() || r.project === MEMORY_PROJECT_CROSS)
+    .slice()
+    .sort((a, b) => typeRank(a.type) - typeRank(b.type)
+      || importanceOf(b.importance) - importanceOf(a.importance)
+      || String(a.id || '').localeCompare(String(b.id || '')))
+    .slice(0, MEMORY_CORE_LIMIT)
+  const extraIds = pinnedAll
+    .filter((r) => !rows.some((x) => x.id === r.id))
+    .map((r) => String(r.id || ''))
+    .filter(Boolean)
   const manualPath = path.join(memoryDir(), 'core.manual.md')
   let manual = ''
   try {
@@ -1036,6 +1104,7 @@ export function generateCore(rowsIn?: MemoryEntry[]): {
   const src = coreBudgetSource()
   const budget = src.value
   const rendered = renderCore(rows, { budget: budget - 80, prefix: manual })
+  const droppedIds = [...rendered.droppedIds, ...extraIds].filter(Boolean)
   const header = [
     '---',
     'id: core',
@@ -1043,9 +1112,9 @@ export function generateCore(rowsIn?: MemoryEntry[]): {
     `预算: ${budget}`,
     `生成: '${localIso(new Date())}'`,
     '---',
-    '# 方寸记忆核心（固定注入，≤' + budget + ' 字）',
+    `# 方寸记忆核心（固定注入，≤${MEMORY_CORE_LIMIT} 条 / ≤${budget} 字）`,
     '',
-    '> 自动生成，勿手改。改 `memory/claims/` 里的 `钉住` / `重要度`；完整原文用 memory_read。',
+    '> 自动生成，勿手改。只收跨项目且钉住的 ≤8 条；改 `memory/claims/` 里的 `钉住` / `重要度` 或去记忆页取消钉住。完整原文用 memory_read。',
     '',
   ].join('\n')
   const text = header + rendered.text + '\n'
@@ -1054,8 +1123,8 @@ export function generateCore(rowsIn?: MemoryEntry[]): {
   //   这时返回 ok:true 但不动文件，调用方读到的还是原来那份（它按原预算排的）。
   if (src.trusted) atomicWrite(path.join(memoryDir(), 'core.md'), text)
   return {
-    ok: true, missing: false, chars: rendered.chars + 80, dropped: rendered.dropped,
-    droppedIds: rendered.droppedIds, droppedMore: rendered.droppedMore,
+    ok: true, missing: false, chars: rendered.chars + 80, dropped: rendered.dropped + extraIds.length,
+    droppedIds: droppedIds.slice(0, 20), droppedMore: Math.max(0, droppedIds.length - 20),
   }
 }
 
@@ -1478,7 +1547,12 @@ export function saveProjectMemory(project: string, body: string): { ok: boolean;
  *
  * 默认上限 8,000 字符；截断必须在返回值里明说，不许静默少给。
  */
-export function readMemory(file: string, maxChars: number = MEMORY_BUDGETS.read, anchor = ''): {
+export function readMemory(
+  file: string,
+  maxChars: number = MEMORY_BUDGETS.read,
+  anchor = '',
+  opts: { record?: boolean } = {},
+): {
   ok: boolean
   text?: string
   error?: string
@@ -1490,6 +1564,8 @@ export function readMemory(file: string, maxChars: number = MEMORY_BUDGETS.read,
   anchor?: string
   /** 条目状态（2026-12-02）：MCP 用它判断「已撤销」要不要对 agent 关门 */
   status?: string
+  why?: string
+  rejectReason?: string
 } {
   // 硬闸：只允许读 memory/ 下的文件（防 `../` 逃逸读到别处）
   const rel = String(file || '').trim().replace(/\\/g, '/')
@@ -1504,12 +1580,14 @@ export function readMemory(file: string, maxChars: number = MEMORY_BUDGETS.read,
   try {
     const raw = fs.readFileSync(real, 'utf-8')
     const { fm, body } = parseFrontmatter(raw)
-    // 记一次「召回」（2026-11-25 · P16.1）：read 也是召回。
-    // core 注入仍写日志（D3=B），但不进 hitsMap —— 排序只认 search/read/briefing。
-    try {
-      const memId = String((fm as any).id || '').trim()
-      if (memId) recordMemoryUsage('read', [memId], '')
-    } catch { /* 静默：计量失败不许挡住读 */ }
+    // 2026-12-26 口径：只认真正读取（read / 简报带入 / 明确引用）；
+    // 内部审阅、体检、批量改字段都传 record:false，不算“用过”。
+    if (opts.record !== false) {
+      try {
+        const memId = String((fm as any).id || '').trim()
+        if (memId) recordMemoryUsage('read', [memId], '')
+      } catch { /* 静默：计量失败不许挡住读 */ }
+    }
     const claim = oneLine(section(body, '记忆') || titleAndSummary(body).title)
     const evidence = lastSection(body, '证据')
     let text = raw
@@ -1534,12 +1612,16 @@ export function readMemory(file: string, maxChars: number = MEMORY_BUDGETS.read,
         ok: true, text: text.slice(0, cap), chars: text.length, truncated: true,
         claim, evidence, evidencePath: extractedEvidencePath(raw), anchor: usedAnchor,
         status: String((fm as any)['状态'] || ''),
+        why: String((fm as any)['为什么值得记'] || ''),
+        rejectReason: String((fm as any)['驳回原因'] || ''),
       }
     }
     return {
       ok: true, text, chars: text.length, truncated: false,
       claim, evidence, evidencePath: extractedEvidencePath(raw), anchor: usedAnchor,
       status: String((fm as any)['状态'] || ''),
+      why: String((fm as any)['为什么值得记'] || ''),
+      rejectReason: String((fm as any)['驳回原因'] || ''),
     }
   } catch (e: any) {
     return { ok: false, error: String(e?.message || e) }
@@ -1803,6 +1885,11 @@ export interface MemoryInput {
   /** v1 兼容别名 */
   body?: string
   source: string
+  /** 为什么值得记：不记会怎样（2026-12-26 新必填） */
+  why?: string
+  /** 中文别名 / 兼容调用方 */
+  '为什么值得记'?: string
+  '不记会怎样'?: string
   confidence?: number
   importance?: number
   halfLife?: number
@@ -1818,6 +1905,8 @@ export interface MemoryInput {
   approvalNote?: string
   /** 上次审批/驳回时间（ISO）；2026-11-29 审批留痕 */
   approvalTime?: string
+  /** 驳回原因（七类之一；仅驳回时使用） */
+  rejectReason?: string
   supersedes?: string
   code?: string
   evidencePath?: string
@@ -1829,9 +1918,14 @@ export interface MemoryWriteResult {
   error?: string
   /** 机器可读的拒绝原因（如 memory-immutable），界面据此换话术 */
   code?: string
+  /** 命中驳回规则时的七类原因 */
+  rejectReason?: string
+  /** 命中已撤销条目时原样返回的驳回理由 */
+  rejectNote?: string
   file?: string
   id?: string
   claim?: string
+  why?: string
   /** 项目字段被归一（显示名 → id）时的说明 */
   projectNote?: string
   /** 项目不是已登记 id：原样记下了，但按项目筛会单独成一项 */
@@ -1845,6 +1939,38 @@ export interface MemoryWriteOptions {
   pending?: boolean
   /** 用户确认"仍然要记"时跳过查重（agent 没有这个口） */
   force?: boolean
+}
+
+function whyOf(raw: any): string {
+  if (!raw) return ''
+  const v = raw.why !== undefined ? raw.why
+    : (raw['为什么值得记'] !== undefined ? raw['为什么值得记']
+      : (raw['不记会怎样'] !== undefined ? raw['不记会怎样'] : ''))
+  return oneLine(v)
+}
+
+/** 已撤销条目（写前反例清单 / 命中回原理由用）；按时间倒序，不暴露正文 */
+export function revokedRejectList(limit = 60): Array<{
+  id: string; claim: string; rejectReason: RejectReason; rejectNote: string; source: string; time: string
+}> {
+  const n = clamp(Math.round(numOr(limit, 60)), 1, 200)
+  return scanEntries()
+    .filter((r) => r.status === '已撤销')
+    .sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')))
+    .slice(0, n)
+    .map((r) => ({
+      id: r.id,
+      claim: r.claim,
+      rejectReason: (normalizeRejectReason(r.rejectReason) || inferRejectReason(r.approvalNote, r.claim)) as RejectReason,
+      rejectNote: String(r.approvalNote || r.rejectReason || ''),
+      source: r.source,
+      time: r.time,
+    }))
+}
+
+/** 七类驳回原因规则表（供界面/工具展示；唯一真源在 memoryGate） */
+export function memoryRejectRules(): ReturnType<typeof rejectRuleTable> {
+  return rejectRuleTable()
 }
 
 /** 类型必须落在取值域内 —— 否则筛选/索引/界面徽章全对不上 */
@@ -1882,6 +2008,7 @@ function renderEntry(input: {
   claim: string
   evidence: string
   source: string
+  why: string
   confidence: number
   importance: number
   time: string
@@ -1897,6 +2024,7 @@ function renderEntry(input: {
   evidencePath: string
   evidenceAnchor: string
   approvalNote: string
+  rejectReason: string
   /** 上次审批/驳回时间（ISO）；2026-11-29 审批留痕 */
   approvalTime: string
   tags: string[]
@@ -1913,6 +2041,7 @@ function renderEntry(input: {
     `适用范围: ${one(input.scope)}`,
     `状态: ${input.status}`,
     `来源: ${one(input.source)}`,
+    ...(input.why ? [`为什么值得记: ${one(input.why)}`] : []),
     `时间: ${input.time}`,
   ]
   if (input.review) lines.push(`复核: ${one(input.review)}`)
@@ -1925,6 +2054,7 @@ function renderEntry(input: {
   if (input.evidenceAnchor) lines.push(`证据锚点: ${one(input.evidenceAnchor)}`)
   if (input.approvalNote) lines.push(`审批备注: ${one(input.approvalNote)}`)
   if (input.approvalTime) lines.push(`审批时间: ${one(input.approvalTime)}`)
+  if (input.rejectReason) lines.push(`驳回原因: ${one(input.rejectReason)}`)
   lines.push(`tags: ${tags}`)
   lines.push('格式: 2')
   lines.push('---')
@@ -1957,7 +2087,7 @@ function validateEvidencePath(raw: string): string | null {
  */
 export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): MemoryWriteResult {
   const type = normType(raw?.type)
-  if (!type) return { ok: false, error: `类型必须是这五种之一：${MEMORY_TYPES.join(' / ')}` }
+  if (!type) return { ok: false, error: `类型必须是这六种之一：${MEMORY_TYPES.join(' / ')}` }
   const claim = oneLine(raw?.claim !== undefined ? raw.claim : raw?.title)
   if (!claim) return { ok: false, error: 'claim/标题不能空 —— 这条记忆要能被单独读懂' }
   if (claim.length > MEMORY_BUDGETS.claimHard) {
@@ -1967,24 +2097,72 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
   if (!evidence) return { ok: false, error: '证据/原文不能空 —— 只存一句话等于没记（细节就是价值本体）' }
   const source = String(raw?.source || '').trim()
   if (!source) return { ok: false, error: '来源不能空 —— 说不清从哪来的记忆，下次没人敢信它' }
+  const why = whyOf(raw)
+  if (!why) {
+    return { ok: false, code: 'missing-why', error: '缺“为什么值得记”（不记会怎样）—— 答不出这条就不许进记忆' }
+  }
+  if (opts.pending && raw?.pinned === true) {
+    return { ok: false, code: 'ai-cannot-pin', error: 'AI 不能自己钉核心（pinned）；只能建议，由用户在记忆页点钉住' }
+  }
 
   const evidenceErr = validateEvidencePath(String(raw?.evidencePath || ''))
   if (evidenceErr) return { ok: false, error: evidenceErr }
 
+  const allRows = scanEntries()
+  // 写入口第一道：驳回原因规则（先于查重；命中即拒并返回原驳回理由）
+  const ruleHit = matchRejectRule(claim)
+  if (ruleHit) {
+    const sameReason = allRows
+      .filter((r) => r.status === '已撤销' && (normalizeRejectReason(r.rejectReason) || inferRejectReason(r.approvalNote, r.claim)) === ruleHit.reason)
+      .sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')))[0]
+    const origNote = String(sameReason?.approvalNote || sameReason?.rejectReason || '').trim()
+    return {
+      ok: false,
+      code: 'reject-rule',
+      rejectReason: ruleHit.reason,
+      ...(origNote ? { rejectNote: origNote } : {}),
+      error: `命中驳回规则（${ruleHit.reason}）：${ruleHit.rule}`
+        + (origNote ? `；原驳回理由：${origNote}` : ''),
+    }
+  }
+
   // 取代的 id 必须存在（活跃区或回收站）；否则落一条悬空链
   const supersedes = String(raw?.supersedes || '').trim()
-  if (supersedes && !scanEntries().some((r) => r.id === supersedes) && !trashedMemoryIds().has(supersedes)) {
+  if (supersedes && !allRows.some((r) => r.id === supersedes) && !trashedMemoryIds().has(supersedes)) {
     return { ok: false, error: `取代的 id 不存在：${supersedes}` }
   }
 
-  // 查重：agent 不能 force；用户界面在"仍然要记"时才传 force。
-  // ⚠ 2026-11-25：`supersedes` 指向的旧条**要排除** —— 否则"另存新版本"会被
-  //   自己的旧版判成重复，取代链永远建不起来（写入即只读的出口就堵死了）。
+  // 第二道：与已撤销条目相似 / 重复 —— 命中即拒并回原驳回理由（force 也不放行）
+  const revoked = allRows
+    .filter((r) => r.status === '已撤销' && r.id !== supersedes)
+    .map((r) => ({ r, s: similarity(claim, r.claim) }))
+    .filter((x) => x.s >= 0.65)
+    .sort((a, b) => b.s - a.s)[0]
+  if (revoked) {
+    const reason = normalizeRejectReason(revoked.r.rejectReason)
+      || inferRejectReason(revoked.r.approvalNote, revoked.r.claim)
+    const note = String(revoked.r.approvalNote || revoked.r.rejectReason || '').trim()
+    return {
+      ok: false,
+      code: 'revoked-duplicate',
+      rejectReason: reason,
+      ...(note ? { rejectNote: note } : {}),
+      duplicate: {
+        id: revoked.r.id, claim: revoked.r.claim, file: revoked.r.file, similarity: revoked.s,
+      },
+      error: `已被驳回过的说法（${Math.round(revoked.s * 100)}% 像 ${revoked.r.id}）：${revoked.r.claim}`
+        + (note ? `；原驳回理由：${note}` : ''),
+    }
+  }
+
+  // 第三道：与有效 / 待审批重复。agent 不能 force；用户界面在“仍然要记”时才传 force。
+  // ⚠ 2026-11-25：supersedes 指向的旧条要排除 —— 否则“另存新版本”会被自己的旧版判重复。
   if (!opts.force) {
-    const dup = findDuplicate(claim, scanEntries().filter((r) => r.status !== '已撤销' && r.id !== supersedes))
+    const dup = findDuplicate(claim, allRows.filter((r) => r.status !== '已撤销' && r.id !== supersedes))
     if (dup) {
       return {
         ok: false,
+        code: 'duplicate',
         error: `疑似重复：已有「${dup.item.claim}」（${Math.round(dup.similarity * 100)}% 像）`,
         duplicate: { id: dup.item.id, claim: dup.item.claim, file: dup.item.file, similarity: dup.similarity },
       }
@@ -1998,6 +2176,9 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
   const importance = importanceOf(raw?.importance)
   const halfLife = raw?.halfLife !== undefined ? numOr(raw.halfLife, defaultHalfLife(type)) : defaultHalfLife(type)
   const pinned = boolOf(raw?.pinned, false)
+  if (pinned && status === '有效' && allRows.filter((r) => r.status === '有效' && r.pinned).length >= MEMORY_CORE_LIMIT) {
+    return { ok: false, code: 'core-limit', error: `核心最多 ${MEMORY_CORE_LIMIT} 条（你已钉住 ${MEMORY_CORE_LIMIT} 条），先取消一条再钉` }
+  }
   const weight = weightOf(raw?.weight)
   // 2026-11-29：项目字段归一（显示名 → 项目 id）；认不出原样记，只提示不拒收
   const project = canonicalMemoryProject(String(raw?.project || ''))
@@ -2018,6 +2199,7 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
     if (fs.existsSync(full)) continue
     const text = renderEntry({
       type, claim, evidence, source,
+      why,
       confidence: clamp(Math.round(confidence * 100) / 100, 0, 1),
       importance,
       time: raw.time ? String(raw.time) : localIso(now),
@@ -2033,6 +2215,7 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
       evidenceAnchor: String(raw.evidenceAnchor || ''),
       approvalNote: String(raw.approvalNote || ''),
       approvalTime: String(raw.approvalTime || ''),
+      rejectReason: '',
       tags: Array.isArray(raw.tags) ? raw.tags.map((x) => String(x)).filter(Boolean) : [],
     }, id)
     try {
@@ -2045,6 +2228,7 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
       file: path.relative(getDataDir(), full).replace(/\\/g, '/'),
       id,
       claim,
+      why,
       ...(project.note ? { projectNote: project.note } : {}),
       ...(project.unknown ? { projectUnknown: true } : {}),
     }
@@ -2062,7 +2246,7 @@ export function createMemory(raw: MemoryInput, opts: MemoryWriteOptions = {}): M
  * ⚠ 不做"部分字段合并"：记忆是**一份原文**，合并字段只会造出"半新半旧"的第四条记忆。
  */
 export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult {
-  const gate = readMemory(file, 200000)
+  const gate = readMemory(file, 200000, '', { record: false })
   if (!gate.ok) return { ok: false, error: gate.error || '读不到这一条' }
   const rel = String(file || '').trim().replace(/\\/g, '/')
   const full = path.resolve(path.join(getDataDir(), rel))
@@ -2076,7 +2260,7 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
   const oldEvidence = section(parseFrontmatter(src).body, '证据') || parseFrontmatter(src).body.trim()
 
   const type = normType(String(raw?.type || fm['类型'] || ''))
-  if (!type) return { ok: false, error: `类型必须是这五种之一：${MEMORY_TYPES.join(' / ')}` }
+  if (!type) return { ok: false, error: `类型必须是这六种之一：${MEMORY_TYPES.join(' / ')}` }
   const claim = oneLine(raw?.claim !== undefined ? raw.claim : (raw?.title !== undefined ? raw.title : oldClaim))
   if (!claim) return { ok: false, error: 'claim/标题不能空 —— 改着改着变成空条目，比不改更糟' }
   if (claim.length > MEMORY_BUDGETS.claimHard) {
@@ -2086,6 +2270,48 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
   if (!evidence) return { ok: false, error: '证据/原文不能空 —— 改着改着变成空条目，比不改更糟' }
   const source = String(raw?.source !== undefined ? raw.source : (fm['来源'] || '')).trim()
   if (!source) return { ok: false, error: '来源不能空' }
+  const oldWhy = String(fm['为什么值得记'] || fm['不记会怎样'] || '').trim()
+  const hasWhyInput = !!raw && (raw.why !== undefined || raw['为什么值得记'] !== undefined || raw['不记会怎样'] !== undefined)
+  const why = hasWhyInput ? whyOf(raw) : oldWhy
+  const oldStatus = String(fm['状态'] || '有效')
+  // 2026-12-26：待审批条目仍走同一道写前硬闸（缺 why / 命中驳回规则 / 重复都拒）。
+  if (oldStatus === '待审批') {
+    if (!why) {
+      return { ok: false, code: 'missing-why', error: '缺“为什么值得记”（不记会怎样）—— 补上才算过闸' }
+    }
+    const ruleHit = matchRejectRule(claim)
+    if (ruleHit) {
+      return {
+        ok: false, code: 'reject-rule', rejectReason: ruleHit.reason,
+        error: `命中驳回规则（${ruleHit.reason}）：${ruleHit.rule}`,
+      }
+    }
+    const oldId = String(fm['id'] || path.basename(rel, '.md')).trim()
+    const peers = scanEntries().filter((r) => r.id !== oldId && r.file !== rel)
+    const revokedHit = peers
+      .filter((r) => r.status === '已撤销')
+      .map((r) => ({ r, s: similarity(claim, r.claim) }))
+      .filter((x) => x.s >= 0.65)
+      .sort((a, b) => b.s - a.s)[0]
+    if (revokedHit) {
+      const note = String(revokedHit.r.approvalNote || revokedHit.r.rejectReason || '').trim()
+      return {
+        ok: false, code: 'revoked-duplicate',
+        rejectReason: normalizeRejectReason(revokedHit.r.rejectReason) || inferRejectReason(revokedHit.r.approvalNote, revokedHit.r.claim),
+        ...(note ? { rejectNote: note } : {}),
+        error: `已被驳回过的说法（${Math.round(revokedHit.s * 100)}% 像 ${revokedHit.r.id}）`
+          + (note ? `；原驳回理由：${note}` : ''),
+      }
+    }
+    const dup = findDuplicate(claim, peers.filter((r) => r.status !== '已撤销'), MEMORY_BUDGETS.dedupe)
+    if (dup) {
+      return {
+        ok: false, code: 'duplicate',
+        error: `疑似重复：已有“${dup.item.claim}”（${Math.round(dup.similarity * 100)}% 像）`,
+        duplicate: { id: dup.item.id, claim: dup.item.claim, file: dup.item.file, similarity: dup.similarity },
+      }
+    }
+  }
   // 2026-11-29：项目字段归一（显示名 → 项目 id）；只改传入的那一项，没传就沿用原值
   const project = raw?.project !== undefined
     ? canonicalMemoryProject(String(raw.project))
@@ -2102,6 +2328,7 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
       || claim !== oldClaim
       || evidence !== oldEvidence
       || source !== String(fm['来源'] || '')
+      || why !== oldWhy
       || (raw?.project !== undefined && project.value !== String(fm['项目'] || ''))
       || (raw?.scope !== undefined && String(raw.scope) !== String(fm['适用范围'] || ''))
       || (raw?.time !== undefined && String(raw.time) !== String(fm['时间'] || ''))
@@ -2130,11 +2357,17 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
   if (evidenceErr) return { ok: false, error: evidenceErr }
 
   const id = String(fm['id'] || path.basename(rel, '.md'))
+  const nextPinned = raw.pinned !== undefined ? boolOf(raw.pinned, false) : boolOf(fm['钉住'], false)
+  if (String(fm['状态'] || '有效') === '有效' && nextPinned && !boolOf(fm['钉住'], false)
+    && scanEntries().filter((r) => r.status === '有效' && r.pinned && r.file !== rel).length >= MEMORY_CORE_LIMIT) {
+    return { ok: false, code: 'core-limit', error: `核心最多 ${MEMORY_CORE_LIMIT} 条，先取消一条再钉` }
+  }
   const text = renderEntry({
     type,
     claim,
     evidence,
     source,
+    why,
     confidence: clamp(Math.round(numOr(raw.confidence !== undefined ? raw.confidence : fm['可信度'], 0.7) * 100) / 100, 0, 1),
     importance: raw.importance !== undefined ? importanceOf(raw.importance) : importanceOf(fm['重要度'] || inferImportance(fm['影响'])),
     time: String(raw.time !== undefined ? raw.time : (fm['时间'] || localIso(new Date()))),
@@ -2144,7 +2377,7 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
       ? raw.status : (fm['状态'] || '有效')),
     review: String(raw.review !== undefined ? raw.review : (fm['复核'] || '')),
     halfLife: numOr(raw.halfLife !== undefined ? raw.halfLife : fm['半衰期'], defaultHalfLife(type)),
-    pinned: raw.pinned !== undefined ? boolOf(raw.pinned, false) : boolOf(fm['钉住'], false),
+    pinned: nextPinned,
     weight: weightOf(raw.weight !== undefined ? raw.weight : fm['召回权重']),
     supersedes: String(raw.supersedes !== undefined ? raw.supersedes : (fm['取代'] || '')),
     code: String(raw.code !== undefined ? raw.code : (fm['编号'] || '')),
@@ -2152,6 +2385,7 @@ export function updateMemory(file: string, raw: MemoryInput): MemoryWriteResult 
     evidenceAnchor: String(raw.evidenceAnchor !== undefined ? raw.evidenceAnchor : (fm['证据锚点'] || '')),
     approvalNote: String(raw.approvalNote !== undefined ? raw.approvalNote : (fm['审批备注'] || '')),
     approvalTime: String(raw.approvalTime !== undefined ? raw.approvalTime : (fm['审批时间'] || '')),
+    rejectReason: String(raw.rejectReason !== undefined ? raw.rejectReason : (fm['驳回原因'] || '')),
     tags: Array.isArray(raw.tags) ? raw.tags.map((x) => String(x)).filter(Boolean)
       : (Array.isArray(fm['tags']) ? fm['tags'].map((x: any) => String(x)) : []),
   }, id)
@@ -2187,8 +2421,11 @@ function patchFrontmatter(src: string, updates: Record<string, string>): string 
   return next
 }
 
-function writeStatus(file: string, status: string, note: string, extra: Record<string, string> = {}): MemoryWriteResult {
-  const gate = readMemory(file, 200000)
+function writeStatus(
+  file: string, status: string, note: string,
+  extra: Record<string, string> = {}, rejectReason = '',
+): MemoryWriteResult {
+  const gate = readMemory(file, 200000, '', { record: false })
   if (!gate.ok) return { ok: false, error: gate.error || '读不到这一条' }
   const rel = String(file || '').trim().replace(/\\/g, '/')
   const full = path.resolve(path.join(getDataDir(), rel))
@@ -2200,7 +2437,14 @@ function writeStatus(file: string, status: string, note: string, extra: Record<s
   // 备注只在有内容时覆盖，避免“改个状态把上一次理由抹掉”。
   if (status === '有效' || status === '已撤销') {
     updates['审批时间'] = new Date().toISOString()
-    if (note) updates['审批备注'] = note
+    if (status === '已撤销') {
+      const reason = normalizeRejectReason(rejectReason) || inferRejectReason(note)
+      updates['驳回原因'] = reason
+      updates['审批备注'] = note || reason
+    } else {
+      updates['驳回原因'] = ''
+      if (note) updates['审批备注'] = note
+    }
   }
   let next = ''
   try {
@@ -2223,13 +2467,26 @@ function writeStatus(file: string, status: string, note: string, extra: Record<s
  * ⚠ **撤销≠删除**：文件不动，只改 frontmatter 的 `状态`。
  * ⚠ 通过一条带 `取代` 的记忆时，被取代的那条一并标「已撤销 + 被取代」，不删除。
  */
-export function setMemoryStatus(file: string, status: string, reason = ''): MemoryWriteResult {
+export function setMemoryStatus(file: string, status: string, reason = '', rejectReason = ''): MemoryWriteResult {
   const st = String(status || '').trim()
   if (!(MEMORY_STATUSES as readonly string[]).includes(st)) {
     return { ok: false, error: `状态只能是：${MEMORY_STATUSES.join(' / ')}` }
   }
   const note = String(reason || '').replace(/\s*\r?\n\s*/g, ' ').trim()
-  const res = writeStatus(file, st, note)
+  if (st === '有效') {
+    const gate = readMemory(file, 200000, '', { record: false })
+    if (!gate.ok) return { ok: false, error: gate.error || '读不到这一条' }
+    const parsed = parseFrontmatter(String(gate.text || ''))
+    const curStatus = String(parsed.fm['状态'] || '有效')
+    if (curStatus !== '有效' && boolOf(parsed.fm['钉住'], false)
+      && scanEntries().filter((r) => r.status === '有效' && r.pinned).length >= MEMORY_CORE_LIMIT) {
+      return { ok: false, code: 'core-limit', error: `核心最多 ${MEMORY_CORE_LIMIT} 条，先取消一条再通过这条常读` }
+    }
+  }
+  const reject = st === '已撤销'
+    ? (normalizeRejectReason(rejectReason) || inferRejectReason(note))
+    : ''
+  const res = writeStatus(file, st, note, {}, reject)
   if (!res.ok) return res
 
   if (st === '有效') {
@@ -2242,7 +2499,7 @@ export function setMemoryStatus(file: string, status: string, reason = ''): Memo
         if (oldId && newId) {
           const old = scanEntries().find((r) => r.id === oldId && r.file !== String(file).replace(/\\/g, '/'))
           if (old && old.status !== '已撤销') {
-            writeStatus(old.file, '已撤销', '被新记忆取代', { 被取代: newId })
+            writeStatus(old.file, '已撤销', '被新记忆取代', { 被取代: newId }, '重复')
           }
         }
       }
@@ -2293,8 +2550,23 @@ export function batchUpdateMemory(files: string[], raw: MemoryBatchPatch = {}): 
     : { value: '' }
   const failed: Array<{ file: string; error: string }> = []
   let updated = 0
+  if (raw.pinned === true) {
+    const current = scanEntries()
+    const pick = new Set(list.map((f) => String(f).replace(/\\/g, '/')))
+    const effectivePinned = current.filter((r) => r.status === '有效' && r.pinned && !pick.has(String(r.file).replace(/\\/g, '/')))
+    const selectedEffective = list.filter((f) => {
+      const r = current.find((x) => String(x.file).replace(/\\/g, '/') === String(f).replace(/\\/g, '/'))
+      return r && r.status === '有效'
+    }).length
+    if (effectivePinned.length + selectedEffective > MEMORY_CORE_LIMIT) {
+      return {
+        ok: false, updated: 0, failed: [],
+        error: `核心最多 ${MEMORY_CORE_LIMIT} 条：现在已有 ${effectivePinned.length} 条常读，选中里有 ${selectedEffective} 条有效条目`,
+      }
+    }
+  }
   for (const file of list) {
-    const gate = readMemory(file, 200000)
+    const gate = readMemory(file, 200000, '', { record: false })
     if (!gate.ok) { failed.push({ file, error: gate.error || '读不到' }); continue }
     const rel = String(file).replace(/\\/g, '/')
     const full = path.resolve(path.join(getDataDir(), rel))
@@ -2382,12 +2654,14 @@ function importItemToInput(item: any, fallback: { source: string; project: strin
   const claim = oneLine(item?.claim ?? item?.title ?? item?.['记忆'] ?? item?.['一句话'])
   const evidence = String(item?.evidence ?? item?.body ?? item?.['证据'] ?? item?.['原文'] ?? '').trim()
   const source = oneLine(item?.source ?? item?.['来源'] ?? fallback.source)
+  const why = oneLine(item?.why ?? item?.['为什么值得记'] ?? item?.['不记会怎样'] ?? '')
   const type = normType(String(item?.type ?? item?.['类型'] ?? fallback.type)) || '教训'
   return {
     type,
     claim,
     evidence,
     source,
+    why,
     confidence: numOr(item?.confidence ?? item?.['可信度'], 0.7),
     importance: importanceOf(item?.importance ?? item?.['重要度']),
     project: oneLine(item?.project ?? item?.['项目'] ?? fallback.project),
@@ -2403,6 +2677,7 @@ function markdownImportEntry(text: string, fallback: { source: string; project: 
     lastSection(body, '证据') || lastSection(body, '原文') || fm['证据'] || fm['原文'] || ''
   ).trim()
   const source = oneLine(fm['来源'] || fm['source'] || fallback.source)
+  const why = oneLine(fm['为什么值得记'] || fm['why'] || fm['不记会怎样'] || '')
   const type = normType(String(fm['类型'] || fm['type'] || fallback.type)) || '教训'
   if (!claim) return { error: 'Markdown 里没找到「## 记忆」或「## 一句话」' }
   if (!evidence) return { error: 'Markdown 里没找到「## 证据」或「## 原文」' }
@@ -2413,6 +2688,7 @@ function markdownImportEntry(text: string, fallback: { source: string; project: 
       claim,
       evidence,
       source,
+      why,
       confidence: numOr(fm['可信度'] ?? fm['confidence'], 0.7),
       importance: importanceOf(fm['重要度'] ?? fm['importance']),
       project: oneLine(fm['项目'] ?? fm['project'] ?? fallback.project),
@@ -2531,6 +2807,8 @@ export interface MemoryOrganizeResult {
   existing: number
   /** 待审批条数（别人已经提过，别再提） */
   pending: number
+  /** 已撤销反例条数（写前清单；最多 60） */
+  revoked: number
   /** 体检发现（重复 / 取代链 / 空证据等），只读 */
   issues: string[]
   /** 疑似重复组数（只提示，合并仍需用户在界面上点） */
@@ -2556,7 +2834,7 @@ export function organizeMemories(
   if (!sources.length) {
     return {
       ok: false, mode: 'handoff', prompt: '', sources: [], count: 0,
-      existing: 0, pending: 0, issues: [], merges: 0,
+      existing: 0, pending: 0, revoked: 0, issues: [], merges: 0,
       error: '最近没有可整理的日志或已完成任务',
     }
   }
@@ -2566,6 +2844,7 @@ export function organizeMemories(
   const pending = all.filter((r) => r.status === '待审批')
   const shownLive = live.slice(0, 60)
   const shownPending = pending.slice(0, 20)
+  const revokedRows = revokedRejectList(60)
   let issues: string[] = []
   let merges = 0
   try {
@@ -2577,22 +2856,34 @@ export function organizeMemories(
   const prompt = [
     '你是 DSH 里的方寸记忆整理助手。任务：从下面候选来源里提炼记忆，并逐条调用方寸 MCP 的 memory_write 写入。',
     '',
+    '触发白名单：只在事故 / 被驳回 / 用户明确纠偏 / 用户立规矩或偏好 / 踩到真坑 / 用户说“记住”后提候选；普通任务完成不提，没有事件就回答“没有事件，不记”。',
+    '',
     '硬规矩（违反任何一条就不要写）：',
     '1. 每条只能落「待审批」；memory_write 会强制 pending，不许绕过。',
     '2. source 必须逐字等于下面某个 [source] 的 id；找不到来源的不要写。',
     '3. claim 是 1–2 句、能单独读懂的索引句（≤120 字）；evidence 从候选原文逐字摘录，不许编。',
-    '4. 最多 8 条；重复的、证据不足的、不确定的不要写；不要修改已有记忆、不要写盘。',
+    '4. 每条必须写 `why`（为什么值得记 / 不记会怎样）；答不出就不许写。最多 8 条；重复的、证据不足的、不确定的不要写；不要修改已有记忆、不要写盘。',
     '5. 写之前先对比「已有记忆」：同一件事已经有 → **不要写**；确需更新 → 用 `supersedes: <旧 id>` 写一条替代（仍落待审批），并说明旧条哪里不准。',
-    '6. 「已有记忆 / 待审批 / 体检发现」不是候选来源，不要拿它们再写一遍。',
+    '6. 先看下方“已撤销反例清单”和驳回原因规则：命中驳回规则、与已有/已撤销条目相似、或缺证据/来源/why 的写入会被硬拒并返回原驳回理由，不要换说法重提。',
+    '7. “已有记忆 / 待审批 / 已撤销 / 体检发现”不是候选来源，不要拿它们再写一遍。',
+    '8. AI 不能自己钉核心：不要传 pinned:true（会被拒）；只能建议用户去记忆页钉住。',
     '7. 写完后报告：写了哪些（claim + source）、跳过了哪些、为什么。',
     '',
-    'memory_write 的字段：claim / evidence / source / type（事故|教训|纪律|决定|偏好|事实）/ confidence（0.6–0.8）/ importance（1–5）/ project / tags / supersedes（可选，旧条目 id）。',
+    'memory_write 的字段：claim / evidence / source / why（必填）/ type（事故|教训|纪律|决定|偏好|事实）/ confidence（0.6–0.8）/ importance（1–5）/ project / tags / supersedes（可选，旧条目 id）。',
     '',
     `## 已有记忆（${live.length} 条有效${live.length > shownLive.length ? `，这里列前 ${shownLive.length} 条` : ''}；先对比，别再写一遍）`,
     ...(shownLive.length ? shownLive.map(one) : ['（还没有有效记忆）']),
     '',
     `## 待审批（${pending.length} 条${pending.length > shownPending.length ? `，这里列前 ${shownPending.length} 条` : ''}；已经有人提过，不要重复提）`,
     ...(shownPending.length ? shownPending.map(one) : ['（没有待审批）']),
+    '',
+    `## 已撤销反例清单（${revokedRows.length} 条，最多 60；写前必看：原句 + 原驳回理由）`,
+    ...(revokedRows.length
+      ? revokedRows.map((r) => `- [${r.id}]（${r.rejectReason}）${r.claim} —— 驳回理由：${r.rejectNote || r.rejectReason}`)
+      : ['（还没有已撤销条目）']),
+    '',
+    '## 驳回原因规则（写入口先过规则，再过与有效/已撤销条目的相似度）',
+    ...rejectRuleTable().map((r) => `- ${r.reason}：${r.rule}（${r.hint}）`),
     '',
     `## 体检发现（只读，不替你改；重复 ${merges} 组）`,
     ...(issues.length ? issues.map((x) => `- ${x}`) : ['（体检没有发现异常）']),
@@ -2602,7 +2893,7 @@ export function organizeMemories(
   ].join('\n')
   return {
     ok: true, mode: 'handoff', prompt, sources, count: sources.length,
-    existing: live.length, pending: pending.length, issues, merges,
+    existing: live.length, pending: pending.length, revoked: revokedRows.length, issues, merges,
   }
 }
 
@@ -2778,7 +3069,7 @@ export function mergeMemories(ids: string[], opts: { note?: string; manual?: boo
   for (const id of mergedIds) {
     const row = rows.find((r) => r.id === id)!
     const note = `被合并进 ${survivor.id}` + (opts.note ? `：${opts.note}` : '')
-    const w = writeStatus(row.file, '已撤销', note, { 被合并: survivor.id })
+    const w = writeStatus(row.file, '已撤销', note, { 被合并: survivor.id }, '重复')
     if (!w.ok) {
       return {
         ok: false,
@@ -2814,4 +3105,419 @@ export function mergeMemories(ids: string[], opts: { note?: string; manual?: boo
   }
 
   return { ok: true, file: survivor.file, id: survivor.id, claim: survivor.claim, merged: mergedIds }
+}
+
+// ── 待审批收件箱 / 待复核 / 存量清理（2026-12-26）────────────────────
+
+export function memoryPendingInbox(): {
+  ok: boolean
+  total: number
+  safeCount: number
+  items: MemoryEntry[]
+} {
+  const rows = scanEntries()
+  const items = rows
+    .filter((r) => r.status === '待审批')
+    .sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')))
+    .map((r) => ({ ...r, ...pendingSafetyOf(r, rows) }))
+  return { ok: true, total: items.length, safeCount: items.filter((x) => x.safe).length, items }
+}
+
+export const REVIEW_DAYS_DEFAULT = 180
+
+/** 退场阈值（天，可调）：连续这么多天没有真使用 -> 待复核视图；不自动撤销。 */
+export function reviewDays(): number {
+  return prefInt('memoryReviewDays', REVIEW_DAYS_DEFAULT, 30, 3650)
+}
+
+function dateMs(raw: unknown): number | null {
+  const s = String(raw || '').trim()
+  if (!s) return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s)
+  let t = NaN
+  if (m) t = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime()
+  else t = Date.parse(s)
+  return Number.isFinite(t) ? t : null
+}
+
+export function memoryReviewDue(nowIn = Date.now()): {
+  ok: boolean
+  days: number
+  total: number
+  due: number
+  unknownDate: number
+  items: Array<{
+    id: string; file: string; claim: string; type: string; project: string
+    time: string; review: string; lastUsedAt: string; ageDays: number | null
+  }>
+} {
+  const now = Number.isFinite(Number(nowIn)) ? Number(nowIn) : Date.now()
+  const days = reviewDays()
+  let lastAt: Map<string, string> = new Map()
+  try {
+    lastAt = readMemoryUsage(Math.max(3650, days + 30), now, { recallOnly: true }).lastAt
+  } catch { /* 没有 usage 计量就按时间/复核日算 */ }
+  const rows = scanEntries().filter((r) => r.status === '有效' && !r.expired && !r.pinned)
+  const items: Array<any> = []
+  let unknown = 0
+  for (const r of rows) {
+    const lastUsedAt = String(lastAt.get(r.id) || '')
+    const base = Math.max(
+      dateMs(lastUsedAt) ?? -Infinity,
+      dateMs(r.review) ?? -Infinity,
+      dateMs(r.time) ?? -Infinity,
+    )
+    if (!Number.isFinite(base)) { unknown++; continue }
+    const ageDays = Math.max(0, Math.floor((now - base) / 86400000))
+    if (ageDays <= days) continue
+    items.push({
+      id: r.id, file: r.file, claim: r.claim, type: r.type, project: r.project,
+      time: r.time, review: r.review, lastUsedAt, ageDays,
+    })
+  }
+  items.sort((a, b) => Number(b.ageDays || 0) - Number(a.ageDays || 0))
+  return {
+    ok: true, days, total: rows.length, due: items.length, unknownDate: unknown, items,
+  }
+}
+
+/** 一键续期：只写“复核”日期，不改状态；重新开始 180 天计时。 */
+export function renewMemoryReview(file: string): MemoryWriteResult {
+  const rel = String(file || '').trim().replace(/\\/g, '/')
+  const full = path.resolve(path.join(getDataDir(), rel))
+  const root = path.resolve(memoryDir())
+  if (!rel.startsWith('memory/claims/') || !full.startsWith(root + path.sep)) {
+    return { ok: false, error: '只能续期 memory/claims/ 下的记忆条目' }
+  }
+  const gate = readMemory(rel, 200000, '', { record: false })
+  if (!gate.ok) return { ok: false, error: gate.error || '读不到这一条' }
+  const { fm } = parseFrontmatter(String(gate.text || ''))
+  if (String(fm['状态'] || '') !== '有效') {
+    return { ok: false, error: '只有有效条目才能续期（待审批请先通过，已撤销请恢复）' }
+  }
+  try {
+    const next = patchFrontmatter(String(gate.text || ''), { 复核: localDate() })
+    atomicWrite(full, next)
+  } catch (e: any) {
+    return { ok: false, error: '写不回：' + String((e && e.message) || e) }
+  }
+  return { ok: true, file: rel, id: String(fm['id'] || '') }
+}
+
+export function memoryCleanupLogPath(): string {
+  return path.join(memoryDir(), 'cleanup.jsonl')
+}
+
+function cleanupBackupRoot(): string {
+  return path.join(memoryDir(), '.cleanup-backup')
+}
+
+function cleanupEvents(): any[] {
+  let raw = ''
+  try { raw = fs.readFileSync(memoryCleanupLogPath(), 'utf-8') } catch { return [] }
+  const out: any[] = []
+  for (const line of raw.split('\n')) {
+    const t = line.trim()
+    if (!t) continue
+    try { out.push(JSON.parse(t)) } catch { /* 坏行跳过 */ }
+  }
+  return out
+}
+
+function activeCleanupBatches(): any[] {
+  const events = cleanupEvents()
+  const undone = new Set(events.filter((e) => e.type === 'undo').map((e) => String(e.batchId || '')))
+  return events
+    .filter((e) => e.type === 'apply' && !undone.has(String(e.batchId || '')))
+    .map((e) => ({
+      batchId: e.batchId, at: e.at, group: e.group, count: e.count || 0,
+      merged: Array.isArray(e.merged) ? e.merged.length : 0,
+    }))
+}
+
+function cleanupEntries(rows: MemoryEntry[]): CleanupEntry[] {
+  return rows.filter((r) => r.status === '有效').map((r) => ({
+    id: r.id, file: r.file, claim: r.claim, type: r.type, project: r.project,
+    scopeV3: r.scopeV3, evidence: r.evidence, source: r.source, why: r.why,
+    pinned: r.pinned, importance: r.importance, confidence: r.confidence, time: r.time,
+  }))
+}
+
+/** AI 盘点分组（派生文件，只含 id / 分簇 / 理由；claim 才是真相） */
+export function cleanupPlanPath(): string {
+  return path.join(memoryDir(), 'cleanup-plan.json')
+}
+
+function computeCleanupPlan(rows: MemoryEntry[]): { plan: CleanupPlan; source: 'ai-overlay' | 'rules' } {
+  const effective = rows.filter((r) => r.status === '有效')
+  let overlay: any = null
+  try {
+    const p = cleanupPlanPath()
+    if (fs.existsSync(p)) overlay = JSON.parse(fs.readFileSync(p, 'utf-8'))
+  } catch { /* 坏计划退回规则分组，不挡清理页 */ }
+  if (!overlay || typeof overlay !== 'object' || !overlay.groups) {
+    return { plan: buildCleanupPlan(cleanupEntries(rows)), source: 'rules' }
+  }
+  const byId = new Map(effective.map((r) => [r.id, r]))
+  const used = new Set<string>()
+  const itemOf = (r: MemoryEntry, reason: string) => ({
+    id: r.id, file: r.file, claim: r.claim, type: r.type, project: r.project,
+    pinned: r.pinned, reason,
+  })
+  const obvious: any[] = []
+  const duplicate: any[] = []
+  const keep: any[] = []
+  const review: any[] = []
+  const clusters: any[] = []
+  const addList = (key: 'obvious' | 'keep' | 'review', target: any[]) => {
+    const arr = Array.isArray(overlay.groups[key]) ? overlay.groups[key] : []
+    for (const x of arr) {
+      const id = String(x?.id || '').trim()
+      const r = byId.get(id)
+      if (!r || used.has(id)) continue
+      used.add(id)
+      const reason = String(x.reason || x.why || '').trim()
+        || (key === 'obvious' ? '明显该撤' : key === 'keep' ? '保留' : '待核')
+      target.push(itemOf(r, reason))
+    }
+  }
+  addList('obvious', obvious)
+  const dupArr = Array.isArray(overlay.groups.duplicate) ? overlay.groups.duplicate : []
+  for (const c of dupArr) {
+    const rawIds = Array.isArray(c?.ids) ? c.ids.map((x: any) => String(x || '').trim()) : []
+    const ids = rawIds.filter((id: string) => id && byId.has(id) && !used.has(id))
+    if (ids.length < 2) continue
+    for (const id of ids) used.add(id)
+    const claims = ids.map((id: string) => byId.get(id)!.claim)
+    const why = String(c?.why || '同类型同作用域，语义重复').trim()
+    clusters.push({ ids, claims, why })
+    for (const id of ids) duplicate.push(itemOf(byId.get(id)!, why))
+  }
+  addList('keep', keep)
+  addList('review', review)
+  // 盘点文件之后新增 / 被盘点漏掉的条目：保守归待核（钉住或带 why 的归保留）
+  for (const r of effective) {
+    if (used.has(r.id)) continue
+    used.add(r.id)
+    const why = String(r.why || '').trim()
+    if (r.pinned || (why && String(r.evidence || '').trim().length >= 20)) {
+      keep.push(itemOf(r, r.pinned ? '你钉住的条目' : '带“为什么值得记”且证据充分'))
+    } else {
+      review.push(itemOf(r, '未在盘点分组中，保留待核'))
+    }
+  }
+  const mk = (key: any, label: string, rule: string, items: any[], groupClusters: any[] = []) => ({
+    key, label, rule, count: items.length, items, clusters: groupClusters,
+  })
+  return {
+    source: 'ai-overlay',
+    plan: {
+      total: effective.length,
+      groups: {
+        obvious: mk('obvious', '明显该撤', '空泛/缺原文、测试占位、常识废话、一次性事件、已过时/已修复、错误结论（按规则命中，先看样例再确认）', obvious),
+        duplicate: mk('duplicate', '重复可合并', '同类型、同作用域，句子覆盖度 ≥ 30% 的簇；合并保留最长原句，其余标已撤销并被合并，文件不删', duplicate, clusters),
+        keep: mk('keep', '保留', '你钉住的条目，或带“为什么值得记”且证据充分的新条目；不动', keep),
+        review: mk('review', '待核', '其余旧条目（尤其缺“为什么值得记”的）；先保留不动，等你逐条确认', review),
+      },
+    },
+  }
+}
+
+export function memoryCleanupPlan(): CleanupPlan & {
+  ok: boolean
+  source: 'ai-overlay' | 'rules'
+  effective: number
+  revokedTotal: number
+  appliedBatches: any[]
+  rules: Array<{ reason: string; hint: string; rule: string }>
+} {
+  const rows = scanEntries()
+  const computed = computeCleanupPlan(rows)
+  return {
+    ok: true,
+    ...computed.plan,
+    source: computed.source,
+    effective: rows.filter((r) => r.status === '有效').length,
+    revokedTotal: rows.filter((r) => r.status === '已撤销').length,
+    appliedBatches: activeCleanupBatches(),
+    rules: rejectRuleTable(),
+  }
+}
+
+function mergeCleanupCluster(
+  ids: string[], why: string, byId: Map<string, MemoryEntry>,
+): { ok: boolean; error?: string; survivor?: string; merged: string[] } {
+  const rows = ids.map((id) => byId.get(id)).filter((r): r is MemoryEntry => !!r)
+  if (rows.length < 2 || rows.some((r) => r.status !== '有效')) {
+    return { ok: false, error: '清理合并需要至少两条有效条目', merged: [] }
+  }
+  const survivor = rows.slice().sort((a, b) =>
+    b.claim.length - a.claim.length
+    || b.importance - a.importance
+    || String(a.id).localeCompare(String(b.id)))[0]
+  const merged: string[] = []
+  const done: string[] = []
+  for (const row of rows) {
+    if (row.id === survivor.id) continue
+    const w = writeStatus(row.file, '已撤销', `被合并进 ${survivor.id}（存量清理）`,
+      { 被合并: survivor.id }, '重复')
+    if (!w.ok) {
+      return { ok: false, error: `合并失败：${w.error || '未知错误'}`, survivor: survivor.id, merged: done }
+    }
+    done.push(row.id)
+  }
+  try {
+    fs.appendFileSync(mergedJsonlPath(), JSON.stringify({
+      at: localIso(new Date()), ids: rows.map((r) => r.id), survivor: survivor.id,
+      claim: survivor.claim, scope: survivor.scopeV3, kind: survivor.type,
+      share: 0, manual: true, note: '存量清理：重复可合并' + (why ? `（${why}）` : ''),
+    }) + '\n', 'utf-8')
+  } catch (e: any) {
+    return { ok: false, error: `状态已改，但 merged.jsonl 没写成：${e?.message || e}`, survivor: survivor.id, merged: done }
+  }
+  return { ok: true, survivor: survivor.id, merged: merged.concat(done) }
+}
+
+function backupFiles(batchId: string, files: string[]): { dir: string; names: string[] } {
+  const dir = path.join(cleanupBackupRoot(), batchId)
+  fs.mkdirSync(dir, { recursive: true })
+  const names: string[] = []
+  for (const rel of files) {
+    const src = path.resolve(path.join(getDataDir(), rel))
+    const root = path.resolve(memoryDir())
+    if (!src.startsWith(root + path.sep) || !fs.existsSync(src)) continue
+    const name = path.basename(src)
+    fs.copyFileSync(src, path.join(dir, name))
+    names.push(name)
+  }
+  const merged = mergedJsonlPath()
+  if (fs.existsSync(merged)) fs.copyFileSync(merged, path.join(dir, '__merged.jsonl'))
+  return { dir, names }
+}
+
+function restoreFiles(dir: string, names: string[], hadMerged: boolean): number {
+  const claims = claimsDir()
+  let n = 0
+  for (const name of names) {
+    const src = path.join(dir, name)
+    if (!fs.existsSync(src)) continue
+    fs.mkdirSync(claims, { recursive: true })
+    fs.copyFileSync(src, path.join(claims, name))
+    n++
+  }
+  const mergedBak = path.join(dir, '__merged.jsonl')
+  if (hadMerged && fs.existsSync(mergedBak)) {
+    fs.copyFileSync(mergedBak, mergedJsonlPath())
+  } else if (!hadMerged && fs.existsSync(mergedJsonlPath())) {
+    try { fs.unlinkSync(mergedJsonlPath()) } catch { /* ignore */ }
+  }
+  return n
+}
+
+function appendCleanupEvent(ev: any): void {
+  const p = memoryCleanupLogPath()
+  fs.mkdirSync(path.dirname(p), { recursive: true })
+  fs.appendFileSync(p, JSON.stringify(ev) + '\n', 'utf-8')
+}
+
+/**
+ * 用户按组确认后执行：明显该撤 -> 逐条写已撤销；重复可合并 -> 逐簇人工合并。
+ * 动前先整文件备份到 memory/.cleanup-backup/<batchId>/，可在界面一键回退。
+ */
+export function applyMemoryCleanup(group: string): {
+  ok: boolean
+  error?: string
+  batchId?: string
+  group?: string
+  count?: number
+  changed?: number
+  merged?: string[]
+  clusters?: number
+} {
+  const g = String(group || '').trim()
+  if (g !== 'obvious' && g !== 'duplicate') {
+    return { ok: false, error: '只有“明显该撤”和“重复可合并”两组需要确认动作；保留 / 待核不动' }
+  }
+  const rows = scanEntries()
+  const effective = rows.filter((r) => r.status === '有效')
+  const plan = computeCleanupPlan(effective).plan
+  const pick = g === 'obvious' ? plan.groups.obvious.items : plan.groups.duplicate.items
+  if (!pick.length) return { ok: false, error: g === 'obvious' ? '明显该撤这一组没有条目' : '重复可合并这一组没有条目' }
+  const files = pick.map((x) => x.file)
+  const batchId = 'clean-' + localIso(new Date()).replace(/[-:T+]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6)
+  const hadMerged = fs.existsSync(mergedJsonlPath())
+  let backup: { dir: string; names: string[] }
+  try {
+    backup = backupFiles(batchId, files)
+  } catch (e: any) {
+    return { ok: false, error: '备份失败，未动任何一条：' + String((e && e.message) || e) }
+  }
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  let changed = 0
+  const mergedIds: string[] = []
+  if (g === 'obvious') {
+    for (const it of pick) {
+      const row = byId.get(it.id)
+      if (!row || row.status !== '有效') continue
+      const reject = cleanupRejectReason(it.reason)
+      const w = writeStatus(row.file, '已撤销', `存量清理：明显该撤（${it.reason}）`, {}, reject)
+      if (!w.ok) {
+        restoreFiles(backup.dir, backup.names, hadMerged)
+        try { rebuildIndex() } catch { /* ignore */ }
+        return { ok: false, error: `第 ${changed + 1} 条撤销失败，已回退本批：${w.error || '未知错误'}` }
+      }
+      changed++
+    }
+  } else {
+    for (const cluster of plan.groups.duplicate.clusters) {
+      const r = mergeCleanupCluster(cluster.ids, cluster.why, byId)
+      if (!r.ok) {
+        restoreFiles(backup.dir, backup.names, hadMerged)
+        try { rebuildIndex() } catch { /* ignore */ }
+        return { ok: false, error: '合并失败，已回退本批：' + (r.error || '未知错误') }
+      }
+      mergedIds.push(...(r.merged || []))
+      changed += (r.merged || []).length
+    }
+  }
+  try {
+    appendCleanupEvent({
+      type: 'apply', batchId, at: localIso(new Date()), group: g,
+      count: changed, files, backupDir: backup.dir, hadMerged,
+      merged: mergedIds, clusters: g === 'duplicate' ? plan.groups.duplicate.clusters.length : 0,
+    })
+  } catch (e: any) {
+    restoreFiles(backup.dir, backup.names, hadMerged)
+    try { rebuildIndex() } catch { /* ignore */ }
+    return { ok: false, error: '记录清理批次失败，已回退：' + String((e && e.message) || e) }
+  }
+  try { rebuildIndex() } catch { /* 索引失败不影响状态 */ }
+  return {
+    ok: true, batchId, group: g, count: changed, changed,
+    merged: mergedIds,
+    clusters: g === 'duplicate' ? plan.groups.duplicate.clusters.length : 0,
+  }
+}
+
+export function undoMemoryCleanup(batchId: string): { ok: boolean; error?: string; restored?: number; batchId?: string } {
+  const id = String(batchId || '').trim()
+  if (!id) return { ok: false, error: '需要 batchId' }
+  const events = cleanupEvents()
+  const ev = events.find((e) => e.type === 'apply' && String(e.batchId || '') === id)
+  if (!ev) return { ok: false, error: '找不到这个清理批次' }
+  if (events.some((e) => e.type === 'undo' && String(e.batchId || '') === id)) {
+    return { ok: false, error: '这个批次已经回退过了' }
+  }
+  const dir = String(ev.backupDir || path.join(cleanupBackupRoot(), id))
+  if (!fs.existsSync(dir)) return { ok: false, error: '备份目录不在了，无法回退：' + dir }
+  const names = fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort()
+  if (!names.length) return { ok: false, error: '备份目录里没有记忆文件' }
+  try {
+    const restored = restoreFiles(dir, names, ev.hadMerged === true)
+    appendCleanupEvent({ type: 'undo', batchId: id, at: localIso(new Date()), restored })
+    try { rebuildIndex() } catch { /* ignore */ }
+    return { ok: true, restored, batchId: id }
+  } catch (e: any) {
+    return { ok: false, error: '回退失败：' + String((e && e.message) || e) }
+  }
 }

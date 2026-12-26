@@ -62,7 +62,8 @@ console.log('\n-- ① 写（agent 只能落待审批）--')
 const CLAIM = '端到端：先写后批，证据逐字保留'
 const made = mem.createMemory({
   type: '教训', claim: CLAIM, evidence: '原文逐字：这是生命周期测试的证据，不能被摘要。',
-  source: 'e2e-lifecycle', project: 'p1', pinned: true, importance: 5, confidence: 0.8,
+  source: 'e2e-lifecycle', project: '跨项目', importance: 5, confidence: 0.8,
+  why: 'e2e 生命周期：漏记会重复踩坑',
 }, { pending: true })
 check('★★ 写入口真落盘', made.ok === true && fs.existsSync(path.join(tmpRoot, made.file)), made.error || '')
 const pendingText = fs.readFileSync(path.join(tmpRoot, made.file), 'utf-8')
@@ -73,6 +74,7 @@ check('★ includePending 才看得见', mem.searchMemory({ q: '端到端', incl
 // ── ② 批：用户通过 → 有效 ─────────────────────────────────────────────
 console.log('\n-- ② 批（用户点头后才算数）--')
 const approved = mem.setMemoryStatus(made.file, '有效')
+mem.updateMemory(made.file, { pinned: true })
 const hit = mem.searchMemory({ q: '端到端' })
 check('★★ 通过后变有效、默认可检索', approved.ok === true && hit.total === 1, approved.error || '')
 check('★★ 检索只给 claim、不带证据正文', hit.rows[0].claim === CLAIM && !String(hit.rows[0].claim).includes('生命周期测试的证据'))
@@ -98,7 +100,7 @@ check('★★ 锚点找不到 → 报错（不许静默塞全文）', badAnchor.
 // ── ⑤ 作用域：topic 不串味，world 恒中 ─────────────────────────────────
 console.log('\n-- ⑤ 作用域（topic 不串味，world 恒中）--')
 function makeTopic(claim, topic) {
-  const r = mem.createMemory({ type: '纪律', claim, evidence: '证据 ' + topic, source: 'e2e-lifecycle', project: 'p1' }, { force: true })
+  const r = mem.createMemory({ type: '纪律', claim, evidence: '证据 ' + topic, source: 'e2e-lifecycle', project: 'p1', why: 'e2e 生命周期：漏记会重复踩坑' }, { force: true })
   if (!r.ok) throw new Error(r.error)
   const p = path.join(tmpRoot, r.file)
   fs.writeFileSync(p, fs.readFileSync(p, 'utf-8').replace('格式: 2', `作用域: ${topic}\n格式: 3`), 'utf-8')
@@ -119,7 +121,7 @@ check('★★ world 恒中（生命周期那条也能被带回）', worldScoped.
 console.log('\n-- ⑥ 取代（改动 = 新版本，不原地改）--')
 const fork = mem.createMemory({
   type: '教训', claim: CLAIM, evidence: '原文逐字：这是生命周期测试的证据（第二版）。',
-  source: 'e2e-lifecycle', supersedes: made.id,
+  source: 'e2e-lifecycle', supersedes: made.id, why: 'e2e 生命周期：第二版替代旧版',
 }, { pending: true })
 check('★★ 另存新版本落待审批', fork.ok === true && /^状态: 待审批$/m.test(fs.readFileSync(path.join(tmpRoot, fork.file), 'utf-8')), fork.error || '')
 mem.setMemoryStatus(fork.file, '有效')
@@ -156,7 +158,7 @@ check('★ 人工合并仍不新增句子、幸存者是原句',
 const x1 = makeTopic('人工合并：类型不同不许合（纪律）', 'world')                    // 纪律
 const x2 = mem.createMemory({
   type: '事故', claim: '人工合并：类型不同不许合（事故）', evidence: '证据',
-  source: 'e2e-lifecycle', project: 'p1',
+  source: 'e2e-lifecycle', project: 'p1', why: 'e2e 生命周期：类型不同不许合',
 }, { force: true })
 const crossKind = mem.mergeMemories([x1.id, x2.id], { manual: true })
 check('★★ 人工合并仍拒绝不同类型（不串味）',

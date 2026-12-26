@@ -63,7 +63,7 @@ check('★★ 项目目录来自 registry：id + 显示名都在',
   JSON.stringify(catalog))
 
 // ── ② 写入口：显示名 → id；未登记原样保留；跨项目不改名 ─────────────
-const base = { type: '教训', evidence: '原文逐字，归一不许碰正文。', source: 'e2e 项目归一' }
+const base = { type: '教训', evidence: '原文逐字，归一不许碰正文。', source: 'e2e 项目归一', why: 'e2e 项目归一：漏记会写错项目' }
 const byName = mem.createMemory({ ...base, claim: '按显示名写的：方寸的长任务默认不限时。', project: '方寸' })
 check('★★ create 传显示名「方寸」→ 成功，且返回归一提示',
   byName.ok === true && /fangcun-base/.test(String(byName.projectNote || '')),

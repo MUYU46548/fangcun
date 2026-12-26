@@ -37,7 +37,7 @@ fs.mkdirSync(path.join(TEMP, 'task-data'), { recursive: true })
 if (typeof data.setDataDir === 'function') data.setDataDir(TEMP)
 const mem = require(memPath)
 
-const base = { type: '教训', evidence: '原文逐字，批量改不许碰。', source: 'e2e 批量' }
+const base = { type: '教训', evidence: '原文逐字，批量改不许碰。', source: 'e2e 批量', why: 'e2e 批量：漏记会重复犯错' }
 const a = mem.createMemory({ ...base, claim: 'A 项目独有：夜里三次强杀进程，打断了施工轮次。', project: 'proj-a' })
 const b = mem.createMemory({ ...base, claim: 'B 项目独有：部署脚本把测试库当成正式库清空。', project: 'proj-b', type: '纪律' })
 const g = mem.createMemory({ ...base, claim: '全局规矩：动手前先报目标路径，不许凭名字猜。', project: '' })

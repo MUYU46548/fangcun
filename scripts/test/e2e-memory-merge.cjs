@@ -46,7 +46,7 @@ data.setDataDir(tmpRoot)
 
 const created = []
 function make(opts, writeOpts = {}) {
-  const r = mem.createMemory({ source: 'e2e-merge', ...opts }, writeOpts)
+  const r = mem.createMemory({ source: 'e2e-merge', why: 'e2e-merge 夹具：漏记会重复犯错', ...opts }, writeOpts)
   if (!r.ok) throw new Error('夹具创建失败：' + (r.error || ''))
   created.push(r)
   return r

@@ -41,7 +41,7 @@ import { checkIntake } from '../services/intake'
 import { archForProject } from '../services/projectArch'
 // 记忆层（2026-11-17）：暮雨「方寸要管记忆，当 DSH 的记忆层」。
 // 读口直接读源文件；写口只写 memory/，**永远不碰 task-data/**（塞进去会被 parseTask 当任务卡扫）。
-import { searchMemory, readMemory, memoryOverview, memoryBriefing, memoryCore, createMemory, organizeMemories, MEMORY_TYPES, MEMORY_CORE_BUDGET, coreBudget, searchLedgers, scanEntries, readProjectMemory } from '../services/memory'
+import { searchMemory, readMemory, memoryOverview, memoryBriefing, memoryCore, createMemory, organizeMemories, MEMORY_TYPES, MEMORY_CORE_BUDGET, MEMORY_CORE_LIMIT, coreBudget, searchLedgers, scanEntries, readProjectMemory } from '../services/memory'
 import { getPref } from '../services/prefs'
 import { generatePlanDraft } from '../llm/planDraft'
 // 2026-12-07：规划提问 → 问卷出卷规格（问题不蒸发，答案能回灌成 ruling:）
@@ -773,15 +773,18 @@ export const MCP_TOOLS: MCPTool[] = [
     name: 'memory_write',
     description: 'PROPOSE a 方寸 memory entry for user approval. Writes ONLY under memory/ and ALWAYS lands as '
       + '状态: 待审批 — the user must approve it in the 记忆 page; you cannot make it effective, and default '
-      + 'memory_search will not return it. Use when the user explicitly asks to record an incident/lesson, '
-      + 'or when a lesson was bought with a real loss. One memory = one claim (1–2 sentences, ≤200 chars) '
-      + 'plus verbatim evidence; never summarize away the details. `claim`+`evidence` are the v2 fields; '
-      + '`title`/`body` are accepted as legacy aliases. Only one entry per claim — if a similar one exists, '
-      + 'report it to the user instead of duplicating.',
+      + 'memory_search will not return it. Trigger whitelist ONLY: incident / rejected / user correction / '
+      + 'user rule or preference / real pitfall / user says “记住”; do not write after ordinary tasks. '
+      + 'Hard gate at the main-process write entry rejects missing why / evidence / source, duplicates '
+      + '(including revoked), and reject-rule hits; when rejected it returns the original rejection reason. '
+      + 'Must supply why (为什么值得记 / 不记会怎样), claim, evidence, source. AI cannot pin core: pinned:true is rejected. '
+      + 'One memory = one claim (1–2 sentences, ≤200 chars) plus verbatim evidence; never summarize away the details. '
+      + '`claim`+`evidence` are the v2 fields; `title`/`body` are accepted as legacy aliases.',
     inputSchema: {
       type: 'object',
       properties: {
         type: { type: 'string', enum: [...MEMORY_TYPES], description: '事故 / 教训 / 纪律 / 决定 / 偏好 / 事实' },
+        why: { type: 'string', description: '为什么值得记（不记会怎样）— REQUIRED: answer what future loss happens if not recorded; empty is rejected.' },
         claim: { type: 'string', description: 'One-sentence memory (≤200 chars, ideally ≤120) — the only text that gets recalled. One claim per entry.' },
         evidence: { type: 'string', description: 'Verbatim original text / verified facts. Required (or pass legacy `body`); do not summarize.' },
         source: { type: 'string', description: 'Where it came from: user quote / incident / file path. Required — untraceable memory is rumor.' },
@@ -790,7 +793,7 @@ export const MCP_TOOLS: MCPTool[] = [
         project: { type: 'string', description: 'Project **id** (e.g. fangcun-base), or 跨项目 (default: empty = cross-project-ish). Display names are normalized to ids when the project is registered.' },
         scope: { type: 'string', description: '适用范围, e.g. 跨项目' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Tags' },
-        pinned: { type: 'boolean', description: 'Pin into the generated core (only a few; ≤8).' },
+        pinned: { type: 'boolean', description: 'AI MUST NOT set true: pinning is the user’s click in the memory page; passing true is rejected.' },
         supersedes: { type: 'string', description: 'Optional id of the memory this one replaces; on approval the old one becomes 已撤销 + 被取代.' },
         evidencePath: { type: 'string', description: 'Optional pointer to a long evidence file under memory/ (e.g. memory/lessons/施工纪律-跨项目.md).' },
         evidenceAnchor: { type: 'string', description: 'Optional section heading in that evidence file (e.g. D5).' },
@@ -798,7 +801,7 @@ export const MCP_TOOLS: MCPTool[] = [
         body: { type: 'string', description: 'Legacy alias for `evidence` (deprecated).' },
         impact: { type: 'string', description: 'Legacy label 严重/高/中/低 (prefer numeric `importance`).' },
       },
-      required: ['type', 'source'],
+      required: ['type', 'claim', 'evidence', 'source', 'why'],
     },
   },
   {
@@ -843,8 +846,9 @@ export const MCP_TOOLS: MCPTool[] = [
       + 'candidate sources, PLUS the existing effective memories, pending proposals, health issues and duplicate clusters '
       + 'so you do not write the same memory again. It does NOT call a model and writes NOTHING — read the package, '
       + 'compare against 已有记忆, then call memory_write per candidate (always 待审批); if an existing memory is merely '
-      + 'outdated, use supersedes: <id> instead of writing a near-duplicate. Write at most 8 candidates, skip anything '
-      + 'without a [source] id.',
+      + 'outdated, use supersedes: <id> instead of writing a near-duplicate. It also includes the revoked anti-example list '
+      + '(original claim + original rejection reason, ≤60) and the 7 rejection-rules so you do not re-propose rejected junk. '
+      + 'Every candidate must supply why (为什么值得记 / 不记会怎样); write at most 8 candidates, skip anything without a [source] id.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2790,8 +2794,10 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
           confidence: x.confidence, importance: x.importance, score: x.score,
           evidencePath: x.evidencePath, legacy: x.legacy,
           file: x.file, tags: x.tags, scopeV3: x.scopeV3,
+          why: x.why || '',
           // 2026-11-29：已撤销/待审批必须一眼可辨（status 本来就有；补上驳回理由）
           approvalNote: (x as any).approvalNote || '',
+          rejectReason: x.rejectReason || '',
         })),
         next: '要原文/证据用 memory_read({file})；长证据带 anchor（如 D5）只取那一节。检索只给 claim，不塞正文。'
           + (ledgers ? ' 台账命中项用 srcPath 直接读源文件（那是一份指针，不是副本）。' : ''),
@@ -2868,6 +2874,8 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
         missing: c.missing,
         updatedAt: c.updatedAt,
         pinnedCount: c.pinnedCount,
+        coreLimit: c.coreLimit,
+        coreIds: c.coreIds,
         generated: c.generated,
         // 钉住但没装进核心的 id（预算不够）：不许静默丢
         droppedIds: c.droppedIds,
@@ -2880,10 +2888,10 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
           : (c.missing
             ? '固定核心还没生成（memory/core.md）；归档里有记忆，按需用 memory_search / memory_read，不要全量注入。'
             : (c.truncated
-              ? `核心超过 ${c.budget} 字，已截断；被剪的钉住条目：${c.droppedIds.join('、') || '（见 droppedIds）'}`
+              ? `核心超过预算或 ${MEMORY_CORE_LIMIT} 条上限，已截断；被剪的钉住条目：${c.droppedIds.join('、') || '（见 droppedIds）'}`
                 + (c.droppedMore > 0 ? ` …共 ${c.droppedIds.length + c.droppedMore} 条` : '')
-                + ' —— 去「设置 → 通用 → 记忆」调大「常读记忆字数上限」，或取消钉住；不要把完整事故塞进来。'
-              : `这是生成的核心（钉住 claim，按预算 ${c.budget} 字排，用了 ${c.chars} 字`
+                + ' —— 去记忆页取消多余钉住（核心最多 8 条），或调大“常读记忆字数上限”；不要把完整事故塞进来。'
+              : `这是生成的核心（只收跨项目且钉住的 ≤${MEMORY_CORE_LIMIT} 条，按预算 ${c.budget} 字排，用了 ${c.chars} 字`
                 + (c.chars < c.budget ? '，**没占满**：多出的预算今天没有东西可装，不是被剪' : '')
                 + '）。完整证据用 memory_search 找指针、memory_read 取正文；不会自动注入。')),
       }, null, 2) }] }
@@ -2895,6 +2903,7 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
       // 2026-11-19：agent 唯一写入口。**永远落「待审批」**，不能自批自收。
       const r = createMemory({
         type: String(args.type || '').trim(),
+        why: String(args.why || args['为什么值得记'] || args['不记会怎样'] || '').trim(),
         claim: String(args.claim || args.title || '').trim(),
         evidence: String(args.evidence || args.body || ''),
         source: String(args.source || '').trim(),
@@ -2914,10 +2923,15 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
         return { content: [{ type: 'text', text: JSON.stringify({
           ok: false,
           error: r.error,
+          code: r.code || undefined,
+          rejectReason: r.rejectReason || undefined,
+          rejectNote: r.rejectNote || undefined,
           duplicate: r.duplicate || undefined,
           hint: r.duplicate
-            ? '已有类似记忆。把它报给用户，让用户决定是否取代；不要换个说法再写一条。'
-            : 'claim 与证据都必填；一条只讲一件事。',
+            ? '已有类似记忆（含已撤销）。把它和原驳回理由报给用户，让用户决定；不要换个说法再写一条。'
+            : (r.code === 'ai-cannot-pin'
+              ? 'AI 不能自钉核心；去掉 pinned，只在回复里建议用户去记忆页钉住。'
+              : 'why（为什么值得记）、claim、证据、来源都必填；一条只讲一件事；命中驳回规则或已撤销相似会自动拒收。'),
         }, null, 2) }], isError: true }
       }
       return { content: [{ type: 'text', text: JSON.stringify({
@@ -2926,6 +2940,7 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
         id: r.id,
         claim: r.claim,
         status: '待审批',
+        why: r.why || String(args.why || '').trim(),
         ...(r.projectNote ? { projectNote: r.projectNote } : {}),
         ...(r.projectUnknown ? { projectUnknown: true } : {}),
         hint: '已落「待审批」。用户在记忆页点「通过」后才算有效；默认 memory_search 不会返回它。'
@@ -3033,6 +3048,9 @@ function handleToolCallInner(name: string, args: any, ctx?: ToolCallContext): MC
         ok: true,
         mode: r.mode,
         count: r.count,
+        existing: r.existing,
+        pending: r.pending,
+        revoked: r.revoked,
         // 包本身已经是给模型读的 Markdown：原样给，不摘要（摘要会丢来源与原文）
         prompt: r.prompt,
         sources: r.sources.map((s) => ({ id: s.id, project: s.project, title: s.title })),

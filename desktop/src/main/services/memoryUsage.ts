@@ -105,8 +105,14 @@ function trimIfHuge(p: string): void {
   }
 }
 
-/** 只有这三类算「召回」。core 是每轮**推送**，把它算进来会把钉住条目刷成常数（2026-11-25 · P16.1）。 */
-const RECALL_TOOLS = new Set(['search', 'read', 'briefing'])
+/**
+ * 2026-12-26 口径：只认真正“用过”。
+ *   · read：memory_read 按需取原文；
+ *   · briefing：开工简报带入；
+ *   · cite：明确引用（为将来埋点预留）。
+ * 宽泛 search、core 状态探针、整理时批量阅读都不算。
+ */
+const RECALL_TOOLS = new Set(['read', 'briefing', 'cite'])
 /**
  * 读回计量：近 N 天每条记忆被召回的次数。
  *
@@ -143,7 +149,7 @@ export function readMemoryUsage(days = 30, now = Date.now(), opts: { recallOnly?
     // 起因：插件每 60 秒刷一次状态行会调 memory_core（旧实现每次都记），
     // core 行一度占 95%（1.36 万行 / 3MB 文件）—— 为了把它们全部 parse 再丢掉，
     // 每次检索都白花 20–30ms，条目一多就是"几百份就撑不住"的真身。
-    if (opts.recallOnly && !/"tool"\s*:\s*"(?:search|read|briefing)"/.test(t)) continue
+    if (opts.recallOnly && !/"tool"\s*:\s*"(?:read|briefing|cite)"/.test(t)) continue
     let ev: any
     try {
       ev = JSON.parse(t)
@@ -153,9 +159,7 @@ export function readMemoryUsage(days = 30, now = Date.now(), opts: { recallOnly?
     if (opts.recallOnly) {
       const tool = String(ev.tool || '')
       if (!RECALL_TOOLS.has(tool)) continue
-      // 2026-11-27（用户拍板 A）：空 q 的 search 是"看目录"，不是检索/召回。
-      // 旧日志里这类行没有 q 字段；这里一并排除，历史假数据也不再生效。
-      if (tool === 'search' && !String(ev.q || '').trim()) continue
+      // 2026-12-26：search 一律不算真使用（包括宽泛搜索顺带命中）；只认 read/briefing/cite。
     }
     const at = String(ev.at || '')
     const ms = Date.parse(at)

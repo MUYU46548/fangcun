@@ -51,11 +51,11 @@ function readClaim(files, needle) {
 
 // ── ① JSON 导入：2 条成功，重复/缺来源/缺原文各拒一条 ────────────────
 const json = JSON.stringify([
-  { claim: 'JSON 导入的一条', evidence: '原文 A', source: '旧笔记 A', type: '教训', importance: 4 },
-  { claim: 'JSON 导入的第二条', evidence: '原文 B', source: '旧笔记 B', type: '纪律' },
-  { claim: 'JSON 导入的一条', evidence: '重复', source: '旧笔记 C' },
-  { claim: '缺来源的一条', evidence: '原文 D' },
-  { claim: '缺原文的一条', source: '旧笔记 E' },
+  { claim: 'JSON 导入的一条', evidence: '原文 A', source: '旧笔记 A', type: '教训', importance: 4, why: '漏记会重复踩坑 A' },
+  { claim: 'JSON 导入的第二条', evidence: '原文 B', source: '旧笔记 B', type: '纪律', why: '漏记会重复踩坑 B' },
+  { claim: 'JSON 导入的一条', evidence: '重复', source: '旧笔记 C', why: '漏记会重复踩坑 C' },
+  { claim: '缺来源的一条', evidence: '原文 D', why: '漏记会重复踩坑 D' },
+  { claim: '缺原文的一条', source: '旧笔记 E', why: '漏记会重复踩坑 E' },
 ])
 const r1 = mem.importMemories({ text: json, format: 'auto' })
 check('★★ JSON 导入：2 条成功 / 3 条被拒', r1.ok === true && r1.imported === 2 && r1.skipped === 3,
@@ -74,6 +74,7 @@ const md = [
   '---',
   '类型: 事故',
   '来源: 旧事故记录 2026-10',
+  '为什么值得记: 漏记会重复犯错（Markdown 导入）',
   '项目: fangcun-base',
   '可信度: 0.9',
   '重要度: 5',

@@ -42,7 +42,17 @@ contextBridge.exposeInMainWorld('tegula', {
   // 写入（2026-11-18）：记忆是用户资产，他自己也得能改 —— 不该只有 agent 能落盘
   memoryCreate: (input: any) => ipcRenderer.invoke('memoryCreate', input),
   memoryUpdate: (file: string, input: any) => ipcRenderer.invoke('memoryUpdate', file, input),
-  memorySetStatus: (file: string, status: string, reason?: string) => ipcRenderer.invoke('memorySetStatus', file, status, reason || ''),
+  memorySetStatus: (file: string, status: string, reason?: string, rejectReason?: string) =>
+    ipcRenderer.invoke('memorySetStatus', file, status, reason || '', rejectReason || ''),
+  /** 待审批收件箱（安全项 = 无重复且证据/来源/why 齐） */
+  memoryPendingInbox: () => ipcRenderer.invoke('memoryPendingInbox'),
+  /** 待复核派生视图（180 天没真使用，不自动撤销） */
+  memoryReviewDue: () => ipcRenderer.invoke('memoryReviewDue'),
+  memoryReviewRenew: (file: string) => ipcRenderer.invoke('memoryReviewRenew', file),
+  /** 存量清理：只读分组 / 按组确认撤或合 / 回退批次 */
+  memoryCleanupPlan: () => ipcRenderer.invoke('memoryCleanupPlan'),
+  memoryCleanupApply: (group: string) => ipcRenderer.invoke('memoryCleanupApply', group),
+  memoryCleanupUndo: (batchId: string) => ipcRenderer.invoke('memoryCleanupUndo', batchId),
   // 记忆回收站（2026-11-29）：眼不见但能找回；只有「已驳回」能移进去
   memoryTrashList: () => ipcRenderer.invoke('memoryTrashList'),
   memoryTrash: (file: string) => ipcRenderer.invoke('memoryTrash', file),

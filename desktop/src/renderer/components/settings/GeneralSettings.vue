@@ -26,6 +26,8 @@ const memoryCoreBudget = ref(3000)
 const memorySearchLimit = ref(10)
 const memorySearchBudget = ref(3000)
 const memoryBriefingBudget = ref(6000)
+// 2026-12-26：连续多少天没有真使用转“待复核”（只提示，不自动撤销；钉住不动）
+const memoryReviewDays = ref(180)
 /** 语义：保存后**下一次调用**就按新值算（主进程每次现读 prefs），不用重启 */
 const MEMORY_BUDGET_HINT = '保存后下一次调用生效（主进程每次现读，不用重启）'
 // 勾了「自动注入」但预算偏小时，明说会被丢 —— 不许静默
@@ -48,6 +50,7 @@ async function loadMemoryPrefs(): Promise<void> {
     memorySearchLimit.value = clampNum(p?.memorySearchLimit, 1, 50, 10)
     memorySearchBudget.value = clampNum(p?.memorySearchBudget, 200, 20000, 3000)
     memoryBriefingBudget.value = clampNum(p?.memoryBriefingBudget, 500, 20000, 6000)
+    memoryReviewDays.value = clampNum(p?.memoryReviewDays, 30, 3650, 180)
   } catch { /* 读不到偏好按开处理；不挡设置页 */ }
 }
 
@@ -77,6 +80,7 @@ async function saveMemoryPrefs(): Promise<void> {
       memorySearchLimit: clampNum(memorySearchLimit.value, 1, 50, 10),
       memorySearchBudget: clampNum(memorySearchBudget.value, 200, 20000, 3000),
       memoryBriefingBudget: clampNum(memoryBriefingBudget.value, 500, 20000, 6000),
+      memoryReviewDays: clampNum(memoryReviewDays.value, 30, 3650, 180),
     })
     memoryMsg.value = r?.ok === false ? ('没存进去：' + (r?.error || '未知原因')) : '已保存（下一次调用生效）'
   } catch (e: any) {
@@ -380,6 +384,13 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
                 v-model.number="memorySearchBudget" :disabled="!memoryEnabled"
                 @change="saveMemoryPrefs" />
               <span class="hint-inline">字（200–20000，默认 3000）</span>
+            </label>
+            <label class="chk mem-pref mem-budget" :class="{ off: !memoryEnabled }">
+              待复核天数（连续没真用到）
+              <input type="number" class="mem-budget-in" min="30" max="3650" step="30"
+                v-model.number="memoryReviewDays" :disabled="!memoryEnabled"
+                @change="saveMemoryPrefs" />
+              <span class="hint-inline">天（30–3650，默认 180；只提示待复核，不自动撤销；钉住的不动）</span>
             </label>
             <div class="hint">{{ MEMORY_BUDGET_HINT }}；调大只影响「能装几条」，不会让不相关的记忆变相关。</div>
             <!-- 2026-12-02（暮雨）：驳回记忆允许 AI 按需查，但默认关，防污染。

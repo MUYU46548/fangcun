@@ -22,9 +22,13 @@
            项目页只留一个跳转入口；这里才是它的家。 -->
       <div class="mem-tabs" role="tablist" aria-label="记忆分类">
         <Button size="sm" :variant="memTab === 'claims' ? 'primary' : 'ghost'"
-          @click="memTab = 'claims'">记忆条目</Button>
+          @click="switchTab('claims')">记忆条目</Button>
+        <Button size="sm" :variant="memTab === 'pending' ? 'primary' : 'ghost'"
+          @click="switchTab('pending')">待审批<template v-if="pendingCount"> {{ pendingCount }}</template></Button>
+        <Button size="sm" :variant="memTab === 'cleanup' ? 'primary' : 'ghost'"
+          @click="switchTab('cleanup')">存量清理</Button>
         <Button size="sm" :variant="memTab === 'projects' ? 'primary' : 'ghost'"
-          @click="memTab = 'projects'">项目记忆<template v-if="projectCount"> {{ projectCount }}</template></Button>
+          @click="switchTab('projects')">项目记忆<template v-if="projectCount"> {{ projectCount }}</template></Button>
       </div>
 
       <div v-if="memTab === 'claims'">
@@ -156,10 +160,13 @@
           @click="trashSelAsk = true">🗑 移入回收站<template v-if="selectedRevokedRows.length">（{{ selectedRevokedRows.length }}）</template></Button>
         <Button size="tool" variant="ghost" :disabled="!selectedFiles.length || batchBusy" @click="selectedFiles = []">清空选择</Button>
         <span class="mem-sep">·</span>
-        <Button size="tool" variant="primary" :disabled="batchBusy" @click="batchAsk = '有效'">全部通过</Button>
-        <Button size="tool" variant="ghost" :disabled="batchBusy" @click="batchAsk = '已撤销'">全部驳回</Button>
+        <Button size="tool" variant="primary" :disabled="batchBusy || !pendingSafeVisible.length"
+          :title="pendingSafeVisible.length ? '只批量通过无重复且证据/来源/why 齐的安全项' : '没有可批量通过的安全项'"
+          @click="batchAsk = '有效'">全部通过</Button>
+        <Button size="tool" variant="ghost" :disabled="batchBusy || !pendingVisible.length"
+          @click="askReject(pendingVisible.map((x) => x.file), '全部 ' + pendingVisible.length + ' 条待审批')">全部驳回</Button>
         <template v-if="batchAsk">
-          <span class="mem-batch-confirm">确认把 {{ pendingVisible.length }} 条设为「{{ batchAsk }}」？文件不删。</span>
+          <span class="mem-batch-confirm">确认把 {{ pendingSafeVisible.length }} 条安全项设为“有效”？其余待审批需先补 why / 证据 / 来源或去重，不会批量通过。</span>
           <Button size="tool" variant="primary" :disabled="batchBusy" @click="runBatch">确认</Button>
           <Button size="tool" variant="ghost" :disabled="batchBusy" @click="batchAsk = ''">取消</Button>
         </template>
@@ -201,6 +208,7 @@
         <span v-if="overview.legacy" class="mem-legacy">旧格式 {{ overview.legacy }} 条</span>
         <span class="mem-sep">·</span>
         <span>开工时会带 <b>{{ overview.coreChars }}</b>/{{ overview.coreBudget }} 字<template v-if="overview.coreChars < overview.coreBudget">（没占满：多出的预算今天没东西可装）</template></span>
+        <span v-if="overview.pinned > 8" class="mem-core-warn">钉住 {{ overview.pinned }} 条 · 核心上限 8（只取跨项目前 8 条，去条目里取消多余钉住）</span>
         <span class="mem-sep">·</span>
         <span class="mem-types">
           <span v-for="(n, t) in overview.byType" :key="t" class="mem-tag">{{ t }} {{ n }}</span>
@@ -333,6 +341,7 @@
           <span v-if="r.time" class="mem-when">{{ fmtTime(r.time) }}</span>
           <span v-if="r.project" class="mem-proj">{{ projectLabel(r.project, projectCatalog) }}</span>
           <span v-if="r.source" class="mem-source" :title="'来源：' + r.source">来源 {{ r.source }}</span>
+          <span v-if="r.why" class="mem-why" :title="'为什么值得记：' + r.why">为什么值得记 {{ r.why }}</span>
           <span class="mem-conf" title="可信度：你亲口说的/已核实的高，AI 推断的低">可信 {{ confidencePct(r.confidence) }}</span>
           <span class="mem-imp-num" title="重要度 1–5">重要 {{ r.importance }}/5</span>
           <span v-for="tg in r.tags" :key="tg" class="mem-chip">{{ tg }}</span>
@@ -384,6 +393,8 @@
           <span>{{ openedRow.status }}</span>
           <span v-if="openedRow.approvalTime">上次审批 {{ fmtTime(openedRow.approvalTime) }}<template v-if="openedRow.approvalNote"> · {{ openedRow.approvalNote }}</template></span>
           <span v-if="openedRow.source" class="mem-detail-src">来源 {{ openedRow.source }}</span>
+          <span v-if="openedRow.why" class="mem-detail-why">为什么值得记：{{ openedRow.why }}</span>
+          <span v-if="openedRow.status === '已撤销' && openedRow.rejectReason" class="mem-detail-reject">驳回原因：{{ openedRow.rejectReason }}</span>
         </div>
         <!-- 2026-12-01（11-29 第 7 条后半）：被取代的旧条目要能看到「新条目说的是什么」，
              不再只有一个 id 让人自己去搜。 -->
@@ -475,6 +486,9 @@
         </div>
         <label class="mem-edit-wide"><span class="mem-lb">来源<b>*</b></span>
           <input v-model="form.source" class="mem-inp" placeholder="谁说的 / 哪次事故 / 哪个文件" />
+        </label>
+        <label class="mem-edit-wide"><span class="mem-lb">为什么值得记（不记会怎样）<b>*</b></span>
+          <input v-model="form.why" class="mem-inp" placeholder="为什么值得记：不记会怎样（必填）" />
         </label>
         <label class="mem-edit-wide"><span class="mem-lb">一句话（必填，最多 200 字）<b>*</b></span>
           <textarea v-model="form.claim" class="mem-ta mem-ta-claim" rows="2" maxlength="200"
@@ -574,14 +588,20 @@
     <div v-if="rejectAsk" class="mem-edit-mask" @mousedown.self="closeReject">
       <div class="mem-edit mem-reject">
         <h3>驳回 {{ rejectLabel }}</h3>
-        <div class="mem-edit-hint">驳回 = 标「已撤销」（界面上显示为「已驳回」），文件不删；理由会写进「审批备注」。</div>
-        <label class="mem-edit-wide"><span class="mem-lb">理由（可空）</span>
+        <div class="mem-edit-hint">驳回 = 标“已撤销”（界面上显示为“已驳回”），文件不删；原因与补充会写进审批备注，并回流到写前反例清单。</div>
+        <label class="mem-edit-wide"><span class="mem-lb">驳回原因（7 类必选）<b>*</b></span>
+          <select v-model="rejectReasonKind" class="mem-sel" data-mem-reject-reason>
+            <option value="">选一类原因…</option>
+            <option v-for="r in rejectReasons" :key="'rr-' + r" :value="r">{{ r }} — {{ rejectReasonHint(r) }}</option>
+          </select>
+        </label>
+        <label class="mem-edit-wide"><span class="mem-lb">补充一句（可空）</span>
           <textarea v-model="rejectReason" class="mem-ta" rows="3"
-            placeholder="例：证据不足 / 这条已经被后来的决定推翻"></textarea>
+            placeholder="例：这条已经被后来的决定推翻 / 原句里哪里不对"></textarea>
         </label>
         <div class="mem-edit-acts">
           <Button variant="ghost" size="tool" :disabled="rejectBusy" @click="closeReject">取消</Button>
-          <Button variant="primary" size="tool" :disabled="rejectBusy" @click="runReject">
+          <Button variant="primary" size="tool" :disabled="rejectBusy || !rejectReasonKind" @click="runReject">
             {{ rejectBusy ? '驳回中…' : '确认驳回' }}
           </Button>
         </div>
@@ -630,10 +650,15 @@
             </div>
           </div>
           <div v-if="walkRejecting" class="mem-walk-rej">
-            <textarea v-model="walkReason" rows="3" placeholder="驳回理由（可空）——会写进「审批备注」"></textarea>
+            <label class="mem-walk-lb">驳回原因（7 类必选）</label>
+            <select v-model="walkReasonKind" class="mem-sel" data-mem-walk-reject-reason>
+              <option value="">选一类原因…</option>
+              <option v-for="r in rejectReasons" :key="'wr-' + r" :value="r">{{ r }} — {{ rejectReasonHint(r) }}</option>
+            </select>
+            <textarea v-model="walkReason" rows="3" placeholder="补充一句（可空）——会写进审批备注"></textarea>
             <div class="mem-walk-acts">
               <Button size="tool" variant="ghost" :disabled="walkBusy" @click="cancelWalkReject">取消</Button>
-              <Button size="tool" variant="primary" :disabled="walkBusy" @click="confirmWalkReject">确认驳回</Button>
+              <Button size="tool" variant="primary" :disabled="walkBusy || !walkReasonKind" @click="confirmWalkReject">确认驳回</Button>
             </div>
           </div>
           <div v-else-if="!walkEditing" class="mem-walk-acts">
@@ -689,6 +714,142 @@
         </div>
       </div>
       </div><!-- /claims -->
+
+      <div v-else-if="memTab === 'pending'" class="mem-pane mem-pending-pane">
+        <div class="mem-pane-head">
+          <div>
+            <b>待审批收件箱</b>
+            <span>AI 起草的候选逐条给你过目：通过 / 改 / 驳回（选 7 类原因，可补一句）。批量通过只给无重复且证据齐的安全项。</span>
+          </div>
+          <Button size="tool" variant="ghost" :disabled="inboxBusy" @click="loadInbox()">刷新</Button>
+          <Button size="tool" variant="primary" :disabled="inboxBusy || !inboxSafeCount"
+            :title="inboxSafeCount ? '只通过无重复、证据/来源/why 齐的安全项' : '当前没有安全项可批量通过'"
+            @click="approveAllSafe">通过安全项（{{ inboxSafeCount }}）</Button>
+        </div>
+        <div v-if="inboxErr" class="mem-edit-err">{{ inboxErr }}</div>
+        <div v-if="inboxNotice" class="mem-notice">{{ inboxNotice }}</div>
+        <div v-if="!inboxBusy && !inbox.length" class="mem-empty">
+          没有待审批的记忆。AI 只在事故 / 被驳回 / 你明确纠偏 / 你立规矩或偏好 / 踩到真坑 / 你说“记住”后提候选；普通任务完成不会催记。
+        </div>
+        <div v-for="p in inbox" :key="'inbox-' + p.file" class="mem-inbox-item" :data-mem-pending="p.id">
+          <div class="mem-inbox-top">
+            <span class="mem-badge" :class="'is-' + badgeKey(p.type)">{{ p.type || '—' }}</span>
+            <span class="mem-inbox-claim">{{ p.claim }}</span>
+            <span class="mem-inbox-safe" :class="{ bad: !p.safe }">
+              {{ p.safe ? '安全项' : '需先补：' + (p.unsafeReasons || []).join('；') }}
+            </span>
+          </div>
+          <div class="mem-inbox-meta">
+            <span v-if="p.project">{{ projectLabel(p.project, projectCatalog) }}</span>
+            <span v-if="p.source" class="mem-source">来源 {{ p.source }}</span>
+            <span>可信 {{ confidencePct(p.confidence) }}</span>
+            <span>重要 {{ p.importance }}/5</span>
+            <span>{{ fmtTime(p.time) }}</span>
+          </div>
+          <div v-if="p.why" class="mem-inbox-why"><b>为什么值得记</b> {{ p.why }}</div>
+          <div v-else class="mem-inbox-why bad"><b>为什么值得记</b> 缺（不记会怎样；补上后才算安全项）</div>
+          <pre class="mem-inbox-ev">{{ p.evidence || '（原文为空）' }}</pre>
+          <div class="mem-inbox-acts">
+            <Button size="sm" variant="primary" @click="passPending(p)" title="通过后这条才参与默认检索">✓ 通过</Button>
+            <Button size="sm" variant="ghost" @click="openEdit(p)" title="改一句话 / 原文 / 为什么值得记">✏ 改</Button>
+            <Button size="sm" variant="ghost" @click="askReject([p.file], p.claim)" title="驳回：选 7 类原因，可补一句；文件不删">✗ 驳回</Button>
+          </div>
+        </div>
+
+        <div class="mem-review-block">
+          <div class="mem-pane-head">
+            <div>
+              <b>待复核（{{ reviewDue.length }}）</b>
+              <span>连续 {{ reviewDueDays }} 天没有真用到（read / 简报带入 / 明确引用）的有效条目；钉住的不动，不自动撤销。</span>
+            </div>
+          </div>
+          <div v-if="!reviewDue.length" class="mem-empty">没有到期待复核的有效记忆。</div>
+          <div v-for="d in reviewDue" :key="'due-' + d.id" class="mem-review-row">
+            <div class="mem-review-txt">
+              <div class="mem-review-claim">{{ d.claim }}</div>
+              <div class="mem-review-meta">
+                <code>{{ d.id }}</code>
+                <span>{{ d.type || '—' }}</span>
+                <span v-if="d.project">{{ projectLabel(d.project, projectCatalog) }}</span>
+                <span>{{ d.ageDays }} 天没真使用</span>
+                <span v-if="d.lastUsedAt">上次使用 {{ fmtTime(d.lastUsedAt) }}</span>
+                <span v-else>没有真使用记录</span>
+              </div>
+            </div>
+            <div class="mem-review-acts">
+              <Button size="sm" variant="primary" @click="renewDue(d)" title="续期：写复核日，重新计时">续期</Button>
+              <Button size="sm" variant="ghost" @click="rejectDue(d)" title="驳回：标已撤销并记原因，不删文件">驳回</Button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-else-if="memTab === 'cleanup'" class="mem-pane mem-cleanup-pane">
+        <div class="mem-pane-head">
+          <div>
+            <b>存量清理</b>
+            <span v-if="cleanup">有效 {{ cleanup.effective }} 条 · 已撤销 {{ cleanup.revokedTotal }} 条原样保留作反例。四组只做派生，未点确认前不改任何一条状态。</span>
+            <span v-else>读不到存量分组。</span>
+          </div>
+          <Button size="tool" variant="ghost" :disabled="cleanupBusy" @click="loadCleanup()">刷新</Button>
+        </div>
+        <div v-if="cleanupErr" class="mem-edit-err">{{ cleanupErr }}</div>
+        <div v-if="cleanupNotice" class="mem-notice">{{ cleanupNotice }}</div>
+        <div v-if="cleanup && cleanup.appliedBatches && cleanup.appliedBatches.length" class="mem-clean-batches">
+          <div v-for="b in cleanup.appliedBatches" :key="b.batchId" class="mem-clean-batch">
+            <span>已执行：{{ cleanupGroupLabel(b.group) }} · {{ b.count }} 条{{ b.merged ? '（合并 ' + b.merged + ' 条）' : '' }} · {{ fmtTime(b.at) }}</span>
+            <Button size="sm" variant="ghost" :disabled="cleanupBusy" @click="undoCleanup(b.batchId)">回退此批</Button>
+          </div>
+        </div>
+        <div v-if="cleanup && !cleanupGroupOrder.length" class="mem-empty">读不到存量分组（不是“没有记忆”）。</div>
+        <div v-for="g in cleanupGroupOrder" :key="g.key" class="mem-clean-group" :data-cleanup-group="g.key">
+          <div class="mem-clean-head">
+            <b>{{ g.label }}</b>
+            <span class="mem-clean-count">{{ g.count }} 条</span>
+          </div>
+          <div class="mem-clean-rule">{{ g.rule }}</div>
+          <template v-if="g.key === 'obvious'">
+            <div v-if="!g.items.length" class="mem-clean-empty">这一组没有命中的条目：没有明显该撤的空话 / 测试占位 / 一次性状态 / 错误结论。</div>
+            <div v-for="it in g.items.slice(0, 12)" :key="'co-' + it.id" class="mem-clean-sample">
+              <span class="mem-clean-reason">{{ it.reason }}</span>
+              <span class="mem-clean-claim">{{ it.claim }}</span>
+              <code>{{ it.id }}</code>
+            </div>
+            <div v-if="g.items.length > 12" class="mem-clean-more">另有 {{ g.items.length - 12 }} 条同规则条目（确认后整组处理）</div>
+            <div v-if="g.items.length" class="mem-clean-acts">
+              <Button size="tool" variant="danger" :disabled="cleanupBusy || !g.items.length"
+                @click="askCleanup('obvious', g)">确认整组撤销（{{ g.count }} 条）</Button>
+            </div>
+          </template>
+          <template v-else-if="g.key === 'duplicate'">
+            <div v-if="!g.clusters.length" class="mem-clean-empty">没有达到 30% 覆盖度的重复簇；要手动合并请回“记忆条目”勾选后合并。</div>
+            <div v-for="(c, ci) in g.clusters.slice(0, 12)" :key="'cd-' + ci" class="mem-clean-cluster">
+              <div class="mem-clean-cluster-h">{{ c.ids.length }} 条一簇 · 保留最长原句：{{ c.why }}</div>
+              <div v-for="(x, xi) in c.claims" :key="'cc-' + ci + '-' + xi" class="mem-clean-claim">· {{ x }}</div>
+            </div>
+            <div v-if="g.clusters.length > 12" class="mem-clean-more">另有 {{ g.clusters.length - 12 }} 组重复簇（确认后整组处理）</div>
+            <div v-if="g.clusters.length" class="mem-clean-acts">
+              <Button size="tool" variant="danger" :disabled="cleanupBusy || !g.clusters.length"
+                @click="askCleanup('duplicate', g)">确认整组合并（{{ g.clusters.length }} 组 / {{ g.count }} 条）</Button>
+            </div>
+          </template>
+          <template v-else>
+            <div class="mem-clean-keep">{{ g.key === 'review' ? '待核保留：先不动，等你逐条确认。' : '保留：不动。' }}</div>
+            <div v-for="it in g.items.slice(0, 8)" :key="'ck-' + it.id" class="mem-clean-sample">
+              <span class="mem-clean-reason">{{ it.reason }}</span>
+              <span class="mem-clean-claim">{{ it.claim }}</span>
+              <code>{{ it.id }}</code>
+            </div>
+            <div v-if="g.items.length > 8" class="mem-clean-more">另有 {{ g.items.length - 8 }} 条，同组保留不动。</div>
+          </template>
+        </div>
+        <div v-if="cleanupConfirm" class="mem-clean-confirm">
+          <span>{{ cleanupConfirm.text }}</span>
+          <Button size="tool" variant="danger" :disabled="cleanupBusy" @click="doCleanup">{{ cleanupBusy ? '执行中…' : '确认' }}</Button>
+          <Button size="tool" variant="ghost" :disabled="cleanupBusy" @click="cleanupConfirm = null">取消</Button>
+        </div>
+      </div>
+
       <ProjectMemoryPanel v-else :initial-project="selectedProject" @count="projectCount = $event" />
     </div>
 
@@ -701,6 +862,7 @@ import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import ProjectMemoryPanel from '../components/ProjectMemoryPanel.vue'
 import { projectLabel } from '../composables/useProjectNames'
+import { REJECT_REASONS, REJECT_REASON_HINTS } from '../../shared/memoryGate'
 
 /** App 的置顶条「去审批」传进来的非零序号：切到「待审批」筛选 */
 const props = defineProps<{ focusPending?: number; focusProject?: string; focusProjectNonce?: number }>()
@@ -722,9 +884,13 @@ const props = defineProps<{ focusPending?: number; focusProject?: string; focusP
  */
 const rows = ref<any[]>([])
 /** 2026-12-11：记忆页两个子页签；项目记忆住这里，不占项目页子页签。 */
-const memTab = ref<'claims' | 'projects'>('claims')
+const memTab = ref<'claims' | 'pending' | 'cleanup' | 'projects'>('claims')
 const projectCount = ref(0)
 const selectedProject = ref('')
+const rejectReasons = [...REJECT_REASONS]
+function rejectReasonHint(r: string): string {
+  return (REJECT_REASON_HINTS as Record<string, string>)[r] || ''
+}
 /** 当前页里真正「已驳回」的条目 —— 回收站只能动这些，不拿筛选状态猜 */
 const revokeRows = computed(() => rows.value.filter((r: any) => r && r.status === '已撤销'))
 const trashAsk = ref(false)
@@ -779,6 +945,27 @@ const organizeStats = ref<{ existing: number; pending: number; merges: number } 
 /** 给 DSH 的整理包：只读文本，不调模型 */
 const organizePrompt = ref('')
 const pendingVisible = computed(() => rows.value.filter((r) => r.status === '待审批'))
+const pendingSafeVisible = computed(() => rows.value.filter((r) => r.status === '待审批' && r.safe === true))
+/** 待审批收件箱（独立数据来自主进程 memoryPendingInbox） */
+const inbox = ref<any[]>([])
+const inboxSafeCount = ref(0)
+const inboxBusy = ref(false)
+const inboxErr = ref('')
+const inboxNotice = ref('')
+/** 待复核派生视图（180 天没真使用；不自动撤销） */
+const reviewDue = ref<any[]>([])
+const reviewDueDays = ref(180)
+const pendingCount = computed(() => Number(overview.value?.pending) || inbox.value.length)
+/** 存量清理四组（只读分组；用户按组确认后才撤离或合并） */
+const cleanup = ref<any>(null)
+const cleanupBusy = ref(false)
+const cleanupErr = ref('')
+const cleanupNotice = ref('')
+const cleanupConfirm = ref<any>(null)
+const cleanupGroupOrder = computed<any[]>(() => {
+  const gs = cleanup.value?.groups || {}
+  return ['obvious', 'duplicate', 'review', 'keep'].map((k) => gs[k]).filter(Boolean)
+})
 const batchAsk = ref('')
 const batchBusy = ref(false)
 /** 2026-11-20：项目 / 状态筛选 + 多选 */
@@ -968,6 +1155,7 @@ const batchForm = ref({
 const rejectAsk = ref(false)
 const rejectFiles = ref<string[]>([])
 const rejectLabel = ref('')
+const rejectReasonKind = ref('')
 const rejectReason = ref('')
 const rejectBusy = ref(false)
 
@@ -977,6 +1165,7 @@ const walkItems = ref<any[]>([])
 const walkIdx = ref(0)
 const walkBusy = ref(false)
 const walkRejecting = ref(false)
+const walkReasonKind = ref('')
 const walkReason = ref('')
 /** 就地编辑（2026-12-01）：审阅时改一句 / 改原文，不用退出去列表里找 */
 const walkEditing = ref(false)
@@ -1006,7 +1195,7 @@ const formId = ref('')
 /** 正在改的那条原本的状态：待审批时给「保存并通过」 */
 const formStatus = ref('')
 const form = ref({
-  type: '教训', claim: '', evidence: '', source: '', project: '',
+  type: '教训', claim: '', evidence: '', source: '', why: '', project: '',
   confidence: 0.7, importance: 3, pinned: false,
   approvalTime: '', approvalNote: '',
 })
@@ -1043,7 +1232,7 @@ const projectPickOptions = computed<Array<{ id: string; label: string }>>(() => 
 
 function resetForm(): void {
   form.value = {
-    type: types.value[0] || '教训', claim: '', evidence: '', source: '', project: '',
+    type: types.value[0] || '教训', claim: '', evidence: '', source: '', why: '', project: '',
     confidence: 0.7, importance: 3, pinned: false,
     approvalTime: '', approvalNote: '',
   }
@@ -1055,7 +1244,7 @@ const DRAFT_KEY = 'fc_mem_edit_draft_v1'
 const draftRestored = ref(false)
 let draftTimer: ReturnType<typeof setTimeout> | null = null
 function draftHasContent(f: any): boolean {
-  return ['claim', 'evidence', 'source'].some((k) => String(f?.[k] || '').trim())
+  return ['claim', 'evidence', 'source', 'why'].some((k) => String(f?.[k] || '').trim())
 }
 function readDraft(): { file: string; form: any; at: number } | null {
   try {
@@ -1189,7 +1378,7 @@ async function copyOrganize(): Promise<void> {
 /** 批量通过 / 驳回：只改状态，不删文件；逐条走同一条 memorySetStatus */
 async function runBatch(): Promise<void> {
   const status = batchAsk.value
-  const targets = pendingVisible.value.slice()
+  const targets = (status === '有效' ? pendingSafeVisible.value : pendingVisible.value).slice()
   if (!status || !targets.length) return
   batchBusy.value = true
   let ok = 0
@@ -1200,11 +1389,215 @@ async function runBatch(): Promise<void> {
         if (res?.ok) ok++
       } catch { /* 单条失败不打断整批 */ }
     }
-    notice.value = `已把 ${ok}/${targets.length} 条设为「${status}」。`
+    notice.value = `已把 ${ok}/${targets.length} 条安全项设为“${status}”（其余待审批保持不动）。`
     batchAsk.value = ''
     await load()
   } finally {
     batchBusy.value = false
+  }
+}
+
+async function refreshOverview(): Promise<void> {
+  try {
+    const ov: any = await (window as any).tegula.memoryOverview?.()
+    if (ov) overview.value = ov
+  } catch { /* 计数刷新失败不挡操作 */ }
+}
+
+function switchTab(tab: 'claims' | 'pending' | 'cleanup' | 'projects'): void {
+  memTab.value = tab
+  if (tab === 'pending') void loadInbox()
+  else if (tab === 'cleanup') void loadCleanup()
+  else if (tab === 'claims') void load()
+}
+
+async function loadInbox(): Promise<void> {
+  inboxBusy.value = true
+  inboxErr.value = ''
+  try {
+    const api: any = (window as any).tegula
+    const [p, d] = await Promise.all([
+      api.memoryPendingInbox?.(),
+      api.memoryReviewDue?.(),
+    ])
+    if (!p?.ok) {
+      inboxErr.value = '读不到待审批收件箱：' + (p?.error || '主进程没有返回结果')
+      inbox.value = []
+      inboxSafeCount.value = 0
+    } else {
+      inbox.value = Array.isArray(p.items) ? p.items : []
+      inboxSafeCount.value = Number(p.safeCount) || 0
+    }
+    if (d?.ok) {
+      reviewDue.value = Array.isArray(d.items) ? d.items : []
+      reviewDueDays.value = Number(d.days) || 180
+    }
+    inspectPendingForHint()
+  } catch (e: any) {
+    inboxErr.value = '读取失败：' + (e?.message || e)
+  } finally {
+    inboxBusy.value = false
+  }
+}
+
+function inspectPendingForHint(): void {
+  const unsafe = inbox.value.filter((x: any) => !x.safe)
+  if (unsafe.length) {
+    inboxNotice.value = `有 ${unsafe.length} 条待审批不是安全项（缺 why / 证据 / 来源，或与已有/已撤销重复）；先改或驳回，不会被批量通过。`
+  } else if (inbox.value.length) {
+    inboxNotice.value = `待审批 ${inbox.value.length} 条，全部为无重复且证据齐的安全项。`
+  } else {
+    inboxNotice.value = ''
+  }
+}
+
+async function passPending(p: any): Promise<void> {
+  if (!p?.file) return
+  inboxBusy.value = true
+  inboxNotice.value = ''
+  try {
+    const r: any = await (window as any).tegula.memorySetStatus(p.file, '有效', '收件箱通过')
+    if (!r?.ok) { inboxErr.value = '没通过：' + (r?.error || '未知原因'); return }
+    await loadInbox()
+    await refreshOverview()
+  } catch (e: any) {
+    inboxErr.value = '通过失败：' + (e?.message || e)
+  } finally {
+    inboxBusy.value = false
+  }
+}
+
+async function approveAllSafe(): Promise<void> {
+  const targets = inbox.value.filter((x: any) => x.safe === true)
+  if (!targets.length || inboxBusy.value) return
+  inboxBusy.value = true
+  inboxErr.value = ''
+  let ok = 0
+  try {
+    for (const p of targets) {
+      try {
+        const r: any = await (window as any).tegula.memorySetStatus(p.file, '有效', '收件箱批量通过安全项')
+        if (r?.ok) ok++
+      } catch { /* 单条失败不打断 */ }
+    }
+    await loadInbox()
+    await refreshOverview()
+    inboxNotice.value = `已通过 ${ok}/${targets.length} 条安全项（其余未动）。`
+  } catch (e: any) {
+    inboxErr.value = '批量通过失败：' + (e?.message || e)
+  } finally {
+    inboxBusy.value = false
+  }
+}
+
+async function renewDue(d: any): Promise<void> {
+  if (!d?.file) return
+  inboxBusy.value = true
+  inboxErr.value = ''
+  try {
+    const r: any = await (window as any).tegula.memoryReviewRenew?.(d.file)
+    if (!r?.ok) { inboxErr.value = '续期失败：' + (r?.error || '未知原因'); return }
+    await loadInbox()
+    inboxNotice.value = `已续期：${d.claim || d.id}（复核日改为今天，重新计时）。`
+  } catch (e: any) {
+    inboxErr.value = '续期失败：' + (e?.message || e)
+  } finally {
+    inboxBusy.value = false
+  }
+}
+
+async function rejectDue(d: any): Promise<void> {
+  if (!d?.file) return
+  inboxBusy.value = true
+  inboxErr.value = ''
+  try {
+    const r: any = await (window as any).tegula.memorySetStatus(d.file, '已撤销', '待复核到期', '不值得记')
+    if (!r?.ok) { inboxErr.value = '驳回失败：' + (r?.error || '未知原因'); return }
+    await loadInbox()
+    await refreshOverview()
+    inboxNotice.value = `已驳回待复核条目：${d.claim || d.id}（文件不删）。`
+  } catch (e: any) {
+    inboxErr.value = '驳回失败：' + (e?.message || e)
+  } finally {
+    inboxBusy.value = false
+  }
+}
+
+async function loadCleanup(): Promise<void> {
+  cleanupBusy.value = true
+  cleanupErr.value = ''
+  try {
+    const r: any = await (window as any).tegula.memoryCleanupPlan?.()
+    if (!r?.ok) {
+      cleanupErr.value = r?.error || '读不到存量分组（主进程没有返回结果）'
+      cleanup.value = null
+      return
+    }
+    cleanup.value = r
+  } catch (e: any) {
+    cleanupErr.value = '读取存量分组失败：' + (e?.message || e)
+  } finally {
+    cleanupBusy.value = false
+  }
+}
+
+function cleanupGroupLabel(key: string): string {
+  const map: Record<string, string> = { obvious: '明显该撤', duplicate: '重复可合并', keep: '保留', review: '待核' }
+  return map[key] || key
+}
+
+function askCleanup(group: 'obvious' | 'duplicate', g: any): void {
+  if (!g) return
+  cleanupNotice.value = ''
+  cleanupConfirm.value = group === 'obvious'
+    ? {
+        group,
+        text: `确认把“明显该撤”组 ${g.count} 条整组标为已撤销？只改状态、文件不删；动前先整套备份，可回退此批。`,
+      }
+    : {
+        group,
+        text: `确认合并“重复可合并”组 ${g.clusters.length} 组 / ${g.count} 条？每组保留最长原句，其余标已撤销+被合并；文件不删，可回退此批。`,
+      }
+}
+
+async function doCleanup(): Promise<void> {
+  const c = cleanupConfirm.value
+  if (!c || cleanupBusy.value) return
+  cleanupBusy.value = true
+  cleanupErr.value = ''
+  try {
+    const r: any = await (window as any).tegula.memoryCleanupApply?.(c.group)
+    if (!r?.ok) {
+      cleanupErr.value = '没有执行：' + (r?.error || '未知原因')
+      return
+    }
+    cleanupNotice.value = c.group === 'obvious'
+      ? `已撤销 ${r.changed} 条（批次 ${r.batchId}）；文件不删，可回退。`
+      : `已合并 ${r.clusters} 组，吃掉 ${r.changed} 条（批次 ${r.batchId}）；文件不删，可回退。`
+    cleanupConfirm.value = null
+    await loadCleanup()
+    await refreshOverview()
+  } catch (e: any) {
+    cleanupErr.value = '执行失败：' + (e?.message || e)
+  } finally {
+    cleanupBusy.value = false
+  }
+}
+
+async function undoCleanup(batchId: string): Promise<void> {
+  if (!batchId || cleanupBusy.value) return
+  cleanupBusy.value = true
+  cleanupErr.value = ''
+  try {
+    const r: any = await (window as any).tegula.memoryCleanupUndo?.(batchId)
+    if (!r?.ok) { cleanupErr.value = '回退失败：' + (r?.error || '未知原因'); return }
+    cleanupNotice.value = `已回退批次 ${batchId}（还原 ${r.restored} 个记忆文件）。`
+    await loadCleanup()
+    await refreshOverview()
+  } catch (e: any) {
+    cleanupErr.value = '回退失败：' + (e?.message || e)
+  } finally {
+    cleanupBusy.value = false
   }
 }
 
@@ -1231,6 +1624,7 @@ async function openEdit(r: any): Promise<void> {
       claim: isV2 ? String(res.claim || '') : String(r.claim || r.title || ''),
       evidence: isV2 ? String(res.evidence || '') : legacyBody(text),
       source: r.source || '',
+      why: String((res as any).why || r.why || ''),
       project: r.project || '',
       confidence: Number.isFinite(Number(r.confidence)) ? Number(r.confidence) : 0.7,
       importance: Number(r.importance) || 3,
@@ -1270,8 +1664,9 @@ async function saveEdit(approve = false): Promise<void> {
   if (!String(f.claim).trim()) missing.push('claim')
   if (!String(f.evidence).trim()) missing.push('证据')
   if (!String(f.source).trim()) missing.push('来源')
+  if (!String(f.why).trim()) missing.push('为什么值得记')
   if (missing.length) {
-    editErr.value = `还差：${missing.join(' / ')} —— 这四项缺一个都不算记下`
+    editErr.value = `还差：${missing.join(' / ')} —— 缺一个都不算记下`
     return
   }
   if (String(f.claim).length > 200) {
@@ -1584,7 +1979,10 @@ function toggleAllVisible(): void {
 
 /** 通过选中的（逐条走 memorySetStatus，不删文件） */
 async function approveSelected(): Promise<void> {
-  const files = selectedFiles.value.slice()
+  const pick = new Set(selectedFiles.value)
+  const files = rows.value
+    .filter((r: any) => pick.has(r.file) && r.status === '待审批' && r.safe === true)
+    .map((r: any) => String(r.file))
   if (!files.length || batchBusy.value) return
   batchBusy.value = true
   let ok = 0
@@ -1595,7 +1993,7 @@ async function approveSelected(): Promise<void> {
         if (r?.ok) ok++
       } catch { /* 单条失败不打断整批 */ }
     }
-    notice.value = `已通过 ${ok}/${files.length} 条（只改状态，文件不删）。`
+    notice.value = `已通过 ${ok}/${files.length} 条安全项（只改状态，文件不删）；选中的非安全项未动。`
     selectedFiles.value = []
     await load()
   } finally {
@@ -1652,6 +2050,7 @@ function askReject(files: string[], label: string): void {
   if (!list.length) return
   rejectFiles.value = list
   rejectLabel.value = label || `这 ${list.length} 条`
+  rejectReasonKind.value = ''
   rejectReason.value = ''
   rejectAsk.value = true
 }
@@ -1663,20 +2062,23 @@ function closeReject(): void {
 
 async function runReject(): Promise<void> {
   const files = rejectFiles.value.slice()
-  if (!files.length || rejectBusy.value) return
+  const kind = String(rejectReasonKind.value || '').trim()
+  if (!files.length || rejectBusy.value || !kind) return
   rejectBusy.value = true
   let ok = 0
   try {
     for (const file of files) {
       try {
-        const r: any = await (window as any).tegula.memorySetStatus(file, '已撤销', rejectReason.value.trim() || '批量驳回')
+        const r: any = await (window as any).tegula.memorySetStatus(
+          file, '已撤销', rejectReason.value.trim() || kind, kind)
         if (r?.ok) ok++
       } catch { /* 单条失败不打断整批 */ }
     }
-    notice.value = `已驳回 ${ok}/${files.length} 条（标已撤销，文件不删）。`
+    notice.value = `已驳回 ${ok}/${files.length} 条（原因：${kind}；标已撤销，文件不删）。`
     rejectAsk.value = false
     selectedFiles.value = []
     await load()
+    if (memTab.value === 'pending') await loadInbox()
   } finally {
     rejectBusy.value = false
   }
@@ -1775,21 +2177,24 @@ async function saveWalkEdit(): Promise<void> {
 }
 function startWalkReject(): void {
   if (walkBusy.value) return
+  walkReasonKind.value = ''
   walkReason.value = ''
   walkRejecting.value = true
 }
 function cancelWalkReject(): void {
   if (walkBusy.value) return
   walkRejecting.value = false
+  walkReasonKind.value = ''
   walkReason.value = ''
 }
 async function confirmWalkReject(): Promise<void> {
   const cur = walkCurrent.value
-  if (!cur || walkBusy.value) return
+  const kind = String(walkReasonKind.value || '').trim()
+  if (!cur || walkBusy.value || !kind) return
   walkBusy.value = true
   try {
     const r: any = await (window as any).tegula.memorySetStatus(
-      cur.file, '已撤销', walkReason.value.trim() || '逐条审阅：驳回')
+      cur.file, '已撤销', walkReason.value.trim() || kind, kind)
     if (!r?.ok) { alert('没驳回：' + (r?.error || '未知原因')); return }
     advanceWalk()
   } catch (e: any) {
@@ -1963,11 +2368,13 @@ onMounted(async () => {
 
 watch(() => props.focusPending, (v) => {
   if (!v) return
+  memTab.value = 'pending'
   statusFilter.value = '待审批'
   includePending.value = true
   includeRevoked.value = false
   projectFilter.value = ''
   void load()
+  void loadInbox()
 }, { immediate: true })
 
 // 项目页“项目记忆 →”跳过来：切到项目记忆子页签并选中那个项目。
@@ -1984,7 +2391,193 @@ watch(() => props.focusProjectNonce, () => {
 /* 记忆页子页签（2026-12-11）：项目记忆是第二个子页签，项目页只留入口。 */
 .mem-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0 0 12px;
+}
+.mem-pane { display: flex; flex-direction: column; gap: 12px; }
+.mem-pending-pane, .mem-cleanup-pane { min-width: 0; }
+.mem-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--tint-3);
+}
+.mem-pane-head > div:first-child {
+  flex: 1 1 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.mem-pane-head b { font-size: 16px; color: var(--ink); }
+.mem-inbox-item, .mem-clean-group {
+  padding: 12px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--card);
+}
+.mem-inbox-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.mem-inbox-claim { font-size: 14px; font-weight: 600; color: var(--ink); }
+.mem-inbox-safe {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ok-text);
+  background: var(--success-soft);
+  border: 1px solid var(--success-line);
+}
+.mem-inbox-safe.bad { color: var(--warn-text); background: var(--warning-soft); border-color: var(--warning-line); }
+.mem-inbox-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mem-inbox-why {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--tint-3);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.mem-inbox-why b { margin-right: 8px; color: var(--accent); }
+.mem-inbox-why.bad { color: var(--warn-text); border-color: var(--warning-line); background: var(--warning-soft); }
+.mem-inbox-why.bad b { color: var(--warn-text); }
+.mem-inbox-ev {
+  margin: 8px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--tint-3);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.mem-inbox-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mem-review-block { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.mem-review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--card);
+}
+.mem-review-txt { flex: 1 1 320px; min-width: 0; }
+.mem-review-claim { font-size: 14px; color: var(--ink); line-height: 1.6; }
+.mem-review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mem-review-meta code { font-family: ui-monospace, Consolas, monospace; }
+.mem-review-acts { display: flex; gap: 8px; }
+.mem-clean-batches { display: flex; flex-direction: column; gap: 8px; }
+.mem-clean-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 14px;
+  color: var(--ink);
+}
+.mem-clean-group { display: flex; flex-direction: column; gap: 8px; }
+.mem-clean-head { display: flex; align-items: baseline; gap: 8px; }
+.mem-clean-head b { font-size: 16px; color: var(--ink); }
+.mem-clean-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tint-3);
+  border: 1px solid var(--line-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+.mem-clean-rule { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.mem-clean-empty { padding: 8px 12px; border: 1px dashed var(--line-2); border-radius: 8px; font-size: 14px; color: var(--muted); }
+.mem-clean-sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px dashed var(--line-2);
+}
+.mem-clean-reason {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--warning-soft);
+  color: var(--warn-text);
+  font-size: 12px;
+}
+.mem-clean-claim { flex: 1 1 320px; min-width: 0; font-size: 14px; line-height: 1.6; color: var(--ink); }
+.mem-clean-sample code, .mem-clean-cluster code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); }
+.mem-clean-more { font-size: 12px; color: var(--muted); }
+.mem-clean-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.mem-clean-cluster { padding: 8px 0; border-top: 1px dashed var(--line-2); }
+.mem-clean-cluster-h { margin-bottom: 4px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.mem-clean-keep { padding: 8px 12px; border-radius: 8px; background: var(--tint-3); font-size: 14px; color: var(--muted); }
+.mem-clean-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--warning-line);
+  border-radius: 10px;
+  background: var(--warning-soft);
+  color: var(--warn-text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.mem-clean-confirm > span { flex: 1 1 420px; }
+.mem-detail-why, .mem-detail-reject { flex: 1 1 100%; line-height: 1.6; color: var(--ink); }
+.mem-detail-reject { color: var(--warn-text); }
+.mem-why {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.mem-walk-lb { font-size: 12px; color: var(--muted); }
+.mem-core-warn {
+  padding: 1px 8px;
+  border-radius: 6px;
+  color: var(--warn-text);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-line);
+  font-size: 12px;
+  line-height: 20px;
 }
 </style>

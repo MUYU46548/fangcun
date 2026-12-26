@@ -86,11 +86,12 @@ const events = [
 ]
 fs.writeFileSync(p, events.map((e) => JSON.stringify(e)).join('\n') + '\n', 'utf-8')
 
-// ① hitsMap 只算召回：A = search + briefing = 2；B = read = 1
+// ① hitsMap 只算真使用：A = briefing = 1（search 不计）；B = read = 1
 const hits = usage.hitsMap(30)
-check('★★ core 注入不进 hitsMap（钉住条目不再被刷成常数）', hits.get('A') === 2 && hits.get('B') === 1,
+check('★★ core 注入不进 hitsMap（钉住条目不再被刷成常数）', hits.get('A') === 1 && hits.get('B') === 1,
   `A=${hits.get('A')} B=${hits.get('B')}`)
-check('★★ 30 天外的事件不算（A 没有 +1）', hits.get('A') === 2, `A=${hits.get('A')}`)
+check('★★ 宽泛 search 不计、30 天外的事件不算', hits.get('A') === 1 && hits.get('B') === 1,
+  `A=${hits.get('A')} B=${hits.get('B')}`)
 
 // ② 日志里 core 还在（D3=B 保留）；全量读回能看到 3 次 A
 const all = usage.readMemoryUsage(30)
@@ -100,8 +101,8 @@ check('★ 全量 events 计数 = 窗口内 4 条（core/search/read/briefing）
 
 // ③ lastAt 用的是最近一次**召回**，不是 core 注入
 const recall = usage.readMemoryUsage(30, Date.now(), { recallOnly: true })
-check('★★ lastAt 取召回时刻（search 第 2 天），不是 core 第 1 天',
-  recall.lastAt.get('A') === at(2), `${recall.lastAt.get('A')} vs ${at(2)}`)
+check('★★ lastAt 取真使用时刻（briefing 第 4 天），不是 core 第 1 天 / search 第 2 天',
+  recall.lastAt.get('A') === at(4), `${recall.lastAt.get('A')} vs ${at(4)}`)
 
 // ④ 文件不存在 = 计量没开始，不是 0 次
 const backup = p + '.bak'

@@ -12480,8 +12480,9 @@
             const save = $$('.mem-walk-edit button').find((b) => /保存修改/.test(b.textContent || ''))
             if (save) save.click()
             check('★★ 保存真走 memoryUpdate，且面板上的 claim 跟着变',
-              await waitFor(() => window.__fcTest.callCount('memoryUpdate') > n0, 3000, 'memoryUpdate')
+              await waitFor(() => window.__fcTest.callCount('memoryUpdate') > n0
                 && (($('.mem-walk-claim') || {}).textContent || '').indexOf('（已改）') >= 0,
+              3000, 'memoryUpdate + panel claim'),
               (($('.mem-walk-claim') || {}).textContent || '').slice(0, 60))
           }
         }
@@ -12593,12 +12594,17 @@
         const sourceIn = allInps.find((x) => (x.getAttribute('placeholder') || '').indexOf('来源') >= 0)
           || allInps.find((x) => (x.getAttribute('placeholder') || '').indexOf('谁说的') >= 0)
           || allInps[allInps.length - 1]
+        const whyIn = allInps.find((x) => (x.getAttribute('placeholder') || '').indexOf('为什么值得记') >= 0)
         const claimTa = tas.find((x) => Number(x.rows) < 6) || tas[0]
         {
           claimTa.value = '渲染层建的一条'
           claimTa.dispatchEvent(new Event('input', { bubbles: true }))
           sourceIn.value = 'e2e-renderer-web'
           sourceIn.dispatchEvent(new Event('input', { bubbles: true }))
+          if (whyIn) {
+            whyIn.value = 'e2e 渲染夹具：漏记会重复犯错'
+            whyIn.dispatchEvent(new Event('input', { bubbles: true }))
+          }
           ta.value = '这是逐字原文，不该被摘要。'
           ta.dispatchEvent(new Event('input', { bubbles: true }))
           await sleep(120)
@@ -13050,6 +13056,116 @@
         await sleep(300)
         check('★ 展开后真出现名单区（收起 ≠ 没有）', !!$('[data-today-fold-body]'))
       }
+
+    // ══ 记忆重做（2026-12-26 · 筹划 sh-20261226-qawh7a）：待审批收件箱 + 存量清理 ══
+    {
+      check('能切回“记忆”页签（重做断言）', await openViewTab('记忆'))
+      check('记忆页渲染出来（重做断言）', await waitFor(() => !!$('.memory-view'), 4000, 'memory view'))
+      // 先种一条完整待审批候选，避免前序用例把 pending 清空后这里空跑。
+      await window.tegula.memoryCreate({
+        type: '教训', claim: '待审批夹具：界面改动必须先截图再报完成',
+        evidence: '用户原话：不截图不算改完。', source: 'e2e 渲染夹具',
+        why: '不记会重复把没看过的界面说成改好了', status: '待审批',
+      })
+      const pendingTab = $$('.memory-view .mem-tabs button').find((b) => /待审批/.test(b.textContent || ''))
+      check('★★ 记忆页有“待审批”子页签', !!pendingTab,
+        $$('.memory-view .mem-tabs button').map((b) => (b.textContent || '').trim()).join('|'))
+      if (pendingTab) pendingTab.click()
+      check('待审批收件箱渲染出来', await waitFor(() => !!$('.mem-pending-pane'), 4000, 'pending pane'))
+      await waitFor(() => $$('.mem-inbox-item').some((el) => /界面改动必须先截图/.test(el.textContent || '')), 4000, 'inbox row')
+      const inboxRow = $$('.mem-inbox-item').find((el) => /界面改动必须先截图/.test(el.textContent || ''))
+      check('★★ 收件箱每条有 claim / why / 证据 / 来源 / 安全项',
+        !!inboxRow && /界面改动必须先截图/.test(inboxRow.textContent || '')
+          && /为什么值得记/.test(inboxRow.textContent || '')
+          && /不记会重复/.test(inboxRow.textContent || '')
+          && /来源/.test(inboxRow.textContent || '')
+          && /安全项/.test(inboxRow.textContent || ''),
+        inboxRow ? (inboxRow.textContent || '').replace(/\s+/g, ' ').slice(0, 180) : 'no row')
+      const inboxBtns = inboxRow ? Array.from(inboxRow.querySelectorAll('button')).map((b) => (b.textContent || '').trim()) : []
+      check('★★ 收件箱每条有 通过 / 改 / 驳回 三个动作',
+        ['通过', '改', '驳回'].every((t) => inboxBtns.some((x) => x.indexOf(t) >= 0)), inboxBtns.join('|'))
+      // 驳回必须选 7 类原因之一，不能只填自由文本
+      const rjBtn = inboxRow ? Array.from(inboxRow.querySelectorAll('button')).find((b) => /驳回/.test(b.textContent || '')) : null
+      check('收件箱有驳回按钮', !!rjBtn)
+      if (rjBtn) {
+        window.__fcTest.reset()
+        rjBtn.click()
+        check('驳回弹窗打开', await waitFor(() => !!$('.mem-reject'), 3000, 'reject modal'))
+        const sel = $('.mem-reject select[data-mem-reject-reason]')
+        const opts = sel ? Array.from(sel.options).map((o) => String(o.value)) : []
+        const wantReasons = ['常识', '一次性', '证据不足', '重复', '错误', '太片面', '不值得记']
+        check('★★ 驳回原因有 7 类（加占位项）', !!sel && opts.length === 8
+          && wantReasons.every((r) => opts.includes(r)), opts.join('|'))
+        const confirmBtn = $$('.mem-reject button').find((b) => /确认驳回/.test(b.textContent || ''))
+        check('★★ 没选原因时确认驳回禁用', !!confirmBtn && confirmBtn.disabled === true,
+          confirmBtn ? 'disabled=' + confirmBtn.disabled : 'no btn')
+        if (sel) {
+          sel.value = '不值得记'
+          sel.dispatchEvent(new Event('change', { bubbles: true }))
+          await sleep(120)
+          const note = $('.mem-reject textarea')
+          if (note) {
+            note.value = '夹具：过几天就失效'
+            note.dispatchEvent(new Event('input', { bubbles: true }))
+          }
+        }
+        await sleep(150)
+        const confirmBtn2 = $$('.mem-reject button').find((b) => /确认驳回/.test(b.textContent || ''))
+        if (confirmBtn2) confirmBtn2.click()
+        const got = await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'memorySetStatus'
+          && (c.args || [])[1] === '已撤销' && (c.args || [])[3] === '不值得记'), 4000, 'reject with reason')
+        check('★★ 驳回真调 memorySetStatus(已撤销) 且带 7 类原因 + 补充', got,
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'memorySetStatus').map((c) => c.args)))
+        await sleep(300)
+      }
+      // 存量清理：四组样例 + 按组二次确认 + 回退
+      await window.tegula.memoryCreate({
+        type: '教训', claim: '测试记忆：占位条目，过几天就没用', evidence: '这条只用于验证明显该撤分组。',
+        source: 'e2e 渲染夹具', why: '夹具：验证明显该撤整组撤销', status: '有效',
+      })
+      const cleanTab = $$('.memory-view .mem-tabs button').find((b) => /存量清理/.test(b.textContent || ''))
+      check('★★ 记忆页有“存量清理”子页签', !!cleanTab,
+        $$('.memory-view .mem-tabs button').map((b) => (b.textContent || '').trim()).join('|'))
+      if (cleanTab) cleanTab.click()
+      check('存量清理面板渲染出来', await waitFor(() => !!$('.mem-cleanup-pane'), 4000, 'cleanup pane'))
+      const groups = $$('.mem-clean-group')
+      check('★★ 存量清理四组都在（明显该撤 / 重复可合并 / 待核 / 保留）',
+        groups.length === 4 && groups.every((g) => /明显该撤|重复可合并|待核|保留/.test(g.textContent || '')),
+        groups.map((g) => (g.getAttribute('data-cleanup-group') || '') + ':' + ((g.textContent || '').replace(/\s+/g, ' ').slice(0, 24))).join(' | '))
+      check('★★ 默认每行有数量徽章 + 样例 claim', groups.some((g) => /条/.test(g.textContent || ''))
+        && groups.every((g) => !!g.querySelector('.mem-clean-count')))
+      const obvBtn = $$('[data-cleanup-group="obvious"] button').find((b) => /确认整组撤销/.test(b.textContent || ''))
+      check('★★ 明显该撤组只给“确认整组撤销”按钮', !!obvBtn, obvBtn ? (obvBtn.textContent || '').trim() : 'missing')
+      if (obvBtn) {
+        window.__fcTest.reset()
+        obvBtn.click()
+        check('★★ 点整组撤销先出二次确认（不直接改数据）', await waitFor(() => !!$('.mem-clean-confirm'), 3000, 'cleanup confirm'))
+        check('★ 二次确认出现前 memoryCleanupApply 尚未调用',
+          window.__fcTest.callCount('memoryCleanupApply') === 0, 'called=' + window.__fcTest.callCount('memoryCleanupApply'))
+        const cancel = $$('.mem-clean-confirm button').find((b) => (b.textContent || '').trim() === '取消')
+        if (cancel) cancel.click()
+        await sleep(200)
+        check('★ 取消确认后仍没调 memoryCleanupApply',
+          window.__fcTest.callCount('memoryCleanupApply') === 0, 'called=' + window.__fcTest.callCount('memoryCleanupApply'))
+        obvBtn.click()
+        await sleep(250)
+        const confirm = $$('.mem-clean-confirm button').find((b) => (b.textContent || '').trim() === '确认')
+        if (confirm) confirm.click()
+        check('★★ 确认后才调 memoryCleanupApply(obvious)', await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'memoryCleanupApply'
+          && (c.args || [])[0] === 'obvious'), 4000, 'cleanup apply'))
+        await sleep(400)
+      }
+      await waitFor(() => !!$('.mem-clean-batch button'), 3000, 'cleanup batch undo')
+      const undoBtn = $('.mem-clean-batch button')
+      check('★★ 已执行批次有“回退此批”入口', !!undoBtn, undoBtn ? (undoBtn.textContent || '').trim() : 'none')
+      if (undoBtn) {
+        window.__fcTest.reset()
+        undoBtn.click()
+        check('★★ 回退调 memoryCleanupUndo', await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'memoryCleanupUndo'), 4000, 'cleanup undo'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'memoryCleanupUndo').map((c) => c.args)))
+        await sleep(300)
+      }
+    }
 
     // ══ 项目记忆（2026-12-11）：记忆页子页签（项目页入口/跳转见截图用例 project-memory-*） ══
     {

@@ -452,6 +452,9 @@ function main() {
       // `.lp-ctrls button` 刷成 accent 底白字、hover 看不清。这张图以后每次目检都拍。
       ['看板', '列视图', 'launchpad', 'lp'],
       ['记忆', '', 'memory-view'],
+      // 2026-12-26（筹划 sh-20261226-qawh7a）：记忆页新增待审批收件箱与存量清理分组两个 tab。
+      ['记忆', '', 'memory-pending', 'mempending'],
+      ['记忆', '', 'memory-cleanup', 'memcleanup'],
       // 2026-12-01（用户第 2 条）：多选 → 批量移入回收站的确认态。
       // 要看见的是：勾选后批量条上的「🗑 移入回收站（N）」、以及二次确认条（说清只动已驳回）。
       ['记忆', '', 'memory-batch-trash', 'membatch'],
@@ -2014,6 +2017,20 @@ const SHOT_PRIOR = {
     if (ob) { ob.click(); await sleep(300) }
     const go = all('.memory-view .mem-organize button').find((b) => (b.textContent || '').indexOf('生成整理包') >= 0)
     if (go) { go.click(); await sleep(900) }
+  }
+` : ''}
+  ${extra === 'mempending' ? `
+  // 2026-12-26：切到“待审批”收件箱，拍 claim / why / 证据 / 来源 / 安全项与通过/改/驳回。
+  {
+    const tb = all('.memory-view .mem-tabs button').find((b) => /待审批/.test(b.textContent || ''))
+    if (tb) { tb.click(); await sleep(900) }
+  }
+` : ''}
+  ${extra === 'memcleanup' ? `
+  // 2026-12-26：切到“存量清理”分组，拍四组样例与按组确认按钮（未确认不改状态）。
+  {
+    const tb = all('.memory-view .mem-tabs button').find((b) => /存量清理/.test(b.textContent || ''))
+    if (tb) { tb.click(); await sleep(900) }
   }
 ` : ''}
   ${extra === 'memdetail' ? `  // 2026-11-30（11-29 第 4 条）：已驳回行 → 详情 → 移入回收站（确认条不点，拍“能操作”的样子）
