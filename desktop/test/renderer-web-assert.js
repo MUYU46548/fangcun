@@ -13411,6 +13411,14 @@
           window.__fcTest.callCount('shapeLogs') > 0
             && /[01] \/ 1 已完成或已归档/.test(String(($('[data-shape-logs]') || {}).textContent || '')),
           JSON.stringify({ calls: window.__fcTest.callCount('shapeLogs'), text: String(($('[data-shape-logs]') || {}).textContent || '').slice(0, 120) }))
+        const shapeLogRow0 = $('[data-shape-log]')
+        const shapeLogsCalls0 = window.__fcTest.callCount('shapeLogs')
+        await sleep(2800)
+        check('★★ 筹划轮询期间关联日志不清空、不重建（同一 DOM 节点，不再闪）',
+          !!shapeLogRow0 && $('[data-shape-log]') === shapeLogRow0
+            && window.__fcTest.callCount('shapeLogs') > shapeLogsCalls0
+            && $$('[data-shape-log]').length >= 1,
+          JSON.stringify({ calls: window.__fcTest.callCount('shapeLogs'), same: $('[data-shape-log]') === shapeLogRow0 }))
         const realConfirm = window.confirm
         window.confirm = () => true
         const acceptBtn = $('[data-shape-accept]')

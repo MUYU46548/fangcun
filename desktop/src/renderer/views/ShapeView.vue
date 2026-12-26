@@ -419,6 +419,10 @@ const detailError = ref('')
 const notice = ref('')
 let timer: ReturnType<typeof setInterval> | null = null
 let pollBusy = false
+let listKey = ''
+let detailLoadedId = ''
+let detailKey = ''
+let linkedLogsKey = ''
 const linkPickOpen = ref(false)
 const linkRec = ref<ShapeRecord | null>(null)
 const linkPickId = ref('')
@@ -546,32 +550,67 @@ const linkPickVisible = computed(() => linkProjects.value.some((p: any) => p.id 
 
 async function loadDetail(id = selectedId.value): Promise<void> {
   detailError.value = ''
-  linkedLogs.value = []
-  if (!id) { detail.value = null; return }
+  if (!id) {
+    detail.value = null
+    linkedLogs.value = []
+    detailLoadedId = ''
+    detailKey = ''
+    linkedLogsKey = ''
+    return
+  }
+  // 切到别的筹划时才清空旧关联日志；同一筹划的轮询绝不清空，否则列表每 2.5 秒闪一次。
+  if (id !== detailLoadedId) {
+    linkedLogs.value = []
+    linkedLogsKey = ''
+  }
   const a = api()
   if (typeof a?.shapeRead !== 'function') {
     detailError.value = '这个版本的方寸还没有筹划通道 —— 请更新后再试'
     detail.value = null
+    detailLoadedId = ''
+    detailKey = ''
     return
   }
   try {
     const r: any = await a.shapeRead(id)
+    if (selectedId.value !== id) return
     if (r && r.ok === false) {
       detailError.value = String(r.error || '读不到这条筹划')
       return
     }
-    if (!r || !r.exists || !r.record) { detail.value = null; return }
-    detail.value = r.record as ShapeRecord
+    if (!r || !r.exists || !r.record) {
+      detail.value = null
+      detailLoadedId = ''
+      detailKey = ''
+      linkedLogs.value = []
+      linkedLogsKey = ''
+      return
+    }
+    // 数据没变就不换引用：避免整页详情 / 表格每轮无意义重绘。
+    const nextDetailKey = JSON.stringify(r.record)
+    if (nextDetailKey !== detailKey) {
+      detail.value = r.record as ShapeRecord
+      detailKey = nextDetailKey
+    }
+    detailLoadedId = id
     const st = String((r.record as any).status || '')
     if (st && st !== 'draft' && typeof a.shapeLogs === 'function') {
       try {
         const lr: any = await a.shapeLogs(id)
-        linkedLogs.value = lr && lr.ok !== false && Array.isArray(lr.logs) ? lr.logs : []
-      } catch { linkedLogs.value = [] }
+        if (selectedId.value !== id) return
+        const logs = lr && lr.ok !== false && Array.isArray(lr.logs) ? lr.logs : []
+        const nextLogsKey = JSON.stringify(logs)
+        if (nextLogsKey !== linkedLogsKey) {
+          linkedLogs.value = logs
+          linkedLogsKey = nextLogsKey
+        }
+      } catch { /* 读日志失败保留上一轮列表，不把列表闪成空 */ }
     } else {
       linkedLogs.value = []
+      linkedLogsKey = ''
     }
   } catch (e: any) {
+    if (selectedId.value !== id) return
     detailError.value = '读不到这条筹划：' + String((e && e.message) || e)
   }
 }
@@ -590,7 +629,12 @@ async function refresh(initial = false): Promise<void> {
       loading.value = false
       return
     }
-    list.value = Array.isArray(r?.records) ? (r.records as ShapeSummary[]) : []
+    const nextList = Array.isArray(r?.records) ? (r.records as ShapeSummary[]) : []
+    const nextListKey = JSON.stringify(nextList)
+    if (nextListKey !== listKey) {
+      list.value = nextList
+      listKey = nextListKey
+    }
     listError.value = ''
     const visible = filteredList.value
     if (!selectedId.value || !list.value.some((x) => x.id === selectedId.value)) {
