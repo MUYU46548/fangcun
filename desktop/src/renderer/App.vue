@@ -361,19 +361,33 @@
         <PopoverRoot v-if="todoTotal > 0" v-model:open="todoOpen">
           <PopoverTrigger as-child>
             <Button variant="ghost" size="tool" class="todo-chip" data-todo-chip
-              :title="'还有 ' + todoTotal + ' 件等你处理：' + todoRows.map((r) => r.label + ' ' + r.n).join(' / ')">
+              :title="'还有 ' + todoTotal + ' 件等你处理' + (todoSignTotal ? '（其中 ' + todoSignTotal + ' 件等你签字）' : '') + '：' + todoRows.map((r) => r.label + ' ' + r.n).join(' / ')">
               待我处理 <span class="todo-total">{{ todoTotal }}</span>
             </Button>
           </PopoverTrigger>
           <PopoverPortal>
             <PopoverContent class="todo-pop" align="end" :side-offset="6" :collision-padding="8">
               <div class="todo-head">这些都在等你动手</div>
-              <button v-for="row in todoRows" :key="row.id" class="todo-row" :data-todo-row="row.id"
-                @click="goTodo(row.id)">
-                <span class="todo-n">{{ row.n }}</span>
-                <span class="todo-t">{{ row.label }}</span>
-                <span class="todo-go">处理 →</span>
-              </button>
+              <!-- 2026-12-26（卡 f92cc012）：签字单独一组 —— 用户 11-16 原话“我根本不知道签字环节在哪里”。
+                   四种签字真身各一处，这里只列数 + 一跳，不替他决定先签哪个。 -->
+              <template v-if="todoSignRows.length">
+                <div class="todo-sec" data-todo-sec="sign">⚠ 等你签字（点进去直接签）</div>
+                <button v-for="row in todoSignRows" :key="row.id" class="todo-row todo-row-sign"
+                  :data-todo-row="row.id" @click="goTodo(row.id)">
+                  <span class="todo-n">{{ row.n }}</span>
+                  <span class="todo-t">{{ row.label }}</span>
+                  <span class="todo-go">去签字 →</span>
+                </button>
+              </template>
+              <template v-if="todoHandleRows.length">
+                <div v-if="todoSignRows.length" class="todo-sec" data-todo-sec="handle">还有这些等你处理</div>
+                <button v-for="row in todoHandleRows" :key="row.id" class="todo-row" :data-todo-row="row.id"
+                  @click="goTodo(row.id)">
+                  <span class="todo-n">{{ row.n }}</span>
+                  <span class="todo-t">{{ row.label }}</span>
+                  <span class="todo-go">处理 →</span>
+                </button>
+              </template>
             </PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
@@ -3603,6 +3617,7 @@ async function refreshAllData(): Promise<void> {
       })
     }
     await step('通知中心', () => ncLoad())
+    await step('阶段卡待裁决', () => refreshSignStages())
     // 各页自己拉的数据（记忆/规划/成本/技能/插件/服务/日历/回收站…）：重挂当前页才会重读。
     viewEpoch.value++
     const ms = Date.now() - t0
@@ -7723,6 +7738,43 @@ async function refreshDecPending(): Promise<void> {
     decPending.value = list.filter((d: any) => String(d?.状态 || d?.status || '') === '待审批').length
   } catch { decPending.value = 0 }
 }
+// ── 等你签字（2026-12-26 · 卡 f92cc012：“我根本不知道签字环节在哪里”）──────────
+// 四处签字入口散在各页（待验收卡 / 待审批卡 / 结构地图提案 / 作战计划阶段卡），
+// 顶栏“待我处理”原来一种都不列 —— 用户得自己翻看板、翻项目页内层视图。
+// 这里统一成“等你签字”分组：数直接从真身算（待验收/待审批/结构地图读 tasks 同看板；
+// 阶段卡读 plansGet 同作战计划页），点一行按各自真身的口径筛选或直达，不另算一套。
+const signPendingStages = ref(0)
+const signFirstPlanProject = ref('')
+/** 阶段卡“待裁决”口径与 PlanView 的待裁决清单一致 */
+function stageIsPending(status: unknown): boolean {
+  const s = String(status || '')
+  return s === '待裁决' || s === '待裁决（未冻结）' || s === '未冻结'
+}
+async function refreshSignStages(): Promise<void> {
+  try {
+    const r: any = await (window as any).tegula.plansGet?.()
+    const docs: any[] = Array.isArray(r?.docs) ? r.docs : []
+    let n = 0
+    let first = ''
+    for (const d of docs) {
+      for (const s of (Array.isArray(d?.stages) ? d.stages : [])) {
+        if (!stageIsPending(s?.status)) continue
+        n += 1
+        // 计划文件名就是项目 id（task-data/plans/<项目id>.md）；文档自带 project 时优先用它
+        if (!first) first = String(d?.project || d?.file || '').replace(/\.md$/i, '')
+      }
+    }
+    signPendingStages.value = n
+    signFirstPlanProject.value = first
+  } catch { signPendingStages.value = 0; signFirstPlanProject.value = '' }
+}
+/** 结构地图提卡片 = 状态待审批 + 标签含“结构地图”（与结构地图面板的 pendingMapProposals 同口径） */
+function isSmapProposalCard(t: any): boolean {
+  return String(t?.status || '') === '待审批' && Array.isArray(t?.tags) && t.tags.indexOf('结构地图') >= 0
+}
+const signReviewTasks = computed(() => tasks.value.filter((t: any) => String(t?.status || '') === '待验收'))
+const signApproveTasks = computed(() => tasks.value.filter((t: any) => String(t?.status || '') === '待审批' && !isSmapProposalCard(t)))
+const signSmapTasks = computed(() => tasks.value.filter((t: any) => isSmapProposalCard(t)))
 // ── 待我处理（2026-12-03 · 暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」
 //    「决策待批…永远不会通知我去看，我根本不知道里面已经攒了三条」）──────────────
 // 四类“还等你动手”的东西，各自的数据源都现成；这里只做**汇总 + 一跳**，不另算口径：
@@ -7784,6 +7836,10 @@ const ncUnreadOther = computed(() => {
 })
 /** 只列还有数的；为 0 的那类不出现（不拿“0 条”占位，那会被读成“这里有东西”） */
 const todoRows = computed(() => ([
+  { id: 'signReview', label: '待验收卡 · 等你签字', n: signReviewTasks.value.length, sign: true },
+  { id: 'signApprove', label: '待审批卡 · 等你签字', n: signApproveTasks.value.length, sign: true },
+  { id: 'signSmap', label: '结构地图提案 · 等你签字', n: signSmapTasks.value.length, sign: true },
+  { id: 'signStage', label: '阶段卡待裁决 · 等你签字', n: Number(signPendingStages.value || 0), sign: true },
   { id: 'memory', label: '记忆待审批', n: Number(memPending.value || 0) },
   { id: 'projectMemory', label: '项目记忆待通过', n: Number(pmDraft.value || 0) },
   { id: 'decisions', label: '决策待审批', n: Number(decPending.value || 0) },
@@ -7793,10 +7849,27 @@ const todoRows = computed(() => ([
   // 2026-12-13：只算**不在这四类里**的未读，别把记忆/决策/问卷/备忘再算一遍。
   { id: 'notify', label: '其他未读通知', n: Number(ncUnreadOther.value || 0) },
 ]).filter((r) => r.n > 0))
+/** 签字行与处理行分开渲染：签字单独一组（排最前），但总数仍由 todoRows 求和，口径不分叉 */
+const todoSignRows = computed(() => todoRows.value.filter((r: any) => r.sign))
+const todoHandleRows = computed(() => todoRows.value.filter((r: any) => !r.sign))
+const todoSignTotal = computed(() => todoSignRows.value.reduce((s: number, r: any) => s + r.n, 0))
 /** 总数由行求和：不再另算一套口径，免得行和角标对不上。 */
 const todoTotal = computed(() => todoRows.value.reduce((s, r) => s + r.n, 0))
 function goTodo(id: string): void {
   todoOpen.value = false
+  // ── 等你签字（2026-12-26）：点一行 = 按那处真身的口径直达，能签的地方就在那里 ──
+  if (id === 'signReview') { curStatus.value = '待验收'; navigateTo('active'); return }
+  if (id === 'signApprove') { curStatus.value = '待审批'; navigateTo('active'); return }
+  if (id === 'signSmap') {
+    const list = signSmapTasks.value
+    if (list.length === 1) { openCard(list[0]); return }
+    void openStructMap(); return
+  }
+  if (id === 'signStage') {
+    if (signFirstPlanProject.value) openPlans({ id: signFirstPlanProject.value })
+    else switchView('projects')
+    return
+  }
   if (id === 'memory') { memFocusNonce.value++; switchView('memory'); return }
   if (id === 'projectMemory') { goProjectMemoryDraft(); return }
   if (id === 'decisions') { switchView('decisions'); return }
@@ -10241,6 +10314,10 @@ onMounted(() => {
   // 项目记忆草稿（2026-12-13）：16 页小文件，60s 一拍足够；生成器改状态后无需用户手动刷。
   void refreshProjectMemPending()
   setInterval(() => { void refreshProjectMemPending() }, 60000)
+  // 等你签字 · 阶段卡（2026-12-26）：作战计划文件可能被 agent 改，30 秒一拍；
+  // 待验收 / 待审批 / 结构地图直接读 tasks（loadAll 重读即可，不另拉）。
+  void refreshSignStages()
+  setInterval(() => { void refreshSignStages() }, 30000)
   // 测试专用（假 preload 才有 __fcTest）：清空撤销栈。多级栈之后，
   // “撤一步 → 条子消失”不再天然成立，e2e 需要一个"从零开始"的按钮。
   const fcTest = (window as any).__fcTest

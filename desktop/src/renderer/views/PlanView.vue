@@ -57,6 +57,11 @@
           <div v-if="nowFull.stage.missing.length" class="plan-card-miss">
             这段还缺 {{ missLabel(nowFull.stage.missing) }} —— 先补齐才能通过
           </div>
+          <!-- 2026-12-26（卡 f92cc012）：签字卡面提示 —— “这是要你决定的事 + 签完写哪”。
+               用户 11-16 原话“我根本不知道签字环节在哪里”；阶段卡冻结在项目页内层视图里，没有任何指路。 -->
+          <p v-if="nowFull.isPending" class="plan-decide-hint" data-plan-decide-hint>
+            <b>这是要你决定的事</b>：点“✓ 通过（冻结）”= 同意这一段，写进 {{ nowFull.doc.file }} 这一格的“状态: 已冻结”，AI 才能照着开工；“↩ 打回”必须写一句哪里不对。
+          </p>
           <div class="plan-hero-acts plan-acts">
             <Button v-if="nowFull.isPending" variant="success" size="tool" class="plan-act-pass"
               :disabled="busy || nowFull.stage.missing.length > 0"
@@ -361,7 +366,7 @@
     <div v-if="pendingStages.length && !(nowFull && nowFull.isPending && pendingStages.length === 1)" class="plan-pending" data-plan-pending>
       <div class="plan-pending-head">
         <b>{{ pendingStages.length }} 张阶段卡等你裁决</b>
-        <span class="plan-pending-hint">没冻结的格子推不动 —— 点“通过（冻结）”或“打回”；“改一句”会退回重写</span>
+        <span class="plan-pending-hint">没冻结的格子推不动 —— 点“通过（冻结）”或“打回”；签完写进这张计划卡的该格“状态”；“改一句”会退回重写</span>
       </div>
       <div class="plan-pending-list">
         <button v-for="p in pendingStages" :key="p.key" class="plan-pending-item" @click="scrollToStage(p.key)">
@@ -489,6 +494,9 @@
           </div>
         </div>
 
+        <p v-if="canFreeze(s)" class="plan-decide-hint" data-plan-decide-hint>
+          <b>这是要你决定的事</b>：通过 = 冻结这一格（写进 {{ doc.file }} 的“状态”与“裁决”）；打回 = 写理由退回重写。
+        </p>
         <div class="plan-acts">
           <!-- P23（2026-12-06 · 问卷 S2=A）：已冻结的格子一键交给 DSH 开工。
                任务书只带这一格（范围 / 技术方案 / 参照点 / 判据），不重抄整份计划；

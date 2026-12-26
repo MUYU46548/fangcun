@@ -367,8 +367,8 @@
         check('★★ 入口数字 = 各行数字之和（口径不许各算一套）',
           nums.reduce((a, b) => a + b, 0) === totalTxt,
           JSON.stringify({ totalTxt, nums }))
-        check('★ 每行都写清是哪类 + 给「处理 →」',
-          rows.length > 0 && rows.every((r) => /处理/.test(r.textContent || '')))
+        check('★ 每行都写清是哪类 + 给“处理 →”/“去签字 →”',
+          rows.length > 0 && rows.every((r) => /处理|签字/.test(r.textContent || '')))
         check('★★ 「规划备忘」那一行在（它就是"看板里没有"的那张）',
           rows.some((r) => r.getAttribute('data-todo-row') === 'memo'),
           rows.map((r) => r.getAttribute('data-todo-row')).join(','))
@@ -390,6 +390,104 @@
         clickText('看板')
         await sleep(400)
       }
+    }
+
+    // ── 2026-12-26（卡 f92cc012）：等你签字聚合入口 + 三处卡面提示 ─────────────
+    // 用户 11-16 原话：“我根本不知道签字环节在哪里”。判据：
+    //   ① 顶栏“待我处理”里“等你签字”一组，四类各有数，且与看板/作战计划真身一致；
+    //   ② 点一行按各自真身口径直达（待验收 → 看板筛好并带通过/驳回；阶段卡 → 作战计划页）；
+    //   ③ 三处签字卡面各有一句“这是要你决定的事 + 签完写哪”。
+    {
+      const savedAll = window.__fcTest.tasks()
+      window.__fcTest.setTasks(savedAll.concat([
+        { id: 'sign-app-1', title: '等你签字的待审批样卡', status: '待审批', priority: '中', project: 'demo', tags: [], body: '',
+          fm: { id: 'sign-app-1', title: '等你签字的待审批样卡', status: '待审批', project: 'demo' },
+          path: 'C:/mock/task-data/sign-app-1.md' },
+        { id: 'sign-smap-1', title: '结构地图更新 · 演示项目', status: '待审批', priority: '中', project: 'demo', tags: ['结构地图'],
+          body: '## 新版结构地图\n\n> 最后核实：2026-12-26\n\n- 模块清单：看板\n\n## 批准后怎么落地\n\n移到完成 = 签字。',
+          fm: { id: 'sign-smap-1', title: '结构地图更新 · 演示项目', status: '待审批', project: 'demo', tags: ['结构地图'] },
+          path: 'C:/mock/task-data/sign-smap-1.md' },
+      ]))
+      clickText('待办'); await sleep(300); clickText('看板'); await sleep(700)
+
+      const hintAccept = $('#board .card[data-id="task-demo-013"] [data-sign-hint="accept"]')
+      const hintApprove = $('#board .card[data-id="sign-app-1"] [data-sign-hint="approve"]')
+      check('★★ 待验收卡面有一句“这是要你决定的事 + 写回哪”',
+        !!hintAccept && /这是要你决定的事/.test(hintAccept.textContent || '') && /完成/.test(hintAccept.textContent || ''),
+        hintAccept ? (hintAccept.textContent || '').slice(0, 80) : '没有')
+      check('★★ 待审批卡面有一句“这是要你决定的事 + 写回哪”',
+        !!hintApprove && /这是要你决定的事/.test(hintApprove.textContent || '') && /待办/.test(hintApprove.textContent || ''),
+        hintApprove ? (hintApprove.textContent || '').slice(0, 80) : '没有')
+
+      const chipSign = $('[data-todo-chip]')
+      if (chipSign) { chipSign.click(); await sleep(500) }
+      const signSec = $('.todo-pop [data-todo-sec="sign"]')
+      check('★★ 顶栏“待我处理”里有“等你签字”一组', !!signSec && /等你签字/.test(signSec.textContent || ''),
+        signSec ? signSec.textContent : '没有')
+      const signCounts = {}
+      $$('.todo-pop .todo-row').forEach((r) => { signCounts[r.getAttribute('data-todo-row')] = Number((r.querySelector('.todo-n') || {}).textContent || 0) })
+      check('★★ 等你签字四行都在且数对（待验收 2 / 待审批 1 / 结构地图 1 / 阶段卡 1）',
+        signCounts.signReview === 2 && signCounts.signApprove === 1 && signCounts.signSmap === 1 && signCounts.signStage === 1,
+        JSON.stringify(signCounts))
+      const nAcceptCol = $$('#board .col[data-status="待验收"] .card[data-id]').length
+      const nApproveCol = $$('#board .col[data-status="待审批"] .card[data-id]').length
+      check('★★ 等你签字的数与看板真身一致（待验收列 2 / 待审批列 2 张 = 待审批 1 + 结构地图 1）',
+        signCounts.signReview === nAcceptCol && signCounts.signApprove + signCounts.signSmap === nApproveCol,
+        JSON.stringify({ signCounts, nAcceptCol, nApproveCol }))
+      const rowAccept = $$('.todo-pop .todo-row').find((r) => r.getAttribute('data-todo-row') === 'signReview')
+      if (rowAccept) rowAccept.click()
+      await sleep(700)
+      const shownAcc = $$('#board .col .card[data-id]')
+      check('★★ 点“待验收卡 · 等你签字”→ 看板只剩待验收卡，卡上就能通过/驳回',
+        shownAcc.length === 2 && shownAcc.every((c) => !!c.querySelector('.card-verdict')),
+        'n=' + shownAcc.length)
+      const clrSign = $('.fbar-clear')
+      if (clrSign) clrSign.click()
+      await sleep(400)
+
+      const chipSign2 = $('[data-todo-chip]')
+      if (chipSign2) { chipSign2.click(); await sleep(400) }
+      const rowStage = $$('.todo-pop .todo-row').find((r) => r.getAttribute('data-todo-row') === 'signStage')
+      if (rowStage) rowStage.click()
+      await sleep(1200)
+      const planHint = $('[data-plan-decide-hint]')
+      check('★★ 点“阶段卡待裁决 · 等你签字”→ 作战计划页，待裁决卡面有“这是要你决定的事 + 写进哪一格”',
+        !!$('.plan-view') && !!planHint && /这是要你决定的事/.test(planHint.textContent || '') && /状态/.test(planHint.textContent || ''),
+        planHint ? (planHint.textContent || '').slice(0, 90) : '没有提示')
+      // 还原项目页摆法：项目页默认必须是项目墙，后面的断言靠它
+      const tilesTabSign = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('项目墙') >= 0)
+      if (tilesTabSign) tilesTabSign.click()
+      await sleep(300)
+
+      // ③ 卡详情里的签字提示（三种场景）
+      clickText('待办'); await sleep(300); clickText('看板'); await sleep(700)
+      const accCard = $('.card[data-id="task-demo-013"]')
+      if (accCard) accCard.click()
+      await waitFor(() => !!$('#roverlay'), 3000, '待验收卡详情')
+      const prevAcc = $('#rmodal [data-preview-decide]')
+      check('★★ 待验收卡详情里有一句“这是要你决定的事 + 签完写哪”',
+        !!prevAcc && /这是要你决定的事/.test(prevAcc.textContent || '') && /完成/.test(prevAcc.textContent || ''),
+        prevAcc ? (prevAcc.textContent || '').slice(0, 80) : '没有')
+      maskClick('#roverlay'); await sleep(300)
+      const appCard = $('.card[data-id="sign-app-1"]')
+      if (appCard) appCard.click()
+      await waitFor(() => !!$('#roverlay'), 3000, '待审批卡详情')
+      const prevApp = $('#rmodal [data-preview-decide]')
+      check('★★ 待审批卡详情里有一句“这是要你决定的事 + 签完写哪”',
+        !!prevApp && /这是要你决定的事/.test(prevApp.textContent || '') && /待办/.test(prevApp.textContent || ''),
+        prevApp ? (prevApp.textContent || '').slice(0, 80) : '没有')
+      maskClick('#roverlay'); await sleep(300)
+      const smapCard = $('.card[data-id="sign-smap-1"]')
+      if (smapCard) smapCard.click()
+      await waitFor(() => !!$('#roverlay'), 3000, '结构地图卡详情')
+      const prevSmap = $('#rmodal [data-preview-decide]')
+      check('★★ 结构地图提案详情里有一句“这是要你决定的事 + 写进方针卡”',
+        !!prevSmap && /这是要你决定的事/.test(prevSmap.textContent || '') && /方针卡/.test(prevSmap.textContent || ''),
+        prevSmap ? (prevSmap.textContent || '').slice(0, 80) : '没有')
+      maskClick('#roverlay'); await sleep(300)
+
+      window.__fcTest.setTasks(savedAll)
+      clickText('待办'); await sleep(300); clickText('看板'); await sleep(500)
     }
 
     // ── 2026-12-13（用户：“这两玩意的重叠问题一直没解决，别掩盖问题”）──────────

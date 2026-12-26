@@ -414,6 +414,13 @@ function main() {
       // 2026-12-03（暮雨：「待审批 1 张备忘是什么？根本不知道在哪里」「决策待批…永远不会通知我去看」）：
       // 顶栏「待我处理」入口展开态 —— 四类待办一张脸，点一行直达。
       ['看板', '列视图', 'todo-entry', 'todoentry'],
+      // 2026-12-26（卡 f92cc012）：签字聚合入口 —— 浮层里的“等你签字”分组（待验收 / 待审批 / 结构地图 / 阶段卡）
+      // 与三处签字卡面上的“这是要你决定的事 + 签完写哪”。同数据同视口，前后对照用。
+      ['看板', '列视图', 'sign-hints', 'signhints'],
+      ['规划', '项目规划', 'plan-stage', 'planstage'],
+      ['看板', '列视图', 'card-sign-accept', 'cardsignaccept'],
+      ['看板', '列视图', 'card-sign-approve', 'cardsignapprove'],
+      ['看板', '列视图', 'card-sign-smap', 'cardsignsmap'],
       // 2026-11-18：顶部工具栏工作区（三套预设 + 拖拽画布）。暮雨这次的原话是
       // “依然很臃肿……做个可视化拖拽排序……单独弄个小画布” —— 新界面必须留图，
       // 否则就是"改了界面但没人看过"（施工纪律 R1，也是他反复说"你经常不知道界面长什么样就乱改"）。
@@ -741,6 +748,24 @@ const SHOT_PRIOR = {
   }
   ${THEME_SHOT ? `document.documentElement.dataset.theme = ${JSON.stringify(THEME_SHOT)}; await sleep(250)` : ''}
   clickText(${JSON.stringify(page === '设置' ? '⚙' : page)}); await sleep(${page === '设置' ? 1000 : 600})
+  ${(extra === 'signhints' || extra === 'todoentry' || extra === 'cardsignapprove' || extra === 'cardsignsmap') ? `
+  // 2026-12-26（卡 f92cc012）：签字样卡 —— 待审批 1 张 + 结构地图提案 1 张；
+  // 默认夹具里已有待验收 2 张、阶段卡 P1“待裁决”1 张 → 四类签字都有数。
+  {
+    const orig = window.__fcTest.tasks()
+    const mk = (id, title, st, tags, body) => ({
+      id, title, status: st, priority: '中', project: 'demo', tags: tags || [], body: body || '',
+      fm: { id, title, status: st, priority: '中', project: 'demo', tags: tags || [] },
+      path: 'C:/mock/task-data/' + id + '.md',
+    })
+    window.__fcTest.setTasks(orig.concat([
+      mk('sign-shot-approve', '等你签字的待审批样卡', '待审批'),
+      mk('sign-shot-smap', '结构地图更新 · 演示项目', '待审批', ['结构地图'],
+        '# 结构地图更新提议\\n\\n## 新版结构地图\\n\\n> 最后核实：2026-12-26\\n\\n- 模块清单：看板 / 日志 / 问卷\\n- 主数据流：读卡 → 裁决 → 写回\\n\\n## 批准后怎么落地\\n\\n把这张卡移到“完成”= 你签字。'),
+    ]))
+    clickText('待办'); await sleep(300); clickText(${JSON.stringify(page)}); await sleep(500)
+  }
+  ` : ''}
   ${page === '待办' ? `
   // 假后端的待办是空的 —— 先造几条，"方块卡片"才有东西可看（含一条超长标题）
   const seeds = ${JSON.stringify(SEED_TODOS)}
@@ -1460,6 +1485,27 @@ const SHOT_PRIOR = {
   const tchip = document.querySelector('[data-todo-chip]')
   if (tchip) { tchip.click(); await sleep(600) }
 ` : ''}
+  ${extra === 'cardsignaccept' ? `
+  // 2026-12-26（卡 f92cc012）：打开一张待验收卡的详情 —— 看“这是要你决定的事 + 签完写哪”
+  await sleep(300)
+  const accCard = all('#board .col .card').find((c) => (c.textContent || '').indexOf('日历密度样例三') >= 0)
+  if (accCard) { accCard.click(); await sleep(900) }
+  ` : ''}
+  ${extra === 'cardsignapprove' ? `
+  const apCard = all('#board .col .card').find((c) => (c.textContent || '').indexOf('等你签字的待审批样卡') >= 0)
+  if (apCard) { apCard.click(); await sleep(900) }
+  ` : ''}
+  ${extra === 'cardsignsmap' ? `
+  const smCard = all('#board .col .card').find((c) => (c.textContent || '').indexOf('结构地图更新 · 演示项目') >= 0)
+  if (smCard) { smCard.click(); await sleep(900) }
+  ` : ''}
+  ${extra === 'planstage' ? `
+  // 2026-12-26（卡 f92cc012）：规划页 →“旧规划归档 → 打开旧规划归档”→ 作战计划页（待裁决阶段卡）
+  await sleep(400)
+  const archOpen = document.querySelector('[data-planning-archive-open]')
+  if (archOpen) { archOpen.click(); await sleep(1200) }
+  await sleep(400)
+  ` : ''}
   ${extra === 'costov' || extra === 'costled' || extra === 'costdiff' ? `
   // 2026-12-03：成本页三个子页签各拍一张。先开 usageRecent 让"逐日明细"真有几天数据。
   if (window.__fcTest && window.__fcTest.setUsageRecent) window.__fcTest.setUsageRecent(true)

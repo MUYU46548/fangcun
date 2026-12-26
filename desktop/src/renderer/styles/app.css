@@ -948,6 +948,14 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .card-verdict .ok:hover { background: var(--success-soft); border-color: var(--success); }
 .card-verdict .danger { color: var(--danger-text); border-color: var(--danger-line); }
 .card-verdict .danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+/* 签字卡面提示（2026-12-26 · 卡 f92cc012）：待验收 / 待审批卡面上一句“这是要你决定的事 + 写回哪”。
+   只用警示软底色一层，不抢标题；与待验收欠条同色系（都是“等你签”）。 */
+.card-signhint {
+  margin-top: 4px; padding: 3px 7px; border-radius: 6px;
+  background: var(--warning-soft); border: 1px solid var(--warning-line);
+  font-size: 12px; line-height: 1.5; color: var(--ink);
+}
+.card-signhint b { color: var(--warning-text); }
 /* 驳回理由常驻（2026-10-30 暮雨第 2 条）：一行灰底，不抢标题，但一定看得见。
    退回返工后仍显示“上次驳回”，否则“驳回”在卡面上等于没发生。 */
 .card-reject {
@@ -1116,6 +1124,13 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
    长卡在里面每行只有二十几个字，读起来一直在换行。
    760：比日志只读预览（720）再宽一点，`max-width` 兜住窄窗不溢出。 */
 #rmodal { width: 760px; max-width: calc(100vw - 48px); }
+/* 卡详情·签字提示（2026-12-26 · 卡 f92cc012）：标题下一句“这是要你决定的事 + 签完写哪” */
+.preview-decide {
+  margin: 0 0 10px; padding: 7px 10px; border-radius: 8px;
+  background: var(--warning-soft); border: 1px solid var(--warning-line);
+  font-size: 13px; line-height: 1.6; color: var(--ink);
+}
+.preview-decide b { color: var(--warning-text); }
 #modal h3, #rmodal h3, #smodal h3 { margin: 0 0 12px; font-size: 16px; color: var(--ink); }
 
 
@@ -3040,6 +3055,13 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .plan-pending { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--accent-soft); border-radius: 12px; background: var(--tint); }
 .plan-pending-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 14px; color: var(--ink); }
 .plan-pending-hint { font-size: 14px; color: var(--muted); }
+/* 阶段卡签字提示（2026-12-26 · 卡 f92cc012）：一句“这是要你决定的事 + 签完写进哪一格” */
+.plan-decide-hint {
+  margin: 8px 0 0; padding: 6px 9px; border-radius: 8px;
+  background: var(--warning-soft); border: 1px solid var(--warning-line);
+  font-size: 13px; line-height: 1.6; color: var(--ink);
+}
+.plan-decide-hint b { color: var(--warning-text); }
 .plan-pending-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .plan-pending-item { height: 26px; padding: 0 10px; font-size: 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
 .plan-pending-id { font-weight: 700; margin-right: 6px; color: var(--accent); }
@@ -5794,6 +5816,14 @@ button[data-cost]::after {
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 12px; font-weight: 700; color: var(--ink);
 }
+/* 等你签字分组（2026-12-26 · 卡 f92cc012）：签字行单独一组排最前，数字用警示色（“要你决定”）。 */
+.todo-pop .todo-sec {
+  margin-top: 4px; padding: 6px 8px 2px; border-top: 1px solid var(--border);
+  font-size: 12px; color: var(--muted);
+}
+.todo-pop .todo-head + .todo-sec { margin-top: 0; padding-top: 2px; border-top: 0; }
+.todo-pop .todo-row-sign .todo-n { background: var(--warning); border-color: transparent; color: var(--on-solid); }
+.todo-pop .todo-row-sign:hover { background: var(--warning-soft); }
 /* ── 架构草稿收件箱（2026-12-06）─────────────────────────────────────────
    顶栏「草稿 N」+ 浮层清单。用户原话：「天天提示我有 DSH 草稿还没收，根本没做收件箱入口」。 */
 .arch-inbox-chip { display: inline-flex; align-items: center; gap: 6px; }

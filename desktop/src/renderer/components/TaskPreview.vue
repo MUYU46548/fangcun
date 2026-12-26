@@ -18,6 +18,10 @@
         {{ previewTask.title || previewTask.id }}
         <span class="st" :class="'st-' + statusClass(previewTask.status)">{{ previewTask.status }}</span>
       </h3>
+      <!-- 2026-12-26（卡 f92cc012）：一开口就说清“这是要你决定的事 + 签完写哪” -->
+      <div v-if="decisionHint" class="preview-decide" data-preview-decide>
+        <b>这是要你决定的事</b>{{ decisionHint }}
+      </div>
       <div class="meta">
         <div><span class="k">ID</span><span class="v">{{ previewTask.id }}</span></div>
         <div><span class="k">项目</span><span class="v">{{ projectLabel(previewTask.project) || '—' }}</span></div>
@@ -382,6 +386,18 @@ watch(
 )
 /** 结构地图提议（2026-11-21）：body 里有「## 结构地图」且格式合格才露「签字并应用」 */
 const smapProposal = computed(() => extractSmapProposal(previewTask.value?.body || ''))
+/** 2026-12-26（卡 f92cc012）：三种签字场景各一句“签了会怎样、写到哪” */
+const decisionHint = computed(() => {
+  const t: any = previewTask.value
+  if (!t) return ''
+  const st = String(t.status || '')
+  if (st === '待审批' && smapProposal.value.ok) {
+    return '：点“🗺 签字并应用结构地图”——先把这张卡标“完成”（= 你的签字），再把新版地图写进这个项目的方针卡（policies/项目id.md）的“结构地图”一节；写前备份、写后读回。'
+  }
+  if (st === '待审批') return '：点“⚖ 审批裁决”——批准 = 卡转“待办”；驳回 = 写一句理由。裁决写回这张卡。'
+  if (st === '待验收') return '：点“✅ 验收裁决”——通过 = 你签字收口（卡转“完成”）；驳回 = 写理由，AI 直接读这张卡返工。裁决写回这张卡。'
+  return ''
+})
 const rejectEdit = toRef(ctl, 'rejectEdit')
 const rejectEditText = toRef(ctl, 'rejectEditText')
 const rejectSaving = toRef(ctl, 'rejectSaving')

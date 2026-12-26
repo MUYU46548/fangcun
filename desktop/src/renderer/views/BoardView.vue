@@ -295,6 +295,15 @@
               <span class="card-proj" :title="normProject(t.project) || '未归属任何项目'">{{ projShort(t.project) }}</span>
             </span>
           </div>
+          <!-- 2026-12-26（卡 f92cc012）：签字卡面提示 —— “这是要你决定的事 + 签完写哪”。
+               用户 11-16 原话：“我根本不知道签字环节在哪里”。待验收卡有两个出口却没有一句说明；
+               待审批列只靠列名识别 —— 这里各给一句，签完写回的都是这张卡文件。 -->
+          <div v-if="t.status === '待验收'" class="card-signhint" data-sign-hint="accept">
+            <b>这是要你决定的事</b>：通过 = 收口（卡转“完成”）；驳回 = 写理由返工。写回这张卡。
+          </div>
+          <div v-else-if="t.status === '待审批'" class="card-signhint" data-sign-hint="approve">
+            <b>这是要你决定的事</b>：{{ isSmapTask(t) ? '点开卡 →“签字并应用”，写进该项目方针卡' : '点开卡 → 批准转“待办” / 驳回写理由' }}。写回这张卡。
+          </div>
           <!-- 2026-10-30 暮雨第 2 条：驳回理由必须**一直看得见**。
                以前理由只埋在 result_log 一段长文本里，退回返工后卡面没有任何痕迹，
                “驳回”等于白做。现在独立字段 + 卡面一行，退回返工也不消失。 -->
@@ -342,6 +351,10 @@ import { formatDateTime } from '../../shared/time'
  */
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
+/** 结构地图提案卡（待审批 + 标签“结构地图”）—— 签字走“签字并应用”，写进方针卡 */
+function isSmapTask(t: any): boolean {
+  return String(t?.status || '') === '待审批' && Array.isArray(t?.tags) && t.tags.indexOf('结构地图') >= 0
+}
 
 // ── 状态 ──────────────────────────────────────────────────────────────
 const boardClass = toRef(ctl, 'boardClass')
