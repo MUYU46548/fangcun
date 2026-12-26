@@ -1886,11 +1886,11 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     await waitFor(`window.__fcTest.calls().some(c => c.name === 'clipboardWriteText' && JSON.stringify(c.args).includes('正文甲'))`, 5000, '全文复制'),
     String(await js(`window.__fcTest.callCount('clipboardWriteText')`)))
 
-  // 17c. 一键装到 Hermes（当前 DOM 是 agent 行的「⚡ 装到 Hermes」）
-  await js(`window.__skBtn('装到 Hermes')`)
-  check('★ 点“⚡ 装到 Hermes”真的调到了 skillsInstallTo（多目标通道，不是旧的 skillsInstall）',
-    await waitFor(`window.__fcTest.callCount('skillsInstallTo') >= 1`, 5000, 'skillsInstallTo')
-    && await js(`window.__fcTest.calls().some(c => c.name === 'skillsInstallTo' && c.args[0] === 'hermes')`),
+  // 17c. 一键装到本机已检测到的可直装 agent（2026-11-21 起不再单列“装到 Hermes”）
+  await js(`window.__skBtn('装到本机 agent')`)
+  check('★ 点“⚡ 装到本机 agent”真的逐个调到 skillsInstallTo（多目标通道，不是旧的 skillsInstall）',
+    await waitFor(`window.__fcTest.callCount('skillsInstallTo') >= 4`, 5000, 'skillsInstallTo')
+    && await js(`['dsh', 'hermes', 'qwenwork', 'raccoon'].every(id => window.__fcTest.calls().some(c => c.name === 'skillsInstallTo' && c.args[0] === id))`),
     String(await js(`JSON.stringify(window.__fcTest.calls().filter(c => c.name === 'skillsInstallTo'))`)))
 
   // 17d. 打开技能目录（2026-11-21 起只剩“技能目录”一个按钮：装到谁由检测到的 agent 决定，
@@ -1900,9 +1900,9 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   check('★ “技能目录”按钮传出 resources（Hermes 目录按钮已随按 agent 组织撤掉）',
     dirCalls && await js(`window.__fcTest.calls().some(c => c.name === 'skillsOpenDir' && JSON.stringify(c.args) === '["resources"]')`),
     String(await js(`window.__fcTest.calls().filter(c => c.name === 'skillsOpenDir').map(c => JSON.stringify(c.args)).join('|')`)))
-  check('“装到本机 agent”区在界面上',
+  check('“装到本机 agent”入口与客户端接入区在界面上',
     await js(`!!document.querySelector('main.skills-view .skills-agents') &&
-              [...document.querySelectorAll('main.skills-view .sk-sec-h h4')].some(h => (h.textContent || '').includes('装到本机 agent'))`))
+              [...document.querySelectorAll('main.skills-view .sk-head-acts button')].some(b => (b.textContent || '').includes('装到本机 agent'))`))
 
   // ── 17e. 技能直接导入（2026-09-26 卡 005，用户参照 WorkBuddy 的导入面板）──
   //     钉住四件事：入口点得通、拖拽能投放、**重名必须问一句才覆盖**、移除只删导入的
@@ -2275,9 +2275,10 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     String(await js(`document.querySelectorAll('.agent-row').length`)))
   check('★ WorkBuddy 出现在目标列表里（回执缺的就是这块）',
     await js(`[...document.querySelectorAll('.agent-row')].some(r => r.textContent.includes('WorkBuddy'))`))
-  check('★ 目标行区分“可直装”与“给文件手动导入”',
-    await js(`[...document.querySelectorAll('.agent-row')].some(r => r.textContent.includes('可直装')) &&
-              [...document.querySelectorAll('.agent-row')].some(r => r.textContent.includes('给文件手动导入'))`))
+  check('★ 目标行把技能与常驻通道分开显示',
+    await js(`(() => { const rows = [...document.querySelectorAll('.agent-row')]; return rows.length >= 3 &&
+      rows.some(r => ((r.querySelector('[data-client-skill]') || {}).textContent || '').includes('技能：')) &&
+      rows.some(r => ((r.querySelector('[data-client-channel]') || {}).textContent || '').includes('通道：')) })()`))
   check('★ 没检测到的 agent 只列一行、不占可装行（也不给按钮）',
     await js(`(() => {
       const off = document.querySelector('main.skills-view .sk-agents-off')
@@ -2293,7 +2294,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   check('  传的是 target id（workbuddy）',
     await js(`window.__fcTest.calls().some(c => c.name === 'agentsOpen' && c.args[0] === 'workbuddy')`))
   await js(`window.__fcTest.reset()`)
-  await js(`(() => { const r = [...document.querySelectorAll('.agent-row')].find(x => x.textContent.includes('WorkBuddy')); const b = r && [...r.querySelectorAll('button')].find(x => x.textContent.includes('显示')); if (b) b.click(); return !!b })()`)
+  await js(`(() => { const b = [...document.querySelectorAll('.skill-card .skill-actions button')].find(x => x.textContent.includes('显示 SKILL.md')); if (b) b.click(); return !!b })()`)
   check('★ 点“📂 显示一份 SKILL.md”走到 skillsReveal（把文件亮出来给你拖进去）',
     await waitFor(`window.__fcTest.callCount('skillsReveal') >= 1`, 5000, 'skillsReveal'),
     String(await js(`JSON.stringify(window.__fcTest.calls().filter(c => c.name === 'skillsReveal'))`)))
