@@ -7,6 +7,8 @@
  *   ② 有本项目观察流时：对不上 → blocking claim_vs_observed；对得上 → 不误伤；
  *   ③ 没有观察流时：不伪造“已核”，记录 observed:unavailable=unknown（仍由确定性证据闸把关）；
  *   ④ 观察流后到（同基准）→ 闸重算并放行；claim_vs_observed 不能靠回答消掉。
+ *   ⑤ 2026-12-26：旧会话观察记录不再被 300 条窗口挤掉（>300 条后仍能对上）；
+ *      结果记录引了 commit 证据口的卡不做观察对账（旧会话观察不到 ≠ 假证据）。
  * 运行：node scripts/test/e2e-interrogation-observed.cjs（先 npm run build）
  */
 const { spawnSync } = require('child_process')
@@ -88,6 +90,22 @@ const unavailableQs = CTRL.generateClosureQuestions({
 check('★★ 没有观察流（available=false）→ 不伪造对账问题（由确定性证据闸把关）',
   unavailableQs.filter((q) => q.kind === 'claim_vs_observed').length === 0, JSON.stringify(unavailableQs))
 
+// ⑤ 2026-12-26：commit 锚定 → 不做观察对账（旧会话观察不到 ≠ 证据不真实）
+const committedBody = body().replace('## 结果记录', '## 结果记录\n- commit: cf7cd05')
+const committedQs = CTRL.generateClosureQuestions({
+  body: committedBody, plan: CTRL.extractEvidencePlan(committedBody), checks: passChecks,
+  observed: { available: true, refs: [{ kind: 'cmd', id: 'node scripts/test/e2e-interrogation-observed.cjs' }] },
+})
+check('★★ commit 锚定的卡不因观察流缺文件/命令出 claim_vs_observed',
+  committedQs.filter((q) => q.kind === 'claim_vs_observed').length === 0, JSON.stringify(committedQs))
+
+// 结果记录里拿占位当例子讲测试，不是真的证据口
+const exampleBody = body().replace('- 改了什么：desktop/src/main/mcp/tools.ts',
+  '- 改了什么：desktop/src/main/mcp/tools.ts（反例 quote:原文“…” 与 file:README.md 不当作证据）')
+const exampleKeys = CTRL.extractEvidencePlan(exampleBody).evidenceKeys
+check('★★ 占位值不当作证据口（quote:原文 不被抽出来）',
+  !exampleKeys.includes('quote:原文') && exampleKeys.includes('file:desktop/src/main/mcp/tools.ts'), JSON.stringify(exampleKeys))
+
 const obsQ = {
   id: 'claim-observed-cmd-1', kind: 'claim_vs_observed',
   text: '声称跑了命令但没有观察记录', why: '对不上', expectedEvidence: ['cmd:'], blocking: true, source: 'claim_vs_observed',
@@ -119,6 +137,18 @@ function cardBody(cmd) {
   return ['## 方案', '- [ ] 做点事', '', '## 验收线', '- file: desktop/src/main/mcp/tools.ts 存在', '', '## 结果记录',
     '- 改了什么：desktop/src/main/mcp/tools.ts', '- 验证：' + cmd + ' → 9/0', '', IQ].join('\n')
 }
+const HEAD_SHA = (() => {
+  const r = spawnSync('git', ['-C', REPO, 'rev-parse', 'HEAD'], { encoding: 'utf-8' })
+  return String(r.stdout || '').trim()
+})()
+if (!/^[0-9a-f]{40}$/i.test(HEAD_SHA)) { console.error('取不到 HEAD sha'); process.exit(1) }
+// 2026-12-26：旧卡场景 —— 声称改了没被观察到的文件/命令，但结果记录引了 commit。
+const NEED_OLDREF = ['## 方案', '- [ ] 做点事', '', '## 验收线', '- file: desktop/src/main/mcp/tools.ts 存在', '', '## 结果记录',
+  '- 改了什么：desktop/src/main/mcp/tools.ts', '', IQ].join('\n')
+const NEED_COMMITTED = ['## 方案', '- [ ] 做点事', '', '## 验收线', '- file: desktop/src/main/mcp/tools.ts 存在', '', '## 结果记录',
+  '- 改了什么：desktop/src/shared/interrogationControl.ts',
+  '- 验证：node scripts/test/e2e-interrogation-history.cjs → 9/0',
+  '- commit: ' + HEAD_SHA, '', IQ].join('\n')
 function card(id) {
   return ['---', `id: ${id}`, `标题: 夹具 ${id}`, '项目: [fangcun-base]', '状态: 待办',
     '创建: 1000', '更新: 1000', '---', cardBody(CLAIM_CMD[id])].join('\n')
@@ -126,6 +156,10 @@ function card(id) {
 for (const id of ['obs-no-store', 'obs-missing', 'obs-answer', 'obs-late']) {
   fs.writeFileSync(path.join(TD, id + '.md'), card(id), 'utf-8')
 }
+fs.writeFileSync(path.join(TD, 'obs-oldref.md'),
+  ['---', 'id: obs-oldref', '标题: 夹具 obs-oldref', '项目: [fangcun-base]', '状态: 待办', '创建: 1000', '更新: 1000', '---', NEED_OLDREF].join('\n'), 'utf-8')
+fs.writeFileSync(path.join(TD, 'obs-committed.md'),
+  ['---', 'id: obs-committed', '标题: 夹具 obs-committed', '项目: [fangcun-base]', '状态: 待办', '创建: 1000', '更新: 1000', '---', NEED_COMMITTED].join('\n'), 'utf-8')
 
 const DRIVER = `
 const D = ${JSON.stringify(path.join(REPO, 'desktop'))}
@@ -196,6 +230,22 @@ check('★★ 补齐命令观察后重试 → accepted 放行', e1.isError === f
 
 // ⑥ 假观察（没观察工具调用）不能伪造“已核”：项目观察流里没有的 refs 不会被当成对账依据
 // （这里用 audit_store 自带的按项目过滤验证）
+
+// ⑦ 2026-12-26：旧会话观察不被 300 条窗口挤掉
+addObserve('s-keep', [{ kind: 'file', id: 'desktop/src/main/mcp/tools.ts' }])
+addObserve('s-many', Array.from({ length: 320 }, (_, i) => ({ kind: 'cmd', id: 'echo filler-old-observed-' + i })))
+const f0 = call('move_status', { id: 'obs-oldref', status: '待验收' })
+check('★★ 超过 300 条观察后，旧会话的文件观察仍能对上 → 放行',
+  f0.isError === false && f0.body.ok === true && statusOf('obs-oldref') === '待验收', JSON.stringify(f0.body))
+
+// ⑧ 2026-12-26：结果记录引了 commit 证据口 → 不做观察对账（提交证据另核）
+const g0 = call('move_status', { id: 'obs-committed', status: '待验收' })
+check('★★ commit 锚定的旧卡不再被 claim_vs_observed 拦死 → 放行',
+  g0.isError === false && g0.body.ok === true && statusOf('obs-committed') === '待验收', JSON.stringify(g0.body))
+const gRound = roundOf('obs-committed')
+check('★★ 记下 observed:commit-anchored=unknown（不是伪装成已核）',
+  !!gRound && (gRound.verifications || []).some((v) => v.key === 'observed:commit-anchored' && v.state === 'unknown'), JSON.stringify(gRound && gRound.verifications))
+
 console.log(JSON.stringify(out))
 `
 const driverPath = path.join(TMP, 'driver.js')

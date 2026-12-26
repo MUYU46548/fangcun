@@ -186,6 +186,11 @@ export interface InterrogationVerifyOptions {
   swift?: boolean
 }
 
+/** 结果记录引了 commit 证据口 → 改动锚在提交里，不拿观察流缺失当假证据（2026-12-26）。 */
+function isCommitAnchored(plan: InterrogationVerificationPlan): boolean {
+  return (plan.evidenceKeys || []).some((k) => /^commit\s*[:：]/i.test(String(k || '').trim()))
+}
+
 /** 把证据口/判据逐条核过去；核不到就是 fail/unknown，绝不伪造 pass。 */
 export function verifyInterrogationPlan(
   project: string,
@@ -343,6 +348,12 @@ export function closureInterrogationGate(
         state: 'unknown',
         reason: '观察流没有本项目记录（未做 claim_vs_observed 对账；unknown 不等于已核）',
       })
+    } else if (reObservedRefs !== null && reClaims.length > 0 && isCommitAnchored(plan)) {
+      rechecks.push({
+        key: 'observed:commit-anchored',
+        state: 'unknown',
+        reason: '结果记录引了 commit 证据口：旧会话观察流可能没覆盖，改由提交证据核（不拿观察缺失当假证据）',
+      })
     }
     const requestioned = generateClosureQuestions({ cardId: id, body, field: fld, checks: rechecks, plan, observed: reObserved })
     const reBlocking = requestioned.filter((q) => q.blocking)
@@ -371,6 +382,12 @@ export function closureInterrogationGate(
       key: 'observed:unavailable',
       state: 'unknown',
       reason: '观察流没有本项目记录（未做 claim_vs_observed 对账；unknown 不等于已核）',
+    })
+  } else if (observedRefs !== null && claims.length > 0 && isCommitAnchored(plan)) {
+    checks.push({
+      key: 'observed:commit-anchored',
+      state: 'unknown',
+      reason: '结果记录引了 commit 证据口：旧会话观察流可能没覆盖，改由提交证据核（不拿观察缺失当假证据）',
     })
   }
   const questions = generateClosureQuestions({ cardId: id, body, field: fld, checks, plan, observed })

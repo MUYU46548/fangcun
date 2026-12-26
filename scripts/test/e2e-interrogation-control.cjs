@@ -56,7 +56,8 @@ check('★★ 提取到验收线 cmd: 判据', plan.criteria.some((x) => lower(x
     '## 结果记录',
     '- evidence file:README.md）触发方寸主进程按新基准重开回合并直接',
     '- card:拷问闸自锁…939f2069` 被连读（反引号紧跟在 key 后）',
-    '- 参考 quote:原文“引号里的内容”结束',
+    '- 参考 quote:吃饭了吗“引号里的内容”结束',
+    '- 反例 quote:原文“…” 只是占位举例，不是证据口',
   ].join('\n')
   const pp = CTRL.extractEvidencePlan(punctBody)
   const keys = pp.evidenceKeys
@@ -66,9 +67,11 @@ check('★★ 提取到验收线 cmd: 判据', plan.criteria.some((x) => lower(x
   check('★★ card:<id>` 反引号前截断',
     keys.includes('card:拷问闸自锁…939f2069') && !keys.some((k) => k.includes('`')),
     JSON.stringify(keys))
-  check('★★ quote:原文“…” 中文引号前截断',
-    keys.includes('quote:原文') && !keys.some((k) => k.includes('“') || k.includes('引号里')),
+  check('★★ quote:吃饭了吗“…” 中文引号前截断',
+    keys.includes('quote:吃饭了吗') && !keys.some((k) => k.includes('“') || k.includes('引号里')),
     JSON.stringify(keys))
+  check('★★ 占位值不当作证据口（quote:原文 不抽出来）',
+    !keys.includes('quote:原文'), JSON.stringify(keys))
 }
 check('★★ 不把开工拷问里的完成判据当判据跑（避免递归）',
   !plan.criteria.some((x) => x.includes('e2e-interrogation-control')), JSON.stringify(plan.criteria))

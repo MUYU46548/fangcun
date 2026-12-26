@@ -202,7 +202,10 @@ export function extractEvidencePlan(body: string, field?: string): Interrogation
   const keysRe = /\b(file|card|decision|quote|user|commit|run|criteria)\s*[:：]\s*([^\s，。；;、（）()\[\]【】\u300c\u300d\u300e\u300f“”‘’"'\`<>]+)/g
   let km: RegExpExecArray | null
   while ((km = keysRe.exec(resultText)) !== null) {
-    evidenceKeys.push(`${km[1]}:${String(km[2] || '').trim()}`)
+    const value = String(km[2] || '').trim()
+    // 结果记录里拿 `quote:原文“…”` 这类占位举例讲测试时，它不是真的证据口（2026-12-26 卡 406a2ff8 实测）。
+    if (!value || /^(原文|示例|样例|例子|占位|待补|待定|todo|tbd|xxx+|\.{2,}|…+)$/i.test(value)) continue
+    evidenceKeys.push(`${km[1]}:${value}`)
   }
   // 扩展名要从长到短（tsx/ts、json/js）：短的放前面会把 `.json` 截成 `.js`、`.tsx` 截成 `.ts`，
   // 然后拿一个不存在的路径去核 → 真卡上已经把 `interrogation-sessions.json` 误判成 `.js`。
@@ -406,7 +409,10 @@ export function generateClosureQuestions(input: {
   }
 
   // 观察流核对（只在“有本项目观察记录”时启用）：声称跑了命令/改了文件，但插件没看到对应工具调用。
-  if (input.observed && input.observed.available === true) {
+  // 2026-12-26：结果记录引了 commit 证据口的卡不做这项对账 —— 旧会话的观察流本来就可能没覆盖
+  // （而且旧记录以前会被 300 条窗口挤掉），“观察不到”不等于“证据不真实”；提交证据会另走真核。
+  const commitAnchored = plan.evidenceKeys.some((k) => /^commit\s*[:：]/i.test(String(k || '').trim()))
+  if (input.observed && input.observed.available === true && !commitAnchored) {
     const refs = Array.isArray(input.observed.refs) ? input.observed.refs : []
     const claims = extractObservedClaims(body, field)
     let n = 0

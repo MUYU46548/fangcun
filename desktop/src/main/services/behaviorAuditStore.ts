@@ -125,7 +125,10 @@ export function loadObserved(sessionId: string): AuditRef[] | null {
  * 按项目取观察事实（2026-12-21 · 拷问第二刀）。
  *
  * 只认 `project` 字段匹配的 observe 记录；没有这类记录返回 null（= 观察流不可用，
- * 绝不把“没记录”说成“没有做”）。返回按写入顺序合并去重，最多 300 条。
+ * 绝不把“没记录”说成“没有做”）。返回按写入顺序合并去重。
+ *
+ * 2026-12-26：不再截最后 300 条 —— 那会把旧会话的观察记录挤出窗口，
+ * 让早已完成的老卡全部误报 claim_vs_observed（旧会话观察不到 ≠ 证据不真实）。
  */
 export function loadObservedForProject(project: string): AuditRef[] | null {
   const pid = String(project || '').trim()
@@ -155,7 +158,7 @@ export function loadObservedForProject(project: string): AuditRef[] | null {
     }
   }
   if (!seen) return null
-  return out.slice(-300)
+  return out
 }
 
 interface Loaded {
