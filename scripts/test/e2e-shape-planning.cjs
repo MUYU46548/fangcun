@@ -186,6 +186,28 @@ try {
     check('★ 自动日志：logsForShape 按创建先后返回全部关联日志（含 对话 + 开工）',
       logsService.logsForShape(id).map((l) => l.id).join(',') === [logA.data.id, logB.data.id].join(','),
       JSON.stringify(logsService.logsForShape(id).map((l) => l.id)))
+    // 2026-12-26 定位：筹划的关联日志 = 整条执行日志接力链；日志页 / 筹划页续写的普通日志没有
+    // from_shape，只靠 continues_from 接在链尾，也必须回到这间筹划的关联日志里。
+    const logC = logsService.createLog('方寸-1226', 'newproj', '本轮普通接力内容', undefined, {
+      continueFrom: logB.data.id, nextSteps: '下一轮：把导出补上', priority: '高',
+    })
+    const chainC = logsService.logsForShape(id)
+    check('★★ 普通续写日志（无 from_shape）也进筹划整条链，链尾是它',
+      logC.ok === true && chainC.map((l) => l.id).join(',') === [logA.data.id, logB.data.id, logC.data.id].join(',')
+        && chainC[chainC.length - 1].id === logC.data.id
+        && !chainC[chainC.length - 1].fromShape
+        && chainC[chainC.length - 1].continueFrom === logB.data.id,
+      JSON.stringify(chainC.map((l) => ({ id: l.id, fromShape: l.fromShape, cf: l.continueFrom }))))
+    const otherSeed = logsService.createLog('别的筹划开工', 'newproj', '别的筹划', undefined, {
+      fromShape: 'sh-other', continueFrom: logB.data.id,
+    })
+    const otherChild = logsService.createLog('别的筹划普通接力', 'newproj', '别的筹划', undefined, {
+      continueFrom: otherSeed.data.id,
+    })
+    check('★ 链里夹进别的筹划徽章节点时不串进本筹划（也不把本筹划串过去）',
+      logsService.logsForShape(id).map((l) => l.id).join(',') === [logA.data.id, logB.data.id, logC.data.id].join(',')
+        && logsService.logsForShape('sh-other').map((l) => l.id).join(',') === [otherSeed.data.id, otherChild.data.id].join(','),
+      JSON.stringify({ mine: logsService.logsForShape(id).map((l) => l.id), other: logsService.logsForShape('sh-other').map((l) => l.id) }))
     logsService.updateLog(logA.data.id, { nextSteps: '改过' })
     check('  自动日志：改下一步不会把 from_shape 写丢（parse→render 白名单没漏）',
       logsService.getLog(logA.data.id)?.fromShape === id)

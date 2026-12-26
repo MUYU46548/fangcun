@@ -185,12 +185,14 @@
               <template v-else-if="detail.status === 'dispatched'">
                 <span class="sh-done-line" data-shape-dispatched>已派给 DSH 开工</span>
                 <Button variant="primary" size="tool" data-shape-continue-work :disabled="busy" @click="work(detail)">继续派 DSH 开工</Button>
+                <Button variant="outline" size="tool" data-shape-continue-log :disabled="busy || !linkedTail" @click="continueLog(detail)"
+                        title="从链尾最新日志接着写一条普通接力日志（不会再开 DSH 会话）">续写下一轮日志</Button>
                 <Button variant="success" size="tool" data-shape-accept :disabled="busy" @click="accept(detail)">验收这份筹划</Button>
                 <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制开工提示词</Button>
                 <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">改挂项目</Button>
                 <Button variant="outline" size="tool" data-shape-link-none-detail :disabled="busy" @click="clearProject(detail)">挂空</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">上下文不够就继续派 DSH 开工接力 —— 下一轮日志会接在上一轮后面，上一轮写回的“下一步”也会带进任务书。做完点“验收这份筹划”；要换别的 AI 可复制开工提示词。</span>
+                <span class="sh-action-hint">上下文不够就在当前日志后面续写一轮，或继续派 DSH 开工接力 —— 新日志接在链尾最新一条后面，上一轮写回的“下一步”也会带进任务书。做完点“验收这份筹划”；要换别的 AI 可复制开工提示词。</span>
               </template>
               <template v-else-if="detail.status === 'accepted'">
                 <span class="sh-done-line" data-shape-accepted>已验收{{ detail.acceptedAt ? ' · ' + when(detail.acceptedAt) : '' }}</span>
@@ -202,7 +204,7 @@
             <p v-if="progressLine" class="sh-progress" data-shape-progress>{{ progressLine }}</p>
           </header>
 
-          <!-- 2026-12-25（问卷 S1/S3/S5）：筹划派单自动生成的关联日志（可能五六条，按接力链顺序老→新） -->
+          <!-- 2026-12-26：关联日志 = 整条接力链（派单自动徽章日志 + 日志页/筹划页续写的普通日志），老→新 -->
           <section
             v-if="linkedLogs.length || detail.status === 'dispatched' || detail.status === 'accepted'"
             class="sh-logs"
@@ -226,7 +228,7 @@
               </li>
             </ul>
             <p class="sh-action-hint">
-              日志完成不会自动验收筹划；验收请点“验收这份筹划”。没做完就继续派 DSH 开工接力，下一轮日志会自动接在上一轮后面。
+              日志完成不会自动验收筹划；验收请点“验收这份筹划”。没做完可在链尾续写日志，或继续派 DSH 开工接力；新日志都会接在最新一条后面。
             </p>
           </section>
 
@@ -523,6 +525,8 @@ const progressLine = computed(() => {
 
 const linkedLogsDone = computed(() => linkedLogs.value.filter((l) => l && (l.status === 'completed' || l.status === 'archived')).length)
 const linkedLogsIncomplete = computed(() => linkedLogs.value.filter((l) => l && l.status !== 'completed' && l.status !== 'archived'))
+/** 链尾 = logsForShape 按 created 从老到新返回的最后一条；徽章日志与普通日志一视同仁 */
+const linkedTail = computed<any>(() => linkedLogs.value.length ? linkedLogs.value[linkedLogs.value.length - 1] : null)
 
 function linkedLogStatusText(l: any): string {
   if (!l) return ''
@@ -1009,6 +1013,25 @@ async function work(rec: ShapeRecord | null): Promise<void> {
   } finally {
     busy.value = false
   }
+}
+
+/**
+ * 直接续写下一轮普通日志（2026-12-26 定位）：
+ * 复用日志页现成的接力对话框，源 = 当前日志链链尾；新建的是普通日志（不带徽章），
+ * 只靠 continues_from 接在链尾后面，完成后自然会出现在本筹划的关联日志链里。
+ */
+function continueLog(rec: ShapeRecord | null): void {
+  if (!rec || busy.value) return
+  const tail = linkedTail.value
+  if (!tail) {
+    notify('还没有可接的日志 —— 先在日志页写一条或派 DSH 开工', 'info')
+    return
+  }
+  if (typeof ctl?.openRelay !== 'function') {
+    notify('这个版本还没有日志续写入口', 'error')
+    return
+  }
+  ctl.openRelay(tail)
 }
 
 // ── 2026-12-25（筹划 sh-20261223-20lqur）：草稿先存后提醒 ─────────────────

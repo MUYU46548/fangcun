@@ -5149,6 +5149,15 @@ async function shapeLogsOf(id: string): Promise<any[]> {
   } catch { return [] }
 }
 
+/** 自动派单日志里写的是占位句，不是真的“下一步”；接力派单时不能把它当成上一轮交接。 */
+function shapeNextStepsOf(prev: any): string {
+  const s = String(prev?.nextSteps || '').trim()
+  if (!s) return ''
+  if (s.startsWith('这一轮没做完的下一步写在这里')) return ''
+  if (s.startsWith('等在 DSH 里把说明问完并写回')) return ''
+  return s
+}
+
 /**
  * 2026-12-25（问卷 1225-筹划日志与验收联动：S1 A / S2 A / S3 配合接力 / S4 A / S5 A）。
  * 筹划派单成功后由方寸自动写一条关联日志：
@@ -5177,7 +5186,7 @@ async function createShapeDispatchLog(rec: any, kind: 'talk' | 'work', r: any, p
       `项目：${project || '未挂项目（走 DSH 默认工作区）'}`,
       `筹划说明：task-data/筹划/${shapeId}.md`)
     if (prev) {
-      const pNext = String(prev.nextSteps || '').trim()
+      const pNext = shapeNextStepsOf(prev)
       lines.push(`上一轮日志：${prev.id}（${prev.title || ''}）`)
       if (pNext) lines.push('', '上一轮写回的下一步：', pNext)
     }
@@ -5214,7 +5223,8 @@ async function dispatchShape(record: any): Promise<boolean> {
     '-->',
   ].join('\n')
   const autoLog = await shapeAutoLogEnabled()
-  const prevLogs = autoLog ? await shapeLogsOf(rid) : []
+  // 关掉自动生成日志只表示“不再写新徽章日志”，不影响接上已有的日志链尾（长任务接力要用）。
+  const prevLogs = await shapeLogsOf(rid)
   const prev = prevLogs.length ? prevLogs[prevLogs.length - 1] : null
   let logErrShown = false
   const ok = await dispatchToDsh({ id: rid, name: String(record?.title || rid) }, 'plan', marker, {
@@ -5279,7 +5289,8 @@ async function dispatchShapeWork(record: any): Promise<boolean> {
   const docPath = String(ex.path || '').replace(/\\/g, '/')
   const continuing = rec.status === 'dispatched'
   const autoLog = await shapeAutoLogEnabled()
-  const prevLogs = autoLog ? await shapeLogsOf(id) : []
+  // 同上：关自动日志仍要读已有链尾，否则“继续派 DSH 开工”会丢掉上一轮写回的下一步。
+  const prevLogs = await shapeLogsOf(id)
   const prev = prevLogs.length ? prevLogs[prevLogs.length - 1] : null
   let message = buildShapeWorkPrompt(rec as any, {
     docPath,
@@ -5288,10 +5299,17 @@ async function dispatchShapeWork(record: any): Promise<boolean> {
   // 2026-12-25（S3 改答：上下文有限，可能五六条日志/会话才做完，要配合日志接力）：
   // 接力派单把上一轮日志的“下一步”一起带进任务书，下一轮不用从零讲。
   if (prev) {
-    const pNext = String(prev.nextSteps || '').trim()
+    const pNext = shapeNextStepsOf(prev)
+    // 上一轮如果是普通接力日志（非系统派单徽章日志），把它的执行内容也带进新会话：
+    // 长任务每轮都换一个 DSH 会话，没有这段上下文就只能凭“下一步”一句空转。
+    const rawContent = prev.fromShape ? '' : String(prev.content || '').trim()
+    const pContent = rawContent ? rawContent.slice(0, 6000) : ''
     message += '\n\n## 上一轮接力\n'
       + `上一轮日志：${prev.id}（${String(prev.title || '')}）\n`
-      + `上一轮写回的下一步：\n${pNext || '（上一轮没写下一步）'}\n`
+    if (pContent) {
+      message += `上一轮执行内容（普通日志正文${rawContent.length > 6000 ? '，取前 6000 字' : ''}）：\n${pContent}\n`
+    }
+    message += `上一轮写回的下一步：\n${pNext || '（上一轮没写下一步）'}\n`
       + '继续按筹划说明推进；这一轮没做完，就把下一步写回新日志，下一次派单会接着它。\n'
   }
   // 2026-12-25（筹划 sh-20261223-20lqur）：挂空不拦，走 DSH 默认工作区；
@@ -10118,6 +10136,7 @@ const projectsCtl = reactive({
   segWidth, statusSegColor, projectPercent,
   openNewProject, openNewProjectFromShape, openStructMap, fillMissingCharters, openProject, removeProject,
   dispatchShape, dispatchShapeWork,
+  openRelay,
   openPolicyEdit, openProjectDiagram, openSelfArch, openProjectTasks,
   // 2026-12-11：项目记忆住记忆页子页签；项目页只留这一个跳转入口
   openProjectMemory,

@@ -4853,10 +4853,45 @@ contextBridge.exposeInMainWorld('tegula', {
   shapeLogs: (id) => {
     const rid = String(id || '')
     rec('shapeLogs', [rid])
-    const rows = (store.logs || [])
-      .filter((l) => String(l.fromShape || '') === rid)
-      .slice()
-      .sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')))
+    // 与主进程 logsForShape 同口径（2026-12-26）：从 from_shape 种子沿 continues_from 走完整条链
+    const all = Array.isArray(store.logs) ? store.logs : []
+    const byId = new Map(all.map((l) => [String(l.id), l]))
+    const children = new Map()
+    for (const l of all) {
+      const cf = l && l.continueFrom ? String(l.continueFrom) : ''
+      if (!cf) continue
+      const arr = children.get(cf) || []
+      arr.push(l)
+      children.set(cf, arr)
+    }
+    const belongs = (l) => !l.fromShape || String(l.fromShape) === rid
+    const seeds = all.filter((l) => l && belongs(l) && String(l.fromShape || '') === rid)
+    const seen = new Set()
+    const queue = []
+    for (const s of seeds) {
+      const sid = String(s.id)
+      if (seen.has(sid)) continue
+      seen.add(sid)
+      queue.push(s)
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const cur = queue[i]
+      const parent = cur && cur.continueFrom ? byId.get(String(cur.continueFrom)) : undefined
+      if (parent && !seen.has(String(parent.id)) && belongs(parent)) {
+        seen.add(String(parent.id))
+        queue.push(parent)
+      }
+      for (const child of (children.get(String(cur.id)) || [])) {
+        const cid = String(child.id)
+        if (!seen.has(cid) && belongs(child)) {
+          seen.add(cid)
+          queue.push(child)
+        }
+      }
+    }
+    const rows = queue.slice().sort((a, b) =>
+      String(a.created || '').localeCompare(String(b.created || ''))
+      || String(a.id).localeCompare(String(b.id)))
     return { ok: true, logs: JSON.parse(JSON.stringify(rows)) }
   },
   shapeWorkPrompt: (id) => {

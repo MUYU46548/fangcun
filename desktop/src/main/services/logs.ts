@@ -198,12 +198,56 @@ export function logsForTask(taskId: string): LogEntry[] {
   return listLogs().filter(l => logTaskIds(l).includes(taskId))
 }
 
-/** 反向索引：某个筹划关联的全部日志（含已完成/已归档；按创建时间从老到新，接力链顺序） */
+/**
+ * 反向索引：某个筹划的整条日志接力链（含已完成 / 已归档；按创建时间从老到新）。
+ *
+ * 2026-12-26 定位：筹划的关联日志 = 该筹划名下的一整条执行日志接力链，不是只认
+ * `from_shape` 的几条系统日志。`from_shape` 只标记“这条是系统派单自动生成的徽章日志”；
+ * 用户在日志页或筹划页从链尾“从这里继续”建出来的普通日志没有 `from_shape`，只靠
+ * `continues_from` 接在链后面。这里从所有 `from_shape === shapeId` 的种子出发，
+ * 沿 `continues_from` 向前 / 向后遍历连通分量（防环），不新增字段、不迁移旧文件。
+ * 若链上出现带其他筹划 `from_shape` 的节点则在此止步，不把别的筹划日志串进来。
+ */
 export function logsForShape(shapeId: string): LogEntry[] {
-  if (!shapeId) return []
-  return listLogs()
-    .filter(l => String(l.fromShape || '') === String(shapeId))
-    .sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')))
+  const sid = String(shapeId || '').trim()
+  if (!sid) return []
+  const all = listLogs()
+  const byId = new Map(all.map(l => [l.id, l] as const))
+  const children = new Map<string, LogEntry[]>()
+  for (const l of all) {
+    if (!l.continueFrom) continue
+    const arr = children.get(l.continueFrom) || []
+    arr.push(l)
+    children.set(l.continueFrom, arr)
+  }
+  // 只允许本筹划的种子 / 普通日志（无 from_shape）在链里；别的筹划徽章日志是边界。
+  const belongs = (l: LogEntry): boolean => !l.fromShape || String(l.fromShape) === sid
+  const seeds = all.filter(l => belongs(l) && String(l.fromShape || '') === sid)
+  if (!seeds.length) return []
+  const seen = new Set<string>()
+  const queue: LogEntry[] = []
+  for (const s of seeds) {
+    if (seen.has(s.id)) continue
+    seen.add(s.id)
+    queue.push(s)
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i]
+    const parent = cur.continueFrom ? byId.get(cur.continueFrom) : undefined
+    if (parent && !seen.has(parent.id) && belongs(parent)) {
+      seen.add(parent.id)
+      queue.push(parent)
+    }
+    for (const child of children.get(cur.id) || []) {
+      if (!seen.has(child.id) && belongs(child)) {
+        seen.add(child.id)
+        queue.push(child)
+      }
+    }
+  }
+  return queue.slice().sort((a, b) =>
+    String(a.created || '').localeCompare(String(b.created || ''))
+    || String(a.id).localeCompare(String(b.id)))
 }
 
 /** 把日志的关联任务归一成数组（taskIds 优先，兼容历史上的单个 taskId） */

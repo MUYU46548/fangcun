@@ -13419,6 +13419,109 @@
             && window.__fcTest.callCount('shapeLogs') > shapeLogsCalls0
             && $$('[data-shape-log]').length >= 1,
           JSON.stringify({ calls: window.__fcTest.callCount('shapeLogs'), same: $('[data-shape-log]') === shapeLogRow0 }))
+
+        // 2026-12-26 定位：筹划的关联日志 = 整条执行日志接力链。
+        // 日志页续写的普通日志没有 from_shape，也要出现在筹划页，并成为“继续派 DSH 开工”的上一轮。
+        const autoLog0 = window.__fcTest.logs().filter((l) => l.fromShape === 'sh-20261222-demo').slice(-1)[0]
+        const manualLog = {
+          id: 'log-shape-manual',
+          title: '方寸-1226：本会话普通接力',
+          project: 'demo2',
+          status: 'active',
+          created: new Date(Date.parse(autoLog0.created || new Date().toISOString()) + 1000).toISOString(),
+          content: '本轮做到哪：两处已修',
+          nextSteps: '下一轮：把导出补上',
+          continueFrom: autoLog0.id,
+        }
+        window.__fcTest.setLogs([...window.__fcTest.logs(), manualLog])
+        check('★★ 普通续写日志（无 from_shape）沿 continues_from 出现在筹划页关联日志链里',
+          await waitFor(() => !!$('[data-shape-log="log-shape-manual"]')
+            && $$('[data-shape-log]').length === 2
+            && /方寸-1226：本会话普通接力/.test(String(($('[data-shape-log="log-shape-manual"]') || {}).textContent || '')),
+            5000, 'shape chain includes manual log'),
+          String(($('[data-shape-logs]') || {}).textContent || '').slice(0, 180))
+        check('★ 筹划页链尾是这条普通日志（不再只认徽章日志）',
+          await waitFor(() => {
+            const btn = $('[data-shape-continue-log]')
+            return !!btn && btn.disabled === false
+          }, 3000, 'continue-log enabled'),
+          JSON.stringify({ text: String(($('[data-shape-logs]') || {}).textContent || '').slice(0, 160) }))
+        const contLogBtn = $('[data-shape-continue-log]')
+        if (contLogBtn) contLogBtn.click()
+        check('★★ 点“续写下一轮日志”→ 打开接力框，源是链尾普通日志',
+          await waitFor(() => !!$('#relay-modal') && String((($('.rs-id') || {}).textContent) || '').trim() === 'log-shape-manual',
+            3000, 'relay from chain tail'),
+          $('#relay-modal') ? String(($('.rs-id') || {}).textContent || '') : '(no relay modal)')
+        {
+          const titleIn = $('#relay-modal input[placeholder*="标题"]')
+          if (titleIn) {
+            titleIn.value = '方寸-1226 下一轮'
+            titleIn.dispatchEvent(new Event('input', { bubbles: true }))
+          }
+          const tas = $$('#relay-modal textarea')
+          if (tas[0]) {
+            tas[0].value = '本轮从筹划页直接续写'
+            tas[0].dispatchEvent(new Event('input', { bubbles: true }))
+          }
+          if (tas[1]) {
+            tas[1].value = '下一轮：把链路测试补上'
+            tas[1].dispatchEvent(new Event('input', { bubbles: true }))
+          }
+          const beforeRelayCreate = window.__fcTest.callCount('logsCreate')
+          const createBtn = $$('#relay-modal .acts button').find((b) => (b.textContent || '').trim() === '创建')
+          if (createBtn) createBtn.click()
+          check('★★ 筹划页直接续写建的是普通日志（continueFrom=链尾，不带 fromShape）',
+            await waitFor(() => window.__fcTest.callCount('logsCreate') > beforeRelayCreate, 4000, 'relay log created'),
+            'before=' + beforeRelayCreate + ' after=' + window.__fcTest.callCount('logsCreate'))
+          const relayCall = window.__fcTest.calls().filter((c) => c.name === 'logsCreate').slice(-1)[0]
+          const relayExtra = (relayCall && relayCall.args && relayCall.args[4]) || {}
+          check('  续写参数：continueFrom=log-shape-manual，且没有 fromShape',
+            relayExtra.continueFrom === 'log-shape-manual' && relayExtra.fromShape === undefined
+              && relayExtra.nextSteps === '下一轮：把链路测试补上',
+            JSON.stringify(relayExtra).slice(0, 220))
+          await waitFor(() => !$('#relay-modal'), 3000, 'relay closed')
+          const createdRelay = window.__fcTest.logs().find((l) => l.title === '方寸-1226 下一轮')
+          const newRelayId = createdRelay ? createdRelay.id : ''
+          check('★★ 新普通日志接进筹划链并显示在筹划页（3 条）',
+            await waitFor(() => !!newRelayId && !!$(`[data-shape-log="${newRelayId}"]`)
+              && $$('[data-shape-log]').length === 3, 5000, 'new relay shown'),
+            JSON.stringify({ newRelayId, count: $$('[data-shape-log]').length }))
+
+          // 继续派 DSH 开工：上一轮必须是链尾新普通日志（不是旧徽章日志），并带上它的下一步
+          // 桩每次派单返回 cooldownMs=10000；等冷却过去再点，否则拦在“还在冷却”而不是接力逻辑。
+          await sleep(10500)
+          const beforeWorkDispatch = window.__fcTest.calls()
+            .filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'work').length
+          await waitFor(() => {
+            const b = $('[data-shape-continue-work]')
+            return !!b && b.disabled === false
+          }, 2000, 'continue-work enabled')
+          const contWorkBtn = $('[data-shape-continue-work]')
+          if (contWorkBtn) contWorkBtn.click()
+          check('★★ 再点“继续派 DSH 开工”：任务书带链尾普通日志与它的下一步，不拿徽章占位句',
+            await waitFor(() => {
+              return window.__fcTest.calls()
+                .filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'work').length > beforeWorkDispatch
+            }, 5000, 'second shape work dispatch'),
+            '')
+          const allWorkCalls = window.__fcTest.calls()
+            .filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'work')
+          const secondWorkMsg = String((allWorkCalls[allWorkCalls.length - 1] || {}).args?.[2] || '')
+          check('  接力任务书的上一轮日志是新普通日志，下一步来自它',
+            newRelayId && secondWorkMsg.indexOf(`上一轮日志：${newRelayId}`) >= 0
+              && secondWorkMsg.indexOf('下一轮：把链路测试补上') >= 0
+              && secondWorkMsg.indexOf('本轮从筹划页直接续写') >= 0
+              && secondWorkMsg.indexOf(`上一轮日志：${autoLog0.id}`) < 0
+              && secondWorkMsg.indexOf('这一轮没做完的下一步写在这里') < 0,
+            secondWorkMsg.slice(-260))
+          check('★ 新一轮自动徽章日志接在链尾普通日志后面（continueFrom=newRelayId，仍有 fromShape）',
+            await waitFor(() => {
+              const created = window.__fcTest.calls().filter((c) => c.name === 'logsCreate').slice(-1)[0]
+              const ex = (created && created.args && created.args[4]) || {}
+              return ex.fromShape === 'sh-20261222-demo' && ex.continueFrom === newRelayId
+            }, 4000, 'new dispatch log continues relay'),
+            JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'logsCreate').slice(-1)[0] || {}).slice(0, 260))
+        }
         const realConfirm = window.confirm
         window.confirm = () => true
         const acceptBtn = $('[data-shape-accept]')
