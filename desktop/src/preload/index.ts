@@ -526,10 +526,13 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   shapeMarkTalking: (id: string, sessionId?: string) =>
     ipcRenderer.invoke('shape:markTalking', id, sessionId),
   shapeAccept: (id: string) => ipcRenderer.invoke('shape:accept', id),
+  shapeReject: (id: string) => ipcRenderer.invoke('shape:reject', id),
   shapeReopenAccept: (id: string) => ipcRenderer.invoke('shape:reopenAccept', id),
+  shapeAdoptLog: (id: string, logId: string) => ipcRenderer.invoke('shape:adoptLog', id, logId),
   shapeLogs: (id: string) => ipcRenderer.invoke('shape:logs', id),
   shapeExport: (id: string) => ipcRenderer.invoke('shape:export', id),
-  shapeWorkPrompt: (id: string) => ipcRenderer.invoke('shape:workPrompt', id),
+  shapeWorkPrompt: (id: string, opts?: { includeFull?: boolean; relay?: boolean }) =>
+    ipcRenderer.invoke('shape:workPrompt', id, opts),
   // 项目问答（2026-12-23）：一个问题一张卡；提问题交给后台 DSH agent
   qaList: (project?: string) => ipcRenderer.invoke('qa:list', project),
   qaRead: (id: string) => ipcRenderer.invoke('qa:read', id),

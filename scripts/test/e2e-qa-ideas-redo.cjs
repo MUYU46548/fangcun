@@ -217,6 +217,7 @@ function freshMain(rel) {
       scope: [{ item: '问答卡', do: '一个问题一张卡', dont: '不做全局入口', later: '多项目并发', why: '用户要在项目页里问' }],
       decisions: [{ question: '先给谁用？', chosen: '自己用', rejected: '给团队用', why: '先用起来' }],
     },
+    brief: '目标与交付物：项目页问答写一句后后台查证，答案带证据回贴。\n硬边界：只认真实代码 / 测试 / 会话；不自动建卡、不自动派单。\n已定技术约束：方寸落盘 + DSH 后台会话读仓库；答案标新。',
     open: ['答案多久算旧'],
   })
   check('② 出稿成功（说明七节 + 一眼全的表）', finalized.ok === true && finalized.record.status === 'ready', JSON.stringify(finalized).slice(0, 200))

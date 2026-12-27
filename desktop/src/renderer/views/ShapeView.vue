@@ -181,7 +181,7 @@
                 <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">挂到已有项目</Button>
                 <Button variant="outline" size="tool" data-shape-new-project :disabled="busy" @click="newProject(detail)">新建项目…</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">不挂项目也能派单（走 DSH 默认工作区）；挂到项目后派单会带上项目仓库与技术规范。</span>
+                <span class="sh-action-hint">不挂项目也能派单（走 DSH 默认工作区）；挂到项目后派单会带上仓库与规范路径。</span>
               </template>
               <template v-else-if="detail.status === 'project'">
                 <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">派给 DSH 开工</Button>
@@ -189,7 +189,7 @@
                 <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">改挂项目</Button>
                 <Button variant="outline" size="tool" data-shape-link-none-detail :disabled="busy" @click="clearProject(detail)">挂空</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份说明和验收标准；也可以改挂或挂空（挂空走 DSH 默认工作区）。“派给其他 AI”会复制提示词，并把这次开工记进方寸。</span>
+                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份筹划的开工简报和验收标准原文；也可以改挂或挂空（挂空走 DSH 默认工作区）。“派给其他 AI”会复制提示词，并把这次开工记进方寸。</span>
               </template>
               <template v-else-if="detail.status === 'dispatched'">
                 <span class="sh-done-line" data-shape-dispatched>已派给 DSH 开工</span>
@@ -209,6 +209,29 @@
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
                 <span class="sh-action-hint">这份筹划已验收、到此终结。要接着做就先撤回验收，再继续派 DSH 开工接力。</span>
               </template>
+              <template v-else-if="detail.status === 'rejected'">
+                <span class="sh-done-line" data-shape-rejected>已判否 · 关张{{ detail.rejectedAt ? ' · ' + when(detail.rejectedAt) : '' }}</span>
+                <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
+                <span class="sh-action-hint">这份筹划已判否、整条链关张：不再派单、不再接后继。链上日志原样保留，状态由你自己处理。</span>
+              </template>
+              <label
+                v-if="detail.status === 'signed' || detail.status === 'project' || detail.status === 'dispatched'"
+                class="sh-relay-full"
+                title="默认只带上一轮日志的“下一步”；勾上才把上一轮全文一起发"
+              >
+                <input v-model="relayFull" type="checkbox" data-shape-relay-full />
+                <span>接力时附上一轮全文（默认关）</span>
+              </label>
+              <Button
+                v-if="detail.status !== 'accepted' && detail.status !== 'rejected'"
+                variant="ghost"
+                size="tool"
+                data-shape-reject
+                :disabled="busy"
+                style="color: var(--ui-destructive)"
+                title="判否后整条筹划链关张：不再派单、不再接后继；日志原样保留"
+                @click="denyShape(detail)"
+              >判否这份筹划</Button>
               <Button
                 variant="ghost"
                 size="tool"
@@ -222,9 +245,15 @@
             <p v-if="progressLine" class="sh-progress" data-shape-progress>{{ progressLine }}</p>
           </header>
 
+          <section v-if="briefText" class="sh-brief" data-shape-brief aria-label="开工简报">
+            <h4 class="sh-block-title">开工简报</h4>
+            <p v-if="!detail.brief" class="sh-muted" data-shape-brief-legacy>旧版筹划没有单独写简报；派单时按签收稿摘录如下。</p>
+            <p class="sh-brief-text">{{ briefText }}</p>
+          </section>
+
           <!-- 2026-12-26：关联日志 = 整条接力链（派单自动徽章日志 + 日志页/筹划页续写的普通日志），老→新 -->
           <section
-            v-if="linkedLogs.length || detail.status === 'dispatched' || detail.status === 'accepted'"
+            v-if="linkedLogs.length || detail.status === 'signed' || detail.status === 'project' || detail.status === 'dispatched' || detail.status === 'accepted' || detail.status === 'rejected'"
             class="sh-logs"
             data-shape-logs
             aria-label="关联日志"
@@ -233,6 +262,15 @@
               <h4 class="sh-block-title">关联日志</h4>
               <span class="sh-logs-count" data-shape-logs-count>{{ linkedLogs.length }} 条</span>
               <span v-if="linkedLogs.length" class="sh-logs-done">{{ linkedLogsDone }} / {{ linkedLogs.length }} 已完成或已归档</span>
+              <Button
+                v-if="canAdoptLogs"
+                variant="outline"
+                size="sm"
+                data-shape-adopt-open
+                :disabled="busy"
+                title="指定一条在跑链的当前尾节点，给它盖这份筹划的徽章：只从它往后算，不回看上游"
+                @click="openAdoptPicker(detail)"
+              >接管在跑日志…</Button>
             </div>
             <p v-if="!linkedLogs.length" class="sh-muted" data-shape-logs-empty>
               还没有关联日志 —— 设置 → 通用 → 日志里的“筹划派单自动生成日志”可能关掉了，或这一单来自旧版本。
@@ -247,6 +285,7 @@
             </ul>
             <p class="sh-action-hint">
               日志完成不会自动验收筹划；验收请点“验收这份筹划”。没做完可在链尾续写日志，或继续派 DSH 开工接力；新日志都会接在最新一条后面。
+              在跑老链可在“接管在跑日志”里选它的当前尾节点，只从那一节点往后算。
             </p>
           </section>
 
@@ -425,6 +464,71 @@
         </div>
       </div>
     </Teleport>
+
+    <!-- 2026-12-27：在跑老链接管 —— 选当前尾节点盖本筹划徽章，只往后算 -->
+    <Teleport to="body">
+      <div v-if="adoptOpen" class="overlay" @mousedown.self="closeAdoptPicker">
+        <div
+          id="shape-adopt-modal"
+          class="sh-link-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shape-adopt-title"
+          data-shape-adopt-modal
+          @keydown.esc.stop.prevent="closeAdoptPicker"
+        >
+          <h3 id="shape-adopt-title" class="sh-link-title">接管在跑日志</h3>
+          <p class="sh-link-lead">
+            选一条在跑链的当前尾节点（后面没有续写的日志），给它盖上这份筹划的徽章。
+            只从这条日志往后算，它上游的日志不会跟进来；日志状态不改。
+          </p>
+          <input
+            v-model="adoptQuery"
+            class="sh-link-search"
+            type="search"
+            autocomplete="off"
+            placeholder="搜日志标题 / ID / 项目…"
+            aria-label="搜可接管的日志"
+            data-shape-adopt-search
+          />
+          <p v-if="adoptLoading" class="sh-muted" data-shape-adopt-loading>正在读日志…</p>
+          <p v-else-if="adoptError" class="sh-error" role="alert" data-shape-adopt-error>{{ adoptError }}</p>
+          <div v-else class="sh-link-list" role="listbox" aria-label="可接管的链尾日志">
+            <button
+              v-for="l in adoptCandidates"
+              :key="l.id"
+              type="button"
+              class="sh-link-row"
+              :class="{ on: adoptPickId === l.id }"
+              role="option"
+              :aria-selected="adoptPickId === l.id"
+              :disabled="adoptBusy"
+              :data-shape-adopt-log="l.id"
+              @click="pickAdoptLog(l)"
+            >
+              <span class="sh-link-row-top">
+                <span class="sh-link-row-name">{{ l.title || '(无标题)' }}</span>
+                <span class="sh-link-row-id">{{ adoptLogStatusText(l) }}</span>
+              </span>
+              <span class="sh-link-row-repo">{{ l.id }} · {{ l.project || '未挂项目' }} · {{ when(l.created) }}</span>
+            </button>
+          </div>
+          <p v-if="!adoptLoading && !adoptError && !adoptCandidates.length" class="sh-link-empty" data-shape-adopt-empty>
+            没有可接管的链尾日志：要么都带了筹划徽章，要么后面还有续写。
+          </p>
+          <div class="acts">
+            <button type="button" class="ghost" :disabled="adoptBusy" data-shape-adopt-cancel @click="closeAdoptPicker">取消</button>
+            <button
+              type="button"
+              class="pri"
+              :disabled="adoptBusy || !adoptPickVisible"
+              data-shape-adopt-confirm
+              @click="confirmAdoptLog"
+            >{{ adoptBusy ? '正在接管…' : '接管这条日志' }}</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -444,6 +548,7 @@ import { formatDateTime } from '../../shared/time'
 import {
   SHAPE_DOC_SECTIONS,
   SHAPE_STATUSES,
+  shapeBriefForWork,
   shapeStatusLabel,
   type ShapeRecord,
   type ShapeSummary,
@@ -495,6 +600,17 @@ const closeRec = ref<ShapeRecord | null>(null)
 const closeLogs = ref<any[]>([])
 const closePick = ref<Record<string, boolean>>({})
 const closeBusy = ref(false)
+/** 2026-12-27：接力时是否附上一轮全文（默认关；默认只带上一轮“下一步”≤500 字） */
+const relayFull = ref(false)
+/** 2026-12-27：在跑老链接管（选一条当前尾节点盖本筹划徽章） */
+const adoptOpen = ref(false)
+const adoptRec = ref<ShapeRecord | null>(null)
+const adoptAll = ref<any[]>([])
+const adoptQuery = ref('')
+const adoptPickId = ref('')
+const adoptBusy = ref(false)
+const adoptLoading = ref(false)
+const adoptError = ref('')
 let draftSaveTimer: ReturnType<typeof setTimeout> | null = null
 
 const savedLine = computed(() => {
@@ -571,6 +687,11 @@ const decisionRows = computed(() => {
 })
 const openItems = computed(() => Array.isArray(detail.value?.open) ? detail.value!.open : [])
 const rejectedItems = computed(() => Array.isArray(detail.value?.rejected) ? detail.value!.rejected : [])
+const briefText = computed(() => shapeBriefForWork(detail.value))
+const canAdoptLogs = computed(() => {
+  const st = String(detail.value?.status || '')
+  return st === 'signed' || st === 'project' || st === 'dispatched'
+})
 const progressLine = computed(() => {
   const d = detail.value
   if (!d) return ''
@@ -585,6 +706,7 @@ const progressLine = computed(() => {
   if (d.status === 'signed') return '已签收。下一步：不挂项目也能直接派单（走 DSH 默认工作区），或挂到已有 / 新建项目。'
   if (d.status === 'dispatched') return ''
   if (d.status === 'accepted') return ''
+  if (d.status === 'rejected') return '已判否，整条筹划链关张：不再派单、不再接后继；链上日志原样保留。'
   return ''
 })
 
@@ -592,6 +714,54 @@ const linkedLogsDone = computed(() => linkedLogs.value.filter((l) => l && (l.sta
 const linkedLogsIncomplete = computed(() => linkedLogs.value.filter((l) => l && l.status !== 'completed' && l.status !== 'archived'))
 /** 链尾 = logsForShape 按 created 从老到新返回的最后一条；徽章日志与普通日志一视同仁 */
 const linkedTail = computed<any>(() => linkedLogs.value.length ? linkedLogs.value[linkedLogs.value.length - 1] : null)
+
+/**
+ * 2026-12-27：可接管的链尾日志。
+ * 与主进程 adoptShapeLog 同口径：没有任何筹划徽章能沿 continues_from 走到它（含继承），
+ * 且自己后面没有续写；只列出“自由的当前链尾”。
+ */
+const adoptCandidates = computed(() => {
+  const all = Array.isArray(adoptAll.value) ? adoptAll.value : []
+  const children = new Map<string, any[]>()
+  for (const l of all) {
+    const cf = String(l?.continueFrom || '')
+    if (!cf) continue
+    const arr = children.get(cf) || []
+    arr.push(l)
+    children.set(cf, arr)
+  }
+  // 从所有筹划徽章出发做前向闭包：走到过的节点都已有归属（要么是徽章节点，要么是继承节点）
+  const owner = new Map<string, string>()
+  const queue: any[] = []
+  for (const l of all) {
+    const fs = String(l?.fromShape || '')
+    if (!fs) continue
+    owner.set(String(l.id), fs)
+    queue.push(l)
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i]
+    const own = owner.get(String(cur.id)) || ''
+    for (const child of children.get(String(cur.id)) || []) {
+      const cid = String(child.id)
+      if (owner.has(cid)) continue
+      owner.set(cid, own)
+      queue.push(child)
+    }
+  }
+  const q = adoptQuery.value.trim().toLowerCase()
+  return all
+    .filter((l) => l && l.id
+      && !owner.has(String(l.id))
+      && !children.has(String(l.id)))
+    .filter((l) => {
+      if (!q) return true
+      return [l.id, l.title, l.project, l.nextSteps].some((s) => String(s || '').toLowerCase().includes(q))
+    })
+    .slice()
+    .sort((a, b) => String(b.created || '').localeCompare(String(a.created || '')))
+})
+const adoptPickVisible = computed(() => adoptCandidates.value.some((l) => String(l.id) === adoptPickId.value))
 
 function isShapeTalkLog(l: any): boolean {
   const title = String(l?.title || '')
@@ -642,6 +812,10 @@ function linkedLogStatusText(l: any): string {
   if (l.status === 'completed') return '已完成'
   if (l.status === 'archived') return '已归档'
   return String(l.status || '')
+}
+
+function adoptLogStatusText(l: any): string {
+  return linkedLogStatusText(l) || '链尾'
 }
 
 const linkProjects = computed(() => {
@@ -922,6 +1096,95 @@ async function rejectSign(rec: ShapeRecord | null): Promise<void> {
   }
 }
 
+/** 2026-12-27：判否 / 关张（用户手动点；关张后不再派单、不再接后继；日志原样保留）。 */
+async function denyShape(rec: ShapeRecord | null): Promise<void> {
+  if (!rec || busy.value) return
+  if (rec.status === 'rejected' || rec.status === 'accepted') return
+  const yes = await askConfirm({
+    title: '判否这份筹划（关张整条链）',
+    message: `确定判否“${rec.title || rec.id}”？\n\n`
+      + '判否后整条筹划链关张：不再派单、不再接后继；链上日志原样保留（不改状态、不删日志）。',
+    confirmText: '判否并关张',
+    cancelText: '再看看',
+    tone: 'danger',
+  })
+  if (!yes) return
+  busy.value = true
+  try {
+    const r: any = await api()?.shapeReject?.(rec.id)
+    if (!r || r.ok === false) {
+      notify(String(r?.error || '判否失败（这个版本的方寸可能还不支持）'), 'error')
+      return
+    }
+    notify('已判否，整条筹划链关张。日志原样保留，状态由你自行处理。', 'success')
+    await refresh(false)
+  } catch (e: any) {
+    notify('判否失败：' + String((e && e.message) || e), 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+/** 2026-12-27：打开“接管在跑日志”选择框（读全部日志，前端先按与主进程相同的口径列候选）。 */
+async function openAdoptPicker(rec: ShapeRecord | null): Promise<void> {
+  if (!rec || busy.value) return
+  adoptRec.value = rec
+  adoptQuery.value = ''
+  adoptPickId.value = ''
+  adoptError.value = ''
+  adoptAll.value = []
+  adoptOpen.value = true
+  adoptLoading.value = true
+  try {
+    const r: any = await api()?.logsList?.({})
+    const rows = Array.isArray(r) ? r : (Array.isArray(r?.logs) ? r.logs : [])
+    adoptAll.value = rows
+  } catch (e: any) {
+    adoptError.value = '读日志失败：' + String((e && e.message) || e)
+  } finally {
+    adoptLoading.value = false
+  }
+}
+
+function closeAdoptPicker(): void {
+  if (adoptBusy.value) return
+  adoptOpen.value = false
+  adoptRec.value = null
+  adoptAll.value = []
+  adoptQuery.value = ''
+  adoptPickId.value = ''
+  adoptError.value = ''
+  adoptLoading.value = false
+}
+
+function pickAdoptLog(l: any): void {
+  if (!l || adoptBusy.value) return
+  adoptPickId.value = String(l.id || '')
+}
+
+async function confirmAdoptLog(): Promise<void> {
+  const rec = adoptRec.value
+  const logId = adoptPickId.value
+  if (!rec || !logId || adoptBusy.value || !adoptPickVisible.value) return
+  adoptBusy.value = true
+  adoptError.value = ''
+  try {
+    const r: any = await api()?.shapeAdoptLog?.(rec.id, logId)
+    if (!r || r.ok === false) {
+      adoptError.value = String(r?.error || '接管失败（这个版本的方寸可能还不支持）')
+      return
+    }
+    adoptBusy.value = false
+    closeAdoptPicker()
+    notify(`已接管日志 ${logId}：它和以后续写的日志归到这份筹划；上游日志不会跟进来。`, 'success')
+    await refresh(false)
+  } catch (e: any) {
+    adoptError.value = '接管失败：' + String((e && e.message) || e)
+  } finally {
+    adoptBusy.value = false
+  }
+}
+
 /** 2026-12-27：撤销整份筹划（二次确认；记录移到 .cancelled，不物理删除）。 */
 async function revoke(rec: ShapeRecord | null): Promise<void> {
   if (!rec || busy.value) return
@@ -1186,7 +1449,7 @@ async function copyPrompt(rec: ShapeRecord | null): Promise<void> {
   if (!rec || busy.value) return
   busy.value = true
   try {
-    const r: any = await api()?.shapeWorkPrompt?.(rec.id)
+    const r: any = await api()?.shapeWorkPrompt?.(rec.id, { includeFull: relayFull.value })
     if (!r || r.ok === false || !r.text) {
       notify(String(r?.error || '生成开工提示词失败（这个版本的方寸可能还没有这个口）'), 'error')
       return
@@ -1220,7 +1483,7 @@ async function dispatchExternal(rec: ShapeRecord | null): Promise<void> {
   if (typeof ctl?.dispatchShapeExternal === 'function') {
     busy.value = true
     try {
-      const ok = await ctl.dispatchShapeExternal(rec)
+      const ok = await ctl.dispatchShapeExternal(rec, { relayFull: relayFull.value })
       if (ok) await refresh(false)
     } catch (e: any) {
       notify('派给其他 AI 失败：' + String((e && e.message) || e), 'error')
@@ -1236,7 +1499,7 @@ async function work(rec: ShapeRecord | null): Promise<void> {
   if (!rec || busy.value) return
   busy.value = true
   try {
-    const ok = await ctl.dispatchShapeWork?.(rec)
+    const ok = await ctl.dispatchShapeWork?.(rec, { relayFull: relayFull.value })
     notify(ok
       ? '已派给 DSH 开工。回来的活会照这份说明里的验收标准验。'
       : '没发出去：可能取消了费用确认，或 DSH 派单总闸关着。', ok ? 'success' : 'error')
@@ -1794,6 +2057,22 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
+.sh-relay-full {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--ui-muted-foreground);
+  font-size: 13px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.sh-relay-full input {
+  width: 16px;
+  height: 16px;
+}
+
 .sh-progress {
   margin: 8px 0 0;
   color: var(--ui-muted-foreground);
@@ -1841,6 +2120,12 @@ onUnmounted(() => {
   color: var(--accent);
 }
 
+.sh-pill.is-rejected {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
 .sh-block-title {
   margin: 0 0 12px;
   color: var(--ui-foreground);
@@ -1855,6 +2140,22 @@ onUnmounted(() => {
 .sh-rej {
   padding: 16px 0;
   border-bottom: 1px solid var(--ui-border);
+}
+
+.sh-brief {
+  margin: 12px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--tint-3);
+}
+
+.sh-brief-text {
+  margin: 0;
+  color: var(--ui-foreground);
+  font-size: 14px;
+  line-height: 1.75;
+  white-space: pre-wrap;
 }
 
 .sh-rej {

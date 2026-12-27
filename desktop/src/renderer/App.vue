@@ -968,7 +968,7 @@ import { parseCalDate, calISO, dayStart, addDays, rangeLabel, shiftRange } from 
 import { toPlain } from '../shared/plain'
 // 2026-12-05（卡 `续作单上下文再精简…703cee59`）：日志续作单的正文规则（纯函数，可机判）
 import { buildLogDispatchMessage } from '../shared/logDispatchMessage'
-import { buildShapeWorkPrompt, SHAPE_DOC_SECTIONS } from '../shared/shapePlanning'
+import { SHAPE_DOC_SECTIONS, shapeUsableNextSteps } from '../shared/shapePlanning'
 import { shouldMarkLogRunning } from '../shared/dispatchDelivery'
 import { NO_PROJECT_ID } from '../shared/blockerWait'
 import { guardShapeDraftLeave } from './composables/shapeDraft'
@@ -5168,11 +5168,7 @@ async function shapeLogsOf(id: string): Promise<any[]> {
 
 /** 自动派单日志里写的是占位句，不是真的“下一步”；接力派单时不能把它当成上一轮交接。 */
 function shapeNextStepsOf(prev: any): string {
-  const s = String(prev?.nextSteps || '').trim()
-  if (!s) return ''
-  if (s.startsWith('这一轮没做完的下一步写在这里')) return ''
-  if (s.startsWith('等在 DSH 里把说明问完并写回')) return ''
-  return s
+  return shapeUsableNextSteps(prev?.nextSteps)
 }
 
 /**
@@ -5243,6 +5239,14 @@ async function createShapeDispatchLog(rec: any, kind: 'talk' | 'work' | 'externa
 async function dispatchShape(record: any): Promise<boolean> {
   const rid = String(record?.id || '').trim()
   if (!rid) return false
+  if (String(record?.status || '') === 'rejected') {
+    showToast('这份筹划已判否关张，不能再发起对话', 'error')
+    return false
+  }
+  if (String(record?.status || '') === 'accepted') {
+    showToast('这份筹划已验收；要接着谈，请先在筹划页撤回验收', 'error')
+    return false
+  }
   const shape = {
     id: rid,
     title: String(record?.title || rid),
@@ -5289,9 +5293,10 @@ async function dispatchShape(record: any): Promise<boolean> {
 
 /**
  * 2026-12-22：按已签收的筹划开工。这是真正的“派活”——走 work 派单，
- * 目标必须是已经用这份筹划立过项的项目；任务书把筹划说明的绝对路径和验收标准带上。
+ * 目标必须是已经用这份筹划立过项的项目；任务书 2026-12-27 起只带：
+ * 项目 / 仓库 / 一句任务、开工简报、验收标准原文、可选接力附言。
  */
-async function dispatchShapeWork(record: any): Promise<boolean> {
+async function dispatchShapeWork(record: any, opts: { relayFull?: boolean } = {}): Promise<boolean> {
   const rec = record && typeof record === 'object' ? record : {}
   const id = String(rec.id || '').trim()
   const project = String(rec.project || '').trim()
@@ -5303,47 +5308,33 @@ async function dispatchShapeWork(record: any): Promise<boolean> {
     showToast('这份筹划已验收；要接着做，请先在筹划页撤回验收', 'error')
     return false
   }
+  if (rec.status === 'rejected') {
+    showToast('这份筹划已判否关张，不能再派单', 'error')
+    return false
+  }
   if (rec.status !== 'signed' && rec.status !== 'project' && rec.status !== 'dispatched') {
     showToast('先签收这份筹划，再派给 AI 开工', 'error')
     return false
   }
   const api: any = (window as any).tegula
-  let ex: any = null
+  let wp: any = null
   try {
-    ex = await api?.shapeExport?.(id)
+    wp = await api?.shapeWorkPrompt?.(id, { includeFull: opts.relayFull === true })
   } catch (e: any) {
-    ex = { ok: false, error: String((e && e.message) || e) }
+    wp = { ok: false, error: String((e && e.message) || e) }
   }
-  if (!ex || ex.ok === false) {
-    showToast('导出筹划说明失败：' + ((ex && ex.error) || '未知原因'), 'error')
+  if (!wp || wp.ok === false || !wp.text) {
+    showToast('生成开工提示词失败：' + ((wp && wp.error) || '未知原因'), 'error')
     return false
   }
-  const docPath = String(ex.path || '').replace(/\\/g, '/')
   const continuing = rec.status === 'dispatched'
   const autoLog = await shapeAutoLogEnabled()
   // 同上：关自动日志仍要读已有链尾，否则“继续派 DSH 开工”会丢掉上一轮写回的下一步。
   const prevLogs = await shapeLogsOf(id)
   const prev = prevLogs.length ? prevLogs[prevLogs.length - 1] : null
-  let message = buildShapeWorkPrompt(rec as any, {
-    docPath,
-    docRelPath: `task-data/筹划/${id}.md`,
-  })
-  // 2026-12-25（S3 改答：上下文有限，可能五六条日志/会话才做完，要配合日志接力）：
-  // 接力派单把上一轮日志的“下一步”一起带进任务书，下一轮不用从零讲。
-  if (prev) {
-    const pNext = shapeNextStepsOf(prev)
-    // 上一轮如果是普通接力日志（非系统派单徽章日志），把它的执行内容也带进新会话：
-    // 长任务每轮都换一个 DSH 会话，没有这段上下文就只能凭“下一步”一句空转。
-    const rawContent = prev.fromShape ? '' : String(prev.content || '').trim()
-    const pContent = rawContent ? rawContent.slice(0, 6000) : ''
-    message += '\n\n## 上一轮接力\n'
-      + `上一轮日志：${prev.id}（${String(prev.title || '')}）\n`
-    if (pContent) {
-      message += `上一轮执行内容（普通日志正文${rawContent.length > 6000 ? '，取前 6000 字' : ''}）：\n${pContent}\n`
-    }
-    message += `上一轮写回的下一步：\n${pNext || '（上一轮没写下一步）'}\n`
-      + '继续按筹划说明推进；这一轮没做完，就把下一步写回新日志，下一次派单会接着它。\n'
-  }
+  // 2026-12-27 精简：提示词由主进程统一生成（开工简报 + 验收原文 + 默认只带下一步的接力附言）。
+  // 附全文（上一轮执行内容）默认关，只有用户勾选 relayFull 才带。
+  const message = String(wp.text)
   // 2026-12-25（筹划 sh-20261223-20lqur）：挂空不拦，走 DSH 默认工作区；
   // 总闸 / 冷却 / 在途 / 日上限照全局，用量记“无项目”桶。
   const noProject = !project
@@ -5354,11 +5345,11 @@ async function dispatchShapeWork(record: any): Promise<boolean> {
     noProject,
     titleText: `${continuing ? '继续按筹划开工（接力）' : '按筹划开工'}：${String(rec.title || id)}`,
     detailText: (continuing
-      ? '这次是接力派单：会把上一轮日志的“下一步”一起带进任务书，再在 DSH 里开一个新会话（上下文有限时，一份筹划要五六轮才做得完）；'
+      ? '这次是接力派单：任务书带开工简报、验收标准原文和上一轮日志的“下一步”（上一轮全文默认不带，要带请在筹划页勾选）；'
         + '仍受总闸 / 冷却 / 在途 / 日上限约束；'
       : (noProject
       ? '这份筹划没有挂项目：这会在 DSH 里开一个开工会话，工作区用 DSH 默认工作区；'
-      : '这会读这份已签收的筹划说明，并在 DSH 里开一个开工会话：它会按说明里的目标、边界和验收标准干活。'))
+      : '这会带上这份筹划的开工简报和验收标准原文，在 DSH 里开一个开工会话。'))
       + '仍受总闸 / 冷却 / 在途 / 日上限约束；'
       + (noProject ? '用量记入“无项目”桶。' : '')
       + '可能产生真实费用。派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。'
@@ -5390,7 +5381,7 @@ async function dispatchShapeWork(record: any): Promise<boolean> {
  * 用户把提示词复制给别的 AI 后，方寸必须知道活已经开始：标为已派单，并建一条关联日志
  * （from_shape + continueFrom，执行 Agent 记作“其他 AI”）。已派单状态只重新复制，不重复建日志。
  */
-async function dispatchShapeExternal(record: any): Promise<boolean> {
+async function dispatchShapeExternal(record: any, opts: { relayFull?: boolean } = {}): Promise<boolean> {
   const rec = record && typeof record === 'object' ? record : {}
   const id = String(rec.id || '').trim()
   const api: any = (window as any).tegula
@@ -5402,13 +5393,17 @@ async function dispatchShapeExternal(record: any): Promise<boolean> {
     showToast('这份筹划已验收；要接着做，请先在筹划页撤回验收', 'error')
     return false
   }
+  if (rec.status === 'rejected') {
+    showToast('这份筹划已判否关张，不能再派单', 'error')
+    return false
+  }
   if (rec.status !== 'signed' && rec.status !== 'project' && rec.status !== 'dispatched') {
     showToast('先签收这份筹划，再派给其他 AI 开工', 'error')
     return false
   }
   let wp: any = null
   try {
-    wp = await api?.shapeWorkPrompt?.(id)
+    wp = await api?.shapeWorkPrompt?.(id, { includeFull: opts.relayFull === true })
   } catch (e: any) {
     wp = { ok: false, error: String((e && e.message) || e) }
   }
@@ -6589,6 +6584,7 @@ const IDEA_FILTERS = ['刚记下', '筹划中', '有稿待签收', '已签收', 
 const IDEA_SHAPE_LABEL: Record<string, string> = {
   draft: '还没发起', talking: '已发起（在 DSH 里问）', ready: '出稿待签收',
   signed: '已签收', project: '已立项', dispatched: '已派单',
+  accepted: '已验收', rejected: '已判否',
 }
 
 const ideaFilterOptions = computed(() => {

@@ -199,20 +199,22 @@ export function logsForTask(taskId: string): LogEntry[] {
 }
 
 /**
- * 反向索引：某个筹划的整条日志接力链（含已完成 / 已归档；按创建时间从老到新）。
+ * 反向索引：某个筹划名下的日志链（含已完成 / 已归档；按创建时间从老到新）。
  *
- * 2026-12-26 定位：筹划的关联日志 = 该筹划名下的一整条执行日志接力链，不是只认
- * `from_shape` 的几条系统日志。`from_shape` 只标记“这条是系统派单自动生成的徽章日志”；
- * 用户在日志页或筹划页从链尾“从这里继续”建出来的普通日志没有 `from_shape`，只靠
- * `continues_from` 接在链后面。这里从所有 `from_shape === shapeId` 的种子出发，
- * 沿 `continues_from` 向前 / 向后遍历连通分量（防环），不新增字段、不迁移旧文件。
- * 若链上出现带其他筹划 `from_shape` 的节点则在此止步，不把别的筹划日志串进来。
+ * 2026-12-26：筹划的关联日志 = 该筹划名下的执行日志接力链，不是只认 `from_shape` 的系统日志。
+ * 2026-12-27（用户拍板，规则定稿）：
+ *   · 种子只认 `from_shape === shapeId` 的筹划徽章；
+ *   · 只沿 `continues_from` 往后（子方向）做**前向闭包**，绝不回溯祖先；
+ *     自身不带徽章的后继按“继承父节点”算进同一份筹划；
+ *   · 传播中碰到带**别的**筹划 `from_shape` 的节点即边界：归别的筹划，不吞并、不穿过；
+ *   · 用户手动在链尾“接管在跑日志”时给尾节点盖本筹划徽章（`from_shape`），
+ *     从这里往后算，上游不跟进来。
+ * 不新增字段、不迁移旧文件、不碰任务卡。
  */
 export function logsForShape(shapeId: string): LogEntry[] {
   const sid = String(shapeId || '').trim()
   if (!sid) return []
   const all = listLogs()
-  const byId = new Map(all.map(l => [l.id, l] as const))
   const children = new Map<string, LogEntry[]>()
   for (const l of all) {
     if (!l.continueFrom) continue
@@ -220,9 +222,9 @@ export function logsForShape(shapeId: string): LogEntry[] {
     arr.push(l)
     children.set(l.continueFrom, arr)
   }
-  // 只允许本筹划的种子 / 普通日志（无 from_shape）在链里；别的筹划徽章日志是边界。
+  // 只允许本筹划的节点 / 普通节点（无 from_shape）在链里；别的筹划徽章是边界。
   const belongs = (l: LogEntry): boolean => !l.fromShape || String(l.fromShape) === sid
-  const seeds = all.filter(l => belongs(l) && String(l.fromShape || '') === sid)
+  const seeds = all.filter((l) => String(l.fromShape || '') === sid)
   if (!seeds.length) return []
   const seen = new Set<string>()
   const queue: LogEntry[] = []
@@ -233,11 +235,6 @@ export function logsForShape(shapeId: string): LogEntry[] {
   }
   for (let i = 0; i < queue.length; i++) {
     const cur = queue[i]
-    const parent = cur.continueFrom ? byId.get(cur.continueFrom) : undefined
-    if (parent && !seen.has(parent.id) && belongs(parent)) {
-      seen.add(parent.id)
-      queue.push(parent)
-    }
     for (const child of children.get(cur.id) || []) {
       if (!seen.has(child.id) && belongs(child)) {
         seen.add(child.id)
@@ -711,6 +708,11 @@ export function updateLog(id: string, updates: {
    * 用途：① 卡面标“⤴ 待办”来源；② 防重（同一条待办只转一次）。只在有值时落盘。
    */
   fromTodo?: string
+  /**
+   * 来源筹划徽章（2026-12-27）：老链接管时由方寸给链尾日志盖上某份筹划的 `from_shape`。
+   * 只在有值时落盘；空串 = 清掉（内部幂等用）。
+   */
+  fromShape?: string
 }): { ok: boolean; data?: LogEntry; error?: string } {
   const dir = getLogsDir()
   const filePath = path.join(dir, `${id}.md`)
@@ -746,6 +748,7 @@ export function updateLog(id: string, updates: {
   if (updates.prevAgentName !== undefined) entry.prevAgentName = updates.prevAgentName ? String(updates.prevAgentName).trim() : undefined
   if (updates.logDate !== undefined) entry.logDate = updates.logDate ? String(updates.logDate).trim() : undefined
   if (updates.priority !== undefined) entry.priority = updates.priority ? String(updates.priority).trim() : undefined
+  if (updates.fromShape !== undefined) entry.fromShape = updates.fromShape ? String(updates.fromShape).trim() : undefined
   withLogAudit(filePath, () => atomicallyWrite(filePath, renderLog(entry)))
   return { ok: true, data: entry }
 }

@@ -6,6 +6,7 @@ import { guardedHandle } from './guarded-ipc'
 import { logsForShape } from './services/logs'
 import {
   acceptShapeRecord,
+  adoptShapeLog,
   cancelShapeRecord,
   createShapeRecord,
   exportShapeMarkdown,
@@ -14,6 +15,7 @@ import {
   markShapeDispatched,
   markShapeTalking,
   readShapeRecord,
+  rejectShapeRecord,
   rejectShapeSign,
   reopenShapeAcceptance,
   shapeWorkPrompt,
@@ -39,11 +41,18 @@ export function registerShapeIpcHandlers(): void {
     return markShapeTalking(String(id || ''), sessionId === undefined ? '' : String(sessionId))
   })
   guardedHandle('shape:accept', (_event: any, id: string) => acceptShapeRecord(String(id || '')))
+  guardedHandle('shape:reject', (_event: any, id: string) => rejectShapeRecord(String(id || '')))
   guardedHandle('shape:reopenAccept', (_event: any, id: string) => reopenShapeAcceptance(String(id || '')))
+  guardedHandle('shape:adoptLog', (_event: any, id: string, logId: string) => {
+    return adoptShapeLog(String(id || ''), String(logId || ''))
+  })
   guardedHandle('shape:logs', (_event: any, id: string) => {
     const shapeId = String(id || '').trim()
     return { ok: true, logs: logsForShape(shapeId) }
   })
   guardedHandle('shape:export', (_event: any, id: string) => exportShapeMarkdown(String(id || '')))
-  guardedHandle('shape:workPrompt', (_event: any, id: string) => shapeWorkPrompt(String(id || '')))
+  guardedHandle('shape:workPrompt', (_event: any, id: string, opts?: any) => {
+    const o = opts && typeof opts === 'object' ? opts : {}
+    return shapeWorkPrompt(String(id || ''), { includeFull: o.includeFull === true, relay: o.relay !== false })
+  })
 }

@@ -14,7 +14,7 @@
 
 export const SHAPE_VERSION = 1
 
-export const SHAPE_STATUSES = ['draft', 'talking', 'ready', 'signed', 'project', 'dispatched', 'accepted'] as const
+export const SHAPE_STATUSES = ['draft', 'talking', 'ready', 'signed', 'project', 'dispatched', 'accepted', 'rejected'] as const
 export type ShapeStatus = typeof SHAPE_STATUSES[number]
 
 export const SHAPE_STATUS_LABEL: Record<ShapeStatus, string> = {
@@ -25,6 +25,7 @@ export const SHAPE_STATUS_LABEL: Record<ShapeStatus, string> = {
   project: '已立项',
   dispatched: '已派单',
   accepted: '已验收',
+  rejected: '已判否',
 }
 
 /** 说明文档的六节；“还没定的”单独用 record.open，避免两处各写一份。 */
@@ -138,6 +139,10 @@ export interface ShapeRecord {
   sessionId?: string
   /** 用户验收通过的时间（ISO）；没验收为空 */
   acceptedAt?: string
+  /** 用户手动判否（整条筹划链关张）的时间（ISO）；没判否为空 */
+  rejectedAt?: string
+  /** 开工简报（≤800 字；筹划会话出稿时写，签收时冻结；旧版筹划可缺） */
+  brief?: string
   rounds: ShapeRound[]
   rejected: ShapeRejected[]
   open: string[]
@@ -186,87 +191,118 @@ export function shapeCurrentRound(rec: ShapeRecord | null | undefined): ShapeRou
 }
 
 export interface ShapeWorkPromptOptions {
-  docPath?: string
-  /** 相对路径（如 task-data/筹划/<id>.md），给外部 AI / 人看 */
-  docRelPath?: string
   projectName?: string
   projectRepo?: string
-  /** 项目技术规范 / 其它项目级硬约束块（可空） */
-  extraContext?: string
+  /** 项目技术规范路径：默认只给路径，不内联全文（2026-12-27） */
+  specPath?: string
+  /** 可选接力附言（默认只带上一条日志的下一步；全文默认关） */
+  relay?: ShapeWorkRelay | null
 }
 
-function promptCell(v: unknown): string {
-  return String(v ?? '').replace(/\r\n?/g, '\n').replace(/\|/g, '\\|').replace(/\n/g, '<br>').trim()
+export interface ShapeWorkRelay {
+  id?: string
+  title?: string
+  nextSteps?: string
+  content?: string
+  /** 附上一轮执行内容全文（默认 false） */
+  includeFull?: boolean
+  /** 下一步最多带多少字（默认 500） */
+  nextStepsLimit?: number
 }
-function promptBlock(v: unknown): string {
-  return String(v ?? '').replace(/\r\n?/g, '\n').trim()
+
+export const SHAPE_BRIEF_MAX_CHARS = 800
+
+/** 按“字”（Unicode 码点）截断，超长加省略号；总长度不超过 max。 */
+export function clipShapeChars(v: unknown, max: number): string {
+  const s = String(v ?? '').replace(/\r\n?/g, '\n').trim()
+  const chars = Array.from(s)
+  const cap = Math.max(1, Math.floor(Number(max) || 1))
+  if (chars.length <= cap) return s
+  return chars.slice(0, Math.max(0, cap - 1)).join('') + '…'
 }
 
 /**
- * 按筹划开工的统一提示词（2026-12-23）。
+ * 自动日志里的占位“下一步”不是真的交接内容，不能带进下一轮任务书。
+ * 与 2026-12-25 起 App.vue 的过滤口径一致（2026-12-27 收进 shared，主进程同用）。
+ */
+export function shapeUsableNextSteps(v: unknown): string {
+  const s = String(v ?? '').replace(/\r\n?/g, '\n').trim()
+  if (!s) return ''
+  if (s.startsWith('这一轮没做完的下一步写在这里')) return ''
+  if (s.startsWith('等在 DSH 里把说明问完并写回')) return ''
+  if (s.startsWith('其他 AI 做完后')) return ''
+  return s
+}
+
+/**
+ * 《开工简报》（2026-12-27 用户拍板）：
+ * 签收时由筹划会话顺手产出（字段 `brief`，≤800 字），目标与交付物 / 硬边界 /
+ * 已定技术约束各 3–5 条，与完整说明一起冻结。旧版筹划没有这个字段时，
+ * 从签收稿里确定性地摘一段（不调模型、不改记录），保证提示词仍然能压进预算。
+ */
+export function shapeBriefForWork(rec: ShapeRecord | null | undefined): string {
+  const given = String(rec?.brief ?? '').replace(/\r\n?/g, '\n').trim()
+  if (given) return clipShapeChars(given, SHAPE_BRIEF_MAX_CHARS)
+  const doc = rec?.doc
+  if (!doc) return ''
+  const lines: string[] = []
+  const push = (label: string, value: unknown, max: number): void => {
+    const v = String(value ?? '').replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
+    if (v) lines.push(`- ${label}：${clipShapeChars(v, max)}`)
+  }
+  push('目标与交付物', doc.what || doc.problem, 260)
+  push('硬边界', doc.principles || doc.rules, 200)
+  push('已定技术约束', doc.tech || doc.rules, 200)
+  return clipShapeChars(lines.join('\n'), SHAPE_BRIEF_MAX_CHARS)
+}
+
+/**
+ * 按筹划开工的统一提示词（2026-12-23；2026-12-27 精简）。
+ *
+ * 只发四样（用户 2026-12-27 拍板）：
+ *   1. 项目 / 仓库 / 一句任务；
+ *   2. 开工简报（brief，≤800 字；旧版缺字段时从签收稿摘录）；
+ *   3. 验收标准原文（一字不改，不 trim、不改写）；
+ *   4. 可选接力附言（默认只带上一轮日志“下一步”≤500 字，全文默认关）。
+ * 不再内联整份说明 / 一眼全 / 已否列表，不再重复验收标准；项目规范默认只给路径。
  * DSH 派单与“复制开工提示词”兜底共用这一份 —— 不各写一套。
- * 复制版把说明全文内嵌，外部 AI（读不到本机路径）也能直接开工。
  */
 export function buildShapeWorkPrompt(rec: ShapeRecord, opts: ShapeWorkPromptOptions = {}): string {
   const lines: string[] = []
-  lines.push('【按筹划开工】这份活已经把想法问清楚、由用户签收了。')
+  lines.push('【按筹划开工】用户已签收这份筹划，按下面的开工简报和验收标准做。')
   const project = String(rec.project || '').trim()
   if (project) {
     const name = String(opts.projectName || project)
     lines.push(`项目：${name}${name !== project ? `（${project}）` : ''}`)
-    if (opts.projectRepo) lines.push(`项目仓库：${opts.projectRepo}`)
+    lines.push(`仓库：${String(opts.projectRepo || '').trim() || '未登记仓库（用当前工作区）'}`)
   } else {
     // 2026-12-25（筹划 sh-20261223-20lqur）：挂空也能派单，工作区用 DSH 默认工作区。
     lines.push('项目：未挂项目（使用 DSH 默认工作区）')
   }
-  if (opts.docPath) lines.push(`先读筹划说明：${opts.docPath}${opts.docRelPath ? `（${opts.docRelPath}）` : ''}`)
-  lines.push('下面附上筹划说明全文（外部 AI 读不到本机路径时按这份正文做）：')
-  lines.push('', '--- 筹划说明 ---', '', `# ${rec.title || rec.id}`, '')
-  if (rec.idea) lines.push('## 用户最初的一句话', '', promptBlock(rec.idea), '')
-  if (rec.doc) {
-    for (const s of SHAPE_DOC_SECTIONS) {
-      lines.push(`## ${s.title}`, '', promptBlock(rec.doc[s.key]) || '（未写）', '')
+  const task = String(rec.title || rec.idea || rec.id || '').replace(/\s+/g, ' ').trim()
+  lines.push(`任务：${task}`)
+  const spec = String(opts.specPath || '').trim()
+  lines.push(spec ? `规范：${spec}（先读；只做规范内的事）` : '规范：未建（不要自行新增功能 / 依赖）')
+  const brief = shapeBriefForWork(rec)
+  if (brief) lines.push('', '## 开工简报', '', brief)
+  const acceptance = String(rec.doc && rec.doc.acceptance != null ? rec.doc.acceptance : '')
+  lines.push('', '## 验收标准（原文，一字不改）', '', acceptance || '（签收稿没有写验收标准）')
+  lines.push('', '签收稿是边界：不要改方向、不要扩范围；不要改 task-data/筹划/ 里签过的记录；有疑问先问用户。')
+  const relay = opts.relay
+  if (relay && typeof relay === 'object') {
+    const id = String(relay.id || '').trim()
+    const title = String(relay.title || '').replace(/\s+/g, ' ').trim()
+    const limit = Math.max(50, Math.min(2000, Number(relay.nextStepsLimit) || 500))
+    const next = shapeUsableNextSteps(relay.nextSteps)
+    const nextText = next ? clipShapeChars(next, limit) : ''
+    const full = relay.includeFull === true ? String(relay.content ?? '').replace(/\r\n?/g, '\n') : ''
+    if (nextText || full.trim()) {
+      lines.push('', '## 上一轮接力')
+      if (id) lines.push(`上一轮日志：${id}${title ? `（${title}）` : ''}`)
+      if (nextText) lines.push('下一步：', '', nextText)
+      if (full.trim()) lines.push('', '上一轮全文：', '', full.trimEnd())
+      lines.push('', '接着上一轮继续；这一轮没做完，把下一步写回新日志。')
     }
-  } else {
-    lines.push('## 说明', '', '（还没有出稿）', '')
-  }
-  if (Array.isArray(rec.open) && rec.open.length) {
-    lines.push('## 还没定的', '', ...rec.open.map((x) => `- ${promptBlock(x)}`), '')
-  }
-  if (rec.sheet) {
-    lines.push('## 一眼全', '')
-    if (promptBlock(rec.sheet.flow)) lines.push('**主流程**', '', promptBlock(rec.sheet.flow), '')
-    if (Array.isArray(rec.sheet.scope) && rec.sheet.scope.length) {
-      lines.push('| 项 | 做 | 不做 | 留后 | 为什么 |', '|---|---|---|---|---|')
-      for (const x of rec.sheet.scope) {
-        lines.push(`| ${promptCell(x.item)} | ${promptCell(x.do)} | ${promptCell(x.dont)} | ${promptCell(x.later)} | ${promptCell(x.why)} |`)
-      }
-      lines.push('')
-    }
-    if (Array.isArray(rec.sheet.decisions) && rec.sheet.decisions.length) {
-      lines.push('| 问题 | 选了什么 | 否了什么 | 为什么 |', '|---|---|---|---|')
-      for (const x of rec.sheet.decisions) {
-        lines.push(`| ${promptCell(x.question)} | ${promptCell(x.chosen)} | ${promptCell(x.rejected)} | ${promptCell(x.why)} |`)
-      }
-      lines.push('')
-    }
-  }
-  if (Array.isArray(rec.rejected) && rec.rejected.length) {
-    lines.push('## 已经否掉的（不再重复摆）', '')
-    for (const x of rec.rejected) {
-      lines.push(`- ${x.title || x.key}${x.reason ? `：${promptBlock(x.reason)}` : ''}`)
-    }
-    lines.push('')
-  }
-  lines.push('--- 说明结束 ---', '')
-  const acceptance = String(rec.doc?.acceptance || '').trim()
-  lines.push('按里面的“要做成什么 / 用户怎么用 / 必须守住的原则 / 验收标准”做。')
-  if (acceptance) {
-    lines.push('验收标准（照它算过，不要自己换标准）：', promptBlock(acceptance))
-  }
-  lines.push('用户签收过的这份说明是边界：不要在开工时擅自改方向或扩范围；有疑问先问用户；不要改 task-data/筹划/ 里用户签过的记录。')
-  if (opts.extraContext && opts.extraContext.trim()) {
-    lines.push('', opts.extraContext.trim())
   }
   return lines.join('\n').trimEnd() + '\n'
 }

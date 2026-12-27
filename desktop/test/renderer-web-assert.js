@@ -13380,6 +13380,13 @@
           && shapeDetailText.indexOf('要不要支持导出 Excel？') >= 0
           && shapeDetailText.indexOf('班组长：只盯自己今天的活') >= 0,
         shapeDetailText.slice(0, 200))
+      check('★★ 筹划详情显示签收稿里冻结的开工简报（目标与交付物 / 硬边界 / 已定技术约束）',
+        !!$('[data-shape-brief]')
+          && /开工简报/.test(String(($('[data-shape-brief]') || {}).textContent || ''))
+          && /目标与交付物/.test(String(($('[data-shape-brief]') || {}).textContent || ''))
+          && /硬边界/.test(String(($('[data-shape-brief]') || {}).textContent || ''))
+          && /已定技术约束/.test(String(($('[data-shape-brief]') || {}).textContent || '')),
+        String(($('[data-shape-brief]') || {}).textContent || '').slice(0, 120))
       check('★ 已立项的筹划才有“派给 DSH 开工”，不会误出签收 / 新建项目按钮',
         !!$('[data-shape-work]') && !$('[data-shape-sign]') && !$('[data-shape-new-project]'))
 
@@ -13444,21 +13451,26 @@
       // 按筹划开工：真走 work 派单，任务书带说明文件 + 验收标准 + “不许做什么”
       const workBtn = $('[data-shape-work]')
       if (workBtn) workBtn.click()
-      check('★★ 点“派给 DSH 开工”真导出说明并走 work 派单',
+      check('★★ 点“派给 DSH 开工”生成精简开工提示词并走 work 派单',
         await waitFor(() => {
           const calls = window.__fcTest.calls()
-          return calls.some((c) => c.name === 'shapeExport' && c.args && c.args[0] === 'sh-20261222-demo')
+          return calls.some((c) => c.name === 'shapeWorkPrompt' && c.args && c.args[0] === 'sh-20261222-demo')
             && calls.some((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[0] === 'demo2' && c.args[1] === 'work')
         }, 5000, 'shape work dispatch'),
         JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0] || {}))
       const workArgs = (window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'work').slice(-1)[0] || {}).args || []
       const workMsg = String(workArgs[2] || '')
-      check('★★ 开工任务书带已签收的筹划说明、验收标准和目标项目',
+      check('★★ 开工任务书带开工简报与验收标准原文（不再内联整份说明 / 一眼全）',
         workArgs[0] === 'demo2' && workArgs[1] === 'work'
           && /按筹划开工/.test(workMsg)
-          && /task-data\/筹划\/sh-20261222-demo\.md/.test(workMsg)
-          && /验收标准/.test(workMsg)
-          && /不要修改|不许做什么|不要改/.test(workMsg),
+          && /## 开工简报/.test(workMsg)
+          && /目标与交付物/.test(workMsg)
+          && /## 验收标准（原文，一字不改）/.test(workMsg)
+          && workMsg.indexOf(String(origShapes[0].doc.acceptance)) >= 0
+          && !/## 一眼全/.test(workMsg)
+          && !/被否掉的选项/.test(workMsg)
+          && workMsg.indexOf(String(origShapes[0].doc.rules)) < 0
+          && workMsg.length <= 2000,
         workMsg.slice(0, 240))
       check('★★ 派完后记录标成已派单（shapeMarkDispatched）',
         await waitFor(() => {
@@ -13585,10 +13597,10 @@
           const allWorkCalls = window.__fcTest.calls()
             .filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'work')
           const secondWorkMsg = String((allWorkCalls[allWorkCalls.length - 1] || {}).args?.[2] || '')
-          check('  接力任务书的上一轮日志是新普通日志，下一步来自它',
+          check('  接力任务书默认只带上一轮日志的新“下一步”，不附全文',
             newRelayId && secondWorkMsg.indexOf(`上一轮日志：${newRelayId}`) >= 0
               && secondWorkMsg.indexOf('下一轮：把链路测试补上') >= 0
-              && secondWorkMsg.indexOf('本轮从筹划页直接续写') >= 0
+              && secondWorkMsg.indexOf('本轮从筹划页直接续写') < 0
               && secondWorkMsg.indexOf(`上一轮日志：${autoLog0.id}`) < 0
               && secondWorkMsg.indexOf('这一轮没做完的下一步写在这里') < 0,
             secondWorkMsg.slice(-260))
@@ -13644,14 +13656,22 @@
       }
       // 2026-12-23：没有 DSH 的兜底 —— 复制开工提示词给任意 AI
       await waitFor(() => !!$('[data-shape-copy-prompt]'), 2000, '复制开工提示词按钮')
+      const relayFullCb = $('[data-shape-relay-full]')
+      check('★★ 接力附全文是桌面端可见的可选开关，默认关',
+        !!relayFullCb && relayFullCb.getAttribute('type') === 'checkbox' && relayFullCb.checked === false,
+        relayFullCb ? JSON.stringify({ checked: relayFullCb.checked }) : '(没有 data-shape-relay-full)')
+      if (relayFullCb) { relayFullCb.click(); await sleep(120) }
       const copyPromptBtn = $('[data-shape-copy-prompt]')
       if (copyPromptBtn) copyPromptBtn.click()
-      check('★★ 已派单的筹划也有“复制开工提示词”（兜底任意 AI 可开工）',
+      check('★★ 已派单的筹划也有“复制开工提示词”（兜底任意 AI 可开工；勾选后附全文选项传下去）',
         await waitFor(() => {
           const calls = window.__fcTest.calls()
-          return calls.some((c) => c.name === 'shapeWorkPrompt' && c.args && c.args[0] === 'sh-20261222-demo')
+          const lastPromptCall = calls.filter((c) => c.name === 'shapeWorkPrompt').slice(-1)[0]
+          return !!lastPromptCall && lastPromptCall.args && lastPromptCall.args[0] === 'sh-20261222-demo'
+            && lastPromptCall.args[1] && lastPromptCall.args[1].includeFull === true
             && calls.some((c) => c.name === 'clipboardWriteText' && String(c.args && c.args[0] || '').indexOf('按筹划开工') >= 0)
         }, 4000, 'shapeWorkPrompt + clipboard'), '')
+      if (relayFullCb) { relayFullCb.click(); await sleep(120) }
 
       // 切到还在聊的那条：不摆文档 / 表格；对话在 DSH 里
       const shapeRows = $$('[data-shape-record]')
@@ -13887,6 +13907,95 @@
           await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'shapeCancel' && c.args && c.args[0] === 'sh-20261227-cancel')
             && !window.__fcTest.shapes().some((s) => s.id === 'sh-20261227-cancel')
             && !$('[data-shape-record="sh-20261227-cancel"]'), 5000, 'shape cancel'))
+      }
+
+      // 2026-12-27：判否 / 关张 —— 用户手动点；关张后不再派单 / 接后继；日志原样保留
+      {
+        const curShapes = window.__fcTest.shapes()
+        const rejectRow = JSON.parse(JSON.stringify(curShapes.find((s) => s.id === 'sh-20261222-demo2') || curShapes[0]))
+        rejectRow.id = 'sh-20261227-reject'
+        rejectRow.title = '要判否的筹划'
+        rejectRow.idea = '做一个会被判否的小工具'
+        rejectRow.status = 'project'
+        rejectRow.project = 'demo2'
+        rejectRow.sessionId = ''
+        const rejectLog = {
+          id: 'log-reject-test', title: '谈筹划：要判否的筹划', project: 'demo2', status: 'active',
+          created: '2026-12-27T00:10:00.000Z', content: '谈筹划正文', fromShape: 'sh-20261227-reject',
+        }
+        window.__fcTest.setShapes([...curShapes, rejectRow])
+        window.__fcTest.setLogs([...window.__fcTest.logs(), rejectLog])
+        await waitFor(() => !!$('[data-shape-record="sh-20261227-reject"]'), 6000, 'reject fixture row')
+        const rRow = $('[data-shape-record="sh-20261227-reject"]')
+        if (rRow) { rRow.click(); await sleep(400) }
+        await waitFor(() => !!$('[data-shape-reject]'), 3000, 'reject button')
+        const rejectBtn2 = $('[data-shape-reject]')
+        check('★★ 已签收 / 已立项的筹划有“判否这份筹划”入口', !!rejectBtn2)
+        if (rejectBtn2) rejectBtn2.click()
+        const rejectDlg = await waitFor(() => $('#app-confirm-modal'), 3000, 'shape reject confirm') ? $('#app-confirm-modal') : null
+        check('★★ 判否先弹确认，说明关张与日志原样保留',
+          !!rejectDlg && /关张/.test(String(rejectDlg.textContent || '')) && /日志原样保留/.test(String(rejectDlg.textContent || '')))
+        const rejOk = rejectDlg ? rejectDlg.querySelector('[data-confirm-ok]') : null
+        if (rejOk) rejOk.click()
+        check('★★ 确认判否 → 真调 shapeReject，状态 rejected，不再出现派单 / 续写 / 验收入口，日志状态不变',
+          await waitFor(() => {
+            const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261227-reject')
+            const log = window.__fcTest.logs().find((l) => l.id === 'log-reject-test')
+            return window.__fcTest.calls().some((c) => c.name === 'shapeReject' && c.args && c.args[0] === 'sh-20261227-reject')
+              && row && row.status === 'rejected' && !!$('[data-shape-rejected]')
+              && !$('[data-shape-work]') && !$('[data-shape-continue-work]') && !$('[data-shape-continue-log]') && !$('[data-shape-accept]')
+              && log && log.status === 'active'
+          }, 5000, 'shape reject'), JSON.stringify(window.__fcTest.shapes().find((s) => s.id === 'sh-20261227-reject') || {}))
+      }
+
+      // 2026-12-27：在跑老链接管 —— 只能选自由链尾；只从它往后算，上游不进来
+      {
+        const curShapes = window.__fcTest.shapes()
+        const adoptRow = JSON.parse(JSON.stringify(curShapes.find((s) => s.id === 'sh-20261222-demo2') || curShapes[0]))
+        adoptRow.id = 'sh-20261227-adopt'
+        adoptRow.title = '要接管老链的筹划'
+        adoptRow.idea = '接管一条在跑老链'
+        adoptRow.status = 'project'
+        adoptRow.project = 'demo2'
+        adoptRow.sessionId = ''
+        const baseAt = Date.parse('2026-12-27T01:00:00.000Z')
+        const old1 = {
+          id: 'log-old-1', title: '老链 1', project: 'demo2', status: 'active',
+          created: new Date(baseAt).toISOString(), content: 'old1', nextSteps: 'old1 next',
+        }
+        const old2 = {
+          id: 'log-old-2', title: '老链 2', project: 'demo2', status: 'active', running: true,
+          created: new Date(baseAt + 1000).toISOString(), content: 'old2', continueFrom: 'log-old-1', nextSteps: 'old2 next',
+        }
+        window.__fcTest.setShapes([...curShapes, adoptRow])
+        window.__fcTest.setLogs([...window.__fcTest.logs(), old1, old2])
+        await waitFor(() => !!$('[data-shape-record="sh-20261227-adopt"]'), 6000, 'adopt fixture row')
+        const aRow = $('[data-shape-record="sh-20261227-adopt"]')
+        if (aRow) { aRow.click(); await sleep(400) }
+        await waitFor(() => !!$('[data-shape-adopt-open]'), 3000, 'adopt open')
+        const adoptOpenBtn = $('[data-shape-adopt-open]')
+        check('★★ 已签收 / 已立项的筹划有“接管在跑日志”入口', !!adoptOpenBtn)
+        if (adoptOpenBtn) adoptOpenBtn.click()
+        await waitFor(() => !!$('[data-shape-adopt-modal]'), 3000, 'adopt modal')
+        await waitFor(() => !!$('[data-shape-adopt-log="log-old-2"]'), 4000, 'adopt candidate')
+        const adoptModal = $('[data-shape-adopt-modal]')
+        check('★★ 接管弹窗只列自由的当前链尾（老链 2 在、老链 1 有后继不在）',
+          !!adoptModal && !!$('[data-shape-adopt-log="log-old-2"]') && !$('[data-shape-adopt-log="log-old-1"]'),
+          adoptModal ? String(adoptModal.textContent || '').slice(0, 160) : '(没有接管弹窗)')
+        const adoptRowBtn = $('[data-shape-adopt-log="log-old-2"]')
+        if (adoptRowBtn) adoptRowBtn.click()
+        await sleep(120)
+        const adoptConfirm = $('[data-shape-adopt-confirm]')
+        check('★ 选中链尾后“接管这条日志”可点', !!adoptConfirm && adoptConfirm.disabled === false)
+        if (adoptConfirm) adoptConfirm.click()
+        check('★★ 确认接管 → 真调 shapeAdoptLog，链尾盖上本筹划徽章并出现在关联日志里，上游不进来',
+          await waitFor(() => {
+            const calls = window.__fcTest.calls()
+            const log = window.__fcTest.logs().find((l) => l.id === 'log-old-2')
+            return calls.some((c) => c.name === 'shapeAdoptLog' && c.args && c.args[0] === 'sh-20261227-adopt' && c.args[1] === 'log-old-2')
+              && log && log.fromShape === 'sh-20261227-adopt'
+              && !!$('[data-shape-log="log-old-2"]') && !$('[data-shape-log="log-old-1"]') && !$('[data-shape-adopt-modal]')
+          }, 5000, 'shape adopt'), JSON.stringify(window.__fcTest.logs().find((l) => l.id === 'log-old-2') || {}))
       }
 
       // 收尾：若费用确认弹窗被带出来，关掉，别污染最后的未捕获错误检查

@@ -83,6 +83,7 @@ const SHAPE_DEMO_PROJECT = {
     rules: '打开即看，不登录。进度更新由人点；系统只显示，不自动改状态。空数据就写“还没有工程”。',
     acceptance: '机检：打开页面无报错，三个工程的数据都能显示。人检：给用户看一眼，能说出当前卡在哪。',
   },
+  brief: '目标与交付物：一屏看工程进度与卡点，交付一个本地网页。\n硬边界：不排班、不算成本、不自动改状态。\n已定技术约束：本地网页、不装依赖、不连服务器。',
   sheet: {
     flow: '打开 → 选工程 → 一屏看进度与卡点 → 确认开工',
     scope: [
@@ -158,6 +159,79 @@ const shapeSummaryOf = (r) => ({
   hasDoc: !!(r.doc && Object.values(r.doc).some((s) => String(s || '').trim())),
   hasSheet: !!r.sheet,
 })
+
+/**
+ * 与主进程 logsForShape 同口径（2026-12-27）：种子只认 from_shape，只沿 continues_from
+ * 往前向闭包走，不回溯祖先；碰到别的筹划徽章即边界。
+ */
+function logsForShapeStub(rows, rid) {
+  const all = Array.isArray(rows) ? rows : []
+  const sid = String(rid || '').trim()
+  if (!sid) return []
+  const children = new Map()
+  for (const l of all) {
+    const cf = l && l.continueFrom ? String(l.continueFrom) : ''
+    if (!cf) continue
+    const arr = children.get(cf) || []
+    arr.push(l)
+    children.set(cf, arr)
+  }
+  const belongs = (l) => !l.fromShape || String(l.fromShape) === sid
+  const seeds = all.filter((l) => l && String(l.fromShape || '') === sid)
+  const seen = new Set()
+  const queue = []
+  for (const s of seeds) {
+    const id = String(s.id)
+    if (seen.has(id)) continue
+    seen.add(id)
+    queue.push(s)
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i]
+    for (const child of (children.get(String(cur.id)) || [])) {
+      const cid = String(child.id)
+      if (!seen.has(cid) && belongs(child)) {
+        seen.add(cid)
+        queue.push(child)
+      }
+    }
+  }
+  return queue.slice().sort((a, b) =>
+    String(a.created || '').localeCompare(String(b.created || ''))
+    || String(a.id).localeCompare(String(b.id)))
+}
+
+/** 所有日志的筹划归属（徽章节点 + 继承节点），用于接管候选与冲突校验。 */
+function logShapeOwnersStub(rows) {
+  const all = Array.isArray(rows) ? rows : []
+  const children = new Map()
+  for (const l of all) {
+    const cf = l && l.continueFrom ? String(l.continueFrom) : ''
+    if (!cf) continue
+    const arr = children.get(cf) || []
+    arr.push(l)
+    children.set(cf, arr)
+  }
+  const owner = new Map()
+  const queue = []
+  for (const l of all) {
+    const fs = String(l && l.fromShape || '')
+    if (!fs) continue
+    owner.set(String(l.id), fs)
+    queue.push(l)
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i]
+    const own = owner.get(String(cur.id)) || ''
+    for (const child of (children.get(String(cur.id)) || [])) {
+      const cid = String(child.id)
+      if (owner.has(cid)) continue
+      owner.set(cid, own)
+      queue.push(child)
+    }
+  }
+  return owner
+}
 
 /**
  * 假 preload 会被两种宿主加载：
@@ -4786,7 +4860,15 @@ contextBridge.exposeInMainWorld('tegula', {
     if (!row) return { ok: false, error: '没有这条筹划（可能被删了）' }
     if (row.status === 'draft' || row.status === 'talking') return { ok: false, error: '这间筹划还没出稿 —— 先在 DSH 里把话问完说过“行了”，再来签收' }
     if (!row.doc || !row.sheet) return { ok: false, error: '还没有可签收的说明和一眼全的表' }
+    if (row.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再签收' }
     if (row.status === 'ready') row.status = 'signed'
+    if (row.status === 'signed' && !String(row.brief || '').trim() && row.doc) {
+      row.brief = [
+        `- 目标与交付物：${String(row.doc.what || '').slice(0, 200)}`,
+        `- 硬边界：${String(row.doc.principles || '').slice(0, 160)}`,
+        `- 已定技术约束：${String(row.doc.tech || '').slice(0, 160)}`,
+      ].join('\n')
+    }
     row.updatedAt = new Date().toISOString()
     return { ok: true, status: row.status, record: shapeCopy(row) }
   },
@@ -4799,6 +4881,18 @@ contextBridge.exposeInMainWorld('tegula', {
     row.status = 'talking'
     row.updatedAt = new Date().toISOString()
     return { ok: true, status: row.status, record: shapeCopy(row) }
+  },
+  shapeReject: (id) => {
+    const rid = String(id || '')
+    rec('shapeReject', [rid])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划（可能被删了）' }
+    if (row.status === 'rejected') return { ok: true, record: shapeCopy(row) }
+    if (row.status === 'accepted') return { ok: false, error: '这份筹划已验收；要判否请先撤回验收' }
+    row.status = 'rejected'
+    row.rejectedAt = new Date().toISOString()
+    row.updatedAt = row.rejectedAt
+    return { ok: true, record: shapeCopy(row) }
   },
   shapeCancel: (id) => {
     const rid = String(id || '')
@@ -4817,6 +4911,7 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('shapeLinkProject', [rid, pid])
     const row = (store.shapes || []).find((x) => x.id === rid)
     if (!row) return { ok: false, error: '没有这条筹划' }
+    if (row.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再挂项目' }
     if (row.status === 'draft' || row.status === 'talking' || row.status === 'ready') return { ok: false, error: '先签收这份筹划，再挂到项目' }
     row.project = pid
     if (!pid) {
@@ -4832,6 +4927,7 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('shapeMarkTalking', [rid, sessionId])
     const row = (store.shapes || []).find((x) => x.id === rid)
     if (!row) return { ok: false, error: '没有这条筹划' }
+    if (row.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再发起对话' }
     if (sessionId) row.sessionId = String(sessionId)
     if (row.status === 'draft') row.status = 'talking'
     row.updatedAt = new Date().toISOString()
@@ -4842,6 +4938,7 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('shapeMarkDispatched', [rid, sessionId])
     const row = (store.shapes || []).find((x) => x.id === rid)
     if (!row) return { ok: false, error: '没有这条筹划' }
+    if (row.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再派单' }
     if (row.status === 'draft' || row.status === 'talking' || row.status === 'ready') return { ok: false, error: '先签收这份筹划，再派出去开工' }
     if (sessionId) row.sessionId = String(sessionId)
     row.status = 'dispatched'
@@ -4874,60 +4971,70 @@ contextBridge.exposeInMainWorld('tegula', {
   shapeLogs: (id) => {
     const rid = String(id || '')
     rec('shapeLogs', [rid])
-    // 与主进程 logsForShape 同口径（2026-12-26）：从 from_shape 种子沿 continues_from 走完整条链
-    const all = Array.isArray(store.logs) ? store.logs : []
-    const byId = new Map(all.map((l) => [String(l.id), l]))
-    const children = new Map()
-    for (const l of all) {
-      const cf = l && l.continueFrom ? String(l.continueFrom) : ''
-      if (!cf) continue
-      const arr = children.get(cf) || []
-      arr.push(l)
-      children.set(cf, arr)
-    }
-    const belongs = (l) => !l.fromShape || String(l.fromShape) === rid
-    const seeds = all.filter((l) => l && belongs(l) && String(l.fromShape || '') === rid)
-    const seen = new Set()
-    const queue = []
-    for (const s of seeds) {
-      const sid = String(s.id)
-      if (seen.has(sid)) continue
-      seen.add(sid)
-      queue.push(s)
-    }
-    for (let i = 0; i < queue.length; i++) {
-      const cur = queue[i]
-      const parent = cur && cur.continueFrom ? byId.get(String(cur.continueFrom)) : undefined
-      if (parent && !seen.has(String(parent.id)) && belongs(parent)) {
-        seen.add(String(parent.id))
-        queue.push(parent)
-      }
-      for (const child of (children.get(String(cur.id)) || [])) {
-        const cid = String(child.id)
-        if (!seen.has(cid) && belongs(child)) {
-          seen.add(cid)
-          queue.push(child)
-        }
-      }
-    }
-    const rows = queue.slice().sort((a, b) =>
-      String(a.created || '').localeCompare(String(b.created || ''))
-      || String(a.id).localeCompare(String(b.id)))
+    const rows = logsForShapeStub(store.logs, rid)
     return { ok: true, logs: JSON.parse(JSON.stringify(rows)) }
   },
-  shapeWorkPrompt: (id) => {
+  shapeAdoptLog: (id, logId) => {
     const rid = String(id || '')
-    rec('shapeWorkPrompt', [rid])
+    const lid = String(logId || '')
+    rec('shapeAdoptLog', [rid, lid])
     const row = (store.shapes || []).find((x) => x.id === rid)
     if (!row) return { ok: false, error: '没有这条筹划' }
-    const text = [
-      '【按筹划开工】这份活已经把想法问清楚、由用户签收了。',
-      `先读筹划说明：E:/demo/task-data/筹划/${rid}.md（task-data/筹划/${rid}.md）`,
-      '按里面的“要做成什么 / 用户怎么用 / 必须守住的原则 / 验收标准”做。',
-      '验收标准（照它算过，不要自己换标准）：',
-      String((row.doc && row.doc.acceptance) || ''),
-      '用户签收过的这份说明是边界：不要在开工时擅自改方向或扩范围；有疑问先问用户；不要改 task-data/筹划/ 里用户签过的记录。',
+    if (row.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再接管日志' }
+    if (row.status === 'draft' || row.status === 'talking' || row.status === 'ready') return { ok: false, error: '先签收这份筹划，再接管在跑日志' }
+    if (row.status === 'accepted') return { ok: false, error: '这份筹划已验收，不能再接管在跑日志' }
+    const all = Array.isArray(store.logs) ? store.logs : []
+    const log = all.find((l) => String(l.id) === lid)
+    if (!log) return { ok: false, error: '没有这条日志' }
+    const owners = logShapeOwnersStub(all)
+    const own = owners.get(lid) || ''
+    if (own) {
+      if (own === rid) return { ok: true, already: true, record: shapeCopy(row), log: JSON.parse(JSON.stringify(log)) }
+      return { ok: false, error: `这条日志已经属于另一份筹划（${own}），不能抢` }
+    }
+    if (all.some((l) => String(l.continueFrom || '') === lid)) {
+      return { ok: false, error: '这条日志后面还有续写，只能接管当前链尾' }
+    }
+    log.fromShape = rid
+    return { ok: true, record: shapeCopy(row), log: JSON.parse(JSON.stringify(log)) }
+  },
+  shapeWorkPrompt: (id, opts) => {
+    const rid = String(id || '')
+    rec('shapeWorkPrompt', [rid, opts])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划' }
+    if (row.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再派单' }
+    const brief = String(row.brief || '').trim() || [
+      `- 目标与交付物：${String(row.doc && row.doc.what || '').slice(0, 200)}`,
+      `- 硬边界：${String(row.doc && row.doc.principles || '').slice(0, 160)}`,
+      `- 已定技术约束：${String(row.doc && row.doc.tech || '').slice(0, 160)}`,
     ].join('\n')
+    const lines = [
+      '【按筹划开工】用户已签收这份筹划，按下面的开工简报和验收标准做。',
+      `项目：${row.project || '未挂项目（使用 DSH 默认工作区）'}`,
+      `任务：${row.title || row.id}`,
+      '规范：未建（不要自行新增功能 / 依赖）',
+      '',
+      '## 开工简报',
+      brief,
+      '',
+      '## 验收标准（原文，一字不改）',
+      String((row.doc && row.doc.acceptance) || ''),
+      '',
+      '签收稿是边界：不要改方向、不要扩范围；不要改 task-data/筹划/ 里签过的记录；有疑问先问用户。',
+    ]
+    if (opts && opts.relay !== false) {
+      const chain = logsForShapeStub(store.logs, rid)
+      const tail = chain.length ? chain[chain.length - 1] : null
+      const next = String((tail && tail.nextSteps) || '').trim()
+      if (tail && (next || (opts && opts.includeFull === true && String(tail.content || '').trim()))) {
+        lines.push('', '## 上一轮接力', `上一轮日志：${tail.id}（${tail.title || ''}）`)
+        if (next) lines.push('下一步：', next.slice(0, 500))
+        if (opts && opts.includeFull === true && tail.content) lines.push('', '上一轮全文：', String(tail.content))
+        lines.push('', '接着上一轮继续；这一轮没做完，把下一步写回新日志。')
+      }
+    }
+    const text = lines.join('\n')
     return { ok: true, text, chars: text.length, relPath: `task-data/筹划/${rid}.md` }
   },
   shapeExport: (id) => {

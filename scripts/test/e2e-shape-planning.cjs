@@ -155,17 +155,19 @@ try {
     relinked.ok === true && relinked.record && relinked.record.project === 'newproj' && relinked.record.status === 'project',
     JSON.stringify(relinked).slice(0, 160))
 
-  // 兜底开工：复制开工提示词（2026-12-23）—— 说明全文 + 项目 + 技术规范，任意 AI 可开工
+  // 开工提示词（2026-12-23 起；2026-12-27 精简）：项目 + 开工简报 + 验收原文，任意 AI 可开工
   const noProjShape = shape.createShapeRecord({ idea: '还没挂项目的筹划' })
   const earlyPrompt = shape.shapeWorkPrompt(noProjShape.record.id)
   check('★ 没出稿不能生成开工提示词（不凭空开工）', earlyPrompt.ok === false, JSON.stringify(earlyPrompt))
   const wp = shape.shapeWorkPrompt(id)
-  check('★★ 挂项目后可生成开工提示词：内嵌说明全文 + 验收标准 + 边界 + 项目',
+  check('★★ 挂项目后可生成开工提示词：项目 + 开工简报 + 验收原文 + 边界（不再内联整份说明）',
     wp.ok === true && /【按筹划开工】/.test(wp.text || '')
       && /一屏看施工进度的小工具/.test(wp.text || '')
       && /打开无报错；三个工程都能显示/.test(wp.text || '')
       && /task-data\/筹划\//.test(wp.text || '')
       && /不要改 task-data\/筹划\//.test(wp.text || '')
+      && /## 开工简报/.test(wp.text || '')
+      && !/## 一眼全/.test(wp.text || '')
       && /项目：newproj/.test(wp.text || ''),
     String(wp.text || '').slice(0, 240))
 
@@ -286,6 +288,253 @@ try {
     JSON.stringify(cancelled))
   const cancelAgain = shape.cancelShapeRecord(cancelId)
   check('反例：已经撤销的筹划不能再撤销', cancelAgain.ok === false, JSON.stringify(cancelAgain))
+
+  // ── 2026-12-27：筹划关联规则定稿落地（前向闭包 / 徽章归属 / 老链接管 / 判否关张 /
+  //    验收不加自动钩子 / 开工简报与提示词精简）─────────────────────────────
+  {
+    const makeReady = (idea, opts = {}) => {
+      const s = shape.createShapeRecord({ idea })
+      const f = path.join(TMP, 'task-data', '筹划', s.record.id + '.json')
+      const raw = JSON.parse(fs.readFileSync(f, 'utf8'))
+      raw.status = 'ready'
+      raw.doc = Object.assign({
+        what: '一屏看施工进度的小工具',
+        problem: '进度散在表格里',
+        usage: '打开 → 选工程 → 一屏看',
+        principles: '不替用户排期',
+        tech: '本地网页；否掉桌面壳',
+        rules: '打开即看；空数据说没有工程',
+        acceptance: '打开无报错；三个工程都能显示',
+      }, opts.doc || {})
+      raw.sheet = opts.sheet || {
+        flow: '打开 → 选工程 → 一屏看 → 派单',
+        scope: [{ item: '进度屏', do: '一屏看', dont: '成本核算', later: '多人协作', why: '先解决看不全' }],
+        decisions: [{ question: '先给谁用？', chosen: '项目经理', rejected: '班组长', why: '先解决看不全' }],
+      }
+      if (opts.brief !== undefined) raw.brief = opts.brief
+      fs.writeFileSync(f, JSON.stringify(raw, null, 2) + '\n', 'utf8')
+      return s.record.id
+    }
+
+    // 1) 前向闭包 + 徽章归属
+    {
+      const rootLog = logsService.createLog('更早的普通日志', 'newproj', 'root', undefined, { nextSteps: 'root 下一步' })
+      const seedF = logsService.createLog('前向种子', 'newproj', 'seed', undefined, {
+        fromShape: id, continueFrom: rootLog.data.id,
+      })
+      const plainF = logsService.createLog('前向普通后继', 'newproj', 'plain', undefined, {
+        continueFrom: seedF.data.id,
+      })
+      const seedOwn2 = logsService.createLog('同筹划第二个徽章', 'newproj', 'seed2', undefined, {
+        fromShape: id, continueFrom: plainF.data.id,
+      })
+      const plainF2 = logsService.createLog('第二段普通后继', 'newproj', 'plain2', undefined, {
+        continueFrom: seedOwn2.data.id,
+      })
+      const foreignSeed = logsService.createLog('别家徽章', 'newproj', 'foreign', undefined, {
+        fromShape: 'sh-foreign-forward', continueFrom: plainF2.data.id,
+      })
+      const foreignChild = logsService.createLog('别家普通后继', 'newproj', 'foreign child', undefined, {
+        continueFrom: foreignSeed.data.id,
+      })
+      const fIds = logsService.logsForShape(id).map((l) => l.id)
+      check('★★ 前向闭包：种子只认徽章、只沿 continues_from 往后走，不回溯祖先',
+        fIds.includes(seedF.data.id) && fIds.includes(plainF.data.id)
+          && fIds.includes(seedOwn2.data.id) && fIds.includes(plainF2.data.id)
+          && !fIds.includes(rootLog.data.id)
+          && !fIds.includes(foreignSeed.data.id) && !fIds.includes(foreignChild.data.id),
+        JSON.stringify({ root: rootLog.data.id, fIds }))
+      const foreignIds = logsService.logsForShape('sh-foreign-forward').map((l) => l.id)
+      check('★★ 徽章归属：别家徽章是边界，别家闭包只含它和它的后继，不吞并本筹划',
+        foreignIds.includes(foreignSeed.data.id) && foreignIds.includes(foreignChild.data.id)
+          && !foreignIds.includes(plainF2.data.id) && !foreignIds.includes(seedOwn2.data.id),
+        JSON.stringify(foreignIds))
+    }
+
+    // 2) 在跑老链接管：只从指定的当前链尾往后算，不回看上游
+    {
+      const adoptId = makeReady('老链接管测试')
+      const earlyAdopt = shape.adoptShapeLog(adoptId, 'not-a-log')
+      check('反例：还没签收的筹划不能接管在跑日志', earlyAdopt.ok === false, JSON.stringify(earlyAdopt))
+      shape.signShapeRecord(adoptId)
+      shape.linkShapeProject(adoptId, 'newproj')
+
+      const old1 = logsService.createLog('老链 1', 'newproj', 'old1')
+      const old2 = logsService.createLog('老链 2', 'newproj', 'old2', undefined, { continueFrom: old1.data.id })
+      const old3 = logsService.createLog('老链 3', 'newproj', 'old3', undefined, { continueFrom: old2.data.id })
+      const notTail = shape.adoptShapeLog(adoptId, old2.data.id)
+      check('反例：只能接管当前链尾（后面还有续写的节点被拒）', notTail.ok === false && /链尾/.test(notTail.error || ''), JSON.stringify(notTail))
+      const adopted = shape.adoptShapeLog(adoptId, old3.data.id)
+      const oldLog = logsService.getLog(old3.data.id)
+      check('★★ 接管老链尾：只给它盖本筹划徽章，不改日志状态、不动筹划状态',
+        adopted.ok === true && oldLog.fromShape === adoptId
+          && oldLog.status === 'active' && shape.readShapeRecord(adoptId).record.status === 'project',
+        JSON.stringify({ ok: adopted.ok, fromShape: oldLog && oldLog.fromShape, status: oldLog && oldLog.status }))
+      const afterAdopt = logsService.logsForShape(adoptId).map((l) => l.id)
+      check('★★ 接管后只从该节点往后算：不含上游 old1 / old2',
+        afterAdopt.includes(old3.data.id) && !afterAdopt.includes(old1.data.id) && !afterAdopt.includes(old2.data.id),
+        JSON.stringify(afterAdopt))
+      const old4 = logsService.createLog('老链 4（接管后新续写）', 'newproj', 'old4', undefined, { continueFrom: old3.data.id })
+      const afterNext = logsService.logsForShape(adoptId).map((l) => l.id)
+      check('★ 接管后继续往后写：新续写日志自然归入同一筹划，仍不含上游',
+        afterNext.includes(old3.data.id) && afterNext.includes(old4.data.id)
+          && !afterNext.includes(old1.data.id) && !afterNext.includes(old2.data.id),
+        JSON.stringify(afterNext))
+      const adoptId2 = makeReady('另一份筹划来抢链尾')
+      shape.signShapeRecord(adoptId2)
+      const stealInherited = shape.adoptShapeLog(adoptId2, old4.data.id)
+      check('反例：继承节点也已有归属，别家筹划不能抢走它',
+        stealInherited.ok === false && /筹划/.test(stealInherited.error || ''), JSON.stringify(stealInherited))
+      const stealBadge = shape.adoptShapeLog(adoptId2, old3.data.id)
+      check('反例：已经有别家筹划徽章的日志不能抢', stealBadge.ok === false, JSON.stringify(stealBadge))
+      const again = shape.adoptShapeLog(adoptId, old3.data.id)
+      check('★ 同一筹划重复接管同一节点幂等（already）', again.ok === true && again.already === true)
+    }
+
+    // 3) 判否 / 关张：只在人点；关张后不再派单、不再接后继；日志原样保留
+    {
+      const rejId = makeReady('判否关张测试')
+      shape.signShapeRecord(rejId)
+      const rejLog = logsService.createLog('谈筹划：判否关张测试', 'newproj', '谈筹划正文', undefined, {
+        fromShape: rejId, agentName: 'DSH', nextSteps: '等在 DSH 里把说明问完并写回',
+      })
+      const rejChild = logsService.createLog('谈筹划续写', 'newproj', '续写正文', undefined, {
+        continueFrom: rejLog.data.id,
+      })
+      const before = logsService.logsForShape(rejId).map((l) => ({ id: l.id, status: l.status, running: l.running }))
+      const rejected = shape.rejectShapeRecord(rejId)
+      check('★★ 用户手动判否：状态 rejected，带 rejectedAt',
+        rejected.ok === true && rejected.record.status === 'rejected' && !!rejected.record.rejectedAt,
+        JSON.stringify(rejected).slice(0, 180))
+      const after = logsService.logsForShape(rejId).map((l) => ({ id: l.id, status: l.status, running: l.running }))
+      check('★★ 判否不自动改日志状态、不删日志（整条链原样保留）',
+        after.length === before.length && JSON.stringify(after) === JSON.stringify(before)
+          && !!logsService.getLog(rejLog.data.id) && !!logsService.getLog(rejChild.data.id),
+        JSON.stringify({ before, after }))
+      const blocked = [
+        ['sign', shape.signShapeRecord(rejId)],
+        ['dispatch', shape.markShapeDispatched(rejId)],
+        ['talk', shape.markShapeTalking(rejId)],
+        ['link', shape.linkShapeProject(rejId, 'newproj')],
+        ['accept', shape.acceptShapeRecord(rejId)],
+        ['prompt', shape.shapeWorkPrompt(rejId)],
+      ]
+      check('★★ 判否关张后不再派单 / 不再接后继但日志原样（签收 / 派单 / 对话 / 挂项目 / 验收 / 提示词全拒）',
+        blocked.every(([, x]) => x && x.ok === false),
+        JSON.stringify(blocked.map(([k, x]) => [k, x && x.ok, x && x.error])))
+      const rejAgain = shape.rejectShapeRecord(rejId)
+      check('判否幂等：再点一次仍是已判否', rejAgain.ok === true && rejAgain.record.status === 'rejected')
+
+      // 没有后继不等于立不住：不做自动判否
+      const quietId = makeReady('没有后继也不自动判否')
+      const signedQuiet = shape.signShapeRecord(quietId)
+      const quietRec = shape.readShapeRecord(quietId).record
+      check('★★ 没有后继不等于立不住：签收后无日志也不自动判否',
+        signedQuiet.ok === true && quietRec.status === 'signed' && !quietRec.rejectedAt,
+        JSON.stringify(quietRec).slice(0, 160))
+    }
+
+    // 4) 验收不加自动钩子
+    {
+      const accId = makeReady('验收不自动测试')
+      shape.signShapeRecord(accId)
+      shape.linkShapeProject(accId, 'newproj')
+      shape.markShapeDispatched(accId)
+      const accLog = logsService.createLog('开工：验收不自动测试', 'newproj', '干活', undefined, {
+        fromShape: accId, agentName: 'DSH',
+      })
+      const done = logsService.completeLog(accLog.data.id, null, '')
+      const rec = shape.readShapeRecord(accId).record
+      check('★★ 验收不加自动钩子：日志完成不自动验收筹划，仍等用户手动点',
+        done.ok === true && rec.status === 'dispatched' && !rec.acceptedAt,
+        JSON.stringify({ logDone: done.ok, shape: rec.status, acceptedAt: rec.acceptedAt }))
+    }
+
+    // 5) 开工简报字段 + 提示词精简：字数与验收原文逐字断言
+    {
+      const accHead = '验收标准：第一行\n\n第二行  两个空格\n'
+      const acc903 = (accHead + '乙'.repeat(903)).slice(0, 903)
+      const brief800 = ('开工简报：\n- 目标与交付物：写清楚\n- 硬边界：不扩范围\n- 已定技术约束：本地实现\n'
+        + '丙'.repeat(800)).slice(0, 800)
+      const briefId = makeReady('简报字数与验收原文测试', {
+        doc: {
+          what: '简报测试目标',
+          problem: '问题标记-不应出现在提示词',
+          rules: '内部规则标记-不应出现在提示词',
+          acceptance: acc903,
+        },
+        brief: brief800,
+      })
+      shape.signShapeRecord(briefId)
+      shape.linkShapeProject(briefId, 'newproj')
+      const rec = shape.readShapeRecord(briefId).record
+      check('★★ 签收冻结开工简报字段：800 字完整保留',
+        rec.brief === brief800 && Array.from(rec.brief).length === 800,
+        JSON.stringify({ len: rec.brief && Array.from(rec.brief).length }))
+      const wp = shape.shapeWorkPrompt(briefId)
+      check('★★ 精简提示词只发简报 + 验收原文：不再内联整份说明 / 一眼全 / 已否列表',
+        wp.ok === true && /## 开工简报/.test(wp.text || '')
+          && /## 验收标准（原文，一字不改）/.test(wp.text || '')
+          && !/## 一眼全/.test(wp.text || '')
+          && !/被否掉的选项/.test(wp.text || '')
+          && !/问题标记-不应出现在提示词/.test(wp.text || '')
+          && !/内部规则标记-不应出现在提示词/.test(wp.text || ''),
+        String(wp.text || '').slice(0, 240))
+      check('★★ 验收标准与签收稿逐字相等（不改写、不 trim、不截断）',
+        wp.ok === true && String(wp.text || '').includes(acc903)
+          && Array.from(acc903).length === 903,
+        JSON.stringify({ acceptanceLen: Array.from(acc903).length, chars: wp.chars }))
+      check('★★ 字数断言：800 字简报 + 903 字验收原文，总字数 ≤ 2000',
+        wp.ok === true && typeof wp.chars === 'number' && wp.chars === String(wp.text || '').length
+          && wp.chars <= 2000 && wp.chars > 903,
+        JSON.stringify({ chars: wp.chars }))
+
+      // 旧版筹划没有 brief：按签收稿摘录，仍受同一字数约束
+      const fbId = makeReady('旧版缺简报', {
+        doc: {
+          what: '目标甲'.repeat(120),
+          principles: '边界乙'.repeat(90),
+          tech: '技术丙'.repeat(90),
+          acceptance: acc903,
+        },
+      })
+      shape.signShapeRecord(fbId)
+      const fb = shape.readShapeRecord(fbId).record
+      const fbPrompt = shape.shapeWorkPrompt(fbId)
+      check('★★ 旧版筹划缺 brief：签收时按签收稿摘录 ≤800 字，不改用户原文',
+        !!fb.brief && Array.from(fb.brief).length <= 800
+          && fb.brief.includes('目标甲') && fb.doc.what.startsWith('目标甲')
+          && fbPrompt.ok === true && fbPrompt.text.includes(acc903),
+        JSON.stringify({ briefLen: fb.brief && Array.from(fb.brief).length, chars: fbPrompt.chars }))
+      check('★ 旧版摘录后同样压进 2000 字以内', fbPrompt.ok === true && fbPrompt.chars <= 2000,
+        JSON.stringify({ chars: fbPrompt.chars }))
+
+      // 接力附言：默认只带上一轮“下一步”（≤500 字），全文默认关
+      const prevContent = '上一轮正文标记：' + '丁'.repeat(1600)
+      const prevNext = '下一步：' + '戊'.repeat(600)
+      const relayLog = logsService.createLog('上一轮接力日志', 'newproj', prevContent, undefined, {
+        fromShape: briefId, nextSteps: prevNext,
+      })
+      const wpRelay = shape.shapeWorkPrompt(briefId)
+      const nextBlock = String(wpRelay.text || '').split('下一步：\n\n')[1] || ''
+      const nextLine = nextBlock.split('\n\n')[0] || ''
+      check('★★ 接力附言默认只带上一条日志的“下一步”且 ≤500 字，不附全文',
+        wpRelay.ok === true && String(wpRelay.text || '').includes(`上一轮日志：${relayLog.data.id}`)
+          && nextLine.length > 0 && nextLine.length <= 500
+          && nextLine.includes('戊')
+          && !String(wpRelay.text || '').includes('上一轮正文标记'),
+        JSON.stringify({ nextLen: nextLine.length, tail: String(wpRelay.text || '').slice(-120) }))
+      const wpFull = shape.shapeWorkPrompt(briefId, { includeFull: true })
+      check('★★ 附全文是默认关闭的选项：显式勾选才带上上一轮全文',
+        wpFull.ok === true && String(wpFull.text || '').includes('上一轮全文：')
+          && String(wpFull.text || '').includes('上一轮正文标记')
+          && String(wpFull.text || '').includes('丁'.repeat(100)),
+        String(wpFull.text || '').slice(-180))
+      const wpNoRelay = shape.shapeWorkPrompt(briefId, { relay: false })
+      check('★ 可选接力附言可关掉（relay=false → 不带上一轮）',
+        wpNoRelay.ok === true && !String(wpNoRelay.text || '').includes('上一轮接力'))
+    }
+  }
 } catch (e) {
   fail++
   failures.push('脚本自身异常：' + (e && e.stack ? e.stack : e))

@@ -8,11 +8,14 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { atomicWrite, getTaskDir, parseRegistry } from './index'
-import { renderSpecForDispatch } from './spec'
+import { readSpec } from './spec'
+import { getLog, listLogs, logsForShape, updateLog } from '../services/logs'
 import {
   SHAPE_DOC_SECTIONS,
   SHAPE_VERSION,
   buildShapeWorkPrompt,
+  shapeBriefForWork,
+  shapeUsableNextSteps,
   isShapeStatus,
   type ShapeAnswer,
   type ShapeDecisionRow,
@@ -210,6 +213,8 @@ export function normalizeShapeRecord(raw: any, fallbackId = ''): ShapeRecord {
     project: asString(raw && raw.project).trim(),
     sessionId: asString(raw && raw.sessionId).trim(),
     ...(asString(raw && raw.acceptedAt).trim() ? { acceptedAt: asString(raw && raw.acceptedAt).trim() } : {}),
+    ...(asString(raw && raw.rejectedAt).trim() ? { rejectedAt: asString(raw && raw.rejectedAt).trim() } : {}),
+    ...(asString(raw && raw.brief).trim() ? { brief: asString(raw && raw.brief).trim() } : {}),
     rounds,
     rejected,
     open: asStringArray(raw && raw.open),
@@ -352,16 +357,51 @@ export function signShapeRecord(idRaw: string): { ok: boolean; status?: ShapeSta
   if (rec.status === 'draft' || rec.status === 'talking') {
     return { ok: false, error: '这间筹划还没出稿 —— 先在 DSH 里把话问完说过“行了”，再来签收' }
   }
+  if (rec.status === 'rejected') {
+    return { ok: false, error: '这份筹划已判否关张，不能再签收' }
+  }
   if (!rec.doc || !Object.values(rec.doc).some((s) => s.trim()) || !rec.sheet) {
     return { ok: false, error: '还没有可签收的说明和一眼全的表' }
   }
   if (rec.status === 'ready') {
     rec.status = 'signed'
+    // 2026-12-27：开工简报随签收冻结；新版筹划由会话写好 brief，
+    // 旧版缺字段时从签收稿确定性地摘一份（不调模型、不改用户原文）。
+    if (!String(rec.brief || '').trim()) {
+      const derived = shapeBriefForWork(rec)
+      if (derived) rec.brief = derived
+    }
     rec.updatedAt = nowIso()
     const w = writeShapeRecord(rec)
     if (!w.ok) return { ok: false, error: w.error }
   }
   return { ok: true, status: rec.status, record: rec }
+}
+
+/**
+ * 2026-12-27（用户拍板）：判否 / 关张。
+ * 只由用户手动点；不按 token、超时或后继数量自动判死。
+ * 判否后整条筹划链关张：不再派单、不再接后继；链上日志原样留着（不改状态、不删日志）。
+ */
+export function rejectShapeRecord(idRaw: string): {
+  ok: boolean
+  error?: string
+  record?: ShapeRecord
+} {
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划（可能被删了）' }
+  const rec = r.record
+  if (rec.status === 'rejected') return { ok: true, record: rec }
+  if (rec.status === 'accepted') {
+    return { ok: false, error: '这份筹划已验收；要判否请先撤回验收' }
+  }
+  rec.status = 'rejected'
+  rec.rejectedAt = nowIso()
+  rec.updatedAt = rec.rejectedAt
+  const w = writeShapeRecord(rec)
+  if (!w.ok) return { ok: false, error: w.error }
+  return { ok: true, record: rec }
 }
 
 /**
@@ -432,6 +472,9 @@ export function linkShapeProject(idRaw: string, projectRaw: string): { ok: boole
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
   if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
   const rec = r.record
+  if (rec.status === 'rejected') {
+    return { ok: false, error: '这份筹划已判否关张，不能再挂项目' }
+  }
   if (rec.status === 'draft' || rec.status === 'talking' || rec.status === 'ready') {
     return { ok: false, error: '先签收这份筹划，再挂到项目' }
   }
@@ -453,6 +496,9 @@ export function markShapeDispatched(idRaw: string, sessionIdRaw?: string): { ok:
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
   if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
   const rec = r.record
+  if (rec.status === 'rejected') {
+    return { ok: false, error: '这份筹划已判否关张，不能再派单' }
+  }
   if (rec.status === 'draft' || rec.status === 'talking' || rec.status === 'ready') {
     return { ok: false, error: '先签收这份筹划，再派出去开工' }
   }
@@ -473,6 +519,9 @@ export function acceptShapeRecord(idRaw: string): { ok: boolean; error?: string;
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
   if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划（可能被删了）' }
   const rec = r.record
+  if (rec.status === 'rejected') {
+    return { ok: false, error: '这份筹划已判否关张，不能再验收' }
+  }
   if (rec.status === 'accepted') return { ok: true, record: rec }
   if (rec.status !== 'dispatched') {
     return { ok: false, error: '先派给 DSH 开工，再来验收这份筹划' }
@@ -506,6 +555,9 @@ export function markShapeTalking(idRaw: string, sessionIdRaw?: string): { ok: bo
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
   if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
   const rec = r.record
+  if (rec.status === 'rejected') {
+    return { ok: false, error: '这份筹划已判否关张，不能再发起对话' }
+  }
   if (sessionIdRaw) rec.sessionId = asString(sessionIdRaw).trim()
   if (rec.status === 'draft') rec.status = 'talking'
   rec.updatedAt = nowIso()
@@ -529,6 +581,7 @@ export function renderShapeMarkdown(rec: ShapeRecord): string {
   if (rec.project) lines.push(`> 项目：${rec.project}`)
   lines.push('')
   lines.push('## 用户最初的一句话', '', rec.idea || '（未写）', '')
+  if (rec.brief) lines.push('## 开工简报', '', mdBlock(rec.brief), '')
   if (rec.doc) {
     for (const s of SHAPE_DOC_SECTIONS) {
       lines.push(`## ${s.title}`, '', mdBlock(rec.doc[s.key]) || '（未写）', '')
@@ -573,19 +626,103 @@ export function renderShapeMarkdown(rec: ShapeRecord): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
 }
 
-/** 把当前记录渲染成一份可以打开 / 复印的 Markdown（从 JSON 生成，不是第二真相源）。 */
 /**
- * 兜底开工提示词（2026-12-23 · 用户：“除了 DSH 派活没有兜底策略……丢给全世界的 AI 都能开工”）：
- * 把筹划说明全文 + 项目信息 + 项目技术规范内嵌成可直接粘贴的文本。
+ * 2026-12-27（用户拍板：在跑老链接管）：
+ * 允许用户指定一条在跑链的当前尾节点，在方寸里给它盖上某份筹划的徽章（写 `from_shape`）。
+ * 只从该节点往后算（前向闭包），不回看上游；只认链尾、只认还没有别家徽章的日志。
+ * 不改日志状态、不删日志。
  */
-export function shapeWorkPrompt(idRaw: string): { ok: boolean; error?: string; text?: string; chars?: number; relPath?: string } {
+export function adoptShapeLog(shapeIdRaw: string, logIdRaw: string): {
+  ok: boolean
+  error?: string
+  already?: boolean
+  record?: ShapeRecord
+  log?: any
+} {
+  const shapeId = asString(shapeIdRaw).trim()
+  const logId = asString(logIdRaw).trim()
+  if (!shapeId || !logId) return { ok: false, error: '缺筹划 id 或日志 id' }
+  const r = readShapeRecord(shapeId)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划（可能被删了）' }
+  const rec = r.record
+  if (rec.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再接管日志' }
+  if (rec.status === 'draft' || rec.status === 'talking' || rec.status === 'ready') {
+    return { ok: false, error: '先签收这份筹划，再接管在跑日志' }
+  }
+  if (rec.status === 'accepted') return { ok: false, error: '这份筹划已验收，不能再接管在跑日志' }
+  const log = getLog(logId)
+  if (!log) return { ok: false, error: '没有这条日志' }
+  const existing = asString(log.fromShape).trim()
+  if (existing) {
+    if (existing === shapeId) return { ok: true, already: true, record: rec, log }
+    return { ok: false, error: `这条日志已经属于另一份筹划（${existing}），不能抢` }
+  }
+  const all = listLogs()
+  // 2026-12-27：不只认节点自己的 from_shape —— 没有徽章的继承节点也已经有归属。
+  // 从所有徽章出发沿 continues_from 做前向闭包，算出每个节点的归属；别家筹划的
+  // 继承链尾同样不许抢（否则会把别人的链截断）。
+  const children = new Map<string, any[]>()
+  for (const l of all) {
+    const cf = String(l.continueFrom || '')
+    if (!cf) continue
+    const arr = children.get(cf) || []
+    arr.push(l)
+    children.set(cf, arr)
+  }
+  const owner = new Map<string, string>()
+  const queue: any[] = []
+  for (const l of all) {
+    const fs = String(l.fromShape || '')
+    if (!fs) continue
+    owner.set(String(l.id), fs)
+    queue.push(l)
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const cur = queue[i]
+    const own = owner.get(String(cur.id)) || ''
+    for (const childLog of children.get(String(cur.id)) || []) {
+      const cid = String(childLog.id)
+      if (owner.has(cid)) continue
+      owner.set(cid, own)
+      queue.push(childLog)
+    }
+  }
+  const ownedBy = owner.get(logId) || ''
+  if (ownedBy) {
+    if (ownedBy === shapeId) return { ok: true, already: true, record: rec, log }
+    return { ok: false, error: `这条日志已经在筹划 ${ownedBy} 的链里（含继承），不能抢` }
+  }
+  const child = all.find((l) => String(l.continueFrom || '') === logId)
+  if (child) {
+    return { ok: false, error: `这条日志后面还有续写（${child.id}），只能接管当前链尾` }
+  }
+  const upd = updateLog(logId, { fromShape: shapeId })
+  if (!upd.ok) return { ok: false, error: upd.error || '给日志盖筹划徽章失败' }
+  return { ok: true, record: rec, log: upd.data }
+}
+
+/**
+ * 开工提示词（DSH 派单 / 复制给其他 AI 共用）。
+ * 2026-12-27 精简：只发项目 / 仓库 / 一句任务、开工简报、验收原文、可选接力附言；
+ * 不再内联整份说明 / 一眼全 / 已否列表，项目规范只给路径。
+ */
+export function shapeWorkPrompt(idRaw: string, opts: { includeFull?: boolean; relay?: boolean } = {}): {
+  ok: boolean
+  error?: string
+  text?: string
+  chars?: number
+  relPath?: string
+} {
   const r = readShapeRecord(idRaw)
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
   if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
   const rec = r.record
   if (!rec.doc || !rec.sheet) return { ok: false, error: '还没出稿，没有可开工的说明' }
-  const ex = exportShapeMarkdown(idRaw)
-  if (!ex.ok) return { ok: false, error: ex.error || '导出筹划说明失败' }
+  if (rec.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再派单' }
+  if (rec.status === 'draft' || rec.status === 'talking' || rec.status === 'ready') {
+    return { ok: false, error: '先签收这份筹划，再生成开工提示词' }
+  }
   let projectName = rec.project || ''
   let projectRepo = ''
   if (rec.project) {
@@ -599,15 +736,39 @@ export function shapeWorkPrompt(idRaw: string): { ok: boolean; error?: string; t
       }
     } catch { /* 读不到 registry 就只给项目 id */ }
   }
-  const extra = rec.project ? renderSpecForDispatch(rec.project) : ''
+  let specPath = ''
+  if (rec.project) {
+    try {
+      const spec = readSpec(rec.project)
+      if (spec.exists && spec.path) specPath = String(spec.path).replace(/\\/g, '/')
+    } catch { /* 读不到规范路径就不带规范行 */ }
+  }
+  let relay: { id: string; title: string; nextSteps: string; content?: string; includeFull?: boolean } | null = null
+  if (opts.relay !== false) {
+    const list = logsForShape(rec.id)
+    const tail = list.length ? list[list.length - 1] : null
+    if (tail) {
+      const next = shapeUsableNextSteps(tail.nextSteps)
+      const includeFull = opts.includeFull === true
+      const content = includeFull ? String(tail.content || '') : ''
+      if (next || content.trim()) {
+        relay = {
+          id: String(tail.id || ''),
+          title: String(tail.title || ''),
+          nextSteps: next,
+          includeFull,
+          content,
+        }
+      }
+    }
+  }
   const text = buildShapeWorkPrompt(rec, {
-    docPath: String(ex.path || '').replace(/\\/g, '/'),
-    docRelPath: `task-data/筹划/${idRaw.trim()}.md`,
     projectName,
     projectRepo,
-    extraContext: extra,
+    specPath,
+    relay,
   })
-  return { ok: true, text, chars: text.length, relPath: ex.relPath || '' }
+  return { ok: true, text, chars: text.length, relPath: shapeRelPath(rec.id) }
 }
 
 export function exportShapeMarkdown(idRaw: string): { ok: boolean; error?: string; path?: string; relPath?: string } {
