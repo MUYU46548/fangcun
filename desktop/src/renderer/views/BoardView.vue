@@ -16,6 +16,14 @@
 -->
 <template>
   <BoardShell :class="boardClass">
+    <!-- 2026-12-27（0918 看板离开成本）：整块看板只留一个右键菜单实例。
+         原先每张卡各挂一个 reka-ui ContextMenuRoot/Trigger，500+ 张卡切走时
+         要拆两千多个组件实例；现在卡上只留 @contextmenu，菜单本体共用这一个，
+         触发靠一个 0 尺寸的隐藏锚点，坐标由卡片的右键事件带过来。 -->
+    <TaskCardMenu :task="ctxTask" @update:open="onCtxOpenChange" @pick="onCardMenuPickShared">
+      <span class="board-menu-anchor" aria-hidden="true"
+        style="position:fixed;left:-9999px;top:-9999px;width:0;height:0;overflow:hidden"></span>
+    </TaskCardMenu>
     <!-- 列表视图（多视图第 1 项）。与列视图**共用** columns / collapsedGroups / 拖拽处理：
          拖一行到某个分区里 = 改成该状态，和拖到列里是同一件事。 -->
     <div v-if="boardView === 'list'" class="board-list">
@@ -48,10 +56,12 @@
               :indeterminate="groupSomeSelected(col)" @change="toggleGroupSelect(col)" />
           </label>
         </div>
-        <TaskCardMenu v-for="t in col.tasks" :key="'blr-' + t.id" :task="t" @pick="onCardMenuPick">
           <Card
+            v-for="t in col.tasks"
+            :key="'blr-' + t.id"
             v-show="!groupCollapsed(col.key)"
             class="brow"
+            @contextmenu="openBoardCardMenu($event, t)"
             :class="{
               stale: isStale(t),
               overdue: isOverdue(t),
@@ -99,7 +109,6 @@
               <span class="card-proj" :title="normProject(t.project) || '未归属任何项目'">{{ projShort(t.project) }}</span>
             </span>
           </Card>
-        </TaskCardMenu>
         <div v-if="!col.tasks.length" v-show="!groupCollapsed(col.key)" class="emptyhint">拖拽卡片到此处</div>
       </div>
     </div>
@@ -146,9 +155,11 @@
           </label>
         </div>
         <div class="pwc-grid" v-show="!groupCollapsed(col.key)">
-          <TaskCardMenu v-for="t in col.tasks" :key="'pwc-' + t.id" :task="t" @pick="onCardMenuPick">
             <Card
+              v-for="t in col.tasks"
+              :key="'pwc-' + t.id"
               class="pvcard"
+              @contextmenu="openBoardCardMenu($event, t)"
               :class="['tone-' + (cw(t).tone || 'none'), {
                 stale: isStale(t),
                 overdue: isOverdue(t),
@@ -188,7 +199,6 @@
                 <span class="pwc-proj" :title="normProject(t.project) || '未归属任何项目'">{{ projShort(t.project) }}</span>
               </div>
             </Card>
-          </TaskCardMenu>
           <div v-if="!col.tasks.length" class="pwg-empty">拖拽卡片到此处</div>
         </div>
       </div>
@@ -232,10 +242,12 @@
             :indeterminate="groupSomeSelected(col)" @change="toggleGroupSelect(col)" />
         </label>
       </h3>
-      <TaskCardMenu v-for="t in col.tasks" :key="'kan-' + t.id" :task="t" @pick="onCardMenuPick">
         <Card
+          v-for="t in col.tasks"
+          :key="'kan-' + t.id"
           v-show="!groupCollapsed(col.key)"
           class="card"
+          @contextmenu="openBoardCardMenu($event, t)"
           :class="{
             stale: isStale(t),
             overdue: isOverdue(t),
@@ -317,7 +329,6 @@
               @click.stop="openReview(t, 'reject')">↩ 驳回</Button>
           </div>
         </Card>
-      </TaskCardMenu>
       <div v-if="!col.tasks.length" v-show="!groupCollapsed(col.key)" class="emptyhint">拖拽卡片到此处</div>
     </div>
     </template>
@@ -371,6 +382,53 @@ const {
   toggleBatchSelect, isStale, isOverdue, cardDate, projShort, normProject, rejectReasonOf,
 } = ctl
 const openTaskById = ctl.openTaskById
+
+// ── 2026-12-27（0918）：整块看板共用一个右键菜单 ─────────────────────────
+// 卡上只留 @contextmenu；菜单实例只有一个（模板顶部），触发元素是一个隐藏锚点。
+// 原因：每张卡各挂一个 reka-ui ContextMenuRoot/Trigger 时，500+ 张卡从看板切走
+// 要拆两千多个组件实例，会出一次 100ms+ 长任务；共享后卸卡只剩普通 Card。
+const ctxTask = ref<any>({ id: '', title: '', status: '' })
+let ctxOrigin: HTMLElement | null = null
+let ctxPicked = false
+
+function openBoardCardMenu(e: MouseEvent, t: any): void {
+  e.preventDefault()
+  ctxTask.value = t
+  ctxOrigin = (e.currentTarget as HTMLElement | null) || null
+  const anchor = document.querySelector('.board-menu-anchor') as HTMLElement | null
+  if (!anchor) return
+  // 键盘菜单键 / Shift+F10 的 clientX/Y 是 0：改用卡片中心，否则菜单会跑到左上角。
+  let x = e.clientX
+  let y = e.clientY
+  if (!x && !y && ctxOrigin && typeof ctxOrigin.getBoundingClientRect === 'function') {
+    const r = ctxOrigin.getBoundingClientRect()
+    x = r.left + r.width / 2
+    y = r.top + r.height / 2
+  }
+  // 让共享菜单的触发元素在同样坐标收到一次 contextmenu：reka-ui 的定位点来自 trigger 事件。
+  anchor.dispatchEvent(new MouseEvent('contextmenu', {
+    bubbles: false,
+    cancelable: true,
+    clientX: x,
+    clientY: y,
+    button: 2,
+  }))
+}
+
+function onCardMenuPickShared(p: { task: any; action: string }): void {
+  ctxPicked = true
+  onCardMenuPick(p)
+}
+
+function onCtxOpenChange(open: boolean): void {
+  if (open) { ctxPicked = false; return }
+  // 键盘 / 点外部关菜单时把焦点还给原卡（共享菜单的触发元素只是一个隐藏锚点）。
+  const active = document.activeElement as HTMLElement | null
+  const focusLost = !active || active === document.body || active.classList.contains('board-menu-anchor')
+  if (!ctxPicked && focusLost && ctxOrigin && ctxOrigin.isConnected) ctxOrigin.focus({ preventScroll: true })
+  ctxPicked = false
+  ctxOrigin = null
+}
 
 // ── 2026-12-25（筹划 sh-20261223-20lqur）：卡面阻塞角标 ─────────────────
 // 标题旁只露数量；点开才看“在等谁 + 出处”，每条可判“此项无效”。数据一次取好，不在每张卡上各调一次 IPC。
