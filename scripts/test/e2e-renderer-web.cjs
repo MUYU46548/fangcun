@@ -98,7 +98,7 @@ function browserPreload() {
 /**
  * CDP 兜底的时间预算（2026-10-30）：断言已经涨到 950+ 条，**实跑**（CDP 路径不用虚拟时间）
  * 要几十秒到两分钟；环境一抖动 dump-dom 拿不到结果就只能走这条路，150s 开始不够。
- * 默认 300s，可用 FC_CDP_BUDGET_MS 覆盖。
+ * 默认 600s（2026-12-27：断言已到 1892 条，300s 会在跑完前误报超时），可用 FC_CDP_BUDGET_MS 覆盖。
  */
 /**
  * 删掉本次运行临时建的浏览器 profile（2026-11-05 补）。
@@ -127,7 +127,7 @@ function scheduleLater(dir) {
 
 function cdpBudget() {
   const n = Number(process.env.FC_CDP_BUDGET_MS)
-  return Number.isFinite(n) && n > 5000 ? Math.floor(n) : 300000
+  return Number.isFinite(n) && n > 5000 ? Math.floor(n) : 600000
 }
 
 function viaCdp(browser, url, env, budgetMs = cdpBudget()) {
