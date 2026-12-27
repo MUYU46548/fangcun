@@ -185,7 +185,8 @@ function audit(proj) {
   // ── 强制力：有没有 lint（这是"管不管得住"的唯一硬答案）──
   const eslintCfg = hasFile(proj.repo, [
     'eslint.config.js', 'eslint.config.mjs', 'eslint.config.cjs', '.eslintrc', '.eslintrc.js',
-    '.eslintrc.json', '.eslintrc.cjs', 'desktop/eslint.config.js', 'desktop/.eslintrc.json',
+    '.eslintrc.json', '.eslintrc.cjs', 'desktop/eslint.config.js', 'desktop/eslint.config.mjs',
+    'desktop/eslint.config.cjs', 'desktop/.eslintrc.json', 'desktop/.eslintrc.cjs',
   ])
   const lintScript = pkg && pkg.json && pkg.json.scripts
     ? Object.keys(pkg.json.scripts).filter((k) => /lint|eslint/.test(k))
