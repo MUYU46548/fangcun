@@ -1146,7 +1146,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
   background: var(--tint-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
 }
 #about-modal .about-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-#about-modal .about-links .ghost { font-size: 12px; padding: 4px 10px; height: 28px; }
+#about-modal .about-links button[data-variant="ghost"] { font-size: 12px; padding: 4px 10px; height: 28px; }
 #about-modal .about-rows { border-top: 1px solid var(--border); padding-top: 10px; }
 #about-modal .about-rows > div { display: flex; gap: 10px; font-size: 14px; padding: 4px 0; align-items: baseline; }
 #about-modal .about-rows .k { flex: none; width: 62px; color: var(--muted); }

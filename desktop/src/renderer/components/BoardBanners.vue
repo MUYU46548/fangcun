@@ -17,6 +17,7 @@
 <script setup lang="ts">
 import type { PendingReviewList } from '../../shared/rework'
 import { formatAge } from '../../shared/rework'
+import Button from './ui/Button.vue'
 
 const props = defineProps<{
   archiveDays: number
@@ -48,8 +49,8 @@ const age = (d: unknown) => formatAge(Number(d))
   <div v-if="showArchive() || showReview()" class="board-banners">    <!-- 已完成任务自动归档：只在真有超期任务时出现，且不自动动手 —— 点按钮才移文件 -->
     <div v-if="showArchive()" class="archive-overdue-bar">
       <span>📦 有 <b>{{ archiveOverdue.count }}</b> 个已完成任务超过 {{ archiveDays }} 天没更新（如：{{ firstArchive() }}）</span>
-      <button class="ghost font-[inherit]" @click="emit('archive-now')">移进归档区</button>
-      <button class="ghost font-[inherit]" title="这次先不动，下次启动/刷新还会提示" @click="emit('archive-skip')">先不管</button>
+      <Button variant="ghost" @click="emit('archive-now')">移进归档区</Button>
+      <Button variant="ghost" title="这次先不动，下次启动/刷新还会提示" @click="emit('archive-skip')">先不管</Button>
     </div>
 
     <!-- 待验收欠条：卡在“待验收”不会自己消失，它欠你一个签字 -->
@@ -58,8 +59,8 @@ const age = (d: unknown) => formatAge(Number(d))
       <span class="review-txt">
         <b>{{ reviewPending.count }}</b> 张卡干完了，在等你验收（等得最久的{{ age(reviewPending.oldestDays) }}）
       </span>
-      <button class="ghost font-[inherit]" @click="emit('toggle-review')">{{ reviewOpen ? '收起' : '展开这 ' + reviewPending.count + ' 张' }}</button>
-      <button class="ghost font-[inherit]" title="本次不提醒；下次启动或刷新还会出现" @click="emit('hide-review')">先不管</button>
+      <Button variant="ghost" @click="emit('toggle-review')">{{ reviewOpen ? '收起' : '展开这 ' + reviewPending.count + ' 张' }}</Button>
+      <Button variant="ghost" title="本次不提醒；下次启动或刷新还会出现" @click="emit('hide-review')">先不管</Button>
       <span class="review-why">“通过”=收口；“驳回”=写清哪里不行、退回让 AI 返工。停着不动它就一直挂在这儿。</span>
     </div>
     <div v-if="reviewOpen && showReview()" class="review-panel">
@@ -68,10 +69,10 @@ const age = (d: unknown) => formatAge(Number(d))
           <div class="review-title">{{ r.title }}<span class="review-id">{{ r.id }}</span></div>
           <div class="review-sub">等验收 · {{ age(r.ageDays) }}</div>
         </div>
-        <button class="ok font-[inherit]" title="通过验收（可写一句话验收结论）"
-          @click="emit('accept-card', r.id)">✅ 通过</button>
-        <button class="danger font-[inherit]" title="驳回：写清哪里不行；AI 会直接读这张卡返工，不用退回待办"
-          @click="emit('reject-card', r.id)">↩ 驳回</button>
+        <Button variant="success" title="通过验收（可写一句话验收结论）"
+          @click="emit('accept-card', r.id)">✅ 通过</Button>
+        <Button variant="danger" title="驳回：写清哪里不行；AI 会直接读这张卡返工，不用退回待办"
+          @click="emit('reject-card', r.id)">↩ 驳回</Button>
       </div>
       <div class="review-foot">
         驳回后这张卡会回到“驳回”状态（看板里按状态能看到）。AI 下次取活会直接读它、优先返工；
@@ -88,7 +89,7 @@ const age = (d: unknown) => formatAge(Number(d))
   font-size: 12px; color: var(--ink); position: relative; z-index: 2;
 }
 .archive-overdue-bar b { color: var(--accent); }
-.archive-overdue-bar .ghost { font-size: 12px; padding: 4px 10px; }
+.archive-overdue-bar button[data-variant="ghost"] { font-size: 12px; padding: 4px 10px; }
 .archive-overdue-bar span { flex: 1 1 320px; }
 
 /* 待验收欠条：青绿 —— 它是待办事项，不是事故 */
@@ -100,7 +101,7 @@ const age = (d: unknown) => formatAge(Number(d))
 .review-ico { color: var(--success); font-weight: 700; }
 .review-txt { flex: 0 1 auto; }
 .review-bar b { color: var(--success); }
-.review-bar .ghost { font-size: 12px; padding: 4px 10px; }
+.review-bar button[data-variant="ghost"] { font-size: 12px; padding: 4px 10px; }
 .review-why { flex: 1 1 260px; text-align: right; font-size: 12px; color: var(--muted); }
 .review-panel {
   margin: 6px 16px 0; padding: 6px 10px; background: var(--card); border: 1px solid var(--border);
@@ -112,6 +113,6 @@ const age = (d: unknown) => formatAge(Number(d))
 .review-title { font-size: 14px; font-weight: 600; }
 .review-id { margin-left: 7px; font-size: 12px; color: var(--muted); font-weight: 400; }
 .review-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
-.review-row .ok, .review-row .danger { font-size: 12px; padding: 3px 9px; flex: 0 0 auto; }
+.review-row button[data-variant="success"], .review-row button[data-variant="danger"] { font-size: 12px; padding: 3px 9px; flex: 0 0 auto; }
 .review-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--muted); }
 </style>

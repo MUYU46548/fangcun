@@ -22,11 +22,11 @@
         <div><span class="k">当前视图</span><span class="v">{{ ctl.curViewLabel }} · {{ ctl.countText }}</span></div>
       </div>
       <div class="about-links">
-        <button class="ghost" @click="ctl.aboutGoHelp">📖 使用手册</button>
-        <button class="ghost" @click="ctl.aboutGoDisclaimer">📄 免责声明与用户协议</button>
-        <button class="ghost" @click="ctl.aboutGoSettings">⚙ 设置</button>
-        <button class="ghost" @click="ctl.bkOpenDir">打开备份目录</button>
-        <button class="ghost" @click="ctl.openAppLogDir">打开日志目录</button>
+        <Button variant="ghost" @click="ctl.aboutGoHelp">📖 使用手册</Button>
+        <Button variant="ghost" @click="ctl.aboutGoDisclaimer">📄 免责声明与用户协议</Button>
+        <Button variant="ghost" @click="ctl.aboutGoSettings">⚙ 设置</Button>
+        <Button variant="ghost" @click="ctl.bkOpenDir">打开备份目录</Button>
+        <Button variant="ghost" @click="ctl.openAppLogDir">打开日志目录</Button>
       </div>
       <p class="about-note">
         数据是你的：任务就是 <code>task-data/</code> 里的 Markdown 文件，不进 git；
@@ -36,7 +36,7 @@
         备份可能失败、最终的数据保管责任在你自己。
       </p>
       <div class="acts">
-        <button class="pri" @click="ctl.aboutOpen = false">关闭</button>
+        <Button variant="primary" size="md" @click="ctl.aboutOpen = false">关闭</Button>
       </div>
     </div>
   </div>
@@ -59,5 +59,7 @@ defineProps<{ ctl: any }>()
  * 以内联 classic script 注入，import.meta 会让整页白屏；同时这也保证 dev / file:// /
  * app.asar 三种加载方式都指向同目录的 icon.png。
  */
+import Button from './ui/Button.vue'
+
 const logoSrc = new URL('icon.png', document.baseURI).href
 </script>
