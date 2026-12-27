@@ -148,7 +148,7 @@ Windows 11 x64，从 [Releases](https://github.com/MUYU46548/fangcun/releases/la
 
 ### 让 AI 帮你装
 
-复制下面整段，贴给你正在用的 AI（需要它能在本机执行命令、下载文件）。Windows 11 x64以外的系统尚未经过测试，理论上不是太旧的Windows（Win7以后）都能用。
+复制下面整段，贴给你正在用的 AI（需要它能在本机执行命令、下载文件）。Windows 11 x64以外的系统尚未经过测试，理论上不是太旧的Windows（Win7以后）都能用。方寸早期版本的开发和测试在Windows 10 x64设备上进行，但不保证后续版本仍兼容。
 
 ```text
 请帮我在这台电脑上安装并接入方寸（Tegula）：
