@@ -3616,7 +3616,21 @@ async function refreshAllData(): Promise<void> {
         ])
       })
     }
+    // 2026-12-27：启动台数据只在切页签时拉过；顶栏刷新漏了它，用户只能切走再回来。
+    if (curView.value === 'launchpad') await step('启动台', () => loadLaunchpad())
+    // “没人碰过 N”也在筛选浮层里显示；刷新时重读，避免它停在旧数。
+    if (curView.value === 'active' || curView.value === 'archive') await step('读卡记录', () => loadNeverRead())
     await step('通知中心', () => ncLoad())
+    await step('待处理角标', async () => {
+      await Promise.all([
+        refreshQnPending(),
+        refreshDecPending(),
+        refreshMemoPending(),
+        refreshProjectMemPending(),
+        refreshPendingDispatches(),
+        loadArchInbox(),
+      ])
+    })
     await step('阶段卡待裁决', () => refreshSignStages())
     // 各页自己拉的数据（记忆/规划/成本/技能/插件/服务/日历/回收站…）：重挂当前页才会重读。
     viewEpoch.value++
@@ -5166,7 +5180,7 @@ function shapeNextStepsOf(prev: any): string {
  *   · 只在派单成功后写；派单取消/失败不落空日志
  *   · 日志完成不自动验收筹划（验收只由用户在筹划页点）
  */
-async function createShapeDispatchLog(rec: any, kind: 'talk' | 'work', r: any, prev: any | null): Promise<string> {
+async function createShapeDispatchLog(rec: any, kind: 'talk' | 'work' | 'external', r: any, prev: any | null): Promise<string> {
   const api: any = (window as any).tegula
   if (typeof api?.logsCreate !== 'function') return ''
   const shapeId = String(rec?.id || '').trim()
@@ -5175,11 +5189,24 @@ async function createShapeDispatchLog(rec: any, kind: 'talk' | 'work', r: any, p
   const project = String(rec?.project || '')
   const title = kind === 'talk'
     ? `谈筹划：${shapeTitle}`
-    : (prev ? `开工接力：${shapeTitle}` : `开工：${shapeTitle}`)
+    : kind === 'external'
+      ? (prev ? `开工接力（其他 AI）：${shapeTitle}` : `开工（其他 AI）：${shapeTitle}`)
+      : (prev ? `开工接力：${shapeTitle}` : `开工：${shapeTitle}`)
   const lines: string[] = []
   if (kind === 'talk') {
     lines.push('由筹划页派给 DSH 开始对话。', '', `筹划：${shapeTitle}（${shapeId}）`,
       `筹划记录：task-data/筹划/${shapeId}.json`, '', '等待 DSH 在筹划会话里把说明写回。')
+  } else if (kind === 'external') {
+    lines.push(prev ? '由筹划页复制开工提示词，派给其他 AI（接力上一轮）。' : '由筹划页复制开工提示词，派给其他 AI。', '',
+      `筹划：${shapeTitle}（${shapeId}）`,
+      `项目：${project || '未挂项目（走 DSH 默认工作区）'}`,
+      `筹划说明：task-data/筹划/${shapeId}.md`)
+    if (prev) {
+      const pNext = shapeNextStepsOf(prev)
+      lines.push(`上一轮日志：${prev.id}（${prev.title || ''}）`)
+      if (pNext) lines.push('', '上一轮写回的下一步：', pNext)
+    }
+    lines.push('', '这一轮由其他 AI 执行；做完后把结果和下一步写回本日志，回来在筹划页验收。')
   } else {
     lines.push(prev ? '由筹划页派给 DSH 开工（接力上一轮）。' : '由筹划页派给 DSH 开工。', '',
       `筹划：${shapeTitle}（${shapeId}）`,
@@ -5195,10 +5222,12 @@ async function createShapeDispatchLog(rec: any, kind: 'talk' | 'work', r: any, p
   const created: any = await api.logsCreate(title, project, lines.join('\n'), undefined, {
     fromShape: shapeId,
     ...(prev?.id ? { continueFrom: String(prev.id) } : {}),
-    agentName: 'DSH',
+    agentName: kind === 'external' ? '其他 AI' : 'DSH',
     nextSteps: kind === 'talk'
       ? '等在 DSH 里把说明问完并写回；回来在筹划页签收这份筹划。'
-      : '这一轮没做完的下一步写在这里；下一次“继续派 DSH 开工”会接着它走。',
+      : kind === 'external'
+        ? '其他 AI 做完后，把结果和下一步写回本日志；回来在筹划页验收。'
+        : '这一轮没做完的下一步写在这里；下一次“继续派 DSH 开工”会接着它走。',
   })
   if (!created?.ok || !created?.data?.id) return ''
   if (shouldMarkLogRunning(r?.delivery)) {
@@ -5351,6 +5380,88 @@ async function dispatchShapeWork(record: any): Promise<boolean> {
     }
   }
   return ok
+}
+
+/**
+ * 2026-12-27（用户追加）：非 DSH 派单不能只“复制开工提示词”。
+ * 用户把提示词复制给别的 AI 后，方寸必须知道活已经开始：标为已派单，并建一条关联日志
+ * （from_shape + continueFrom，执行 Agent 记作“其他 AI”）。已派单状态只重新复制，不重复建日志。
+ */
+async function dispatchShapeExternal(record: any): Promise<boolean> {
+  const rec = record && typeof record === 'object' ? record : {}
+  const id = String(rec.id || '').trim()
+  const api: any = (window as any).tegula
+  if (!id) {
+    showToast('缺筹划 id，派不出去', 'error')
+    return false
+  }
+  if (rec.status === 'accepted') {
+    showToast('这份筹划已验收；要接着做，请先在筹划页撤回验收', 'error')
+    return false
+  }
+  if (rec.status !== 'signed' && rec.status !== 'project' && rec.status !== 'dispatched') {
+    showToast('先签收这份筹划，再派给其他 AI 开工', 'error')
+    return false
+  }
+  let wp: any = null
+  try {
+    wp = await api?.shapeWorkPrompt?.(id)
+  } catch (e: any) {
+    wp = { ok: false, error: String((e && e.message) || e) }
+  }
+  if (!wp || wp.ok === false || !wp.text) {
+    showToast('生成开工提示词失败：' + ((wp && wp.error) || '未知原因'), 'error')
+    return false
+  }
+  const text = String(wp.text)
+  const copied = await copyText(text)
+  if (!copied.ok) {
+    showToast('复制开工提示词失败：' + (copied.error || '未知原因') + '（没有把这次开工记进方寸）', 'error')
+    return false
+  }
+  if (rec.status === 'dispatched') {
+    showToast('已复制开工提示词。这份筹划已经派过单，本轮不重复建日志；要开新一轮可在筹划页续写日志或继续派 DSH 开工。', 'info')
+    return true
+  }
+  // 2026-12-27（问卷 1227 S5=B）：复制后先弹确认，确认才把这次开工记进方寸；
+  // 取消只保留剪贴板里的提示词，不写任何数据。
+  const recordYes = await askConfirm({
+    title: '把这次开工记进方寸？',
+    message: `已复制开工提示词（${text.length} 字）。\n\n`
+      + '要把这次开工记进方寸吗？确认后会：\n'
+      + '· 把筹划标为“已派单”\n'
+      + '· 建一条关联日志（执行 AI 记作“其他 AI”，进行中）\n\n'
+      + '取消：只保留剪贴板里的提示词，不写任何数据。',
+    confirmText: '记进方寸',
+    cancelText: '只复制，不记',
+  })
+  if (!recordYes) {
+    showToast('已复制开工提示词；没有标已派单，也没建日志。', 'info')
+    return false
+  }
+  const prevLogs = await shapeLogsOf(id)
+  const prev = prevLogs.length ? prevLogs[prevLogs.length - 1] : null
+  const autoLog = await shapeAutoLogEnabled()
+  let logId = ''
+  if (autoLog) {
+    try {
+      logId = await createShapeDispatchLog(rec, 'external', { delivery: 'sent' }, prev)
+    } catch { logId = '' }
+  }
+  try {
+    const r: any = await api?.shapeMarkDispatched?.(id)
+    if (r && r.ok === false) showToast('已复制，但筹划状态没标上：' + (r.error || '未知原因'), 'error')
+  } catch (e: any) {
+    showToast('已复制，但筹划状态没标上：' + (e?.message || e), 'error')
+  }
+  if (logId) {
+    showToast(`已复制开工提示词（${text.length} 字），标为已派单，并建了关联日志 ${logId}（执行 AI 记作“其他 AI”）。`, 'success')
+  } else if (!autoLog) {
+    showToast('已复制开工提示词，标为已派单。设置里关了“筹划派单自动生成日志”，所以没建日志。', 'info')
+  } else {
+    showToast('已复制开工提示词，标为已派单，但自动日志没写成（可以在日志页手工补一条）。', 'error')
+  }
+  return true
 }
 
 /**
@@ -10135,7 +10246,7 @@ const projectsCtl = reactive({
   relativeTime, showToast, copyWithToast, healthLabel,
   segWidth, statusSegColor, projectPercent,
   openNewProject, openNewProjectFromShape, openStructMap, fillMissingCharters, openProject, removeProject,
-  dispatchShape, dispatchShapeWork,
+  dispatchShape, dispatchShapeWork, dispatchShapeExternal,
   openRelay,
   openPolicyEdit, openProjectDiagram, openSelfArch, openProjectTasks,
   // 2026-12-11：项目记忆住记忆页子页签；项目页只留这一个跳转入口

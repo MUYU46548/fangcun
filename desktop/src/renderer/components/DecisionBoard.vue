@@ -379,6 +379,18 @@ const filtered = computed(() =>
   (filter.value === '全部' ? byWork.value : byWork.value.filter((d) => d.状态 === filter.value))
     .filter(matchesQuery)
 )
+/**
+ * 2026-12-27（用户 2026-12-26 第 3 条：切页签卡顿）：504 条决策全量渲染曾把
+ * 决策页首屏铺成 1.5 万节点（profile 332ms 长任务）。先显示 80 条，剩下的“显示更多”；
+ * 筛选 / 搜索条件一变就回到第一页，避免用户以为结果只有藏起来那些。
+ */
+const DECISION_PAGE_SIZE = 80
+const visibleLimit = ref(DECISION_PAGE_SIZE)
+const visibleFiltered = computed(() => filtered.value.slice(0, visibleLimit.value))
+const hiddenDecisionCount = computed(() => Math.max(0, filtered.value.length - visibleFiltered.value.length))
+watch([filter, workFilter, projFilter, deckFilter, query], () => {
+  visibleLimit.value = DECISION_PAGE_SIZE
+})
 
 /** 空态得说清是"哪一层筛空了的" —— 只说"没有决策"会在项目筛空时骗人 */
 const emptyHint = computed(() => {
@@ -876,7 +888,7 @@ onUnmounted(() => {
     </div>
 
     <div v-else data-dec="list" class="ui-elev-1 overflow-visible rounded-[14px] border border-[var(--ui-border)] bg-[var(--ui-card)]">
-      <template v-for="d in filtered" :key="d.id">
+      <template v-for="d in visibleFiltered" :key="d.id">
         <div
           v-if="editingId === d.id"
           data-dec="edit-form"
@@ -1046,8 +1058,15 @@ onUnmounted(() => {
     </div>
 
     <div class="flex items-center gap-2 text-[11.5px] text-[var(--ui-muted-foreground)]">
-      <span>显示 {{ filtered.length }} / {{ items.length }} 条</span>
+      <span>显示 {{ visibleFiltered.length }} / {{ filtered.length }} 条{{ filtered.length !== items.length ? `（共 ${items.length} 条）` : '' }}</span>
       <span class="flex-1"></span>
+      <Button
+        v-if="hiddenDecisionCount > 0"
+        data-dec="show-more"
+        size="sm"
+        variant="outline"
+        @click="visibleLimit += DECISION_PAGE_SIZE"
+      >显示更多（还有 {{ hiddenDecisionCount }} 条）</Button>
       <span v-if="reminder">{{ reminder }}</span>
     </div>
 

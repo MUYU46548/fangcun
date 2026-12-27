@@ -121,6 +121,7 @@
               <span class="sh-item-time">{{ when(s.updatedAt) }}</span>
             </span>
             <span class="sh-item-title">{{ s.title }}</span>
+            <span class="sh-item-id" :title="'筹划 ID：' + s.id" data-shape-item-id>{{ s.id }}</span>
             <span class="sh-item-idea">{{ s.idea }}</span>
             <span v-if="s.project" class="sh-item-project" :data-shape-record-project="s.project">已挂到：{{ projectLabel(s.project) }}</span>
           </button>
@@ -142,6 +143,11 @@
               <span class="sh-updated">更新于 {{ when(detail.updatedAt) }}</span>
             </div>
             <h3 class="sh-detail-title" data-shape-detail-title>{{ detail.title }}</h3>
+            <div class="sh-id-line">
+              <span class="sh-id-label">筹划 ID</span>
+              <code class="sh-id" data-shape-id>{{ detail.id }}</code>
+              <Button variant="ghost" size="sm" data-shape-copy-id :disabled="busy" @click="copyId(detail)">复制 ID</Button>
+            </div>
             <blockquote class="sh-quote" data-shape-idea-quote>{{ detail.idea }}</blockquote>
             <div
                v-if="detail.status === 'signed' || detail.status === 'project' || detail.status === 'dispatched' || detail.status === 'accepted'"
@@ -160,15 +166,18 @@
                 <span class="sh-action-hint">对话会在 DSH 里打开；它问、你挑。</span>
               </template>
               <template v-else-if="detail.status === 'talking'">
+                <Button variant="primary" size="tool" data-shape-continue-talk :disabled="busy" @click="talk(detail)">{{ busy ? '正在开…' : '继续对话' }}</Button>
                 <span class="sh-action-hint">对话在 DSH 里，选项和“要不要”也在那边点。这里等它把说明写回来；它不会自己替你说“行了”。</span>
               </template>
               <template v-else-if="detail.status === 'ready'">
                 <Button variant="primary" size="tool" data-shape-sign :disabled="busy" @click="sign(detail)">签收这份筹划</Button>
+                <Button variant="outline" size="tool" data-shape-reject-sign :disabled="busy" @click="rejectSign(detail)">退回重谈</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">看完再签。想改，就回 DSH 里接着说。</span>
+                <span class="sh-action-hint">看完再签。想改就点“退回重谈”，回 DSH 里接着说；重新出稿后还要再签收。</span>
               </template>
               <template v-else-if="detail.status === 'signed'">
                 <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">派给 DSH 开工</Button>
+                <Button variant="outline" size="tool" data-shape-external :disabled="busy" @click="dispatchExternal(detail)">派给其他 AI（复制提示词）</Button>
                 <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">挂到已有项目</Button>
                 <Button variant="outline" size="tool" data-shape-new-project :disabled="busy" @click="newProject(detail)">新建项目…</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
@@ -176,11 +185,11 @@
               </template>
               <template v-else-if="detail.status === 'project'">
                 <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">派给 DSH 开工</Button>
-                <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制开工提示词</Button>
+                <Button variant="outline" size="tool" data-shape-external :disabled="busy" @click="dispatchExternal(detail)">派给其他 AI（复制提示词）</Button>
                 <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">改挂项目</Button>
                 <Button variant="outline" size="tool" data-shape-link-none-detail :disabled="busy" @click="clearProject(detail)">挂空</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份说明和验收标准；也可以改挂或挂空（挂空走 DSH 默认工作区）。</span>
+                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份说明和验收标准；也可以改挂或挂空（挂空走 DSH 默认工作区）。“派给其他 AI”会复制提示词，并把这次开工记进方寸。</span>
               </template>
               <template v-else-if="detail.status === 'dispatched'">
                 <span class="sh-done-line" data-shape-dispatched>已派给 DSH 开工</span>
@@ -200,6 +209,15 @@
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
                 <span class="sh-action-hint">这份筹划已验收、到此终结。要接着做就先撤回验收，再继续派 DSH 开工接力。</span>
               </template>
+              <Button
+                variant="ghost"
+                size="tool"
+                data-shape-revoke
+                :disabled="busy"
+                style="margin-left: auto; color: var(--ui-destructive)"
+                title="把这份筹划从列表里撤掉（记录保留在本机 .cancelled，可手动找回）"
+                @click="revoke(detail)"
+              >撤销这份筹划</Button>
             </div>
             <p v-if="progressLine" class="sh-progress" data-shape-progress>{{ progressLine }}</p>
           </header>
@@ -366,6 +384,47 @@
         </div>
       </div>
     </Teleport>
+
+    <!-- 2026-12-27（问卷 1227 S1=C / S2=C）：签收 / 验收前列出要一起收口的关联日志，逐条勾选 -->
+    <Teleport to="body">
+      <div v-if="closeMode" class="overlay" @mousedown.self="closeCloseDialog">
+        <div
+          class="sh-link-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shape-close-title"
+          data-shape-close-modal
+          @keydown.esc.stop.prevent="closeCloseDialog"
+        >
+          <h3 id="shape-close-title" class="sh-link-title">{{ closeTitle }}</h3>
+          <p class="sh-link-lead">{{ closeLead }}</p>
+          <div v-if="closeLogs.length" class="sh-link-list" data-shape-close-logs>
+            <label
+              v-for="l in closeLogs"
+              :key="l.id"
+              class="sh-link-row"
+              style="flex-direction: row; align-items: flex-start; gap: 10px; cursor: pointer"
+            >
+              <input
+                v-model="closePick[l.id]"
+                type="checkbox"
+                :data-shape-close-pick="l.id"
+                style="margin-top: 4px"
+              />
+              <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+                <span style="color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.5">{{ l.title || '(无标题)' }}</span>
+                <span style="color: var(--muted); font-size: 12px; line-height: 1.5">{{ l.id }} · {{ linkedLogStatusText(l) }}</span>
+              </span>
+            </label>
+          </div>
+          <p v-else class="sh-muted" data-shape-close-empty>没有需要一起收口的关联日志。</p>
+          <div class="acts">
+            <button type="button" class="ghost" :disabled="closeBusy" data-shape-close-cancel @click="closeCloseDialog">取消</button>
+            <button type="button" class="pri" :disabled="closeBusy" data-shape-close-ok @click="confirmClose">{{ closeOkText }}</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -430,6 +489,12 @@ const linkRec = ref<ShapeRecord | null>(null)
 const linkPickId = ref('')
 const linkQuery = ref('')
 const linkBusy = ref(false)
+/** 2026-12-27（问卷 1227 S1=C / S2=C）：签收 / 验收前逐条勾选要一起收口的日志 */
+const closeMode = ref<'' | 'sign' | 'accept'>('')
+const closeRec = ref<ShapeRecord | null>(null)
+const closeLogs = ref<any[]>([])
+const closePick = ref<Record<string, boolean>>({})
+const closeBusy = ref(false)
 let draftSaveTimer: ReturnType<typeof setTimeout> | null = null
 
 const savedLine = computed(() => {
@@ -527,6 +592,49 @@ const linkedLogsDone = computed(() => linkedLogs.value.filter((l) => l && (l.sta
 const linkedLogsIncomplete = computed(() => linkedLogs.value.filter((l) => l && l.status !== 'completed' && l.status !== 'archived'))
 /** 链尾 = logsForShape 按 created 从老到新返回的最后一条；徽章日志与普通日志一视同仁 */
 const linkedTail = computed<any>(() => linkedLogs.value.length ? linkedLogs.value[linkedLogs.value.length - 1] : null)
+
+function isShapeTalkLog(l: any): boolean {
+  const title = String(l?.title || '')
+  const content = String(l?.content || '')
+  return title.startsWith('谈筹划：') || content.indexOf('由筹划页派给 DSH 开始对话。') >= 0
+}
+
+const closePickedLogs = computed(() => closeLogs.value.filter((l) => closePick.value[l.id] === true))
+const closeTitle = computed(() => closeMode.value === 'sign'
+  ? '签收前确认：要一起收口的“谈筹划”日志'
+  : '验收前确认：要一起收口的关联日志')
+const closeLead = computed(() => {
+  if (closeMode.value === 'sign') {
+    return closeLogs.value.length
+      ? '签收会把这份筹划标为已签收，并把下面勾选的“谈筹划”日志一起完成。没勾的保持原状；说明和表保留。'
+      : '这份筹划没有未完成的“谈筹划”日志。确认签收这份筹划？'
+  }
+  return closeLogs.value.length
+    ? '验收会按说明里的验收标准把这份筹划标为已验收；下面列出还没完成的关联日志，勾选要一起完成的，没勾的保持原状。'
+    : '这份筹划的关联日志都已完成或已归档。确定按说明里的验收标准通过吗？'
+})
+const closeOkText = computed(() => {
+  if (closeBusy.value) return '正在处理…'
+  const n = closePickedLogs.value.length
+  if (closeMode.value === 'sign') return n ? `签收并完成 ${n} 条日志` : '签收这份筹划'
+  return n ? `验收通过并完成 ${n} 条日志` : '验收通过'
+})
+
+function openCloseDialog(mode: 'sign' | 'accept', rec: ShapeRecord, logs: any[]): void {
+  closeMode.value = mode
+  closeRec.value = rec
+  closeLogs.value = logs.slice()
+  closePick.value = Object.fromEntries(logs.map((l) => [String(l.id), true]))
+  closeBusy.value = false
+}
+
+function closeCloseDialog(): void {
+  if (closeBusy.value) return
+  closeMode.value = ''
+  closeRec.value = null
+  closeLogs.value = []
+  closePick.value = {}
+}
 
 function linkedLogStatusText(l: any): string {
   if (!l) return ''
@@ -760,17 +868,82 @@ async function talk(rec: ShapeRecord | null): Promise<void> {
 
 async function sign(rec: ShapeRecord | null): Promise<void> {
   if (!rec || busy.value) return
+  if (rec.status !== 'ready') {
+    notify('只有待签收的筹划可以签收', 'info')
+    return
+  }
+  const talkLogs = linkedLogs.value.filter((l) => l && l.status === 'active' && isShapeTalkLog(l))
+  openCloseDialog('sign', rec, talkLogs)
+}
+
+async function copyId(rec: ShapeRecord | null): Promise<void> {
+  const id = String(rec?.id || '').trim()
+  if (!id) return
+  if (typeof ctl?.copyWithToast === 'function') {
+    await ctl.copyWithToast(id, '已复制筹划 ID：' + id)
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(id)
+    notify('已复制筹划 ID：' + id, 'success')
+  } catch {
+    notify('复制筹划 ID 失败：当前版本没有剪贴板通道', 'error')
+  }
+}
+
+/** 2026-12-27：待签收 → 退回重谈（ready → talking），说明和表先保留，回 DSH 接着说。 */
+async function rejectSign(rec: ShapeRecord | null): Promise<void> {
+  if (!rec || busy.value) return
+  if (rec.status !== 'ready') {
+    notify('只有待签收的筹划可以退回重谈', 'info')
+    return
+  }
+  const yes = await askConfirm({
+    title: '退回重谈',
+    message: '把这份筹划退回 DSH 接着问？\n说明和一眼全的表先保留，重新出稿后还要再签收；记录不会丢。',
+    confirmText: '退回重谈',
+    cancelText: '再看看',
+    tone: 'danger',
+  })
+  if (!yes) return
   busy.value = true
   try {
-    const r: any = await api()?.shapeSign?.(rec.id)
-    if (r && r.ok === false) {
-      notify(String(r.error || '签收失败'), 'error')
-    } else {
-      notify('已签收。下一步：不挂项目也能直接派单（走 DSH 默认工作区），或挂到已有 / 新建项目。', 'success')
-      await refresh(false)
+    const r: any = await api()?.shapeRejectSign?.(rec.id)
+    if (!r || r.ok === false) {
+      notify(String(r?.error || '退回重谈失败（这个版本的方寸可能还不支持）'), 'error')
+      return
     }
+    notify('已退回重谈。点“继续对话”回 DSH 接着说；重新出稿后再签收。', 'success')
+    await refresh(false)
   } catch (e: any) {
-    notify('签收失败：' + String((e && e.message) || e), 'error')
+    notify('退回重谈失败：' + String((e && e.message) || e), 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+/** 2026-12-27：撤销整份筹划（二次确认；记录移到 .cancelled，不物理删除）。 */
+async function revoke(rec: ShapeRecord | null): Promise<void> {
+  if (!rec || busy.value) return
+  const yes = await askConfirm({
+    title: '撤销这份筹划',
+    message: `确定撤销“${rec.title || rec.id}”？\n\n它会从筹划列表里消失；记录不删除，保留在 task-data/筹划/.cancelled/，需要时可以手动找回。`,
+    confirmText: '撤销这份筹划',
+    cancelText: '留着',
+    tone: 'danger',
+  })
+  if (!yes) return
+  busy.value = true
+  try {
+    const r: any = await api()?.shapeCancel?.(rec.id)
+    if (!r || r.ok === false) {
+      notify(String(r?.error || '撤销失败（这个版本的方寸可能还不支持）'), 'error')
+      return
+    }
+    notify('已撤销。记录保留在 task-data/筹划/.cancelled/，列表里不再显示。', 'success')
+    await refresh(false)
+  } catch (e: any) {
+    notify('撤销失败：' + String((e && e.message) || e), 'error')
   } finally {
     busy.value = false
   }
@@ -786,32 +959,70 @@ async function accept(rec: ShapeRecord | null): Promise<void> {
     notify('先派给 DSH 开工，再来验收这份筹划', 'info')
     return
   }
-  const incomplete = linkedLogsIncomplete.value
-  const msg = incomplete.length
-    ? `还有 ${incomplete.length} 条关联日志没完成（共 ${linkedLogs.value.length} 条）。\n验收会把筹划标为已验收；日志完成状态不会因验收而改变。\n确定按说明里的验收标准通过吗？`
-    : (linkedLogs.value.length
-      ? `共 ${linkedLogs.value.length} 条关联日志已全部完成 / 归档。\n确定按说明里的验收标准通过吗？`
-      : '这份筹划没有关联日志可参考（可能自动日志关掉了，或来自旧版本）。\n确定按说明里的验收标准通过吗？')
-  const yes = await askConfirm({
-    title: '验收这份筹划',
-    message: msg,
-    confirmText: '验收通过',
-    cancelText: '再看看',
-  })
-  if (!yes) return
-  busy.value = true
+  openCloseDialog('accept', rec, linkedLogsIncomplete.value.slice())
+}
+
+async function completePickedLogs(): Promise<{ ok: number; failed: number }> {
+  const picked = closePickedLogs.value
+  if (!picked.length) return { ok: 0, failed: 0 }
+  const fn = api()?.logsComplete
+  if (typeof fn !== 'function') return { ok: 0, failed: picked.length }
+  let ok = 0
+  let failed = 0
+  for (const l of picked) {
+    try {
+      const r: any = await fn(l.id, null, '')
+      if (r && r.ok === false) failed += 1
+      else ok += 1
+    } catch {
+      failed += 1
+    }
+  }
+  return { ok, failed }
+}
+
+/** 2026-12-27（问卷 1227 S1=C / S2=C）：确认后才改筹划状态，并按勾选逐条收口日志。 */
+async function confirmClose(): Promise<void> {
+  const rec = closeRec.value
+  const mode = closeMode.value
+  if (!rec || !mode || closeBusy.value) return
+  closeBusy.value = true
   try {
-    const r: any = await api()?.shapeAccept?.(rec.id)
+    const fn = mode === 'sign' ? api()?.shapeSign : api()?.shapeAccept
+    const r: any = await fn?.(rec.id)
     if (!r || r.ok === false) {
-      notify(String(r?.error || '验收失败（这个版本的方寸可能还不支持）'), 'error')
+      notify(String(r?.error || (mode === 'sign' ? '签收失败' : '验收失败')) + '（这个版本的方寸可能还不支持）', 'error')
       return
     }
-    notify('已验收。这份筹划到此终结；要接着做可以先撤回验收。', 'success')
+    const pickedCount = closePickedLogs.value.length
+    const res = pickedCount ? await completePickedLogs() : { ok: 0, failed: 0 }
+    if (mode === 'sign') {
+      if (res.failed) {
+        notify(`已签收，但有 ${res.failed} 条“谈筹划”日志没收口成功`, 'error')
+      } else if (res.ok) {
+        notify(`已签收，并完成 ${res.ok} 条“谈筹划”日志。下一步：不挂项目也能直接派单（走 DSH 默认工作区），或挂到已有 / 新建项目。`, 'success')
+      } else {
+        notify('已签收。下一步：不挂项目也能直接派单（走 DSH 默认工作区），或挂到已有 / 新建项目。', 'success')
+      }
+    } else {
+      const left = closeLogs.value.length - pickedCount
+      if (res.failed) {
+        notify(`已验收，但有 ${res.failed} 条关联日志没收口成功`, 'error')
+      } else if (res.ok) {
+        notify(`已验收，并完成 ${res.ok} 条关联日志${left ? `；还有 ${left} 条按你的勾选保持原状` : ''}。`, 'success')
+      } else {
+        notify('已验收。未勾选的日志保持原状；要接着做可以先撤回验收。', 'success')
+      }
+    }
+    closeMode.value = ''
+    closeRec.value = null
+    closeLogs.value = []
+    closePick.value = {}
     await refresh(false)
   } catch (e: any) {
-    notify('验收失败：' + String((e && e.message) || e), 'error')
+    notify((mode === 'sign' ? '签收失败：' : '验收失败：') + String((e && e.message) || e), 'error')
   } finally {
-    busy.value = false
+    closeBusy.value = false
   }
 }
 
@@ -997,6 +1208,28 @@ async function copyPrompt(rec: ShapeRecord | null): Promise<void> {
   } finally {
     busy.value = false
   }
+}
+
+/**
+ * 2026-12-27（用户追加）：非 DSH 派单不能只复制提示词 —— 复制成功后要标已派单、
+ * 建一条关联日志，方寸才知道活已经开始。真正实现（复制 + 建日志 + 改状态）在 App.vue
+ * 的 dispatchShapeExternal；旧版本没有它时退回仅复制，不假装已经记进方寸。
+ */
+async function dispatchExternal(rec: ShapeRecord | null): Promise<void> {
+  if (!rec || busy.value) return
+  if (typeof ctl?.dispatchShapeExternal === 'function') {
+    busy.value = true
+    try {
+      const ok = await ctl.dispatchShapeExternal(rec)
+      if (ok) await refresh(false)
+    } catch (e: any) {
+      notify('派给其他 AI 失败：' + String((e && e.message) || e), 'error')
+    } finally {
+      busy.value = false
+    }
+    return
+  }
+  await copyPrompt(rec)
 }
 
 async function work(rec: ShapeRecord | null): Promise<void> {
@@ -1409,6 +1642,16 @@ onUnmounted(() => {
   -webkit-box-orient: vertical;
 }
 
+.sh-item-id {
+  color: var(--ui-muted-foreground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sh-item-project {
   display: inline-flex;
   align-items: center;
@@ -1492,6 +1735,33 @@ onUnmounted(() => {
   font-size: 20px;
   font-weight: 700;
   line-height: 1.4;
+}
+
+.sh-id-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+
+.sh-id-label {
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.sh-id {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--tint-2);
+  color: var(--ui-muted-foreground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .sh-quote {

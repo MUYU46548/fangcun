@@ -117,6 +117,18 @@ try {
       && md.indexOf('班组长') >= 0,
     md.slice(0, 200))
 
+  // 2026-12-27（用户 2026-12-26 第 1 条）：待签收不是只有“签”一条路
+  const rejectedReady = shape.rejectShapeSign(id)
+  check('★ 待签收可退回重谈：ready → talking，说明 / 表 / 未定项保留',
+    rejectedReady.ok === true && rejectedReady.status === 'talking'
+      && rejectedReady.record && rejectedReady.record.doc && rejectedReady.record.sheet
+      && rejectedReady.record.open.length === 1,
+    JSON.stringify(rejectedReady).slice(0, 240))
+  const rejectNotReady = shape.rejectShapeSign(id)
+  check('反例：已退回（talking）的筹划不能再“退回重谈”', rejectNotReady.ok === false, JSON.stringify(rejectNotReady))
+  raw.status = 'ready'
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + '\n', 'utf8')
+
   const signed = shape.signShapeRecord(id)
   check('用户签收：ready → signed', signed.ok === true && signed.status === 'signed', JSON.stringify(signed))
   const signedAgain = shape.signShapeRecord(id)
@@ -259,6 +271,21 @@ try {
       && !fs.existsSync(path.join(TMP, 'task-data', '问卷'))
       && !fs.existsSync(path.join(TMP, 'task-data', '需求')),
     '')
+
+  // 2026-12-27（用户 2026-12-26 第 1/2 条）：随便聊一聊、不落项目的筹划要能收尾
+  const cancelTarget = shape.createShapeRecord({ idea: '随便聊聊要不要换订阅（不落项目）' })
+  const cancelId = cancelTarget.record.id
+  const cancelSrc = path.join(TMP, 'task-data', '筹划', cancelId + '.json')
+  const cancelled = shape.cancelShapeRecord(cancelId)
+  const cancelDest = path.join(shape.cancelledShapeDir(), cancelId + '.json')
+  check('★★ 撤销筹划：记录移到 .cancelled（不物理删除），列表与 read 不再显示它',
+    cancelled.ok === true && !fs.existsSync(cancelSrc) && fs.existsSync(cancelDest)
+      && shape.listShapeRecords().records.every((r) => r.id !== cancelId)
+      && shape.readShapeRecord(cancelId).exists === false
+      && JSON.parse(fs.readFileSync(cancelDest, 'utf8')).cancelledAt,
+    JSON.stringify(cancelled))
+  const cancelAgain = shape.cancelShapeRecord(cancelId)
+  check('反例：已经撤销的筹划不能再撤销', cancelAgain.ok === false, JSON.stringify(cancelAgain))
 } catch (e) {
   fail++
   failures.push('脚本自身异常：' + (e && e.stack ? e.stack : e))

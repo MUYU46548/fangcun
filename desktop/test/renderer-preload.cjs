@@ -3659,7 +3659,7 @@ contextBridge.exposeInMainWorld('tegula', {
 
   // ── 启动台 ─────────────────────────────────────────────────────
   // ⚠ 返回形状跟真主进程一致：loadApps 直接回**数组**（不是 {ok}），launchApp/openFolder 回 {ok,...}
-  launchpadLoadApps: () => store.launchpad.slice(),
+  launchpadLoadApps: () => { rec('launchpadLoadApps'); return store.launchpad.slice() },
   // ⚠ 2026-10-17：这三个原来**不记账**（直接返回 store.launchpad）—— 于是"点删除有没有真走到 IPC"
   //   这类断言恒红/测不出来。桩必须 rec，"看起来像真 preload"不等于能验顺序。
   launchpadAddApp: (input) => { rec('launchpadAddApp', [input]); return store.launchpad.slice() },
@@ -4790,6 +4790,27 @@ contextBridge.exposeInMainWorld('tegula', {
     row.updatedAt = new Date().toISOString()
     return { ok: true, status: row.status, record: shapeCopy(row) }
   },
+  shapeRejectSign: (id) => {
+    const rid = String(id || '')
+    rec('shapeRejectSign', [rid])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这条筹划（可能被删了）' }
+    if (row.status !== 'ready') return { ok: false, error: '只有待签收的筹划可以退回重谈' }
+    row.status = 'talking'
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, status: row.status, record: shapeCopy(row) }
+  },
+  shapeCancel: (id) => {
+    const rid = String(id || '')
+    rec('shapeCancel', [rid])
+    const list = Array.isArray(store.shapes) ? store.shapes : []
+    const at = list.findIndex((x) => x.id === rid)
+    if (at < 0) return { ok: false, error: '没有这条筹划（可能已经被撤销）' }
+    const [row] = list.splice(at, 1)
+    if (!Array.isArray(store.cancelledShapes)) store.cancelledShapes = []
+    store.cancelledShapes.push({ ...shapeCopy(row), cancelledAt: new Date().toISOString() })
+    return { ok: true, path: 'E:/demo/task-data/筹划/.cancelled/' + rid + '.json', relPath: 'task-data/筹划/.cancelled/' + rid + '.json' }
+  },
   shapeLinkProject: (id, projectId) => {
     const rid = String(id || '')
     const pid = String(projectId || '')
@@ -5446,6 +5467,13 @@ contextBridge.exposeInMainWorld('tegula', {
         日期: '2026-12-10', 状态: '待审批', 项目: '', 出处: 'fixture', 备注: '', 更新: '',
       })
     }
+    // 2026-12-27：决策页窗口化断言用 —— 只补在末尾，默认 0 不影响既有断言
+    for (let i = 0; i < Number(store.decExtra || 0); i++) {
+      rows.push({
+        id: 'D-W' + String(i + 1).padStart(3, '0'), 内容: '窗口化夹具决策 ' + String(i + 1).padStart(3, '0'),
+        日期: '2026-12-20', 状态: '有效', 项目: '', 出处: 'fixture', 备注: '', 更新: '',
+      })
+    }
     return { ok: true, items: rows }
   },
   decisionAdd: (input) => { rec('decisionAdd', [input]); return { ok: true, id: 'D-004' } },
@@ -5583,6 +5611,12 @@ contextBridge.exposeInMainWorld('__fcTest', {
   },
   /** 2026-12-10（卡 bc08cefc 驳回返工）：造 N 条「待审批」决策，验「待我处理 → 决策待审批」那条路 */
   setDecPending: (n) => { store.decPending = Math.max(0, Math.floor(Number(n) || 0)); return store.decPending },
+  setDecExtra: (n) => { store.decExtra = Math.max(0, Math.floor(Number(n) || 0)); return store.decExtra },
+  setLaunchpadApps: (list) => {
+    store.launchpad = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : []
+    rec('setLaunchpadApps')
+    return store.launchpad.length
+  },
   /** 执行链（2026-12-15 · 卡 7703adbd）：把规划产物改成已批准 / 预置或清空当前施工卡 */
   setPlanningPlanApproved: (v) => { store.planningPlanApproved = v !== false; return store.planningPlanApproved },
   /** 2026-12-16（卡 1c244cc2）：改 demo 的 soft 状态（reviewed/merged/mergedDeck）验本轮问答门槛 */

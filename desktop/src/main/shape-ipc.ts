@@ -6,6 +6,7 @@ import { guardedHandle } from './guarded-ipc'
 import { logsForShape } from './services/logs'
 import {
   acceptShapeRecord,
+  cancelShapeRecord,
   createShapeRecord,
   exportShapeMarkdown,
   linkShapeProject,
@@ -13,6 +14,7 @@ import {
   markShapeDispatched,
   markShapeTalking,
   readShapeRecord,
+  rejectShapeSign,
   reopenShapeAcceptance,
   shapeWorkPrompt,
   signShapeRecord,
@@ -25,6 +27,8 @@ export function registerShapeIpcHandlers(): void {
     return createShapeRecord(input && typeof input === 'object' ? input : {})
   })
   guardedHandle('shape:sign', (_event: any, id: string) => signShapeRecord(String(id || '')))
+  guardedHandle('shape:rejectSign', (_event: any, id: string) => rejectShapeSign(String(id || '')))
+  guardedHandle('shape:cancel', (_event: any, id: string) => cancelShapeRecord(String(id || '')))
   guardedHandle('shape:linkProject', (_event: any, id: string, projectId: string) => {
     return linkShapeProject(String(id || ''), String(projectId || ''))
   })

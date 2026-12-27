@@ -364,6 +364,67 @@ export function signShapeRecord(idRaw: string): { ok: boolean; status?: ShapeSta
   return { ok: true, status: rec.status, record: rec }
 }
 
+/**
+ * 2026-12-27（用户 2026-12-26 第 1 条）：签收阶段不是只有“签”一条路。
+ * 退回重谈 = ready → talking：说明和一眼全先保留，用户回 DSH 接着说；重新出稿后还要再签收。
+ * 不删记录、不清会话、不改说明正文 —— 只改状态。
+ */
+export function rejectShapeSign(idRaw: string): { ok: boolean; status?: ShapeStatus; error?: string; record?: ShapeRecord } {
+  const r = readShapeRecord(idRaw)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划（可能被删了）' }
+  const rec = r.record
+  if (rec.status !== 'ready') {
+    return { ok: false, error: '只有待签收的筹划可以退回重谈' }
+  }
+  rec.status = 'talking'
+  rec.updatedAt = nowIso()
+  const w = writeShapeRecord(rec)
+  if (!w.ok) return { ok: false, error: w.error }
+  return { ok: true, status: rec.status, record: rec }
+}
+
+export function cancelledShapeDir(): string {
+  return path.join(shapeDir(), '.cancelled')
+}
+
+export function cancelledShapeRelPath(id: string): string {
+  return `task-data/筹划/.cancelled/${String(id || '').trim()}.json`
+}
+
+/**
+ * 2026-12-27（用户 2026-12-26 第 1/2 条）：撤销整份筹划。
+ * 破坏性动作（由界面二次确认），但记录不物理删除 —— 原样移到 `task-data/筹划/.cancelled/`，
+ * 列表与 read 都不再看见它，需要找回时还能把那颗 JSON 放回 `task-data/筹划/`。
+ */
+export function cancelShapeRecord(idRaw: string): {
+  ok: boolean
+  error?: string
+  path?: string
+  relPath?: string
+} {
+  const id = asString(idRaw).trim()
+  if (!validId(id)) return { ok: false, error: '筹划 ID 不合法' }
+  const r = readShapeRecord(id)
+  if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
+  if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划（可能已经被撤销）' }
+  try {
+    const dir = cancelledShapeDir()
+    fs.mkdirSync(dir, { recursive: true })
+    const raw = JSON.parse(fs.readFileSync(r.path, 'utf-8'))
+    if (!raw || typeof raw !== 'object') return { ok: false, error: '筹划文件不是对象，不能撤销' }
+    const at = nowIso()
+    raw.cancelledAt = at
+    raw.updatedAt = at
+    const dest = path.join(dir, `${id}.json`)
+    atomicWrite(dest, JSON.stringify(raw, null, 2) + '\n')
+    fs.unlinkSync(r.path)
+    return { ok: true, path: dest, relPath: cancelledShapeRelPath(id) }
+  } catch (e: any) {
+    return { ok: false, error: '撤销筹划失败：' + String((e && e.message) || e) }
+  }
+}
+
 export function linkShapeProject(idRaw: string, projectRaw: string): { ok: boolean; error?: string; record?: ShapeRecord } {
   const project = asString(projectRaw).trim()
   if (project && !/^[A-Za-z0-9._-]+$/.test(project)) return { ok: false, error: '项目 id 不合法' }

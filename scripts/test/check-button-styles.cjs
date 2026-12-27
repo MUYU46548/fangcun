@@ -325,8 +325,13 @@ function main() {
           }
         }
       }
-      const isUtility = (c) => /\[[^\]]*\]/.test(c)
-        || /^(?:flex|grid|block|inline|hidden|items-|justify-|gap-|p[trblxy]?-|m[trblxy]?-|w-|h-|min-|max-|text-|font-|leading-|tracking-|bg-|border|rounded|shadow|opacity-|cursor-|select-|whitespace-|overflow-|truncate|uppercase|underline|line-through|transition|duration-|space-|aspect-|z-|right-|top-|left-|bottom-|inset-|absolute|relative|fixed|sticky|static|col-|row-|order-|self-|place-|table)/.test(c)
+      // 2026-12-27：Tailwind 的变体前缀（hover: / focus-visible: / focus-within: / sm: …）
+      // 不是自定义类名；先剥掉前缀再按原子类认，否则新增的 focus-visible:ring-* 会被误报无样式。
+      const isUtility = (c) => {
+        const core = String(c).replace(/^(?:[a-z-]+:)+/, '')
+        return /\[[^\]]*\]/.test(core)
+          || /^(?:appearance-|outline|ring|flex|grid|block|inline|hidden|items-|justify-|gap-|p[trblxy]?-|m[trblxy]?-|w-|h-|min-|max-|text-|font-|leading-|tracking-|bg-|border|rounded|shadow|opacity-|cursor-|select-|whitespace-|overflow-|truncate|uppercase|underline|line-through|transition|duration-|space-|aspect-|z-|right-|top-|left-|bottom-|inset-|absolute|relative|fixed|sticky|static|col-|row-|order-|self-|place-|table)/.test(core)
+      }
       const localGeom = (c) => {
         const local = localSel.filter(sel => new RegExp(`\\.${esc(c)}(?![\\w-])`).test(sel))
         if (!local.length) return false

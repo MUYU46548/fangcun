@@ -9352,6 +9352,31 @@
       }
     }
 
+    // ══ 2026-12-27：决策页先显示 80 条（防止 504 条一次铺成 1.5 万节点）════════
+    {
+      window.__fcTest.setDecExtra(120)
+      clickText('看板'); await sleep(300)
+      clickText('决策')
+      check('★★ 决策页超过 80 条时先显示前 80 条（不全量铺开）',
+        await waitFor(() => $$('[data-dec="card"]').length === 80, 5000, 'decision window 80'),
+        'cards=' + $$('[data-dec="card"]').length)
+      const showMore = $('[data-dec="show-more"]')
+      check('★★ 有“显示更多（还有 N 条）”，说明总数而不是把剩下的藏成没有',
+        !!showMore && /还有\s*\d+\s*条/.test(String(showMore.textContent || ''))
+          && /显示 80 \/ 123 条/.test(String(($('[data-dec="list"]') || {}).parentElement?.textContent || '')),
+        showMore ? String(showMore.textContent || '').trim() : '(没有显示更多)')
+      if (showMore) showMore.click()
+      check('★★ 点“显示更多”→ 全部 123 条都出来，按钮收起',
+        await waitFor(() => $$('[data-dec="card"]').length === 123
+          && !$('[data-dec="show-more"]'), 4000, 'decision show all'),
+        'cards=' + $$('[data-dec="card"]').length)
+      window.__fcTest.setDecExtra(0)
+      clickText('看板'); await sleep(300)
+      clickText('决策'); await sleep(600)
+      check('  清掉额外夹具后回到 3 条（不污染后面的控件几何断言）',
+        $$('[data-dec="card"]').length === 3, 'cards=' + $$('[data-dec="card"]').length)
+    }
+
     // ══ 控件统一（2026-10-17 暮雨第 4 条：“决策页混着两种按钮和文本框”）══
     // 判据必须是**几何**，不是"看起来差不多"：同一页里输入框 / 下拉 / 按钮 高 32、圆角 8。
     // （卡片里的动作按钮走密集档 24，那是另一档，单独放行。）
@@ -10865,6 +10890,22 @@
             window.confirm = origConfirm3
           }
         }
+      }
+
+      // 2026-12-27（用户 2026-12-26 第 3 条）：启动台数据只在切页签时拉过 —— 顶栏刷新漏了它
+      {
+        const base = [
+          { id: 'lp-ronghua', name: '绒花墨坊', path: 'E:/Software/RongHuaMoFang/绒花墨坊.exe', cmd: 'E:/Software/RongHuaMoFang/绒花墨坊.exe', description: '控制台', observedPorts: [9100] },
+          { id: 'lp-fresh', name: '刚加的应用', path: 'E:/mock/serve.bat', cmd: 'E:/mock/serve.bat', description: '' },
+        ]
+        window.__fcTest.setLaunchpadApps([...base, { id: 'lp-refresh-probe', name: '刷新探针应用', path: 'E:/mock/probe.exe', cmd: 'E:/mock/probe.exe', description: '' }])
+        const beforeLoads = window.__fcTest.callCount('launchpadLoadApps')
+        const refreshBtn = $('.refresh-all')
+        if (refreshBtn) refreshBtn.click()
+        check('★★ 启动台顶栏刷新：不切页签也能读到新增登记的应用',
+          await waitFor(() => window.__fcTest.callCount('launchpadLoadApps') > beforeLoads
+            && /刷新探针应用/.test(String(($('.launchpad') || {}).textContent || '')), 5000, 'launchpad refresh'),
+          JSON.stringify({ before: beforeLoads, after: window.__fcTest.callCount('launchpadLoadApps') }))
       }
 
       // 服务页（2026-10-16 用户第 2 条：应用分区已搬走，本页回归纯端口监控）
@@ -13522,17 +13563,39 @@
             }, 4000, 'new dispatch log continues relay'),
             JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'logsCreate').slice(-1)[0] || {}).slice(0, 260))
         }
-        const realConfirm = window.confirm
-        window.confirm = () => true
         const acceptBtn = $('[data-shape-accept]')
         if (acceptBtn) acceptBtn.click()
-        check('★★ 点“验收这份筹划”→ 真调 shapeAccept，状态变已验收，并出现“撤回验收”',
+        const acceptClose = await waitFor(() => $('[data-shape-close-modal]'), 3000, 'shape accept close modal') ? $('[data-shape-close-modal]') : null
+        const acceptPicks = acceptClose ? Array.from(acceptClose.querySelectorAll('[data-shape-close-pick]')) : []
+        const acceptIds = acceptPicks.map((x) => x.getAttribute('data-shape-close-pick'))
+        check('★★ 验收前弹确认，逐条列出未完成关联日志可勾选（1227 S2=C）',
+          !!acceptClose && /验收前确认/.test(String(acceptClose.textContent || '')) && acceptIds.length >= 2,
+          JSON.stringify({ ids: acceptIds, text: acceptClose ? String(acceptClose.textContent || '').slice(0, 140) : '(没有确认弹窗)' }))
+        const keepActiveId = acceptIds[acceptIds.length - 1] || ''
+        if (acceptPicks.length) {
+          // 取消勾选最后一条：它应保持原状，证明不是“全量自动完成”
+          acceptPicks[acceptPicks.length - 1].click()
+          await sleep(120)
+        }
+        const acceptOk = acceptClose ? acceptClose.querySelector('[data-shape-close-ok]') : null
+        if (acceptOk) acceptOk.click()
+        check('★★ 点确认验收 → 真调 shapeAccept，状态变已验收，并出现“撤回验收”；只完成勾选的日志',
           await waitFor(() => {
             const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+            const checked = acceptIds.filter((id) => id && id !== keepActiveId)
+            const logs = window.__fcTest.logs()
+            const checkedDone = checked.length > 0 && checked.every((id) => {
+              const l = logs.find((x) => x.id === id)
+              return l && l.status === 'completed'
+            })
+            const kept = logs.find((x) => x.id === keepActiveId)
             return window.__fcTest.calls().some((c) => c.name === 'shapeAccept' && c.args && c.args[0] === 'sh-20261222-demo')
               && row && row.status === 'accepted' && !!$('[data-shape-accepted]') && !!$('[data-shape-reopen-accept]')
+              && checkedDone && (!kept || kept.status !== 'completed')
           }, 5000, 'shape accept'), JSON.stringify(window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}))
         const reopenBtn = $('[data-shape-reopen-accept]')
+        const origReopenConfirm = window.confirm
+        window.confirm = () => true
         if (reopenBtn) reopenBtn.click()
         check('★★ 点“撤回验收”→ 真调 shapeReopenAccept，回到已派单（有后悔药）',
           await waitFor(() => {
@@ -13540,7 +13603,7 @@
             return window.__fcTest.calls().some((c) => c.name === 'shapeReopenAccept' && c.args && c.args[0] === 'sh-20261222-demo')
               && row && row.status === 'dispatched' && !row.acceptedAt && !!$('[data-shape-accept]')
           }, 5000, 'shape reopen accept'))
-        window.confirm = realConfirm
+        window.confirm = origReopenConfirm
       }
       // 2026-12-23：没有 DSH 的兜底 —— 复制开工提示词给任意 AI
       await waitFor(() => !!$('[data-shape-copy-prompt]'), 2000, '复制开工提示词按钮')
@@ -13563,11 +13626,52 @@
           && !$('[data-shape-detail] .sh-sheet') && !$('[data-shape-work]') && !$('[data-shape-sign]'),
         talkText.slice(0, 160))
 
+      // 2026-12-27（用户 2026-12-26 第 1 条）：ID 可见/可复制 + 签收阶段可退回重谈
+      {
+        const readyForReject = JSON.parse(JSON.stringify(origShapes))
+        readyForReject[0].status = 'ready'
+        readyForReject[0].project = ''
+        window.__fcTest.setShapes(readyForReject)
+        const row0 = $('[data-shape-record="sh-20261222-demo"]')
+        if (row0) { row0.click(); await sleep(500) }
+        await waitFor(() => !!$('[data-shape-reject-sign]'), 3000, 'shape reject button')
+        check('★★ 待签收的筹划有“退回重谈”（不再只有签收一条路）', !!$('[data-shape-reject-sign]'))
+        check('★★ 筹划详情显示筹划 ID（不是只能复制标题）',
+          String((($('[data-shape-id]') || {}).textContent) || '').trim() === 'sh-20261222-demo',
+          String((($('[data-shape-id]') || {}).textContent) || ''))
+        const beforeClip = window.__fcTest.callCount('clipboardWriteText')
+        const copyIdBtn = $('[data-shape-copy-id]')
+        if (copyIdBtn) copyIdBtn.click()
+        await sleep(300)
+        check('★ 点“复制 ID”真复制筹划 ID',
+          window.__fcTest.callCount('clipboardWriteText') > beforeClip
+            && window.__fcTest.calls().some((c) => c.name === 'clipboardWriteText' && String((c.args || [])[0] || '') === 'sh-20261222-demo'))
+        const rejectBtn = $('[data-shape-reject-sign]')
+        if (rejectBtn) rejectBtn.click()
+        const rejectDlg = await waitFor(() => $('#app-confirm-modal'), 3000, 'shape reject confirm') ? $('#app-confirm-modal') : null
+        check('★★ 退回重谈先弹确认（说明记录保留、还要再签收）',
+          !!rejectDlg && /退回/.test(String(rejectDlg.textContent || '')) && /再签收/.test(String(rejectDlg.textContent || '')))
+        const rejectOk = rejectDlg ? rejectDlg.querySelector('[data-confirm-ok]') : null
+        if (rejectOk) rejectOk.click()
+        check('★★ 确认退回重谈：真调 shapeRejectSign，记录回已发起（talking）',
+          await waitFor(() => {
+            const row2 = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+            return window.__fcTest.calls().some((c) => c.name === 'shapeRejectSign' && c.args && c.args[0] === 'sh-20261222-demo')
+              && row2 && row2.status === 'talking'
+          }, 4000, 'shape reject sign'))
+      }
+
       // 签收：把第一条切到“待签收”，点签收后真调 shapeSign，并出现“挂到已有项目 / 新建项目”
       const readyShapes = JSON.parse(JSON.stringify(origShapes))
       readyShapes[0].status = 'ready'
       readyShapes[0].project = ''
       window.__fcTest.setShapes(readyShapes)
+      // 2026-12-27（问卷 1227 S1=C）：给签收前确认准备一条“谈筹划”日志
+      window.__fcTest.setLogs([...window.__fcTest.logs(), {
+        id: 'log-shape-talk-test', title: '谈筹划：施工调度小工具', project: 'demo2', status: 'active',
+        created: '2026-12-22T00:30:00.000Z', content: '由筹划页派给 DSH 开始对话。',
+        fromShape: 'sh-20261222-demo',
+      }])
       const rec1 = $('[data-shape-record="sh-20261222-demo2"]')
       if (rec1) { rec1.click(); await sleep(350) }
       const rec0 = $('[data-shape-record="sh-20261222-demo"]')
@@ -13576,11 +13680,23 @@
         await waitFor(() => !!$('[data-shape-sign]') && !$('[data-shape-work]'), 4000, 'shape sign button'))
       const signBtn = $('[data-shape-sign]')
       if (signBtn) signBtn.click()
-      check('★★ 点签收真调 shapeSign，记录从待签收变已签收',
+      const signClose = await waitFor(() => $('[data-shape-close-modal]'), 3000, 'shape sign close modal') ? $('[data-shape-close-modal]') : null
+      const signTalkIds = signClose
+        ? Array.from(signClose.querySelectorAll('[data-shape-close-pick]')).map((x) => x.getAttribute('data-shape-close-pick'))
+        : []
+      check('★★ 签收前弹确认，列出要一起完成的“谈筹划”日志（1227 S1=C）',
+        !!signClose && /签收前确认/.test(String(signClose.textContent || ''))
+          && signTalkIds.indexOf('log-shape-talk-test') >= 0,
+        JSON.stringify({ ids: signTalkIds, text: signClose ? String(signClose.textContent || '').slice(0, 120) : '(没有确认弹窗)' }))
+      const signOk = signClose ? signClose.querySelector('[data-shape-close-ok]') : null
+      if (signOk) signOk.click()
+      check('★★ 确认签收真调 shapeSign，记录从待签收变已签收，并完成勾选的“谈筹划”日志',
         await waitFor(() => {
           const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+          const talkLog = window.__fcTest.logs().find((l) => l.id === 'log-shape-talk-test')
           return window.__fcTest.calls().some((c) => c.name === 'shapeSign' && c.args && c.args[0] === 'sh-20261222-demo')
             && row && row.status === 'signed'
+            && talkLog && talkLog.status === 'completed'
         }, 5000, 'shape sign'),
         JSON.stringify(window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}))
       check('★★ 签收后出现“挂到已有项目 / 新建项目 / 派给 DSH 开工”（挂空也能派）',
@@ -13629,6 +13745,48 @@
       check('★★ 挂上已有项目后不用再登记，直接出现“派给 DSH 开工”',
         await waitFor(() => !!$('[data-shape-work]') && !$('[data-shape-link-modal]') && /已立项/.test(String(($('[data-shape-detail]') || {}).textContent || '')), 4000, 'shape linked project work button'))
 
+      // 2026-12-27（用户追加）：非 DSH 派单 = 复制开工提示词 + 标已派单 + 建关联日志（不能只复制）
+      {
+        await waitFor(() => !!$('[data-shape-external]'), 2000, 'shape external button')
+        const externalBtn = $('[data-shape-external]')
+        const beforeExternalLogs = window.__fcTest.logs().length
+        if (externalBtn) externalBtn.click()
+        const extDlg = await waitFor(() => $('#app-confirm-modal'), 3000, 'shape external confirm') ? $('#app-confirm-modal') : null
+        check('★★ 非 DSH 派单：复制后先弹确认，写明会标已派单并建“其他 AI”日志（1227 S5=B）',
+          !!extDlg && /已复制开工提示词/.test(String(extDlg.textContent || ''))
+            && /其他 AI/.test(String(extDlg.textContent || ''))
+            && /记进方寸/.test(String(extDlg.textContent || '')),
+          extDlg ? String(extDlg.textContent || '').slice(0, 160) : '(没有确认弹窗)')
+        const extCancel = extDlg ? extDlg.querySelector('[data-confirm-cancel]') : null
+        if (extCancel) extCancel.click()
+        await sleep(400)
+        check('★★ 取消“记进方寸”：只复制，不标已派单、不建日志',
+          (() => {
+            const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+            return row && row.status === 'project' && window.__fcTest.logs().length === beforeExternalLogs
+          })(),
+          JSON.stringify({ row: window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo'), logs: window.__fcTest.logs().length }))
+        const extBtn2 = $('[data-shape-external]')
+        if (extBtn2) extBtn2.click()
+        const extDlg2 = await waitFor(() => $('#app-confirm-modal'), 3000, 'shape external confirm 2') ? $('#app-confirm-modal') : null
+        const extOk = extDlg2 ? extDlg2.querySelector('[data-confirm-ok]') : null
+        if (extOk) extOk.click()
+        check('★★ 确认后：复制提示词 + 标已派单 + 建一条 fromShape 日志（执行 Agent=其他 AI、进行中）',
+          await waitFor(() => {
+            const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+            const newLog = window.__fcTest.logs().slice(beforeExternalLogs).find((l) => l.fromShape === 'sh-20261222-demo')
+            const calls = window.__fcTest.calls()
+            return row && row.status === 'dispatched'
+              && calls.some((c) => c.name === 'logsCreate')
+              && newLog && newLog.agentName === '其他 AI' && newLog.running === true
+              && calls.some((c) => c.name === 'clipboardWriteText' && String((c.args || [])[0] || '').indexOf('按筹划开工') >= 0)
+          }, 5000, 'shape external dispatch'),
+          JSON.stringify({ row: window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo'), logs: window.__fcTest.logs().slice(-2) }))
+        check('★★ 外部派单的日志出现在筹划页关联日志里',
+          await waitFor(() => !!$('[data-shape-log]')
+            && /其他 AI/.test(String(($('[data-shape-detail]') || {}).textContent || '')), 4000, 'external log shown'))
+      }
+
       // 说一句话 → 建筹划记录 → 走同一个 DSH 派单闸，标记 mode: shape（不读卡、不读问卷）
       const ideaText = '做一个把施工日程一屏看全的小工具'
       const ideaTa = $('[data-shape-view] textarea')
@@ -13665,6 +13823,35 @@
         await waitFor(() => $$('[data-shape-record]').length === 3
           && new RegExp(ideaText.slice(0, 8)).test(String(($('[data-shape-detail-title]') || {}).textContent || ''))
           && /已发起/.test(String(($('[data-shape-status]') || {}).textContent || '')), 5000, 'shape new record'))
+
+      // 2026-12-27：撤销整份筹划 —— 破坏性操作要二次确认，记录移到 .cancelled（不物理删）
+      {
+        const current = window.__fcTest.shapes()
+        const cancelRow = JSON.parse(JSON.stringify(current.find((s) => s.id === 'sh-20261222-demo2') || current[0]))
+        cancelRow.id = 'sh-20261227-cancel'
+        cancelRow.title = '只聊一聊、不落项目的筹划'
+        cancelRow.idea = '随便聊聊要不要换订阅'
+        cancelRow.status = 'signed'
+        cancelRow.project = ''
+        cancelRow.sessionId = ''
+        window.__fcTest.setShapes([...current, cancelRow])
+        await waitFor(() => !!$('[data-shape-record="sh-20261227-cancel"]'), 6000, 'cancel fixture row')
+        const cRow = $('[data-shape-record="sh-20261227-cancel"]')
+        if (cRow) { cRow.click(); await sleep(400) }
+        const beforeRevoke = $('[data-shape-revoke]')
+        check('★★ 任何状态的筹划都有“撤销这份筹划”入口', !!beforeRevoke)
+        if (beforeRevoke) beforeRevoke.click()
+        const cancelDlg = await waitFor(() => $('#app-confirm-modal'), 3000, 'shape cancel confirm') ? $('#app-confirm-modal') : null
+        check('★★ 撤销先弹二次确认，并说明记录保留在 .cancelled（不物理删）',
+          !!cancelDlg && /撤销/.test(String(cancelDlg.textContent || '')) && /\.cancelled/.test(String(cancelDlg.textContent || '')))
+        const cancelOk = cancelDlg ? cancelDlg.querySelector('[data-confirm-ok]') : null
+        if (cancelOk) cancelOk.click()
+        check('★★ 确认撤销：真调 shapeCancel，列表里不再显示它（记录移走）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'shapeCancel' && c.args && c.args[0] === 'sh-20261227-cancel')
+            && !window.__fcTest.shapes().some((s) => s.id === 'sh-20261227-cancel')
+            && !$('[data-shape-record="sh-20261227-cancel"]'), 5000, 'shape cancel'))
+      }
+
       // 收尾：若费用确认弹窗被带出来，关掉，别污染最后的未捕获错误检查
       const leftoverCancel = $$('button').find((b) => (b.textContent || '').trim() === '取消')
       if (leftoverCancel) { leftoverCancel.click(); await sleep(250) }

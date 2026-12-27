@@ -509,6 +509,8 @@ function main() {
       ['规划', '筹划', 'planning-shape-filter', 'shapefilter'],
       // 2026-12-25（问卷 1225-筹划日志与验收联动）：筹划已派单 —— 关联日志（接力链）+ 继续派 DSH 开工 + 验收这份筹划
       ['规划', '筹划', 'planning-shape-dispatched', 'shapedispatched'],
+      // 2026-12-27（问卷 1227 S1=C）：签收前逐条勾选要一起收口的“谈筹划”日志
+      ['规划', '筹划', 'planning-shape-sign-modal', 'shapesignmodal'],
       // 2026-12-15：新建项目弹窗不再接规划模板（用户：“怎么变成新建项目的一部分了？”）——
       // 这一张改为拍“登记表单本身”，证明它干净、模板没再混进去。
       ['项目', '项目墙', 'project-new-clean', 'projnewclean'],
@@ -828,6 +830,23 @@ const SHOT_PRIOR = {
     await sleep(3000)
     const recD = document.querySelector('[data-shape-record="sh-20261222-demo"]')
     if (recD) { recD.click(); await sleep(700) }
+  }
+  ` : ''}
+  ${extra === 'shapesignmodal' ? `
+  // 2026-12-27（问卷 1227 S1=C）：签收前确认 —— 列出要一起完成的“谈筹划”日志
+  const shS = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+  if (shS) {
+    window.__fcTest.setLogs([
+      { id: 'log-shot-shape-talk2', title: '谈筹划：施工调度小工具', project: 'demo2', status: 'active',
+        created: '2026-12-25T02:00:00.000Z', content: '由筹划页派给 DSH 开始对话。', fromShape: 'sh-20261222-demo' },
+    ])
+    window.__fcTest.setShapes(window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
+      ? Object.assign({}, s, { status: 'ready', project: '' }) : s))
+    await sleep(3000)
+    const recS = document.querySelector('[data-shape-record="sh-20261222-demo"]')
+    if (recS) { recS.click(); await sleep(700) }
+    const signS = document.querySelector('[data-shape-sign]')
+    if (signS) { signS.click(); await sleep(500) }
   }
   ` : ''}
   ${extra === 'plananswer' ? `
