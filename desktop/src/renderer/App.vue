@@ -7060,14 +7060,14 @@ const {
   logs, logSearchInput, logProjectFilter, logAgentFilter, logDateFrom, logDateTo,
   logSort, logBatchMode, selectedLogBatch, logsViewMode, collapsedLogGroups,
   logMoreFilterOpen, logMoreFilterCount,
-  filteredLogs, visibleLogs, groupedLogs, renderSections,
+  filteredLogs, visibleLogs, pagedLogs, hiddenLogsCount, groupedLogs, renderSections,
   logGroupChildren, logGroupParent, logNestedChildIds,
   loadLogs, executeLogSearch, toggleLogMoreFilter, clearLogMoreFilters,
   setLogsViewMode, toggleLogGroup, isLogGroupCollapsed, logGroupKey,
   logStatusLabel, logStatusClass,
   logHasGroup, logGroupHiddenCount, logGroupStat, logGroupAllRunning, logRunningLabel,
   logRunningRestoreLabel,
-  toggleLogBatchMode,
+  toggleLogBatchMode, showMoreLogs,
 } = useLogsView()
 
 /**
@@ -10025,7 +10025,7 @@ const logsViewCtl = reactive({
   // 状态（含 4 个 computed：logMoreFilterCount / filteredLogs / renderSections / logDragOver）
   logSearchInput, logProjectFilter, logSort, logMoreFilterOpen, logMoreFilterCount,
   logAgentFilter, logDateFrom, logDateTo, logBatchMode, selectedLogBatch,
-  logsViewMode, filteredLogs, visibleLogs, renderSections, logDragOver,
+  logsViewMode, filteredLogs, visibleLogs, pagedLogs, hiddenLogsCount, renderSections, logDragOver,
   projects, agentPresets,
   // 每日推进面（0.6.0 P2）：选格结果由 shared/dailyBand 算好，模板只显示
   dailyBand, dailyBandLoading, dailyBandError, loadDailyBand,
@@ -10048,7 +10048,7 @@ const logsViewCtl = reactive({
   // 主日志 + 附属日志（2026-10-30 第 4 条）
   openLogAttach, toggleLogGroupRunning, completeLogGroupItem, copyLogGroupAsPrompt, logGroupAllRunning,
   // 批量
-  toggleLogBatchMode, toggleSelectAllLogs,
+  toggleLogBatchMode, toggleSelectAllLogs, showMoreLogs,
   executeBatchLogPriority, executeBatchLogComplete, executeBatchLogArchive, executeBatchLogDestroy,
   // 卡面派生（读 log 对象，纯显示）
   logStatusClass, logStatusLabel, logPrioKey, truncate, shortLogId,

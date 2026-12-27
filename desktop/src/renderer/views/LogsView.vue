@@ -32,7 +32,12 @@
          ⚠ 断言用的是 `.logs-view .batch-bar` 这类**后代**选择器，加这层包裹不影响。 -->
     <div class="logs-sticky">
     <div class="logs-header">
-      <h3>执行日志</h3>
+      <div class="logs-header-left">
+        <h3>执行日志</h3>
+        <span v-if="hiddenLogsCount" class="logs-count-note" data-logs-page-note>
+          共 {{ visibleLogs.length }} 条 · 先显示前 {{ visibleLogs.length - hiddenLogsCount }} 条
+        </span>
+      </div>
       <div class="logs-ctrls">
         <input
           v-model="logSearchInput"
@@ -155,7 +160,7 @@
     </div>
     <div v-if="logBatchMode" class="batch-bar">
       <span class="batch-count">已选 {{ selectedLogBatch.length }}</span>
-      <Button variant="ghost" size="tool" @click="toggleSelectAllLogs">{{ selectedLogBatch.length === visibleLogs.length ? '取消全选' : '全选' }}</Button>
+      <Button variant="ghost" size="tool" title="全选当前筛选下的全部日志（包括还没展开的）" @click="toggleSelectAllLogs">{{ selectedLogBatch.length === visibleLogs.length ? '取消全选' : '全选' }}</Button>
       <!-- 批量优先级（2026-10-09 用户第 4 条“日志多选更智能，比如批量修改日志优先级”）：
            改元数据可逆 → 不弹确认、做完**不退出多选**，连着调几档是正常用法；
            非“待处理”的日志后端拒改 → 跳过几条如实 toast，不静默。 -->
@@ -403,6 +408,13 @@
         </div>
       </template>
     </div>
+    <!-- 2026-12-27（卡 0918）：日志页一次只铺前 80 条，余下的点这里继续加。
+         221 条日志曾一次渲染 5,737 个节点；筛选 / 搜索 / 排序 / 视图切换会回到第一页。 -->
+    <div v-if="hiddenLogsCount" class="logs-more">
+      <Button variant="ghost" size="tool" data-logs-more
+        :title="'先显示前 ' + (visibleLogs.length - hiddenLogsCount) + ' 条；点一次再显示 80 条'"
+        @click="showMoreLogs">显示更多（还有 {{ hiddenLogsCount }} 条）</Button>
+    </div>
   </main>
 </template>
 
@@ -441,7 +453,9 @@ const selectedLogBatch = toRef(ctl, 'selectedLogBatch')
 const logsViewMode = toRef(ctl, 'logsViewMode')
 const filteredLogs = toRef(ctl, 'filteredLogs')
 const visibleLogs = toRef(ctl, 'visibleLogs')
+const hiddenLogsCount = toRef(ctl, 'hiddenLogsCount')
 const renderSections = toRef(ctl, 'renderSections')
+const showMoreLogs = ctl.showMoreLogs
 const logDragOver = toRef(ctl, 'logDragOver')
 const projects = toRef(ctl, 'projects')
 const agentPresets = toRef(ctl, 'agentPresets')

@@ -563,6 +563,9 @@ function main() {
       ['看板', '列视图', 'settings-llm', 'llmui'],
       // 2026-09-29：日志（ID 芯片）与设置（主题色板 / 日志清理）各留一张证据
       ['日志', '', 'logs'],
+      // 2026-12-27（卡 0918）：221 条日志一次铺 5,737 节点 —— 改前 / 改后看窗口化效果
+      ['日志', '', 'logs-window-top', 'logswindowtop'],
+      ['日志', '', 'logs-window-bottom', 'logswindowbottom'],
       // 2026-12-25（问卷 S2 A / S4 A）：日志卡标题行独立“筹划”徽章 + 关联筹划日志完成前确认
       ['日志', '', 'logs-shape-badge', 'logshape'],
       // 2026-12-07（暮雨：「凡是涉及视觉的东西永远丑而且不自知」）：
@@ -1478,6 +1481,27 @@ const SHOT_PRIOR = {
   if (mb) mb.click()
   await sleep(600)
 ` : ''}
+  ${extra === 'logswindowtop' || extra === 'logswindowbottom' ? `
+  // 2026-12-27（卡 0918）：221 条日志夹具，验窗口化与“显示更多”
+  {
+    const now = Date.now()
+    const many = []
+    for (let i = 0; i < 221; i++) {
+      many.push({
+        id: 'log-shot-win-' + i,
+        title: '日志窗口化样卡 ' + String(i + 1).padStart(3, '0'),
+        content: '窗口化夹具正文 ' + i,
+        status: 'active', project: 'demo',
+        created: new Date(now - i * 60000).toISOString(),
+      })
+    }
+    window.__fcTest.setLogs(many)
+    clickText('看板'); await sleep(250); clickText('日志'); await sleep(900)
+    const lv = document.querySelector('#board.logs-view')
+    if (lv) lv.scrollTop = ${extra === 'logswindowbottom' ? 'lv.scrollHeight' : '0'}
+    await sleep(250)
+  }
+  ` : ''}
   ${extra === 'priceui' ? `
   const gear2 = all('#views button, #bar button').filter((b) => (b.textContent || '').trim() === '⚙')[0]
   if (gear2) gear2.click()

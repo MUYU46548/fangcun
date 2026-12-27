@@ -103,9 +103,20 @@ export function useLogsView() {
    */
   const visibleLogs = computed(() => filteredLogs.value.filter((l: any) => !logNestedChildIds.value.has(l.id)))
 
+  // ── 渲染窗口（2026-12-27 · 卡 0918）────────────────────────────────
+  // 221 条日志一次铺 5,737 个节点。界面只先铺前 80 条，余下的点“显示更多”再加；
+  // 全选、批量与计数仍按 visibleLogs 全量口径，不能只作用于当前露出来的 80 条。
+  const LOGS_PAGE_SIZE = 80
+  const logsVisibleLimit = ref(LOGS_PAGE_SIZE)
+  const pagedLogs = computed(() => visibleLogs.value.slice(0, logsVisibleLimit.value))
+  const hiddenLogsCount = computed(() => Math.max(0, visibleLogs.value.length - pagedLogs.value.length))
+  function showMoreLogs(): void {
+    logsVisibleLimit.value += LOGS_PAGE_SIZE
+  }
+
   // ── 按状态分区 ────────────────────────────────────────────────────
   const groupedLogs = computed(() => {
-    const all = visibleLogs.value
+    const all = pagedLogs.value
     const groups: Array<{ key: string; label: string; hint: string; logs: any[] }> = []
     const pinned = all.filter(l => l.pinned)
     if (pinned.length) groups.push({ key: 'pinned', label: '置顶', hint: '', logs: pinned })
@@ -141,10 +152,15 @@ export function useLogsView() {
     logsViewMode.value = m
     saveUiPref('fc_logs_view_mode', m)
   }
+  // 筛选 / 搜索 / 排序 / 分区↔按链 一变就回到第一页；否则会停在 160 条那一屏，
+  // 用户看到“筛出 20 条”却只接着上次展开的窗口。
+  watch([logSearchInput, logProjectFilter, logAgentFilter, logDateFrom, logDateTo, logSort, logsViewMode], () => {
+    logsVisibleLimit.value = LOGS_PAGE_SIZE
+  })
 
   const renderSections = computed(() => {
     if (logsViewMode.value !== 'chain') return groupedLogs.value as any[]
-    return buildChainSections(visibleLogs.value)
+    return buildChainSections(pagedLogs.value)
   })
 
   function buildChainSections(all: any[]): any[] {
@@ -319,12 +335,13 @@ export function useLogsView() {
     logSearchInput, logProjectFilter, logAgentFilter, logDateFrom, logDateTo,
     logSort, logBatchMode, selectedLogBatch, logsViewMode, collapsedLogGroups,
     logMoreFilterOpen, logMoreFilterCount,
-    filteredLogs, visibleLogs, groupedLogs, renderSections,
+    filteredLogs, visibleLogs, pagedLogs, hiddenLogsCount, groupedLogs, renderSections,
     logGroupChildren, logGroupParent, logNestedChildIds,
     loadLogs, executeLogSearch, toggleLogMoreFilter, clearLogMoreFilters,
     setLogsViewMode, toggleLogGroup, isLogGroupCollapsed, logGroupKey,
     logStatusLabel, logStatusClass,
     logHasGroup, logGroupHiddenCount, logGroupStat, logGroupAllRunning, logRunningLabel, logRunningRestoreLabel,
     toggleLogBatchMode,
+    showMoreLogs,
   }
 }

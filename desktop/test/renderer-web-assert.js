@@ -14324,6 +14324,74 @@
       window.__fcTest.setCardBlockers([])
     }
 
+    // ══ 日志页窗口化（2026-12-27 · 卡 0918）══════════════════════════════
+    {
+      const savedLogsWin = window.__fcTest.logs()
+      const baseAt = new Date('2026-12-27T00:00:00.000Z').getTime()
+      const manyLogs = []
+      for (let i = 0; i < 221; i++) {
+        manyLogs.push({
+          id: 'log-win-' + i,
+          title: '窗口化日志 ' + String(i + 1).padStart(3, '0'),
+          content: '窗口化正文 ' + i,
+          status: 'active', project: 'demo',
+          created: new Date(baseAt - i * 60000).toISOString(),
+        })
+      }
+      window.__fcTest.setLogs(manyLogs)
+      clickText('待办'); await sleep(250); clickText('日志'); await sleep(700)
+      const noteText = () => (($('[data-logs-page-note]') || {}).textContent || '').replace(/\s+/g, ' ').trim()
+      const moreLogsBtn = () => $('[data-logs-more]')
+      check('★★ 221 条日志首屏只铺前 80 张卡（不再一次渲染 221 张）',
+        $$('.log-card').length === 80, 'cards=' + $$('.log-card').length)
+      check('★★ 顶部说明写着总数与当前窗口（共 221 条 · 先显示前 80 条）',
+        noteText().indexOf('共 221 条') >= 0 && noteText().indexOf('先显示前 80 条') >= 0, noteText())
+      check('★★ 底部出现“显示更多（还有 141 条）”',
+        !!moreLogsBtn() && /显示更多（还有 141 条）/.test((moreLogsBtn() || {}).textContent || ''),
+        moreLogsBtn() ? moreLogsBtn().textContent : '没有')
+      // 多选“全选”必须按筛选出的 221 条算，不能只选当前露出来的 80 条
+      const batchBtnWin = $('.batch-mode-btn')
+      if (batchBtnWin) batchBtnWin.click()
+      await waitFor(() => !!$('.batch-bar'), 2000, '日志批量栏')
+      const allBtnWin = $$('.batch-bar button').find((b) => (b.textContent || '').trim() === '全选')
+      if (allBtnWin) allBtnWin.click()
+      await sleep(150)
+      check('★★ 批量“全选”仍按全部 221 条算（不是只选已渲染的 80 条）',
+        (($('.batch-bar .batch-count') || {}).textContent || '').indexOf('已选 221') >= 0
+          && $$('.log-card').length === 80,
+        (($('.batch-bar .batch-count') || {}).textContent || '') + ' cards=' + $$('.log-card').length)
+      const cancelBatchWin = $$('.batch-bar button').find((b) => (b.textContent || '').trim() === '取消')
+      if (cancelBatchWin) cancelBatchWin.click()
+      await sleep(200)
+      if (moreLogsBtn()) moreLogsBtn().click()
+      await sleep(250)
+      check('★ 点一次“显示更多”再加 80 条（80 → 160）',
+        $$('.log-card').length === 160, 'cards=' + $$('.log-card').length)
+      if (moreLogsBtn()) moreLogsBtn().click()
+      await sleep(250)
+      check('★★ 再点一次展开全部 221 条，按钮收起',
+        $$('.log-card').length === 221 && !moreLogsBtn(),
+        'cards=' + $$('.log-card').length + ' more=' + !!moreLogsBtn())
+      // 筛选 / 搜索一变回到第一页
+      const searchInpWin = $('.log-search')
+      if (searchInpWin) {
+        searchInpWin.value = '窗口化日志'
+        searchInpWin.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await sleep(800)
+      check('★★ 搜索词一变回到第一页（仍筛出 221 条，但只铺前 80 条）',
+        $$('.log-card').length === 80 && !!moreLogsBtn()
+          && noteText().indexOf('先显示前 80 条') >= 0,
+        'cards=' + $$('.log-card').length + ' note=' + noteText())
+      if (searchInpWin) {
+        searchInpWin.value = ''
+        searchInpWin.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await sleep(800)
+      window.__fcTest.setLogs(savedLogsWin)
+      clickText('看板'); await sleep(250); clickText('日志'); await sleep(500)
+    }
+
     check('渲染层没有未捕获错误（顶部错误条为空）', $$('.errbar').length === 0,
       String((($('.errbar-msg') || {}).textContent || '').slice(0, 160)))
 
