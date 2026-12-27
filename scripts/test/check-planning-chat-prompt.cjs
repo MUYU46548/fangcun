@@ -27,6 +27,7 @@ const failures = []
 function check(name, cond, detail = '') {
   if (cond) { pass++; console.log(`PASS  ${name}`) }
   else { fail++; failures.push(`${name}${detail ? ' :: ' + detail : ''}`); console.log(`FAIL  ${name}${detail ? '  → ' + detail : ''}`) }
+  return !!cond
 }
 
 async function main() {
@@ -88,8 +89,16 @@ async function main() {
   check('★★ 规划对话 prompt 字数 <= 1350（旧版 1800；瘦身不许反弹）', text.length <= 1350, String(text.length))
   const HARD = [
     /只有两种合法形状/,
-    /1–3 条可执行方向/,
+    /先给判断/,
+    /2–3 条可执行方向/,
     /现在不值得规划/,
+    /先做功课/,
+    /诊断只是第一步/,
+    /性能、存档体积/,
+    /拿什么当基线/,
+    /去量差距/,
+    /验收不能只写“有报告\/有指标\/用户确认”/,
+    /落卡前必须已有上面的判断\+方向\+代价\+验收/,
     /复述未结卡清单/,
     /工程内部的事（重启 DSH/,
     /一次只问一个真正需要用户决定的产品取舍/,
@@ -104,7 +113,7 @@ async function main() {
     /不替用户确认、完成或驳回/,
   ]
   const lost = HARD.filter((re) => !re.test(text))
-  check('★★ 硬约束一条没丢（15 条逐条对账）', lost.length === 0, lost.map(String).join(' / '))
+  check('★★ 硬约束一条没丢（23 条逐条对账）', lost.length === 0, lost.map(String).join(' / '))
   check('★★ 专家团 4 路异质性（产品/用户信号、代码与数据真相、历史否决与红线、红队挑错）',
     ['产品/用户信号', '代码与数据真相', '历史否决与红线', '红队挑错'].every((k) => text.includes(k)))
   check('★★ 每一路必须说出抓到的具体错，否则砍掉；不加人、不加轮',
@@ -116,6 +125,17 @@ async function main() {
     fs.existsSync(path.join(REPO, 'docs', 'agent-notes', '规划对话-输出标准与规则.md'))
       && fs.readFileSync(path.join(REPO, 'docs', 'agent-notes', '规划对话-输出标准与规则.md'), 'utf8').includes('CostView.vue:51')
       && fs.readFileSync(path.join(REPO, 'docs', 'agent-notes', '规划对话-输出标准与规则.md'), 'utf8').includes('具体错'))
+  {
+    const rulesDoc = path.join(REPO, 'docs', 'agent-notes', '规划对话-输出标准与规则.md')
+    const doc = fs.existsSync(rulesDoc) ? fs.readFileSync(rulesDoc, 'utf8') : ''
+    check('★★ 规则文档含 2026-12-27 城市地图反例与“先给判断 / 性能存档 / 可见验收”',
+      doc.includes('城市地图观感定位石城现代城对照参考图分层-9da1102f')
+        && doc.includes('先给判断，再给 2–3 条可执行方向')
+        && doc.includes('性能、存档体积')
+        && doc.includes('诊断只能是第一步')
+        && doc.includes('395 个街块 / 2278 栋房屋'),
+      '规则文档还缺这次实测的教训')
+  }
   check('★ 插件测试里有同一份字数上限 / 异质性断言',
     fs.existsSync(chatTest)
       && /规划对话 prompt 必须保持瘦身/.test(fs.readFileSync(chatTest, 'utf8'))

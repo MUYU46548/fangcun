@@ -103,8 +103,9 @@ check('★ 空项目返回空串（不制造空标题）', buildPlanEvidence('no
 {
   const src = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'services', 'contextPack.ts'), 'utf-8')
   // 2026-12-22 筹划（mode: shape）不读上下文包，也不拼证据包 —— plan 派单里排除 shapeDispatch。
+  // 2026-12-23 之后 qaDispatch / noProject 同样不读上下文包，也不拼证据包（2026-12-27 守卫跟上真实表达式）。
   check('★★ contextPack 只在 kind === \'plan\'（且非筹划）时拼证据包',
-    /kind === 'plan' && !shapeDispatch \? buildPlanEvidence/.test(src), '')
+    /kind === 'plan' && !shapeDispatch && !qaDispatch && !noProject \? buildPlanEvidence/.test(src), '')
 }
 
 try { fs.rmSync(TMP, { recursive: true, force: true }) } catch { /* noop */ }
