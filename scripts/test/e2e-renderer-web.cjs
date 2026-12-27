@@ -417,6 +417,9 @@ function main() {
       // 2026-12-26（卡 f92cc012）：签字聚合入口 —— 浮层里的“等你签字”分组（待验收 / 待审批 / 结构地图 / 阶段卡）。
       // 2026-12-27：看板卡面逐张重复的黄框已撤掉，这张图改用它对照“卡面去噪”；同数据同视口，前后对照用。
       ['看板', '列视图', 'sign-hints', 'signhints'],
+      // 2026-12-27（用户反馈）：点“待验收卡 · 等你签字”不再自动筛待验收，不再出现筛选计数紫点。
+      // 改前 / 改后同数据（待验收 2 + 待审批 2）对照看板顶部的筛选条与卡片数。
+      ['看板', '列视图', 'sign-review-entry', 'signreview'],
       // 2026-12-27：筹划派给其他 AI 的详情 —— 看卡面是否仍错写“已派给 DSH 开工”
       ['规划', '筹划', 'shape-external', 'shapeexternal'],
       ['规划', '项目规划', 'plan-stage', 'planstage'],
@@ -568,6 +571,8 @@ function main() {
       ['日志', '', 'logs-window-bottom', 'logswindowbottom'],
       // 2026-12-25（问卷 S2 A / S4 A）：日志卡标题行独立“筹划”徽章 + 关联筹划日志完成前确认
       ['日志', '', 'logs-shape-badge', 'logshape'],
+      // 2026-12-27（用户反馈）：日志页不再挂作战计划日推；继承筹划的后续日志也能一键看筹划。
+      ['日志', '', 'logs-plan-link', 'logshapeinherit'],
       // 2026-12-07（暮雨：「凡是涉及视觉的东西永远丑而且不自知」）：
       // 派单成功那条 toast 是**最长、信息最多**的一条 —— 但整套截图里从来没拍过它。
       // 没拍过 = 没人看过 = 丑了也没人知道。补一张，逼自己看清楚。
@@ -760,7 +765,7 @@ const SHOT_PRIOR = {
   }
   ${THEME_SHOT ? `document.documentElement.dataset.theme = ${JSON.stringify(THEME_SHOT)}; await sleep(250)` : ''}
   clickText(${JSON.stringify(page === '设置' ? '⚙' : page)}); await sleep(${page === '设置' ? 1000 : 600})
-  ${(extra === 'signhints' || extra === 'todoentry' || extra === 'cardsignapprove' || extra === 'cardsignsmap') ? `
+  ${(extra === 'signhints' || extra === 'todoentry' || extra === 'signreview' || extra === 'cardsignapprove' || extra === 'cardsignsmap') ? `
   // 2026-12-26（卡 f92cc012）：签字样卡 —— 待审批 1 张 + 结构地图提案 1 张；
   // 默认夹具里已有待验收 2 张、阶段卡 P1“待裁决”1 张 → 四类签字都有数。
   {
@@ -1555,6 +1560,14 @@ const SHOT_PRIOR = {
   const tchip = document.querySelector('[data-todo-chip]')
   if (tchip) { tchip.click(); await sleep(600) }
 ` : ''}
+  ${extra === 'signreview' ? `
+  // 2026-12-27（用户反馈）：点“待验收卡 · 等你签字”—— 改前会自动筛待验收并出现筛选计数紫点，改后不应再出现。
+  for (let i = 0; i < 20 && !document.querySelector('[data-todo-chip]'); i++) await sleep(250)
+  const tchipReview = document.querySelector('[data-todo-chip]')
+  if (tchipReview) { tchipReview.click(); await sleep(600) }
+  const rowReview = all('.todo-pop .todo-row').find((r) => r.getAttribute('data-todo-row') === 'signReview')
+  if (rowReview) { rowReview.click(); await sleep(800) }
+` : ''}
   ${extra === 'cardsignaccept' ? `
   // 2026-12-26（卡 f92cc012）：打开一张待验收卡的详情 —— 看“这是要你决定的事 + 签完写哪”
   await sleep(300)
@@ -2153,6 +2166,18 @@ const SHOT_PRIOR = {
       created: '2026-12-25T03:00:00.000Z', content: '由筹划页派给 DSH 开工（接力上一轮）。', fromShape: 'sh-20261222-demo',
       continueFrom: 'log-shot-shape-talk', nextSteps: '下一轮：把导出补上' },
     { id: 'log-shot-plain', title: '普通日志：没有筹划徽章', project: 'demo', status: 'active',
+      created: '2026-12-25T04:00:00.000Z', content: '普通内容。' },
+  ])
+  clickText('看板'); await sleep(450); clickText('日志'); await sleep(700)
+` : ''}
+  ${extra === 'logshapeinherit' ? `
+  // 2026-12-27（用户反馈）：日志页不再挂作战计划日推；继承父链筹划徽章的后续日志也要能一键看筹划。
+  window.__fcTest.setLogs([
+    { id: 'log-shot-inherit-root', title: '开工接力：施工调度小工具', project: 'demo', status: 'completed',
+      created: '2026-12-25T02:00:00.000Z', content: '由筹划页派给 DSH 开工（接力上一轮）。', fromShape: 'sh-20261222-demo' },
+    { id: 'log-shot-inherit-child', title: '后续日志：继承筹划徽章', project: 'demo', status: 'active', running: true,
+      created: '2026-12-25T03:00:00.000Z', content: '续写这一轮，自己没有 from_shape。', continueFrom: 'log-shot-inherit-root' },
+    { id: 'log-shot-inherit-plain', title: '普通日志：没有筹划徽章', project: 'demo', status: 'active',
       created: '2026-12-25T04:00:00.000Z', content: '普通内容。' },
   ])
   clickText('看板'); await sleep(450); clickText('日志'); await sleep(700)

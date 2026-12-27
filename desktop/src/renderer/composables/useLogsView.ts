@@ -16,6 +16,7 @@ import { computed, ref, watch } from 'vue'
 import { readUiPref, saveUiPref } from '../prefs'
 import { localPriority } from '../../shared/priority'
 import { formatDate } from '../../shared/time'
+import { logShapeOwners } from '../../shared/logShape'
 
 const LOG_GROUP_DEFS = [
   // 2026-10-30 暮雨第 2 轮：“分区头别写解释”—— 状态名本身已经够清楚。
@@ -97,6 +98,17 @@ export function useLogsView() {
     }
     return s
   })
+  /**
+   * 每条日志的归属筹划（2026-12-27 · 用户要日志能一键看筹划）。
+   * 直接带 from_shape 的日志之外，没有徽章的后续日志按 continues_from 继承父链；
+   * 用全部 logs 算，不受筛选 / 渲染窗口影响；边界与主进程 logsForShape 一致。
+   */
+  const logShapeOwner = computed(() => logShapeOwners(logs.value || []))
+  function logShapeOf(log: any): string {
+    if (!log) return ''
+    const id = String(log.id || '').trim()
+    return (id && logShapeOwner.value.get(id)) || String(log.fromShape || '').trim()
+  }
   /**
    * 顶层日志（分区 / 按链 / 批量全选都用这一份）。
    * 与 filteredLogs 只差一件事：附属日志已收进主日志框，不再重复。
@@ -337,6 +349,7 @@ export function useLogsView() {
     logMoreFilterOpen, logMoreFilterCount,
     filteredLogs, visibleLogs, pagedLogs, hiddenLogsCount, groupedLogs, renderSections,
     logGroupChildren, logGroupParent, logNestedChildIds,
+    logShapeOf,
     loadLogs, executeLogSearch, toggleLogMoreFilter, clearLogMoreFilters,
     setLogsViewMode, toggleLogGroup, isLogGroupCollapsed, logGroupKey,
     logStatusLabel, logStatusClass,

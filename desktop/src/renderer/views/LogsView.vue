@@ -104,23 +104,8 @@
           @click="openLogPurge">清理归档…</Button>
       </div>
     </div>
-    <!-- 每日推进面（0.6.0 P2“今天推哪一格”）——
-         挂在日志页（唯一每天都用的视图），不新增页面；**不让人选**，只报当前该推的那一格。
-         三行恒定：推哪格 / 判据 / 状态（空态也是三行，见 shared/dailyBand.ts）。
-         选格与文案全在纯函数里，这里只渲染 —— 判据没跑过按"未过"算（fail-closed），
-         绝不在查不到结果时把这一格当成做完了。 -->
-    <div v-if="dailyBand && dailyBand.visible" class="daily-band" :class="'db-' + dailyBand.kind"
-      role="status" aria-live="polite" :title="dailyBand.detail || dailyBand.lines.join('\n')">
-      <span class="db-ic" aria-hidden="true">{{ dailyBand.kind === 'ready' ? '◈' : '◇' }}</span>
-      <div class="db-lines">
-        <div v-for="(ln, i) in dailyBand.lines" :key="'db-' + i" class="db-line" :class="'db-line-' + (i + 1)">{{ ln }}</div>
-      </div>
-      <!-- 2026-11-03：只在“需要人动一下”时出现 —— ready（有格子可推）或还有待裁决。
-           没有计划 / 全过且无积压时不渲染，保持这条带干净。 -->
-      <Button v-if="canGoPlan" class="db-go" variant="ghost" size="tool" :title="'去项目页 → 作战计划'"
-        @click="gotoPlan">{{ goPlanLabel }}</Button>
-    </div>
-    <div v-else-if="dailyBandError" class="daily-band db-error" role="status">{{ dailyBandError }}</div>
+    <!-- 2026-12-27（用户：“天天挂着那个烦人又没用的作战计划”）：日志页原来的每日推进面
+         （今天推 P0 + 去作战计划）已撤掉；筹划入口改在日志卡的“筹划”徽章上，见下方 logShapeOf。 -->
     <!-- 派单排队（2026-12-03 · 暮雨：「不开 DSH 派单…横幅冒一下就没了，以为能免责？
          日志本身也没有任何标记，鬼知道到底派出去没有？」）——
          这不是 toast：只要队列里还有没人取走的派单，这一条就一直在；
@@ -228,10 +213,11 @@
           <span v-if="log.pinned" class="log-pin" title="已置顶：钉在列表最上面">📌</span>
           <span class="log-status-badge" :class="logStatusClass(log)">{{ logStatusLabel(log) }}</span>
           <!-- 2026-12-25（问卷 S2 A）：筹划派单自动生成的日志在标题行挂独立“筹划”徽章（不改标题文字）；
-               点一下切到规划页·筹划并选中对应记录。 -->
-          <span v-if="log.fromShape" class="log-shape-badge" :data-log-shape="log.fromShape"
-            :title="'筹划派单（' + log.fromShape + '）—— 点击打开筹划记录'"
-            @click.stop="ctl.openShape?.(log.fromShape)">筹划</span>
+               2026-12-27（用户：“日志后续增加一键跳转去看筹划的按钮”）：没有自己徽章的后继
+               也按 continues_from 继承父链筹划；点徽章仍切到规划页·筹划并选中对应记录。 -->
+          <span v-if="logShapeOf(log)" class="log-shape-badge" :data-log-shape="logShapeOf(log)"
+            :title="'看筹划（' + logShapeOf(log) + '）—— 点击打开筹划记录'"
+            @click.stop="ctl.openShape?.(logShapeOf(log))">筹划</span>
           <!-- 2026-11-01：日志不再有“⏳ 等你确认”—— 收口属于任务卡（待验收），日志只记过程。 -->
           <!-- 卡 001：标了优先级的日志在卡面上直接看得见（不标就不占位，历史日志零变化） -->
           <span v-if="log.priority" class="log-prio-badge" :class="'lp-' + logPrioKey(log.priority)"
@@ -419,7 +405,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, toRef } from 'vue'
+import { computed, ref, toRef } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { formatDate, formatDateTime } from '../../shared/time'
 import { localPriority } from '../../shared/priority'
@@ -434,8 +420,6 @@ import { projectLabel } from '../composables/useProjectNames'
  *   · **动作**（函数）→ 直接解构：函数不是 ref，不需要响应式，deconstruct 拿到的就是函数本体。
  */
 const props = defineProps<{ ctl: any }>()
-/** 每日推进面的跳转：App 负责切到“项目页 → 作战计划”（这里不直接改全局视图） */
-const emit = defineEmits<{ (e: 'goto-plan', payload: { file: string; pendingCount: number }): void }>()
 
 const ctl = props.ctl
 
@@ -453,32 +437,13 @@ const selectedLogBatch = toRef(ctl, 'selectedLogBatch')
 const logsViewMode = toRef(ctl, 'logsViewMode')
 const filteredLogs = toRef(ctl, 'filteredLogs')
 const visibleLogs = toRef(ctl, 'visibleLogs')
+const logShapeOf = ctl.logShapeOf
 const hiddenLogsCount = toRef(ctl, 'hiddenLogsCount')
 const renderSections = toRef(ctl, 'renderSections')
 const showMoreLogs = ctl.showMoreLogs
 const logDragOver = toRef(ctl, 'logDragOver')
 const projects = toRef(ctl, 'projects')
 const agentPresets = toRef(ctl, 'agentPresets')
-// 每日推进面（0.6.0 P2）：选格结果与读取错误都由父组件给，模板只显示三行
-const dailyBand = toRef(ctl, 'dailyBand')
-const dailyBandError = toRef(ctl, 'dailyBandError')
-/** 只有“有格子可推 / 还有待裁决 / 有未完成要返工”才露跳转；空仓 / 全做完时保持干净 */
-const canGoPlan = computed(() => {
-  const b = dailyBand.value
-  return !!b && (b.kind === 'ready' || Number(b.pendingCount || 0) > 0 || Number(b.reworkCount || 0) > 0)
-})
-const goPlanLabel = computed(() => {
-  const b = dailyBand.value
-  if (!b) return '去作战计划 →'
-  if (b.kind === 'ready') return '去作战计划 →'
-  if (Number(b.reworkCount || 0) > 0) return `去返工 ${b.reworkCount} 张 →`
-  return `去裁决 ${b.pendingCount} 张 →`
-})
-function gotoPlan(): void {
-  const b = dailyBand.value
-  if (!b) return
-  emit('goto-plan', { file: String(b.file || ''), pendingCount: Number(b.pendingCount || 0) })
-}
 // 主日志 / 附属日志（2026-10-30 第 4 条）：两张映射由父组件算好，模板只查表
 const logGroupChildren = toRef(ctl, 'logGroupChildren')
 const logGroupParent = toRef(ctl, 'logGroupParent')
@@ -552,8 +517,6 @@ const {
   // 读 / 筛 / 排序
   loadLogs, executeLogSearch, toggleLogMoreFilter, clearLogMoreFilters,
   setLogsViewMode, toggleLogGroup, isLogGroupCollapsed,
-  // 每日推进面（0.6.0 P2）—— 进入日志页读一次，切回来就是最新裁决结果
-  loadDailyBand,
   // 单条
   openNewLog, openLog, openLogMenu, onLogCardClick, openRelay, openLogPurge,
   copyId, copyLogAsPrompt, copyLogsAsPrompt, askConvertLog,
@@ -573,9 +536,6 @@ const {
   // 拖入导入 + 拖拽高亮（全站拖拽态）
   onLogDrop, dragEnter, dragPulse, dragLeave,
 } = ctl
-
-// 进入日志页就读一次“今天推哪一格”：裁决发生在项目页，这里不做长时间缓存
-onMounted(() => { void loadDailyBand() })
 
 /** 关联任务卡面文案（2026-11-21）：模板里别写箭头函数的类型标注，拆到脚本里 */
 function logTaskLabel(log: any): string {

@@ -684,7 +684,7 @@
          弹窗必须能在任何视图下打开（从日历点一条日志就会调 openLog，那时 curView 不是 logs，
          弹窗若跟着组件走就会被 v-if 挡掉，点了什么也不会发生）。
          `#board.logs-view` 这层壳由组件根元素带着（视图互斥与几何断言都按它选）。 -->
-    <LogsView v-if="curView === 'logs'" :key="viewEpoch" :ctl="logsViewCtl" @goto-plan="gotoPlanFromBand" />
+    <LogsView v-if="curView === 'logs'" :key="viewEpoch" :ctl="logsViewCtl" />
 
     <!-- Launchpad view -->
     <LaunchpadView v-if="curView === 'launchpad'" :key="viewEpoch" :ctl="launchpadCtl" />
@@ -1003,7 +1003,6 @@ import { useNotifications } from './composables/useNotifications'
 import { useBoardColumns } from './composables/useBoardColumns'
 import { useTripBoard } from './composables/useTripBoard'
 import { useLogsView } from './composables/useLogsView'
-import { useDailyBand } from './composables/useDailyBand'
 import { useLogAttachments } from './composables/useLogAttachments'
 import { useLogMaintenance } from './composables/useLogMaintenance'
 import { useLogEditGuard } from './composables/useLogEditGuard'
@@ -7061,7 +7060,7 @@ const {
   logSort, logBatchMode, selectedLogBatch, logsViewMode, collapsedLogGroups,
   logMoreFilterOpen, logMoreFilterCount,
   filteredLogs, visibleLogs, pagedLogs, hiddenLogsCount, groupedLogs, renderSections,
-  logGroupChildren, logGroupParent, logNestedChildIds,
+  logGroupChildren, logGroupParent, logNestedChildIds, logShapeOf,
   loadLogs, executeLogSearch, toggleLogMoreFilter, clearLogMoreFilters,
   setLogsViewMode, toggleLogGroup, isLogGroupCollapsed, logGroupKey,
   logStatusLabel, logStatusClass,
@@ -7069,12 +7068,6 @@ const {
   logRunningRestoreLabel,
   toggleLogBatchMode, showMoreLogs,
 } = useLogsView()
-
-/**
- * 每日推进面（0.6.0 P2）：日志页顶部“今天推哪一格 + 这一格的判据”。
- * 选格规则在 `shared/dailyBand.ts`（纯逻辑）；日志页挂载时重读一次。
- */
-const { dailyBand, dailyBandLoading, dailyBandError, loadDailyBand } = useDailyBand()
 
 const logEdit_ = ref<any>(null)
 // 日志历史版本（2026-10-18 卡 001；2026-10-31 收口）：列表 / 单版预览 / 恢复
@@ -7986,7 +7979,9 @@ const todoTotal = computed(() => todoRows.value.reduce((s, r) => s + r.n, 0))
 function goTodo(id: string): void {
   todoOpen.value = false
   // ── 等你签字（2026-12-26）：点一行 = 按那处真身的口径直达，能签的地方就在那里 ──
-  if (id === 'signReview') { curStatus.value = '待验收'; navigateTo('active'); return }
+  // 2026-12-27（用户：“不要自动筛选待验收，实际用起来烦死了，而且和习惯不符”）：
+  // 待验收卡只切到看板，不设 curStatus；筛选仍由用户自己选，不再冒出筛选计数紫点。
+  if (id === 'signReview') { navigateTo('active'); return }
   if (id === 'signApprove') { curStatus.value = '待审批'; navigateTo('active'); return }
   if (id === 'signSmap') {
     const list = signSmapTasks.value
@@ -10027,8 +10022,8 @@ const logsViewCtl = reactive({
   logAgentFilter, logDateFrom, logDateTo, logBatchMode, selectedLogBatch,
   logsViewMode, filteredLogs, visibleLogs, pagedLogs, hiddenLogsCount, renderSections, logDragOver,
   projects, agentPresets,
-  // 每日推进面（0.6.0 P2）：选格结果由 shared/dailyBand 算好，模板只显示
-  dailyBand, dailyBandLoading, dailyBandError, loadDailyBand,
+  // 筹划归属（2026-12-27）：日志卡“筹划”徽章对继承链也生效，点开去筹划页
+  logShapeOf,
   logGroupChildren, logGroupParent, logHasGroup, logGroupStat, logGroupHiddenCount, logRunningLabel,
   logRunningRestoreLabel,
   // 读 / 筛 / 排序

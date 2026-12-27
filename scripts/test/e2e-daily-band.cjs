@@ -284,20 +284,20 @@ if (!fs.existsSync(PLAN_MD)) {
   }
 }
 
-// ── ⑨ 接线守卫：这条带必须真挂在日志页，且**不新增 IPC / 不新开页面** ─────
+// ── ⑨ 撤线守卫（2026-12-27 用户：“天天挂着那个烦人又没用的作战计划”）─────
+// 用户要求日志页不再天天挂作战计划；旧「每日推进面」已从 LogsView 撤掉。
+// 这里钉住：日志页模板里不再出现 daily-band / dailyBand / loadDailyBand / goto-plan；
+// 纯逻辑留在 shared（老计划/别的入口仍可复用），但日志页不再接线。
 console.log('\n== 接线守卫 ==')
 const read = (p) => fs.readFileSync(path.join(REPO, p), 'utf-8')
 const LOGS = read('desktop/src/renderer/views/LogsView.vue')
 const COMPOSER = read('desktop/src/renderer/composables/useDailyBand.ts')
-const APP = read('desktop/src/renderer/App.vue')
-const CSS = read('desktop/src/renderer/styles/app.css')
-check('★ 日志页模板里真有这条带（class="daily-band"）', /class="daily-band"/.test(LOGS))
-// 2026-12-01（11-29 第 13 条）：没有事要做时整条不渲染（visible 由 shared 判定）
-check('★★ 日志页按 visible 渲染（没计划/全做完/全过且无积压时不占顶部）',
-  /v-if="dailyBand && dailyBand\.visible"/.test(LOGS), '模板里没接 visible')
-check('★★ 判据原文进 title（悬停能查），不是首屏三行里铺开',
-  /:title="dailyBand\.detail/.test(LOGS), '模板里没接 detail')
-check('★ 日志页进入时重读（onMounted → loadDailyBand）', /onMounted\(\(\) => \{ void loadDailyBand\(\) \}\)/.test(LOGS))
+check('★★ 日志页不再有每日推进面（daily-band / dailyBand 都不在模板里）',
+  !/class="daily-band"/.test(LOGS) && !/dailyBand/.test(LOGS), '日志页还残留 dailyBand 接线')
+check('★★ 日志页不再接 loadDailyBand（不再天天重读作战计划）',
+  !/loadDailyBand/.test(LOGS), '日志页还残留 loadDailyBand')
+check('★ 日志页不再挂“去作战计划”跳转（goto-plan / gotoPlan 都不在）',
+  !/goto-plan|gotoPlan/.test(LOGS), '日志页还残留去作战计划跳转')
 check('★ 选格走 shared/dailyBand（界面不自己写规则）',
   /from '\.\.\/\.\.\/shared\/dailyBand'/.test(COMPOSER) && /buildDailyBand\(/.test(COMPOSER))
 // 2026-11-11：草案入口明加了两条（plans:drafts / plans:proposeFromDraft），
@@ -313,8 +313,6 @@ check('★ 取数复用 P1 已有的 plansGet，没有新增 IPC 口',
   && dailyIpcNames.length === DAILY_IPC_ALLOWED.length
   && DAILY_IPC_ALLOWED.every((n) => dailyIpcNames.includes(n)),
   JSON.stringify(dailyIpcNames))
-check('★ 不新开页面：daily-band 只在日志页 + 样式里出现',
-  (APP.match(/daily-band/g) || []).length === 0 && /\.daily-band \{/.test(CSS))
 check('★ 空态文案真源在 shared（界面没有第二份"还没有冻结"）',
   /本仓还没有冻结的作战计划/.test(read('desktop/src/shared/dailyBand.ts'))
   && !/本仓还没有冻结的作战计划/.test(LOGS))

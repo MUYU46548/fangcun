@@ -397,7 +397,7 @@
     // 2026-12-27（用户反馈）：看板卡面上逐张重复的黄框“这是要你决定的事”是噪音，已撤掉；
     // 顶栏“等你签字”聚合入口、卡详情与阶段卡的一次性指路保留。判据：
     //   ① 顶栏“待我处理”里“等你签字”一组，四类各有数，且与看板/作战计划真身一致；
-    //   ② 点一行按各自真身口径直达（待验收 → 看板筛好并带通过/驳回；阶段卡 → 作战计划页）；
+    //   ② 点一行按各自真身口径直达（待验收 → 看板不自动筛、卡上带通过/驳回；阶段卡 → 作战计划页）；
     //   ③ 看板待验收 / 待审批卡不再挂重复黄框（按钮与顶栏入口还在）。
     {
       const savedAll = window.__fcTest.tasks()
@@ -438,10 +438,14 @@
       const rowAccept = $$('.todo-pop .todo-row').find((r) => r.getAttribute('data-todo-row') === 'signReview')
       if (rowAccept) rowAccept.click()
       await sleep(700)
-      const shownAcc = $$('#board .col .card[data-id]')
-      check('★★ 点“待验收卡 · 等你签字”→ 看板只剩待验收卡，卡上就能通过/驳回',
-        shownAcc.length === 2 && shownAcc.every((c) => !!c.querySelector('.card-verdict')),
-        'n=' + shownAcc.length)
+      const signChips = $$('.fbar-chip').map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim())
+      const signFilterBadge = $('.fbar-n')
+      const acceptCardNow = $('#board .card[data-id="task-demo-013"]')
+      const approveCardNow = $('#board .card[data-id="sign-app-1"]')
+      check('★★ 点“待验收卡 · 等你签字”→ 看板不再自动筛待验收（无筛选标签/紫点；待验收与待审批卡都在，待验收卡带通过/驳回）',
+        signChips.length === 0 && !signFilterBadge && !!acceptCardNow && !!approveCardNow
+          && !!acceptCardNow.querySelector('.card-verdict'),
+        JSON.stringify({ chips: signChips, badge: !!signFilterBadge, acc: !!acceptCardNow, app: !!approveCardNow }))
       const clrSign = $('.fbar-clear')
       if (clrSign) clrSign.click()
       await sleep(400)
@@ -4296,33 +4300,12 @@
       stickyW > 0 && viewW > 0 && Math.abs(stickyW - viewW) < 2,
       `sticky=${stickyW} view=${viewW}`)
 
-    // ── 每日推进面（0.6.0 P2“今天推哪一格”）──────────────────────────
-    // 判据不是"有块 UI"，而是：① 挂在日志页（不新开页面）；② **恒 3 行**；
-    // ③ 首屏只写人话（今天推哪一格 / 判据几条、跑没跑 / 下一步去哪）；
-    //    判据原文进 title（2026-12-01 · 11-29 第 13 条「看不懂、一堆机器话」）。
-    const dbLines = $$('.daily-band .db-line').map((x) => (x.textContent || '').trim())
-    const dbTitle = (($('.daily-band') || {}).getAttribute ? ($('.daily-band') || {}).getAttribute('title') : '') || ''
-    check('★ 日志页顶部有“每日推进面”（.logs-sticky 里的 .daily-band，不是新开的一页）',
-      !!$('.logs-sticky .daily-band'))
-    check('★★ 推进面恒 3 行：今天推哪一格 / 判据情况 / 下一步',
-      dbLines.length === 3, dbLines.length + ' 行：' + dbLines.join(' || '))
-    check('★★ 第一行点名推哪一格、第二行只说人话（判据原文进 title）',
-      /^今天推 P0 · 格式与机检$/.test(dbLines[0] || '')
-        && /判据 3 条 · 还没跑过/.test(dbLines[1] || '')
-        && !/cmd:/.test(dbLines[1] || '')
-        && /cmd: echo ok/.test(dbTitle),
-      dbLines.slice(0, 2).join(' || ') + ' ｜ title=' + dbTitle.slice(0, 80))
-    check('★ 需要人动时才有“去作战计划”跳转（2026-11-03：找入口找了好久）',
-      (() => {
-        const b = $('.daily-band .db-go')
-        return !!b && /去作战计划|去裁决/.test(b.textContent || '')
-      })(), (($('.daily-band .db-go') || {}).textContent || '没有 .db-go'))
-    check('★ 第三行是可执行动作（去跑判据），不是“状态：已冻结”这种机器话',
-      /跑判据/.test(dbLines[2] || '') && !/^状态：/.test(dbLines[2] || ''), dbLines[2])
-    // 2026-11-02（暮雨“待裁决的东西在哪里？没看见”）：这条带以前只认“已冻结”，
-    // 等裁决的卡在唯一日频入口里一个字都没有。夹具里 P1 是待裁决 → 必须被数出来。
-    check('★★ 待裁决的卡在日志页也被数出来（第三行“另有 N 张待裁决”）',
-      /另有 1 张待裁决/.test(dbLines[2] || ''), dbLines[2])
+    // 2026-12-27（用户：“天天挂着那个烦人又没用的作战计划”）：日志页不再挂每日推进面。
+    // 筹划入口改在日志卡“筹划”徽章上（见本文件后面的继承徽章断言）；这里钉住旧条不再回来。
+    check('★★ 日志页不再挂“作战计划”每日推进面（.daily-band / 去作战计划 都不出现）',
+      !$('.logs-view .daily-band')
+        && !$$('.logs-view button').some((b) => /去作战计划|去裁决/.test(b.textContent || '')),
+      'band=' + !!$('.logs-view .daily-band'))
 
     // 2026-10-30 暮雨第 2 轮：“分区头别写解释”——
     // 旧版写“还没派出去（要派给 AI 就点那张卡的…）”，用户原话“直接什么都不写都更好”。
@@ -10650,6 +10633,7 @@
       const savedLogs = window.__fcTest.logs()
       window.__fcTest.setLogs([
         { id: 'log-shape-test', title: '开工：施工调度小工具', project: 'demo', status: 'active', created: '2026-12-25T01:00:00.000Z', content: 'x', fromShape: 'sh-20261222-demo' },
+        { id: 'log-shape-child-test', title: '后续日志：继承筹划徽章', project: 'demo', status: 'active', created: '2026-12-25T01:01:00.000Z', content: 'z', continueFrom: 'log-shape-test' },
         { id: 'log-plain-test', title: '普通日志', project: 'demo', status: 'active', created: '2026-12-25T01:01:00.000Z', content: 'y' },
       ])
       clickText('看板'); await sleep(250)
@@ -10666,6 +10650,16 @@
       check('★★ 点“筹划”徽章 → 切到规划页·筹划并对上这张筹划记录',
         await waitFor(() => !!$('[data-shape-view]')
           && /施工调度小工具/.test(String(($('[data-shape-detail-title]') || {}).textContent || '')), 5000, 'open shape from log'))
+      clickText('日志'); await sleep(500)
+      const inheritCard = $('[data-log-id="log-shape-child-test"]')
+      const inheritBadge = inheritCard ? inheritCard.querySelector('.log-shape-badge') : null
+      check('★★ 没有 from_shape 的后续日志继承父链筹划徽章（点一下同样能看筹划）',
+        !!inheritBadge && inheritBadge.getAttribute('data-log-shape') === 'sh-20261222-demo',
+        inheritBadge ? String(inheritBadge.getAttribute('data-log-shape') || '') : '(没有继承徽章)')
+      if (inheritBadge) inheritBadge.click()
+      check('★★ 点继承日志的筹划徽章 → 同样打开筹划记录',
+        await waitFor(() => !!$('[data-shape-view]')
+          && /施工调度小工具/.test(String(($('[data-shape-detail-title]') || {}).textContent || '')), 5000, 'open shape from inherited log'))
       clickText('日志'); await sleep(500)
       const shapeCard2 = $('[data-log-id="log-shape-test"]')
       const doneBtn = shapeCard2 ? Array.prototype.slice.call(shapeCard2.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === '完成') : null
