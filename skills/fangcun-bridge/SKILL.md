@@ -1,7 +1,7 @@
 ---
 name: fangcun-bridge
 description: 方寸（tegula）↔ 任意 agent 接线卡（agent 中立）。要查询/修改方寸任务、读项目状态或阻塞链、**出问卷让用户答题、提阶段卡、写决策、记记忆** 时加载：两个 stdio 入口选型、named pipe 自检、工具边界、**照抄即用的调用配方（别去读源码猜参数）**、写操作规则。
-version: 1.20.0
+version: 1.21.0
 metadata:
   hermes:
     tags: [fangcun, 方寸, mcp, bridge, 接线卡]
@@ -79,10 +79,11 @@ JSON-RPC 2.0 over stdio，**19 个只读工具**，直接读 `task-data/`：
 
 ## 自检（调用前必做，失败显式报错）
 
-1. **入口 A**：检查 named pipe 是否存在：
+1. **入口 A**：检查 named pipe 是否存在（Git Bash / PowerShell 都适用，不要用 `ls`）：
    ```bash
-   ls \\\\.\\pipe\\tegula-mcp 2>/dev/null && echo "pipe OK" || echo "pipe MISSING"
+   node -e "const s=require('net').connect('//./pipe/tegula-mcp',()=>{console.log('pipe OK');s.end()});s.on('error',()=>{console.log('pipe MISSING');process.exit(1)})"
    ```
+   2026-12-27：`ls` 列不了 Windows named pipe（Git Bash 下会误报 MISSING，甚至挂住）；这里用 Node 的 `net.connect`，不需要反斜杠转义。
    桥接可用性自检（一条命令走完 initialize + tools/list）：
    ```bash
    node <fangcun>/scripts/check-agent-mcp.cjs --readonly

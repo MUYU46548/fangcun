@@ -173,7 +173,13 @@ function readHermes() {
   }
 }
 
-/** 跑一次完整客户端流程，返回结果 */
+/**
+ * 跑一次完整客户端流程，返回结果。
+ *
+ * 2026-12-27（卡“方寸一直在运行但 agent 自检判未运行”）：原先固定 2600ms 收尾，
+ * 冷启动稍慢就四项全空（Hermes 第一次握手失败、第二次通过）。现在改为“所需回复齐了
+ * 才收尾”，硬上限放宽到 10s；请求节奏与写侧闭环保持不变，不加静默重试（失败要看见）。
+ */
 function handshake(command, args, label, extraEnv) {
   return new Promise((resolve) => {
     const events = []
@@ -191,10 +197,47 @@ function handshake(command, args, label, extraEnv) {
     }
     let out = ''
     let err = ''
+    let settled = false
+    let createdId = ''
+    let hardTimer = null
+    const timers = []
+    const later = (ms, fn) => { const t = setTimeout(fn, ms); timers.push(t); return t }
     const send = (o) => { try { child.stdin.write(JSON.stringify(o) + '\n') } catch {} }
 
+    const parseReplies = (withEvents) => {
+      const replies = {}
+      for (const l of out.split('\n')) {
+        const t = l.trim()
+        if (!t || !t.startsWith('{')) continue
+        let o
+        try { o = JSON.parse(t) } catch { if (withEvents) events.push('bad-line:' + t.slice(0, 60)); continue }
+        if (o.id !== undefined) replies[o.id] = o
+      }
+      return replies
+    }
+    const finish = () => {
+      if (settled) return
+      settled = true
+      for (const t of timers) clearTimeout(t)
+      if (hardTimer) clearTimeout(hardTimer)
+      try { child.kill() } catch {}
+      resolve({ ok: true, replies: parseReplies(true), err, events, createdId })
+    }
+    const maybeFinish = () => {
+      if (settled) return
+      const replies = parseReplies(false)
+      const have = (id) => !!replies[id]
+      if (![1, 2, 3, 4].every(have)) return
+      if (!READONLY) {
+        if (!have(5)) return
+        // 写侧闸可能拒绝删卡（id 6 由 id 5 的 createdId 触发）；没有 createdId 就等不到 6
+        if (createdId && !have(6)) return
+      }
+      finish()
+    }
+    hardTimer = setTimeout(() => finish(), 10000)
+
     // 写侧闭环：create 拿到 id 后立刻 delete（删到回收站），脚本结束再把回收站里这条清掉
-    let createdId = ''
     child.stdout.on('data', d => {
       out += d.toString('utf-8')
       for (const l of out.split('\n')) {
@@ -208,30 +251,21 @@ function handshake(command, args, label, extraEnv) {
           if (m) { createdId = m[1]; send({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'delete_task', arguments: { id: createdId } } }) }
         }
       }
+      maybeFinish()
     })
     child.stderr.on('data', d => { err += d.toString('utf-8') })
-    child.on('error', e => { events.push('spawn-error:' + e.message) })
+    child.on('error', e => { events.push('spawn-error:' + e.message); if (!settled) later(50, finish) })
+    child.on('exit', () => { if (!settled) later(50, finish) })
 
     send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: label, version: '1' } } })
-    setTimeout(() => send({ jsonrpc: '2.0', method: 'notifications/initialized' }), 300)
-    setTimeout(() => send({ jsonrpc: '2.0', id: 2, method: 'ping' }), 500)
-    setTimeout(() => send({ jsonrpc: '2.0', id: 3, method: 'tools/list' }), 700)
-    setTimeout(() => send({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_data_dir', arguments: {} } }), 900)
+    later(300, () => send({ jsonrpc: '2.0', method: 'notifications/initialized' }))
+    later(500, () => send({ jsonrpc: '2.0', id: 2, method: 'ping' }))
+    later(700, () => send({ jsonrpc: '2.0', id: 3, method: 'tools/list' }))
+    later(900, () => send({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_data_dir', arguments: {} } }))
     if (!READONLY) {
       const title = `[自检] MCP 接入验证 ${label} ${new Date().toISOString()}`
-      setTimeout(() => send({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'create_task', arguments: { title, project: 'fangcun-base', body: 'check-agent-mcp 自动创建，本脚本会立即删除。' } } }), 1100)
+      later(1100, () => send({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'create_task', arguments: { title, project: 'fangcun-base', body: 'check-agent-mcp 自动创建，本脚本会立即删除。' } } }))
     }
-
-    setTimeout(() => {
-      try { child.kill() } catch {}
-      const replies = {}
-      for (const l of out.split('\n')) {
-        const t = l.trim()
-        if (!t) continue
-        try { const o = JSON.parse(t); if (o.id !== undefined) replies[o.id] = o } catch { events.push('bad-line:' + t.slice(0, 60)) }
-      }
-      resolve({ ok: true, replies, err, events, createdId })
-    }, 2600)
   })
 }
 

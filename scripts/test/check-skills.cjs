@@ -103,6 +103,11 @@ function main() {
     check(`★ “${id}”frontmatter.version 与 manifest 登记一致（防版本号漂移 —— 本守卫的核心）`,
       String(fm.version) === ver, `SKILL.md=${fm.version} manifest=${ver}`)
     check(`“${id}”version 是 x.y.z 形状`, /^\d+\.\d+\.\d+$/.test(String(fm.version)), String(fm.version))
+    if (id === 'fangcun-bridge') {
+      const body = fs.readFileSync(src, 'utf-8')
+      check('★ fangcun-bridge 的 pipe 自检走 Node net.connect，不用 ls 列 Windows named pipe（Git Bash 下恒假/挂住）',
+        body.includes("connect('//./pipe/tegula-mcp'") && !/^[ \t]*ls\b[^\n]*tegula-mcp/m.test(body))
+    }
 
     // 仓库内第二份副本（docs/agents/<id>/）—— 给人手工导入用的，必须与真源逐字节一致
     const copy = path.join(DOCS_AGENTS, id, 'SKILL.md')
