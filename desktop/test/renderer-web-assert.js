@@ -7009,6 +7009,34 @@
         'opened=' + pvOpened)
     }
 
+    // ══ 回收站 · 大列表窗口化（2026-12-27 · 卡 0918）════════════════════════
+    // 573 条回收站条目曾一次铺 7,758 个节点，切页签卡顿。先铺 80 条，点“显示更多”再加。
+    {
+      const many = []
+      for (let i = 1; i <= 250; i++) {
+        many.push({
+          name: `window-${i}.md`, id: `window-${i}`,
+          title: `窗口化回收站第 ${i} 条`, status: i % 2 ? '完成' : '待办',
+          project: '', bytes: 1024 + i, mtime: Date.now() - i * 60000,
+        })
+      }
+      window.__fcTest.setTrash(many)
+      clickText('看板'); await sleep(300); await openViewTab('回收站'); await sleep(600)
+      check('★★ 回收站 250 条时只铺前 80 条（不再一次铺满整页）',
+        await waitFor(() => $$('.trash-view .trash-list .trash-item').length === 80, 4000, 'trash window 80'),
+        'items=' + $$('.trash-view .trash-list .trash-item').length)
+      const moreBtn = $$('.trash-view .trash-more button').find((b) => (b.textContent || '').indexOf('显示更多') >= 0)
+      check('★★ 有“显示更多（还有 170 条）”入口',
+        !!moreBtn && (moreBtn.textContent || '').indexOf('170') >= 0,
+        moreBtn ? moreBtn.textContent.trim() : 'no button')
+      if (moreBtn) moreBtn.click()
+      check('★★ 点“显示更多”后 = 160 条，且仍剩 90 条（不是一次全铺）', await waitFor(() => {
+        const n = $$('.trash-view .trash-list .trash-item').length
+        const more = $$('.trash-view .trash-more button').find((b) => (b.textContent || '').indexOf('显示更多') >= 0)
+        return n === 160 && !!more && (more.textContent || '').indexOf('90') >= 0
+      }, 4000, 'trash window 160'), 'items=' + $$('.trash-view .trash-list .trash-item').length)
+    }
+
     // ── P0-1 脏检查快照：判“改没改”而不是“有没有字”（2026-10-01）──
     const origConfirmD = window.confirm
     let confirmHits = 0
@@ -9597,6 +9625,15 @@
           const hit = await waitFor(() => window.__fcTest.callCount('qaAsk') > n0, 4000, 'qaAsk')
           const args = (window.__fcTest.calls().filter((x) => x.name === 'qaAsk').pop() || {}).args || []
           return disabledEmpty && hit && args[0] === 'demo' && args[1] === '还差哪几件？'
+        })())
+        // 2026-12-27：问答子视图不来自 loadAll；它自己的 5 秒轮询之外，
+        // 顶栏刷新也必须立刻重读（此前点刷新要等 5 秒轮询才出现新问答）。
+        check('★★ 项目问答子视图点顶栏刷新会立刻重读 qaList（不等 5 秒轮询）', await (async () => {
+          const rb = $('.refresh-all')
+          if (!rb) return false
+          const n0 = window.__fcTest.callCount('qaList')
+          rb.click()
+          return await waitFor(() => window.__fcTest.callCount('qaList') > n0, 4000, 'qaList refresh')
         })())
       }
     }

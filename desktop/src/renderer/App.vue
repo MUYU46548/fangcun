@@ -3613,6 +3613,9 @@ async function refreshAllData(): Promise<void> {
           loadSelfSync(),
           loadProjectDocs(),
           pvView.value === 'trip' ? loadTripBoard() : Promise.resolve(),
+          // 项目页“问答”子视图的数据不来自 loadAll：顶栏刷新也要直接重读，
+          // 不能等它自己的 5 秒轮询（轮询断网时还会延后，用户点刷新却以为没反应）。
+          pvView.value === 'qa' ? loadQa() : Promise.resolve(),
         ])
       })
     }

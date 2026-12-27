@@ -19,7 +19,7 @@
     <main id="board" class="trash-view">
       <div class="trash-header">
         <h3>回收站</h3>
-        <span class="trash-stats">{{ trashItems.length }} 项<template v-if="filteredTrash.length !== trashItems.length">，筛出 {{ filteredTrash.length }}</template> · {{ trashTotalKb }} KB · 新的在最前</span>
+        <span class="trash-stats">{{ trashItems.length }} 项<template v-if="filteredTrash.length !== trashItems.length">，筛出 {{ filteredTrash.length }}</template> · {{ trashTotalKb }} KB · 新的在最前<template v-if="hiddenTrashCount"> · 先显示前 {{ visibleTrash.length }} 条</template></span>
         <input v-model="trashQuery" class="trash-search" placeholder="搜 id / 标题 / 文件名…" />
         <!-- 2026-11-29：144 张卡跨项目跨状态混放，只给搜索框等于让人肉翻。只列真的存在的取值 -->
         <select v-model="trashProject" class="trash-filter" data-trash-filter="project" title="按项目筛选（只列回收站里真有的项目）">
@@ -62,7 +62,7 @@
         <Button class="trash-btn" variant="ghost" size="tool" @click="trashQuery = ''">清空搜索</Button>
       </div>
       <div v-else class="trash-list" :class="{ batching: trashBatchMode }">
-        <div v-for="it in filteredTrash" :key="it.name" class="trash-item"
+        <div v-for="it in visibleTrash" :key="it.name" class="trash-item"
           :class="{ selected: trashBatchMode && selectedTrashBatch.includes(it.name) }"
           @click="onTrashItemClick(it, $event)">
           <!-- 2026-09-30 用户第 5 条（卡 task-20260930-005）：显式勾选框 —— 此前选中只有
@@ -89,6 +89,11 @@
             <Button class="trash-btn danger" variant="ghost" size="tool" @click="purgeTrashItem(it)" title="从磁盘彻底删除这一份，不可撤销">🗑 彻底删除</Button>
           </div>
         </div>
+      </div>
+      <!-- 2026-12-27（卡 0918）：回收站 573 条一次铺 7,758 个节点，切页签会卡。
+           先铺前 80 条，余下的点这里再继续加；筛选 / 搜索一变回到第一页。 -->
+      <div v-if="hiddenTrashCount" class="trash-more">
+        <Button class="trash-btn" variant="ghost" size="tool" @click="showMoreTrash">显示更多（还有 {{ hiddenTrashCount }} 条）</Button>
       </div>
 
       <!-- 2026-11-29：记忆回收站（暮雨：「眼不见但还能找回，不可检索」）。
@@ -185,7 +190,7 @@
 
 <script setup lang="ts">
 import { askConfirm } from '../appConfirm'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 // U1=A（2026-11-11 拍板）：手搓按钮收进 ui 基座（本刀迁 3 个类名：trash-refresh / trash-btn / batch-mode-btn）。
 import Button from '../components/ui/Button.vue'
 import { relativeTime } from '../../shared/time'
@@ -235,6 +240,18 @@ const filteredTrash = computed(() =>
     project: trashProject.value,
     status: trashStatus.value,
   }))
+
+/** 一次最多铺 80 条：573 条回收站条目曾一次铺 7,758 个节点（卡 0918 实测）。 */
+const TRASH_PAGE_SIZE = 80
+const trashVisibleLimit = ref(TRASH_PAGE_SIZE)
+const visibleTrash = computed(() => filteredTrash.value.slice(0, trashVisibleLimit.value))
+const hiddenTrashCount = computed(() => Math.max(0, filteredTrash.value.length - visibleTrash.value.length))
+function showMoreTrash(): void {
+  trashVisibleLimit.value += TRASH_PAGE_SIZE
+}
+watch([trashQuery, trashProject, trashStatus], () => {
+  trashVisibleLimit.value = TRASH_PAGE_SIZE
+})
 
 async function loadTrash(): Promise<void> {
   trashLoading.value = true
@@ -482,3 +499,7 @@ async function purgeMem(name: string): Promise<void> {
 // 进页面就拉（空页＝说假话）；App.vue 的 loadViewData('trash') 已显式空掉
 onMounted(() => { void loadTrash(); void loadMemTrash() })
 </script>
+
+<style scoped>
+.trash-more { display: flex; justify-content: center; margin: 12px 0 4px; }
+</style>
