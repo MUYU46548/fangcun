@@ -137,6 +137,8 @@ export interface ShapeRecord {
   project?: string
   /** 当前筹划会话（DSH sessionId）；没有就为空 */
   sessionId?: string
+  /** 最近一次派单的执行方（DSH / 其他 AI）；旧记录可缺，界面从关联日志的 agentName 兜底 */
+  dispatchAgent?: ShapeDispatchAgent
   /** 用户验收通过的时间（ISO）；没验收为空 */
   acceptedAt?: string
   /** 用户手动判否（整条筹划链关张）的时间（ISO）；没判否为空 */
@@ -150,6 +152,8 @@ export interface ShapeRecord {
   sheet: ShapeSheet | null
   sources?: ShapeSource[]
 }
+
+export type ShapeDispatchAgent = 'DSH' | '其他 AI'
 
 export interface ShapeSummary {
   id: string

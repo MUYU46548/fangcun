@@ -414,9 +414,11 @@ function main() {
       // 2026-12-03（暮雨：「待审批 1 张备忘是什么？根本不知道在哪里」「决策待批…永远不会通知我去看」）：
       // 顶栏「待我处理」入口展开态 —— 四类待办一张脸，点一行直达。
       ['看板', '列视图', 'todo-entry', 'todoentry'],
-      // 2026-12-26（卡 f92cc012）：签字聚合入口 —— 浮层里的“等你签字”分组（待验收 / 待审批 / 结构地图 / 阶段卡）
-      // 与三处签字卡面上的“这是要你决定的事 + 签完写哪”。同数据同视口，前后对照用。
+      // 2026-12-26（卡 f92cc012）：签字聚合入口 —— 浮层里的“等你签字”分组（待验收 / 待审批 / 结构地图 / 阶段卡）。
+      // 2026-12-27：看板卡面逐张重复的黄框已撤掉，这张图改用它对照“卡面去噪”；同数据同视口，前后对照用。
       ['看板', '列视图', 'sign-hints', 'signhints'],
+      // 2026-12-27：筹划派给其他 AI 的详情 —— 看卡面是否仍错写“已派给 DSH 开工”
+      ['规划', '筹划', 'shape-external', 'shapeexternal'],
       ['规划', '项目规划', 'plan-stage', 'planstage'],
       ['看板', '列视图', 'card-sign-accept', 'cardsignaccept'],
       ['看板', '列视图', 'card-sign-approve', 'cardsignapprove'],
@@ -551,6 +553,8 @@ function main() {
       ['待办', '', 'cost-large', 'costlarge'],
       ['待办', '', 'cost-large-ledger', 'costlargeledger'],
       ['待办', '', 'cost-large-diff', 'costlargediff'],
+      // 2026-12-27：100 亿用量 + 30 亿预算 → “超 333%”，看环内文字是否溢出 / 同色压线
+      ['待办', '', 'cost-over-ring', 'costoverring'],
       // 2026-10-25 卡 005 B 档：设置 → Agent → 模型单价（可选）。截图要看得出
       // “元 / 百万 tokens”“不填就是未折算”与一行真实单价。
       ['看板', '列视图', 'settings-price', 'priceui'],
@@ -830,6 +834,26 @@ const SHOT_PRIOR = {
     await sleep(3000)
     const recD = document.querySelector('[data-shape-record="sh-20261222-demo"]')
     if (recD) { recD.click(); await sleep(700) }
+  }
+  ` : ''}
+  ${extra === 'shapeexternal' ? `
+  // 2026-12-27：已通过“派给其他 AI（复制提示词）”派单的筹划。
+  // 旧记录没有 dispatchAgent 字段，靠关联日志的 agentName 识别执行方。
+  const shExt = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+  if (shExt) {
+    window.__fcTest.setShapes(window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
+      ? Object.assign({}, s, { status: 'dispatched', project: 'demo2', acceptedAt: undefined, dispatchAgent: undefined }) : s))
+    window.__fcTest.setLogs([
+      { id: 'log-shot-shape-talk-ext', title: '谈筹划：施工调度小工具', project: 'demo2', status: 'completed',
+        created: '2026-12-27T02:00:00.000Z', content: '由筹划页派给 DSH 开始对话。', fromShape: 'sh-20261222-demo' },
+      { id: 'log-shot-shape-ext', title: '开工接力（其他 AI）：施工调度小工具', project: 'demo2', status: 'active', running: true,
+        created: '2026-12-27T03:00:00.000Z', content: '由筹划页复制开工提示词，派给其他 AI（接力上一轮）。',
+        fromShape: 'sh-20261222-demo', continueFrom: 'log-shot-shape-talk-ext', agentName: '其他 AI',
+        nextSteps: '其他 AI 做完后，把结果和下一步写回本日志；回来在筹划页验收。' },
+    ])
+    await sleep(3000)
+    const recExt = document.querySelector('[data-shape-record="sh-20261222-demo"]')
+    if (recExt) { recExt.click(); await sleep(700) }
   }
   ` : ''}
   ${extra === 'shapesignmodal' ? `
@@ -1570,6 +1594,23 @@ const SHOT_PRIOR = {
     const scLarge = document.querySelector('#board.cost-view')
     if (scLarge) scLarge.scrollTo(0, 0)
   }
+  await sleep(400)
+` : ''}
+  ${extra === 'costoverring' ? `
+  // 2026-12-27：100 亿用量 + 30 亿预算 → 环内显示“超 333%”与“100亿 / 30亿”
+  if (window.__fcTest && window.__fcTest.setUsageLarge) window.__fcTest.setUsageLarge(true)
+  clickText('待办'); await sleep(300); clickText('成本'); await sleep(1200)
+  const biOver = document.querySelector('#board.cost-view [data-usage-budget] .ub-in')
+  if (biOver) {
+    biOver.value = '3000000000'
+    biOver.dispatchEvent(new Event('input', { bubbles: true }))
+    await sleep(80)
+    const bsOver = all('#board.cost-view [data-usage-budget] button').find((b) => (b.textContent || '').trim() === '保存')
+    if (bsOver) bsOver.click()
+    await sleep(500)
+  }
+  const ubOver = document.querySelector('#board.cost-view [data-usage-budget]')
+  if (ubOver) ubOver.scrollIntoView({ block: 'center' })
   await sleep(400)
 ` : ''}
   ${extra === 'logpending' ? `

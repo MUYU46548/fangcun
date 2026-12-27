@@ -392,11 +392,13 @@
       }
     }
 
-    // ── 2026-12-26（卡 f92cc012）：等你签字聚合入口 + 三处卡面提示 ─────────────
-    // 用户 11-16 原话：“我根本不知道签字环节在哪里”。判据：
+    // ── 2026-12-26（卡 f92cc012）：等你签字聚合入口 + 卡详情 / 阶段卡指路 ─────────
+    // 用户 11-16 原话：“我根本不知道签字环节在哪里”。
+    // 2026-12-27（用户反馈）：看板卡面上逐张重复的黄框“这是要你决定的事”是噪音，已撤掉；
+    // 顶栏“等你签字”聚合入口、卡详情与阶段卡的一次性指路保留。判据：
     //   ① 顶栏“待我处理”里“等你签字”一组，四类各有数，且与看板/作战计划真身一致；
     //   ② 点一行按各自真身口径直达（待验收 → 看板筛好并带通过/驳回；阶段卡 → 作战计划页）；
-    //   ③ 三处签字卡面各有一句“这是要你决定的事 + 签完写哪”。
+    //   ③ 看板待验收 / 待审批卡不再挂重复黄框（按钮与顶栏入口还在）。
     {
       const savedAll = window.__fcTest.tasks()
       window.__fcTest.setTasks(savedAll.concat([
@@ -410,14 +412,13 @@
       ]))
       clickText('待办'); await sleep(300); clickText('看板'); await sleep(700)
 
-      const hintAccept = $('#board .card[data-id="task-demo-013"] [data-sign-hint="accept"]')
-      const hintApprove = $('#board .card[data-id="sign-app-1"] [data-sign-hint="approve"]')
-      check('★★ 待验收卡面有一句“这是要你决定的事 + 写回哪”',
-        !!hintAccept && /这是要你决定的事/.test(hintAccept.textContent || '') && /完成/.test(hintAccept.textContent || ''),
-        hintAccept ? (hintAccept.textContent || '').slice(0, 80) : '没有')
-      check('★★ 待审批卡面有一句“这是要你决定的事 + 写回哪”',
-        !!hintApprove && /这是要你决定的事/.test(hintApprove.textContent || '') && /待办/.test(hintApprove.textContent || ''),
-        hintApprove ? (hintApprove.textContent || '').slice(0, 80) : '没有')
+      const cardHints = $$('#board .card [data-sign-hint]')
+      const cardYellow = $$('#board .card .card-signhint')
+      check('★★ 待验收 / 待审批卡面不再挂重复黄框（20 张卡不出现 20 个同文黄框，通过 / 驳回仍在）',
+        cardHints.length === 0 && cardYellow.length === 0
+          && !!$('#board .card[data-id="task-demo-013"] .card-verdict'),
+        JSON.stringify({ signHints: cardHints.length, yellow: cardYellow.length,
+          hasVerdict: !!$('#board .card[data-id="task-demo-013"] .card-verdict') }))
 
       const chipSign = $('[data-todo-chip]')
       if (chipSign) { chipSign.click(); await sleep(500) }
@@ -10129,19 +10130,68 @@
             String($$('#board.cost-view .chan-row[data-chan]').length))
         }
         // ── 2026-12-20：100 亿 token/月级大数（用户实账）───────────────────────
-        // 用户一个月已用到近 100 亿 token。判据不是"看着还行"，是：用紧凑单位、不把 10 位原始数字
-        // 怼到首屏；三张卡 / 月报 / 跨渠道表都不横向溢出。
+        // 2026-12-27（用户对账反馈）：大数改用中文亿单位（100亿），不再用 B/M/K；
+        // 预算环同时验几何：120px 环内放得下“超 333%”与亿单位数字，不越环、不互叠、不同色压线。
         {
           window.__fcTest.setUsageLarge(true)
           clickText('看板'); await sleep(300); clickText('成本'); await sleep(600)
           const vLarge = (($('#board.cost-view [data-cost-verdict]') || {}).textContent || '').replace(/\s+/g, ' ')
-          check('★★ 100 亿 token/月：结论用紧凑单位 10.0B，不把 10 位数字怼到首屏',
-            vLarge.indexOf('10.0B') >= 0 && vLarge.indexOf('10,000,000,000') < 0, vLarge.slice(0, 140))
+          check('★★ 100 亿 token/月：结论用中文亿单位“100亿”，不写 B、不把 10 位数字怼到首屏',
+            vLarge.indexOf('100亿') >= 0 && vLarge.indexOf('10.0B') < 0
+              && vLarge.indexOf('10,000,000,000') < 0, vLarge.slice(0, 140))
           const bigCards = $$('#board.cost-view [data-ucard]').map((c) => (c.textContent || '').replace(/\s+/g, ' '))
-          check('★★ 100 亿 token/月：三张卡不显示原始 10 位数字，并保留 10.0B',
+          check('★★ 100 亿 token/月：三张卡不显示原始 10 位数字，并显示 100亿',
             bigCards.length === 3 && bigCards.every((t) => t.indexOf('10,000,000,000') < 0)
-              && bigCards[0].indexOf('10.0B') >= 0,
+              && bigCards[0].indexOf('100亿') >= 0 && bigCards[0].indexOf('10.0B') < 0,
             bigCards.join(' | ').slice(0, 160))
+          {
+            const bigIn = $('#board.cost-view [data-usage-budget] .ub-in')
+            if (bigIn) {
+              bigIn.value = '3000000000'
+              bigIn.dispatchEvent(new Event('input', { bubbles: true }))
+              await sleep(80)
+              const bigSave = $$('#board.cost-view [data-usage-budget] button')
+                .find((b) => (b.textContent || '').trim() === '保存')
+              if (bigSave) bigSave.click()
+              await sleep(400)
+            }
+            const bigRing = $('#board.cost-view [data-budget-ring]')
+            const pctEl = $('#board.cost-view [data-ring-pct]')
+            const numsEl = $('#board.cost-view [data-ring-nums]')
+            const ringBox = bigRing ? bigRing.getBoundingClientRect() : null
+            const pctRect = pctEl ? pctEl.getBoundingClientRect() : null
+            const numsRect = numsEl ? numsEl.getBoundingClientRect() : null
+            // 圆环内缘 = 半宽 -（圆半径 - 半线宽）；viewBox 36 / r 15.9155 / stroke 3.2 —— 与 CSS 同一个数。
+            const inset = ringBox ? ringBox.width * (36 - (2 * 15.9155 - 3.2)) / 2 / 36 : 0
+            const inside = !!(ringBox && pctRect && numsRect)
+              && pctRect.left >= ringBox.left + inset - 0.5 && pctRect.right <= ringBox.right - inset + 0.5
+              && numsRect.left >= ringBox.left + inset - 0.5 && numsRect.right <= ringBox.right - inset + 0.5
+              && pctRect.top >= ringBox.top + inset - 0.5 && numsRect.bottom <= ringBox.bottom - inset + 0.5
+              && pctRect.bottom <= numsRect.top + 1
+            check('★★ 预算环“超 333%”与“100亿 / 30亿”都在环内，百分比和数字两行不互叠',
+              !!bigRing && !!ringBox && ringBox.width >= 120 && inside
+                && /超 333%/.test(String((pctEl || {}).textContent || ''))
+                && /100亿 \/ 30亿/.test(String((numsEl || {}).textContent || '')),
+              JSON.stringify({ ring: ringBox && Math.round(ringBox.width),
+                pct: pctEl ? pctEl.textContent : '', nums: numsEl ? numsEl.textContent : '', inside,
+                pctRect: pctRect && [Math.round(pctRect.left), Math.round(pctRect.top), Math.round(pctRect.right), Math.round(pctRect.bottom)],
+                numsRect: numsRect && [Math.round(numsRect.left), Math.round(numsRect.top), Math.round(numsRect.right), Math.round(numsRect.bottom)],
+                ringRect: ringBox && [Math.round(ringBox.left), Math.round(ringBox.top), Math.round(ringBox.right), Math.round(ringBox.bottom)] }))
+            check('★ 超支百分比用文字色，不再与红色圆环同色压线',
+              (() => {
+                if (!bigRing || !pctEl) return false
+                const fg = bigRing.querySelector('.ub-ring-fg')
+                return !!fg && getComputedStyle(pctEl).color !== getComputedStyle(fg).stroke
+              })(),
+              JSON.stringify({ textColor: pctEl && getComputedStyle(pctEl).color,
+                ringStroke: (() => {
+                  const fg = bigRing && bigRing.querySelector('.ub-ring-fg')
+                  return fg ? getComputedStyle(fg).stroke : ''
+                })() }))
+            const bigClear = $$('#board.cost-view [data-usage-budget] button')
+              .find((b) => (b.textContent || '').trim() === '清除')
+            if (bigClear) { bigClear.click(); await sleep(150) }
+          }
           const boardLarge = $('#board.cost-view')
           check('★ 100 亿 token/月：成本页无水平溢出',
             !!boardLarge && boardLarge.scrollWidth <= boardLarge.clientWidth + 2,
@@ -13497,6 +13547,10 @@
         check('★★ 已派单的筹划出现“验收这份筹划”与“继续派 DSH 开工”，并列出关联日志',
           await waitFor(() => !!$('[data-shape-accept]') && !!$('[data-shape-continue-work]')
             && $$('[data-shape-log]').length >= 1, 4000, 'shape logs + accept/continue'))
+        check('★★ DSH 派单的筹划显示“已派给 DSH 开工 / 继续派 DSH 开工”',
+          /已派给 DSH 开工/.test(String(($('[data-shape-dispatched]') || {}).textContent || ''))
+            && /继续派 DSH 开工/.test(String(($('[data-shape-continue-work]') || {}).textContent || '')),
+          String(($('[data-shape-detail]') || {}).textContent || '').slice(0, 160))
         check('★ 关联日志来自 shapeLogs（真读，不是前端编的）',
           window.__fcTest.callCount('shapeLogs') > 0
             && /[01] \/ 1 已完成或已归档/.test(String(($('[data-shape-logs]') || {}).textContent || '')),
@@ -13842,6 +13896,35 @@
         check('★★ 外部派单的日志出现在筹划页关联日志里',
           await waitFor(() => !!$('[data-shape-log]')
             && /其他 AI/.test(String(($('[data-shape-detail]') || {}).textContent || '')), 4000, 'external log shown'))
+        check('★★ 外部派单详情不再写“已派给 DSH 开工 / 继续派 DSH 开工”',
+          await waitFor(() => {
+            const done = String(($('[data-shape-dispatched]') || {}).textContent || '').trim()
+            const more = String(($('[data-shape-continue-external]') || {}).textContent || '').trim()
+            const dsh = String(($('[data-shape-continue-work]') || {}).textContent || '').trim()
+            return done === '已派给其他 AI 开工' && !/DSH/.test(done)
+              && /继续派给其他 AI（复制提示词）/.test(more)
+              && /改派 DSH 开工/.test(dsh)
+              && !$('[data-shape-copy-prompt]')
+          }, 4000, 'external dispatch target label'),
+          String(($('[data-shape-detail]') || {}).textContent || '').slice(0, 220))
+        check('★★ 外部派单把执行方写进筹划记录（dispatchAgent=其他 AI）',
+          (() => {
+            const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+            return !!row && row.dispatchAgent === '其他 AI'
+          })(),
+          JSON.stringify(window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}))
+        // 旧记录没有 dispatchAgent 字段（用户实机 sh-20261227-ulrspx 就是这种）：仍从关联日志兜底。
+        window.__fcTest.setShapes(window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
+          ? Object.assign({}, s, { dispatchAgent: undefined }) : s))
+        check('★★ 旧记录缺 dispatchAgent 时从关联日志兜底：仍显示已派给其他 AI',
+          await waitFor(() => {
+            const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+            const done = String(($('[data-shape-dispatched]') || {}).textContent || '').trim()
+            return !!row && !row.dispatchAgent && done === '已派给其他 AI 开工'
+              && !!$('[data-shape-continue-external]')
+          }, 5000, 'external target fallback'),
+          JSON.stringify({ row: window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {},
+            done: String(($('[data-shape-dispatched]') || {}).textContent || '').trim() }))
       }
 
       // 说一句话 → 建筹划记录 → 走同一个 DSH 派单闸，标记 mode: shape（不读卡、不读问卷）

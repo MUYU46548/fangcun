@@ -34,8 +34,12 @@ export function registerShapeIpcHandlers(): void {
   guardedHandle('shape:linkProject', (_event: any, id: string, projectId: string) => {
     return linkShapeProject(String(id || ''), String(projectId || ''))
   })
-  guardedHandle('shape:markDispatched', (_event: any, id: string, sessionId?: string) => {
-    return markShapeDispatched(String(id || ''), sessionId === undefined ? '' : String(sessionId))
+  guardedHandle('shape:markDispatched', (_event: any, id: string, sessionId?: string, dispatchAgent?: string) => {
+    return markShapeDispatched(
+      String(id || ''),
+      sessionId === undefined ? '' : String(sessionId),
+      dispatchAgent === undefined ? '' : String(dispatchAgent)
+    )
   })
   guardedHandle('shape:markTalking', (_event: any, id: string, sessionId?: string) => {
     return markShapeTalking(String(id || ''), sessionId === undefined ? '' : String(sessionId))

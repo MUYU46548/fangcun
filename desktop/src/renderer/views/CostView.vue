@@ -70,7 +70,7 @@
         </div>
         <!-- 2026-12-20（用户 2026-12-19 审查第 2 条）：先把结论摆到最上面，卡片退为明细。 -->
         <div class="usage-verdict" data-cost-verdict>
-          <span>本月已用 <b>{{ fmtTok(currentTokens) }}</b></span>
+          <span>本月已用 <b :title="currentTokens.toLocaleString('en-US') + ' tokens'">{{ fmtTok(currentTokens) }}</b></span>
           <span class="uv-sep">·</span>
           <span data-cost-verdict-cost>{{ costSummary }}</span>
           <span class="uv-sep">·</span>
@@ -80,7 +80,7 @@
         <div class="usage-cards">
           <div class="usage-card" data-ucard="tokens">
             <div class="uc-label">{{ isCurrentMonth ? '本月已发生（含缓存重读）' : (currentValue.month + ' token · 本月还没有调用') }}</div>
-            <div class="uc-big">{{ fmtTok(currentTokens) }}</div>
+            <div class="uc-big" :title="currentTokens.toLocaleString('en-US') + ' tokens'">{{ fmtTok(currentTokens) }}</div>
             <div class="uc-sub">
               新输入 {{ fmtTok(currentNewInput) }} · 缓存重读 {{ fmtTok(currentCache) }} · 输出 {{ fmtTok(currentCompletion) }}
               <!-- 2026-12-09（用户截图第 4 条：「缓存不计有什么用？最多的就是缓存。而且缓存照样花钱。」）
@@ -164,8 +164,8 @@
                         :stroke-dasharray="budgetRingDash" />
               </svg>
               <div class="ub-ring-text">
-                <b>{{ budgetState === 'over' ? '超 ' + budgetPctInt + '%' : budgetPctInt + '%' }}</b>
-                <span>{{ fmtTok(budgetUsed) }} / {{ fmtTok(budgetTokens) }}</span>
+                <b data-ring-pct>{{ budgetState === 'over' ? '超 ' + budgetPctInt + '%' : budgetPctInt + '%' }}</b>
+                <span data-ring-nums :title="budgetUsed.toLocaleString('en-US') + ' / ' + budgetTokens.toLocaleString('en-US') + ' tokens'">{{ fmtTok(budgetUsed) }} / {{ fmtTok(budgetTokens) }}</span>
               </div>
             </div>
             <div class="ub-trend">
@@ -477,13 +477,17 @@ const elapsedDays = computed(() => {
 })
 const avgDaily = computed(() => Math.round(currentTokens.value / Math.max(1, elapsedDays.value)))
 const externalNote = computed(() => String((currentValue.value && currentValue.value.external_note) || ''))
+/** 中文单位（2026-12-27 用户对账反馈）：21.8B 写“218亿”，避免与外部 75.6 亿 / 50 亿+ 一眼看岔。 */
+function fmtUnit(n: number): string {
+  const s = n.toFixed(1)
+  return s.endsWith('.0') ? s.slice(0, -2) : s
+}
 const fmtTok = (v: any) => {
   const n = Math.round(Number(v) || 0)
-  // 2026-12-20：边界不出现 1000.0M / 1000.0K（100 亿级一个月很常见）。
-  if (n >= 999_950_000) return (n / 1e9).toFixed(1) + 'B'
-  if (n >= 999_950) return (n / 1e6).toFixed(1) + 'M'
-  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K'
-  return n.toLocaleString()
+  // 进位边界：99.5 万以上直接进位到 1 亿，不出现 10000.0 万。
+  if (n / 1e8 >= 0.995) return fmtUnit(n / 1e8) + '亿'
+  if (n / 1e4 >= 10) return fmtUnit(n / 1e4) + '万'
+  return n.toLocaleString('en-US')
 }
 
 // ── 本月 token 预算（2026-11-21）────────────────────────────────────────

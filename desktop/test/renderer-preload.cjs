@@ -4933,14 +4933,15 @@ contextBridge.exposeInMainWorld('tegula', {
     row.updatedAt = new Date().toISOString()
     return { ok: true, record: shapeCopy(row) }
   },
-  shapeMarkDispatched: (id, sessionId) => {
+  shapeMarkDispatched: (id, sessionId, dispatchAgent) => {
     const rid = String(id || '')
-    rec('shapeMarkDispatched', [rid, sessionId])
+    rec('shapeMarkDispatched', [rid, sessionId, dispatchAgent])
     const row = (store.shapes || []).find((x) => x.id === rid)
     if (!row) return { ok: false, error: '没有这条筹划' }
     if (row.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再派单' }
     if (row.status === 'draft' || row.status === 'talking' || row.status === 'ready') return { ok: false, error: '先签收这份筹划，再派出去开工' }
     if (sessionId) row.sessionId = String(sessionId)
+    if (dispatchAgent === 'DSH' || dispatchAgent === '其他 AI') row.dispatchAgent = dispatchAgent
     row.status = 'dispatched'
     row.updatedAt = new Date().toISOString()
     return { ok: true, record: shapeCopy(row) }
@@ -4951,7 +4952,7 @@ contextBridge.exposeInMainWorld('tegula', {
     const row = (store.shapes || []).find((x) => x.id === rid)
     if (!row) return { ok: false, error: '没有这条筹划' }
     if (row.status === 'accepted') return { ok: true, record: shapeCopy(row) }
-    if (row.status !== 'dispatched') return { ok: false, error: '先派给 DSH 开工，再来验收这份筹划' }
+    if (row.status !== 'dispatched') return { ok: false, error: '先派单开工，再来验收这份筹划' }
     row.status = 'accepted'
     row.acceptedAt = new Date().toISOString()
     row.updatedAt = row.acceptedAt

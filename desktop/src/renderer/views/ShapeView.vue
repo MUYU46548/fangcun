@@ -192,22 +192,26 @@
                 <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份筹划的开工简报和验收标准原文；也可以改挂或挂空（挂空走 DSH 默认工作区）。“派给其他 AI”会复制提示词，并把这次开工记进方寸。</span>
               </template>
               <template v-else-if="detail.status === 'dispatched'">
-                <span class="sh-done-line" data-shape-dispatched>已派给 DSH 开工</span>
-                <Button variant="primary" size="tool" data-shape-continue-work :disabled="busy" @click="work(detail)">继续派 DSH 开工</Button>
+                <span class="sh-done-line" data-shape-dispatched>{{ dispatchDoneText }}</span>
+                <template v-if="dispatchByExternal">
+                  <Button variant="primary" size="tool" data-shape-continue-external :disabled="busy" @click="dispatchExternal(detail)">继续派给其他 AI（复制提示词）</Button>
+                  <Button variant="outline" size="tool" data-shape-continue-work :disabled="busy" @click="work(detail)">改派 DSH 开工</Button>
+                </template>
+                <Button v-else variant="primary" size="tool" data-shape-continue-work :disabled="busy" @click="work(detail)">继续派 DSH 开工</Button>
                 <Button variant="outline" size="tool" data-shape-continue-log :disabled="busy || !linkedTail" @click="continueLog(detail)"
                         title="从链尾最新日志接着写一条普通接力日志（不会再开 DSH 会话）">续写下一轮日志</Button>
                 <Button variant="success" size="tool" data-shape-accept :disabled="busy" @click="accept(detail)">验收这份筹划</Button>
-                <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制开工提示词</Button>
+                <Button v-if="!dispatchByExternal" variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制开工提示词</Button>
                 <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">改挂项目</Button>
                 <Button variant="outline" size="tool" data-shape-link-none-detail :disabled="busy" @click="clearProject(detail)">挂空</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">上下文不够就在当前日志后面续写一轮，或继续派 DSH 开工接力 —— 新日志接在链尾最新一条后面，上一轮写回的“下一步”也会带进任务书。做完点“验收这份筹划”；要换别的 AI 可复制开工提示词。</span>
+                <span class="sh-action-hint">上下文不够就在当前日志后面续写一轮，或{{ dispatchByExternal ? '继续派给其他 AI（复制提示词）' : '继续派 DSH 开工' }}接力 —— 新日志接在链尾最新一条后面，上一轮写回的“下一步”也会带进任务书。做完点“验收这份筹划”；{{ dispatchByExternal ? '要换回 DSH 用“改派 DSH 开工”' : '要换别的 AI 可复制开工提示词' }}。</span>
               </template>
               <template v-else-if="detail.status === 'accepted'">
                 <span class="sh-done-line" data-shape-accepted>已验收{{ detail.acceptedAt ? ' · ' + when(detail.acceptedAt) : '' }}</span>
                 <Button variant="outline" size="tool" data-shape-reopen-accept :disabled="busy" @click="reopenAccept(detail)">撤回验收</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">这份筹划已验收、到此终结。要接着做就先撤回验收，再继续派 DSH 开工接力。</span>
+                <span class="sh-action-hint">这份筹划已验收、到此终结。要接着做就先撤回验收，再继续派单接力。</span>
               </template>
               <template v-else-if="detail.status === 'rejected'">
                 <span class="sh-done-line" data-shape-rejected>已判否 · 关张{{ detail.rejectedAt ? ' · ' + when(detail.rejectedAt) : '' }}</span>
@@ -284,7 +288,7 @@
               </li>
             </ul>
             <p class="sh-action-hint">
-              日志完成不会自动验收筹划；验收请点“验收这份筹划”。没做完可在链尾续写日志，或继续派 DSH 开工接力；新日志都会接在最新一条后面。
+              日志完成不会自动验收筹划；验收请点“验收这份筹划”。没做完可在链尾续写日志，或用上面的派单按钮继续接力；新日志都会接在最新一条后面。
               在跑老链可在“接管在跑日志”里选它的当前尾节点，只从那一节点往后算。
             </p>
           </section>
@@ -714,6 +718,25 @@ const linkedLogsDone = computed(() => linkedLogs.value.filter((l) => l && (l.sta
 const linkedLogsIncomplete = computed(() => linkedLogs.value.filter((l) => l && l.status !== 'completed' && l.status !== 'archived'))
 /** 链尾 = logsForShape 按 created 从老到新返回的最后一条；徽章日志与普通日志一视同仁 */
 const linkedTail = computed<any>(() => linkedLogs.value.length ? linkedLogs.value[linkedLogs.value.length - 1] : null)
+/**
+ * 2026-12-27（用户当场抓获：派给其他 AI 仍显示派给 DSH）：
+ * 最近一次派单的执行方。新记录读 dispatchAgent；旧记录缺字段，从链尾往回找日志的 agentName。
+ */
+const dispatchAgent = computed<'DSH' | '其他 AI' | ''>(() => {
+  const explicit = String((detail.value as any)?.dispatchAgent || '').trim()
+  if (explicit === 'DSH' || explicit === '其他 AI') return explicit
+  for (let i = linkedLogs.value.length - 1; i >= 0; i--) {
+    const a = String(linkedLogs.value[i]?.agentName || '').trim()
+    if (a === 'DSH' || a === '其他 AI') return a
+  }
+  return ''
+})
+const dispatchByExternal = computed(() => dispatchAgent.value === '其他 AI')
+const dispatchDoneText = computed(() => {
+  if (dispatchAgent.value === '其他 AI') return '已派给其他 AI 开工'
+  if (dispatchAgent.value === 'DSH') return '已派给 DSH 开工'
+  return '已派单'
+})
 
 /**
  * 2026-12-27：可接管的链尾日志。
@@ -1219,7 +1242,7 @@ async function revoke(rec: ShapeRecord | null): Promise<void> {
 async function accept(rec: ShapeRecord | null): Promise<void> {
   if (!rec || busy.value) return
   if (rec.status !== 'dispatched') {
-    notify('先派给 DSH 开工，再来验收这份筹划', 'info')
+    notify('先派单开工，再来验收这份筹划', 'info')
     return
   }
   openCloseDialog('accept', rec, linkedLogsIncomplete.value.slice())
@@ -1294,7 +1317,7 @@ async function reopenAccept(rec: ShapeRecord | null): Promise<void> {
   if (!rec || busy.value) return
   const yes = await askConfirm({
     title: '撤回验收',
-    message: '把这份筹划从“已验收”退回“已派单”？之后可以继续派 DSH 开工接力，或重新验收。',
+    message: '把这份筹划从“已验收”退回“已派单”？之后可以继续派单接力，或重新验收。',
     confirmText: '撤回验收',
     cancelText: '不撤回',
   })
@@ -1306,7 +1329,7 @@ async function reopenAccept(rec: ShapeRecord | null): Promise<void> {
       notify(String(r?.error || '撤回失败（这个版本的方寸可能还不支持）'), 'error')
       return
     }
-    notify('已撤回验收，回到“已派单”。可以继续派 DSH 开工接力。', 'success')
+    notify('已撤回验收，回到“已派单”。可以继续派单接力。', 'success')
     await refresh(false)
   } catch (e: any) {
     notify('撤回验收失败：' + String((e && e.message) || e), 'error')

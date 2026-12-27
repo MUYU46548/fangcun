@@ -948,14 +948,6 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .card-verdict .ok:hover { background: var(--success-soft); border-color: var(--success); }
 .card-verdict .danger { color: var(--danger-text); border-color: var(--danger-line); }
 .card-verdict .danger:hover { background: var(--danger-soft); border-color: var(--danger); }
-/* 签字卡面提示（2026-12-26 · 卡 f92cc012）：待验收 / 待审批卡面上一句“这是要你决定的事 + 写回哪”。
-   只用警示软底色一层，不抢标题；与待验收欠条同色系（都是“等你签”）。 */
-.card-signhint {
-  margin-top: 4px; padding: 3px 7px; border-radius: 6px;
-  background: var(--warning-soft); border: 1px solid var(--warning-line);
-  font-size: 12px; line-height: 1.5; color: var(--ink);
-}
-.card-signhint b { color: var(--warning-text); }
 /* 驳回理由常驻（2026-10-30 暮雨第 2 条）：一行灰底，不抢标题，但一定看得见。
    退回返工后仍显示“上次驳回”，否则“驳回”在卡面上等于没发生。 */
 .card-reject {
@@ -1915,17 +1907,20 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .ub-in { width: 130px; height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px;
   background: var(--bg); color: var(--ink); font-family: inherit; font-size: 14px; }
 .ub-body { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
-.ub-ring-wrap { position: relative; width: 92px; height: 92px; flex: none; }
-.ub-ring { width: 92px; height: 92px; transform: rotate(-90deg); }
+.ub-ring-wrap { position: relative; width: 120px; height: 120px; flex: none; }
+.ub-ring { width: 120px; height: 120px; transform: rotate(-90deg); }
 .ub-ring-bg { fill: none; stroke: var(--border); stroke-width: 3.2; }
 .ub-ring-fg { fill: none; stroke: var(--accent); stroke-width: 3.2; stroke-linecap: round; transition: stroke-dasharray .3s; }
 .ub-ring[data-budget-state="tight"] .ub-ring-fg { stroke: var(--warning); }
 .ub-ring[data-budget-state="over"] .ub-ring-fg { stroke: var(--danger); }
 .ub-ring-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 1px; text-align: center; }
-.ub-ring-text b { font-size: 20px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
-.ub-ring-text span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ub-ring[data-budget-state="over"] + .ub-ring-text b { color: var(--danger); }
+  justify-content: center; gap: 2px; padding: 0 10px; box-sizing: border-box; text-align: center; }
+.ub-ring-text b { font-size: 18px; line-height: 1.15; max-width: 100%; white-space: nowrap;
+  color: var(--ink); font-variant-numeric: tabular-nums; }
+.ub-ring-text span { font-size: 12px; line-height: 1.2; max-width: 100%; white-space: nowrap;
+  color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 超支百分比用文字色，不再和红色圆环同色压在一起（2026-12-27 用户反馈）。 */
+.ub-ring[data-budget-state="over"] + .ub-ring-text b { color: var(--danger-text); }
 .ub-ring[data-budget-state="tight"] + .ub-ring-text b { color: var(--warning); }
 .ub-unset { flex: 1 1 260px; min-width: 0; font-size: 14px; line-height: 1.65; color: var(--muted); }
 .ub-unset b { color: var(--ink); font-weight: 600; }

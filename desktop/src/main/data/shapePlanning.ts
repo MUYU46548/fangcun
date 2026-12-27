@@ -19,6 +19,7 @@ import {
   isShapeStatus,
   type ShapeAnswer,
   type ShapeDecisionRow,
+  type ShapeDispatchAgent,
   type ShapeDoc,
   type ShapeOption,
   type ShapeRecord,
@@ -202,6 +203,7 @@ export function normalizeShapeRecord(raw: any, fallbackId = ''): ShapeRecord {
   const sources = (Array.isArray(raw && raw.sources) ? raw.sources : [])
     .map(normalizeSource).filter((x: ShapeSource | null): x is ShapeSource => !!x)
   const created = asString(raw && raw.createdAt) || nowIso()
+  const dispatchAgent = asString(raw && raw.dispatchAgent).trim()
   return {
     version: Number(raw && raw.version) || SHAPE_VERSION,
     id,
@@ -212,6 +214,9 @@ export function normalizeShapeRecord(raw: any, fallbackId = ''): ShapeRecord {
     updatedAt: asString(raw && raw.updatedAt) || created,
     project: asString(raw && raw.project).trim(),
     sessionId: asString(raw && raw.sessionId).trim(),
+    ...(dispatchAgent === 'DSH' || dispatchAgent === '其他 AI'
+      ? { dispatchAgent: dispatchAgent as ShapeDispatchAgent }
+      : {}),
     ...(asString(raw && raw.acceptedAt).trim() ? { acceptedAt: asString(raw && raw.acceptedAt).trim() } : {}),
     ...(asString(raw && raw.rejectedAt).trim() ? { rejectedAt: asString(raw && raw.rejectedAt).trim() } : {}),
     ...(asString(raw && raw.brief).trim() ? { brief: asString(raw && raw.brief).trim() } : {}),
@@ -491,7 +496,7 @@ export function linkShapeProject(idRaw: string, projectRaw: string): { ok: boole
   return { ok: true, record: rec }
 }
 
-export function markShapeDispatched(idRaw: string, sessionIdRaw?: string): { ok: boolean; error?: string; record?: ShapeRecord } {
+export function markShapeDispatched(idRaw: string, sessionIdRaw?: string, dispatchAgentRaw?: string): { ok: boolean; error?: string; record?: ShapeRecord } {
   const r = readShapeRecord(idRaw)
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
   if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划' }
@@ -506,6 +511,8 @@ export function markShapeDispatched(idRaw: string, sessionIdRaw?: string): { ok:
     return { ok: false, error: '这份筹划已验收；要重派请先撤回验收' }
   }
   if (sessionIdRaw) rec.sessionId = asString(sessionIdRaw).trim()
+  const dispatchAgent = asString(dispatchAgentRaw).trim()
+  if (dispatchAgent === 'DSH' || dispatchAgent === '其他 AI') rec.dispatchAgent = dispatchAgent
   rec.status = 'dispatched'
   rec.updatedAt = nowIso()
   const w = writeShapeRecord(rec)
@@ -524,7 +531,7 @@ export function acceptShapeRecord(idRaw: string): { ok: boolean; error?: string;
   }
   if (rec.status === 'accepted') return { ok: true, record: rec }
   if (rec.status !== 'dispatched') {
-    return { ok: false, error: '先派给 DSH 开工，再来验收这份筹划' }
+    return { ok: false, error: '先派单开工，再来验收这份筹划' }
   }
   rec.status = 'accepted'
   rec.acceptedAt = nowIso()

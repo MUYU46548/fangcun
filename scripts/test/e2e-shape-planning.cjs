@@ -171,8 +171,11 @@ try {
       && /项目：newproj/.test(wp.text || ''),
     String(wp.text || '').slice(0, 240))
 
-  const dispatched = shape.markShapeDispatched(id)
-  check('派活后：project → dispatched', dispatched.ok === true && dispatched.record.status === 'dispatched')
+  const dispatched = shape.markShapeDispatched(id, '', 'DSH')
+  check('派活后：project → dispatched，并记住执行方 DSH',
+    dispatched.ok === true && dispatched.record.status === 'dispatched'
+      && dispatched.record.dispatchAgent === 'DSH',
+    JSON.stringify(dispatched).slice(0, 240))
   const list2 = shape.listShapeRecords()
   check('列表反映最新状态（dispatched / 有文档）',
     list2.records[0].status === 'dispatched' && list2.records[0].hasDoc === true && list2.records[0].hasSheet === true,
@@ -245,6 +248,13 @@ try {
     check('  重复验收幂等 + 再撤回回到 dispatched，后续派单测试不受影响',
       acceptAgain.ok === true && reopenAgain.ok === true && beforeAccept.status === 'dispatched',
       JSON.stringify({ a: acceptAgain.ok, r: reopenAgain.ok }))
+    const externalMark = shape.markShapeDispatched(id, '', '其他 AI')
+    const externalRaw = JSON.parse(fs.readFileSync(file, 'utf8'))
+    check('★★ 派给其他 AI 后 dispatchAgent 落盘为“其他 AI”，读回不丢',
+      externalMark.ok === true && externalMark.record?.dispatchAgent === '其他 AI'
+        && shape.readShapeRecord(id).record?.dispatchAgent === '其他 AI'
+        && externalRaw.dispatchAgent === '其他 AI',
+      JSON.stringify(externalMark).slice(0, 240))
   }
 
   const badId = shape.readShapeRecord('../../evil')

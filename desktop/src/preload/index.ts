@@ -521,8 +521,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   shapeRejectSign: (id: string) => ipcRenderer.invoke('shape:rejectSign', id),
   shapeCancel: (id: string) => ipcRenderer.invoke('shape:cancel', id),
   shapeLinkProject: (id: string, projectId: string) => ipcRenderer.invoke('shape:linkProject', id, projectId),
-  shapeMarkDispatched: (id: string, sessionId?: string) =>
-    ipcRenderer.invoke('shape:markDispatched', id, sessionId),
+  shapeMarkDispatched: (id: string, sessionId?: string, dispatchAgent?: string) =>
+    ipcRenderer.invoke('shape:markDispatched', id, sessionId, dispatchAgent),
   shapeMarkTalking: (id: string, sessionId?: string) =>
     ipcRenderer.invoke('shape:markTalking', id, sessionId),
   shapeAccept: (id: string) => ipcRenderer.invoke('shape:accept', id),

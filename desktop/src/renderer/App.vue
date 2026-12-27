@@ -5329,7 +5329,7 @@ async function dispatchShapeWork(record: any, opts: { relayFull?: boolean } = {}
   }
   const continuing = rec.status === 'dispatched'
   const autoLog = await shapeAutoLogEnabled()
-  // 同上：关自动日志仍要读已有链尾，否则“继续派 DSH 开工”会丢掉上一轮写回的下一步。
+  // 同上：关自动日志仍要读已有链尾，否则“继续派单”会丢掉上一轮写回的下一步。
   const prevLogs = await shapeLogsOf(id)
   const prev = prevLogs.length ? prevLogs[prevLogs.length - 1] : null
   // 2026-12-27 精简：提示词由主进程统一生成（开工简报 + 验收原文 + 默认只带下一步的接力附言）。
@@ -5367,7 +5367,7 @@ async function dispatchShapeWork(record: any, opts: { relayFull?: boolean } = {}
   })
   if (ok) {
     try {
-      const r: any = await api?.shapeMarkDispatched?.(id)
+      const r: any = await api?.shapeMarkDispatched?.(id, '', 'DSH')
       if (r && r.ok === false) showToast('已发出，但筹划状态没标上：' + (r.error || '未知原因'), 'error')
     } catch (e: any) {
       showToast('已发出，但筹划状态没标上：' + (e?.message || e), 'error')
@@ -5418,7 +5418,7 @@ async function dispatchShapeExternal(record: any, opts: { relayFull?: boolean } 
     return false
   }
   if (rec.status === 'dispatched') {
-    showToast('已复制开工提示词。这份筹划已经派过单，本轮不重复建日志；要开新一轮可在筹划页续写日志或继续派 DSH 开工。', 'info')
+    showToast('已复制开工提示词。这份筹划已经派过单，本轮不重复建日志；要开新一轮可在筹划页续写日志或继续派单。', 'info')
     return true
   }
   // 2026-12-27（问卷 1227 S5=B）：复制后先弹确认，确认才把这次开工记进方寸；
@@ -5447,7 +5447,7 @@ async function dispatchShapeExternal(record: any, opts: { relayFull?: boolean } 
     } catch { logId = '' }
   }
   try {
-    const r: any = await api?.shapeMarkDispatched?.(id)
+    const r: any = await api?.shapeMarkDispatched?.(id, '', '其他 AI')
     if (r && r.ok === false) showToast('已复制，但筹划状态没标上：' + (r.error || '未知原因'), 'error')
   } catch (e: any) {
     showToast('已复制，但筹划状态没标上：' + (e?.message || e), 'error')
