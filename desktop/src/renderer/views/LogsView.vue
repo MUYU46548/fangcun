@@ -34,8 +34,8 @@
     <div class="logs-header">
       <div class="logs-header-left">
         <h3>执行日志</h3>
-        <span v-if="hiddenLogsCount" class="logs-count-note" data-logs-page-note>
-          共 {{ visibleLogs.length }} 条 · 先显示前 {{ visibleLogs.length - hiddenLogsCount }} 条
+        <span v-if="visibleLogs.length" class="logs-count-note" data-logs-total>
+          共 {{ visibleLogs.length }} 条<template v-if="filteredLogs.length > visibleLogs.length">（另有 {{ filteredLogs.length - visibleLogs.length }} 条附属）</template>
         </span>
       </div>
       <div class="logs-ctrls">
@@ -199,7 +199,7 @@
         </div>
         <!-- 分区/单条 = display:contents（对布局完全透明，卡片仍是 .logs-list 的弹性子项）；
              链 = 竖轨包裹（轨道线 + 节点圆点画在 .chain-rail 上）。 -->
-        <div class="log-section" :class="{ 'chain-rail': !!g.chain }" v-show="g.chain || !isLogGroupCollapsed(g.key)">
+        <div class="log-section" :class="{ 'chain-rail': !!g.chain }" v-if="g.chain || !isLogGroupCollapsed(g.key)">
         <div
           v-for="log in g.logs"
           :key="log.id"
@@ -394,13 +394,6 @@
         </div>
       </template>
     </div>
-    <!-- 2026-12-27（卡 0918）：日志页一次只铺前 80 条，余下的点这里继续加。
-         221 条日志曾一次渲染 5,737 个节点；筛选 / 搜索 / 排序 / 视图切换会回到第一页。 -->
-    <div v-if="hiddenLogsCount" class="logs-more">
-      <Button variant="ghost" size="tool" data-logs-more
-        :title="'先显示前 ' + (visibleLogs.length - hiddenLogsCount) + ' 条；点一次再显示 80 条'"
-        @click="showMoreLogs">显示更多（还有 {{ hiddenLogsCount }} 条）</Button>
-    </div>
   </main>
 </template>
 
@@ -438,9 +431,7 @@ const logsViewMode = toRef(ctl, 'logsViewMode')
 const filteredLogs = toRef(ctl, 'filteredLogs')
 const visibleLogs = toRef(ctl, 'visibleLogs')
 const logShapeOf = ctl.logShapeOf
-const hiddenLogsCount = toRef(ctl, 'hiddenLogsCount')
 const renderSections = toRef(ctl, 'renderSections')
-const showMoreLogs = ctl.showMoreLogs
 const logDragOver = toRef(ctl, 'logDragOver')
 const projects = toRef(ctl, 'projects')
 const agentPresets = toRef(ctl, 'agentPresets')

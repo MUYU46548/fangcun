@@ -6615,6 +6615,10 @@
     }, 3000, '归档 toast'), (($('#toast') || {}).textContent || '(没读到)'))
     check('  源日志卡进“已归档”分区（.archived 类，不是从列表里蒸发）', await (async () => {
       await sleep(300)
+      // 2026-12-27：折叠的分区用 v-if 不渲染，先展开“已归档”再找卡（组头计数仍在，折叠不等于丢）
+      const archToggle = $$('.log-group-toggle').find((b) => (b.textContent || '').indexOf('已归档') >= 0)
+      const chev = archToggle ? archToggle.querySelector('.chev') : null
+      if (archToggle && chev && !chev.classList.contains('open')) { archToggle.click(); await sleep(300) }
       return $$('.log-card').some(c =>
         (c.textContent || '').indexOf('转换归档源：日志甲') >= 0 && c.classList.contains('archived'))
     })())
@@ -14352,59 +14356,56 @@
       const baseAt = new Date('2026-12-27T00:00:00.000Z').getTime()
       const manyLogs = []
       for (let i = 0; i < 221; i++) {
+        const active = i < 10 || i >= 211
         manyLogs.push({
           id: 'log-win-' + i,
           title: '窗口化日志 ' + String(i + 1).padStart(3, '0'),
           content: '窗口化正文 ' + i,
-          status: 'active', project: 'demo',
+          status: active ? 'active' : 'archived',
+          project: 'demo',
           created: new Date(baseAt - i * 60000).toISOString(),
         })
       }
       window.__fcTest.setLogs(manyLogs)
       clickText('待办'); await sleep(250); clickText('日志'); await sleep(700)
-      const noteText = () => (($('[data-logs-page-note]') || {}).textContent || '').replace(/\s+/g, ' ').trim()
-      const moreLogsBtn = () => $('[data-logs-more]')
-      check('★★ 221 条日志首屏只铺前 80 张卡（不再一次渲染 221 张）',
-        $$('.log-card').length === 80, 'cards=' + $$('.log-card').length)
-      check('★★ 顶部说明写着总数与当前窗口（共 221 条 · 先显示前 80 条）',
-        noteText().indexOf('共 221 条') >= 0 && noteText().indexOf('先显示前 80 条') >= 0, noteText())
-      check('★★ 底部出现“显示更多（还有 141 条）”',
-        !!moreLogsBtn() && /显示更多（还有 141 条）/.test((moreLogsBtn() || {}).textContent || ''),
-        moreLogsBtn() ? moreLogsBtn().textContent : '没有')
-      // 多选“全选”必须按筛选出的 221 条算，不能只选当前露出来的 80 条
-      const batchBtnWin = $('.batch-mode-btn')
-      if (batchBtnWin) batchBtnWin.click()
-      await waitFor(() => !!$('.batch-bar'), 2000, '日志批量栏')
-      const allBtnWin = $$('.batch-bar button').find((b) => (b.textContent || '').trim() === '全选')
-      if (allBtnWin) allBtnWin.click()
-      await sleep(150)
-      check('★★ 批量“全选”仍按全部 221 条算（不是只选已渲染的 80 条）',
-        (($('.batch-bar .batch-count') || {}).textContent || '').indexOf('已选 221') >= 0
-          && $$('.log-card').length === 80,
-        (($('.batch-bar .batch-count') || {}).textContent || '') + ' cards=' + $$('.log-card').length)
-      const cancelBatchWin = $$('.batch-bar button').find((b) => (b.textContent || '').trim() === '取消')
-      if (cancelBatchWin) cancelBatchWin.click()
-      await sleep(200)
-      if (moreLogsBtn()) moreLogsBtn().click()
-      await sleep(250)
-      check('★ 点一次“显示更多”再加 80 条（80 → 160）',
-        $$('.log-card').length === 160, 'cards=' + $$('.log-card').length)
-      if (moreLogsBtn()) moreLogsBtn().click()
-      await sleep(250)
-      check('★★ 再点一次展开全部 221 条，按钮收起',
-        $$('.log-card').length === 221 && !moreLogsBtn(),
-        'cards=' + $$('.log-card').length + ' more=' + !!moreLogsBtn())
-      // 筛选 / 搜索一变回到第一页
+      const groupToggle = (label) => $$('.log-group-toggle').find((b) => (b.textContent || '').indexOf(label) >= 0)
+      const groupCount = (label) => {
+        const b = groupToggle(label)
+        const n = b ? b.querySelector('.gn') : null
+        return n ? (n.textContent || '').trim() : ''
+      }
+      const ensureGroup = async (label, open) => {
+        const b = groupToggle(label)
+        if (!b) return
+        const chev = b.querySelector('.chev')
+        if (chev && chev.classList.contains('open') !== !!open) { b.click(); await sleep(250) }
+      }
+      await ensureGroup('待处理', true)
+      await ensureGroup('已归档', false)
+      const totalNote = (($('[data-logs-total]') || {}).textContent || '').replace(/\s+/g, ' ').trim()
+      check('★ 不再有“先显示前 80 条”窗口：全部计数在组头，合计 221，待处理 20 已归档 201',
+        !$('[data-logs-more]') && totalNote.indexOf('共 221 条') >= 0
+          && groupCount('待处理') === '20' && groupCount('已归档') === '201',
+        'note=' + totalNote + ' 待处理=' + groupCount('待处理') + ' 已归档=' + groupCount('已归档') + ' more=' + !!$('[data-logs-more]'))
+      check('★★ 折叠的已归档组不渲染（只渲染未折叠的 20 条待处理）',
+        $$('.log-card').length === 20, 'cards=' + $$('.log-card').length)
+      await ensureGroup('已归档', true)
+      check('★★ 点开已归档组能看到全部 221 条（没有按“前 80 条”藏数据）',
+        $$('.log-card').length === 221, 'cards=' + $$('.log-card').length)
+      check('★★ 最旧的待处理日志仍在（不再被窗口藏掉）',
+        $$('.log-card').some((c) => (c.getAttribute('data-log-id') || '') === 'log-win-220')
+          && $$('.log-card').some((c) => (c.getAttribute('data-log-id') || '') === 'log-win-0'),
+        'has-oldest=' + $$('.log-card').some((c) => (c.getAttribute('data-log-id') || '') === 'log-win-220'))
+      await ensureGroup('已归档', false)
       const searchInpWin = $('.log-search')
       if (searchInpWin) {
         searchInpWin.value = '窗口化日志'
         searchInpWin.dispatchEvent(new Event('input', { bubbles: true }))
       }
       await sleep(800)
-      check('★★ 搜索词一变回到第一页（仍筛出 221 条，但只铺前 80 条）',
-        $$('.log-card').length === 80 && !!moreLogsBtn()
-          && noteText().indexOf('先显示前 80 条') >= 0,
-        'cards=' + $$('.log-card').length + ' note=' + noteText())
+      check('  搜索后仍按组全量给出，不出现“显示更多”窗口',
+        !$('[data-logs-more]') && groupCount('待处理') === '20' && groupCount('已归档') === '201',
+        '待处理=' + groupCount('待处理') + ' 已归档=' + groupCount('已归档'))
       if (searchInpWin) {
         searchInpWin.value = ''
         searchInpWin.dispatchEvent(new Event('input', { bubbles: true }))

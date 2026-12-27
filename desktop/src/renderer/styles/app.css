@@ -4069,7 +4069,6 @@ button[data-cost]::after {
 .log-filter { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--card); color: var(--ink); outline: none; font-family: inherit; }
 /* 左右/下内边距从 #board.logs-view 挪到这里（2026-10-11）：容器归零后吸顶条才能满宽 */
 .logs-list { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 14px; }
-.logs-more { display: flex; justify-content: center; padding: 0 14px 14px; }
 /* 日志卡（2026-09-28 用户第 4/5 条）：
    状态**不再靠"左边一条竖线"区分** —— 用户原话“竖条好几条，越看越头痛”。
    待处理/已完成/已归档三种状态改用徽章颜色 + 极淡的卡底差异表达；

@@ -568,9 +568,10 @@ function main() {
       ['看板', '列视图', 'settings-llm', 'llmui'],
       // 2026-09-29：日志（ID 芯片）与设置（主题色板 / 日志清理）各留一张证据
       ['日志', '', 'logs'],
-      // 2026-12-27（卡 0918）：221 条日志一次铺 5,737 节点 —— 改前 / 改后看窗口化效果
-      ['日志', '', 'logs-window-top', 'logswindowtop'],
-      ['日志', '', 'logs-window-bottom', 'logswindowbottom'],
+      // 2026-12-27（用户纠正）：日志不再截“前 80 条”，改成按状态分组折叠（默认折叠已归档）。
+      // 221 条里 20 条待处理分布在最新 10 条与最旧 10 条 —— 旧窗口会把最旧 10 条藏掉。
+      ['日志', '', 'logs-groups-collapsed', 'logsgroupscollapsed'],
+      ['日志', '', 'logs-groups-expanded', 'logsgroups'],
       // 2026-12-25（问卷 S2 A / S4 A）：日志卡标题行独立“筹划”徽章 + 关联筹划日志完成前确认
       ['日志', '', 'logs-shape-badge', 'logshape'],
       // 2026-12-27（用户反馈）：日志页不再挂作战计划日推；继承筹划的后续日志也能一键看筹划。
@@ -1488,24 +1489,30 @@ const SHOT_PRIOR = {
   if (mb) mb.click()
   await sleep(600)
 ` : ''}
-  ${extra === 'logswindowtop' || extra === 'logswindowbottom' ? `
-  // 2026-12-27（卡 0918）：221 条日志夹具，验窗口化与“显示更多”
+  ${extra === 'logsgroups' || extra === 'logsgroupscollapsed' ? `
+  // 2026-12-27（用户纠正）：日志不再按“前 80 条”截断；按状态分组折叠，组头显示真实条数。
   {
     const now = Date.now()
     const many = []
     for (let i = 0; i < 221; i++) {
+      const active = i < 10 || i >= 211
       many.push({
         id: 'log-shot-win-' + i,
-        title: '日志窗口化样卡 ' + String(i + 1).padStart(3, '0'),
-        content: '窗口化夹具正文 ' + i,
-        status: 'active', project: 'demo',
+        title: '日志分组样卡 ' + String(i + 1).padStart(3, '0'),
+        content: '分组夹具正文 ' + i,
+        status: active ? 'active' : 'archived', project: 'demo',
         created: new Date(now - i * 60000).toISOString(),
       })
     }
     window.__fcTest.setLogs(many)
     clickText('看板'); await sleep(250); clickText('日志'); await sleep(900)
+    if (${extra === 'logsgroups' ? 'true' : 'false'}) {
+      const arch = [...document.querySelectorAll('.log-group-toggle')].find((b) => (b.textContent || '').indexOf('已归档') >= 0)
+      if (arch) arch.click()
+      await sleep(400)
+    }
     const lv = document.querySelector('#board.logs-view')
-    if (lv) lv.scrollTop = ${extra === 'logswindowbottom' ? 'lv.scrollHeight' : '0'}
+    if (lv) lv.scrollTop = 0
     await sleep(250)
   }
   ` : ''}

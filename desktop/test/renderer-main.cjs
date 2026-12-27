@@ -1290,15 +1290,18 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   check('分区头写明归档条数（glabel + gn）',
     /已归档\s*1\b/.test(String(part.sepText || '')), String(part.sepText))
   check('归档分区头有折叠开关（g-archived .log-group-toggle）', part.hasToggle === true, JSON.stringify(part))
-  check('归档日志排在主区之后（DOM 顺序，不管收没收起）', part.archIsLast === true, JSON.stringify(part))
+  // 2026-12-27：折叠的分区用 v-if 不渲染卡片，归档位置改看分组头顺序（折叠不影响位置）
+  const sepLabels14 = await js(`[...document.querySelectorAll('main.logs-view .log-group-sep .glabel')].map(x => (x.textContent || '').trim())`)
+  check('归档日志排在主区之后（分组头顺序，折叠不影响位置）',
+    Array.isArray(sepLabels14) && sepLabels14[sepLabels14.length - 1] === '已归档', JSON.stringify(sepLabels14))
   // 归一化：初始态可能是用户/上一轮留下的 localStorage —— 先收到已知态（收起）再往返
   if (part.archVisible) {
     await js(`(() => { const b = document.querySelector('main.logs-view .g-archived .log-group-toggle'); if (b) b.click(); return true })()`)
     await new Promise(r => setTimeout(r, 300))
   }
   const c1 = await sec14()
-  check('收起归档后主区只见未归档的 2 条（归档卡留在 DOM、不占视图）',
-    c1.archVisible === false && c1.visibleCount === 2, JSON.stringify(c1))
+  check('收起归档后主区只见未归档的 2 条（归档区折叠，归档卡不渲染）',
+    c1.archVisible === false && c1.archExists === false && c1.visibleCount === 2, JSON.stringify(c1))
   await js(`(() => { const b = document.querySelector('main.logs-view .g-archived .log-group-toggle'); if (b) b.click(); return true })()`)
   await new Promise(r => setTimeout(r, 300))
   const expanded = await sec14()
@@ -2376,6 +2379,9 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     await js(`[...document.querySelectorAll('#app main')].map(m => m.className).join(',') || 'NONE'`))
   // 收尾：关掉弹窗，免得它污染后面的断言（遮罩是全屏 fixed，会盖住对比度检测）
   await js(`(() => { const o = document.querySelector('#todo-edit-overlay'); if (o) { const b = [...o.querySelectorAll('button')].find(x => /取消/.test(x.textContent)); if (b) b.click() } return true })()`)
+  await sleep(300)
+  // 2026-12-27：折叠的“已归档”组不渲染卡片；本段要右键归档日志，先展开它
+  await js(`(() => { const b = document.querySelector('main.logs-view .g-archived .log-group-toggle'); const c = b && b.querySelector('.chev'); if (b && c && !c.classList.contains('open')) b.click(); return true })()`)
   await sleep(300)
   check('切到日志页', await waitFor(`document.querySelectorAll('main.logs-view .log-card').length >= 3`, 6000, '日志卡'),
     String(await js(`document.querySelectorAll('main.logs-view .log-card').length`)))
