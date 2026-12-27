@@ -9850,6 +9850,34 @@
             await sleep(120)
           }
 
+          // 2026-12-27（用户：“自己数有几个零太累了”）：输入时实时给千分位与亿/万换算。
+          const previewInput = $('#board.cost-view [data-usage-budget] .ub-in')
+          const budgetPreviewText = () => String((($('#board.cost-view [data-budget-preview]') || {}).textContent) || '').trim()
+          previewInput.value = '700000000'
+          previewInput.dispatchEvent(new Event('input', { bubbles: true }))
+          await sleep(80)
+          check('★★ 预算输入时实时显示千分位与亿换算（700000000 → 700,000,000（7亿））',
+            budgetPreviewText().indexOf('700,000,000') >= 0 && budgetPreviewText().indexOf('7亿') >= 0,
+            budgetPreviewText() || '(没有预览)')
+          previewInput.value = '7e8'
+          previewInput.dispatchEvent(new Event('input', { bubbles: true }))
+          await sleep(80)
+          check('★ 科学计数法 7e8 同样显示 700,000,000（7亿）',
+            budgetPreviewText().indexOf('700,000,000') >= 0 && budgetPreviewText().indexOf('7亿') >= 0,
+            budgetPreviewText() || '(没有预览)')
+          const previewSave = $$('#board.cost-view [data-usage-budget] button')
+            .find((b) => (b.textContent || '').trim() === '保存')
+          if (previewSave) { previewSave.click(); await sleep(120) }
+          check('★★ 保存时仍把原整数 700000000 写进 prefs（不是带逗号 / 科学记数法的字符串）',
+            window.__fcTest.calls().some((c) => c.name === 'prefsSet'
+              && c.args && c.args[0] === BUDGET_KEY && Number(c.args[1]) === 700000000),
+            JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'prefsSet').map((c) => c.args).slice(-3)))
+          previewInput.value = ''
+          previewInput.dispatchEvent(new Event('input', { bubbles: true }))
+          await sleep(80)
+          check('★ 清空输入后预算预览消失（不残留上一次的数字）',
+            !$('#board.cost-view [data-budget-preview]'))
+
           window.__fcTest.reset()
           await setBudget(200)
           const ring = $('#board.cost-view [data-budget-ring]')

@@ -544,6 +544,8 @@ function main() {
       // 2026-11-21：token 预算环 + 近 14 天柱（暮雨“自设预算可以图像化”）。
       // 2026-12-23：问答页去掉后改从独立“成本”页进入（原 ask-budget 只是路过设预算）。
       ['成本', '', 'cost-budget', 'askbudget'],
+      // 2026-12-27（用户：“自己数有几个零太累了”）：预算输入实时显示千分位与亿/万换算。
+      ['成本', '', 'cost-budget-preview', 'budgetpreview'],
       // 2026-12-03（暮雨第 1 条：成本页「字号等问题一堆」）——
       // 成本页此前**一张截图都没有**（askbudget 只是路过它去设预算），
       // 也就是 0.9.1 改的两个页面里有一个从没被任何人看过一眼。三个子页签各补一张。
@@ -1547,6 +1549,18 @@ const SHOT_PRIOR = {
   const ubel = document.querySelector('#board.cost-view [data-usage-budget]')
   if (ubel) ubel.scrollIntoView({ block: 'center' })
   await sleep(400)
+` : ''}
+  ${extra === 'budgetpreview' ? `
+  // 2026-12-27（用户：“自己数有几个零太累了”）：不保存，只输入 700000000 看实时千分位预览。
+  const bpi = document.querySelector('#board.cost-view [data-usage-budget] .ub-in')
+  if (bpi) {
+    bpi.value = '700000000'
+    bpi.dispatchEvent(new Event('input', { bubbles: true }))
+    await sleep(150)
+  }
+  const bpRow = document.querySelector('#board.cost-view [data-usage-budget]')
+  if (bpRow) bpRow.scrollIntoView({ block: 'center' })
+  await sleep(300)
 ` : ''}
   ${extra === 'qnlist' ? `
   // 2026-12-03：只打开问卷弹窗（列表态）—— 不点任何卷

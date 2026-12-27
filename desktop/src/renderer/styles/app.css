@@ -1904,8 +1904,9 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .ub-head b { color: var(--ink); font-weight: 600; }
 .ub-head em { font-style: normal; font-size: 14px; color: var(--muted); }
 .ub-grow { flex: 1 1 auto; }
-.ub-in { width: 130px; height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--bg); color: var(--ink); font-family: inherit; font-size: 14px; }
+  .ub-in { width: 130px; height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--ink); font-family: inherit; font-size: 14px; }
+  .ub-preview { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ub-body { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
 .ub-ring-wrap { position: relative; width: 120px; height: 120px; flex: none; }
 .ub-ring { width: 120px; height: 120px; transform: rotate(-90deg); }

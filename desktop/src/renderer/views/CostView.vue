@@ -145,7 +145,9 @@
             <span class="ub-grow"></span>
             <input class="ub-in" type="number" min="0" step="1000" v-model="budgetInput"
                    aria-label="本月 token 预算"
-                   placeholder="例：5000000" @keyup.enter="saveBudget()" />
+                   title="可直接输入整数，也可输入 5e6 这种写法；输入后会实时显示千分位与亿/万换算"
+                   placeholder="例：5,000,000 或 5e6" @keyup.enter="saveBudget()" />
+            <span v-if="budgetPreview" class="ub-preview" data-budget-preview>= {{ budgetPreview }}</span>
             <Button variant="outline" size="tool" @click="saveBudget()">保存</Button>
             <Button v-if="budgetTokens > 0" variant="outline" size="tool" @click="clearBudget()">清除</Button>
             <!-- 2026-12-02：每月重置日 —— 用来画「到几号为止」的那段预测；不填按月末 -->
@@ -496,6 +498,19 @@ const fmtTok = (v: any) => {
 const BUDGET_KEY = 'fc_usage_budget_tokens'
 const budgetTokens = ref(0)
 const budgetInput = ref('')
+/**
+ * 输入时的数位提示（2026-12-27 · 用户：“自己数有几个零太累了”）：
+ * 700000000 → 700,000,000（7亿）；保存仍存原整数，不改预算是怎么存的。
+ */
+const budgetPreview = computed(() => {
+  const raw = String(budgetInput.value ?? '').trim()
+  if (!raw) return ''
+  const n = Math.floor(Number(raw))
+  if (!Number.isFinite(n) || n <= 0) return ''
+  const grouped = n.toLocaleString('en-US')
+  const unit = fmtTok(n)
+  return unit !== grouped ? `${grouped}（${unit}）` : grouped
+})
 /** 本地时区的 YYYY-MM（不能用 toISOString：东八区在月初/月末会差一天） */
 function localMonthKey(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
