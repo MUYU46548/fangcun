@@ -141,6 +141,8 @@ export interface ShapeRecord {
   dispatchAgent?: ShapeDispatchAgent
   /** 用户验收通过的时间（ISO）；没验收为空 */
   acceptedAt?: string
+  /** 验收前的状态（signed / project / dispatched）；撤回验收时回到它。旧记录可缺，缺了按 dispatched */
+  acceptedFrom?: ShapeStatus
   /** 用户手动判否（整条筹划链关张）的时间（ISO）；没判否为空 */
   rejectedAt?: string
   /** 开工简报（≤800 字；筹划会话出稿时写，签收时冻结；旧版筹划可缺） */

@@ -13465,6 +13465,22 @@
         String(($('[data-shape-brief]') || {}).textContent || '').slice(0, 120))
       check('★ 已立项的筹划才有“派给 DSH 开工”，不会误出签收 / 新建项目按钮',
         !!$('[data-shape-work]') && !$('[data-shape-sign]') && !$('[data-shape-new-project]'))
+      // 2026-12-28（用户纠偏：真实用户可能永不点“派给 DSH 开工”）——
+      // 已立项 / 已签收（未派单）也要有“验收这份筹划”，不能等派单才出现。
+      check('★★ 已立项（未派单）的筹划也有“验收这份筹划”',
+        !!$('[data-shape-accept]') && /验收这份筹划/.test(String(($('[data-shape-accept]') || {}).textContent || '')),
+        String(($('[data-shape-detail]') || {}).textContent || '').slice(0, 160))
+      {
+        window.__fcTest.setShapes(window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
+          ? Object.assign({}, s, { status: 'signed', project: '' }) : s))
+        check('★★ 已签收（未挂项目、未派单）也有“验收这份筹划”',
+          await waitFor(() => /已签收/.test(String(($('[data-shape-status]') || {}).textContent || ''))
+            && !!$('[data-shape-accept]'), 4000, 'signed accept button'),
+          String(($('[data-shape-status]') || {}).textContent || ''))
+        window.__fcTest.setShapes(window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
+          ? Object.assign({}, s, { status: 'project', project: 'demo2' }) : s))
+        await waitFor(() => /已立项/.test(String(($('[data-shape-status]') || {}).textContent || '')), 4000, 'project status restored')
+      }
 
       // 2026-12-26：筹划记录多了必乱 —— 搜索 / 状态筛选 / 项目筛选 / 排序 / 清空
       {

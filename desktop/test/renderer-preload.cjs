@@ -4952,7 +4952,10 @@ contextBridge.exposeInMainWorld('tegula', {
     const row = (store.shapes || []).find((x) => x.id === rid)
     if (!row) return { ok: false, error: '没有这条筹划' }
     if (row.status === 'accepted') return { ok: true, record: shapeCopy(row) }
-    if (row.status !== 'dispatched') return { ok: false, error: '先派单开工，再来验收这份筹划' }
+    if (row.status !== 'signed' && row.status !== 'project' && row.status !== 'dispatched') {
+      return { ok: false, error: '先签收这份筹划，再来验收' }
+    }
+    row.acceptedFrom = row.status
     row.status = 'accepted'
     row.acceptedAt = new Date().toISOString()
     row.updatedAt = row.acceptedAt
@@ -4964,8 +4967,13 @@ contextBridge.exposeInMainWorld('tegula', {
     const row = (store.shapes || []).find((x) => x.id === rid)
     if (!row) return { ok: false, error: '没有这条筹划' }
     if (row.status !== 'accepted') return { ok: false, error: '这份筹划还没验收' }
-    row.status = 'dispatched'
+    let back = row.acceptedFrom === 'signed' || row.acceptedFrom === 'project' || row.acceptedFrom === 'dispatched'
+      ? row.acceptedFrom : 'dispatched'
+    if (back === 'project' && !String(row.project || '').trim()) back = 'signed'
+    if (back === 'signed' && String(row.project || '').trim()) back = 'project'
+    row.status = back
     delete row.acceptedAt
+    delete row.acceptedFrom
     row.updatedAt = new Date().toISOString()
     return { ok: true, record: shapeCopy(row) }
   },

@@ -204,6 +204,9 @@ export function normalizeShapeRecord(raw: any, fallbackId = ''): ShapeRecord {
     .map(normalizeSource).filter((x: ShapeSource | null): x is ShapeSource => !!x)
   const created = asString(raw && raw.createdAt) || nowIso()
   const dispatchAgent = asString(raw && raw.dispatchAgent).trim()
+  const acceptedFromRaw = asString(raw && raw.acceptedFrom).trim()
+  const acceptedFrom: ShapeStatus | null = acceptedFromRaw === 'signed' || acceptedFromRaw === 'project' || acceptedFromRaw === 'dispatched'
+    ? acceptedFromRaw : null
   return {
     version: Number(raw && raw.version) || SHAPE_VERSION,
     id,
@@ -218,6 +221,7 @@ export function normalizeShapeRecord(raw: any, fallbackId = ''): ShapeRecord {
       ? { dispatchAgent: dispatchAgent as ShapeDispatchAgent }
       : {}),
     ...(asString(raw && raw.acceptedAt).trim() ? { acceptedAt: asString(raw && raw.acceptedAt).trim() } : {}),
+    ...(acceptedFrom ? { acceptedFrom } : {}),
     ...(asString(raw && raw.rejectedAt).trim() ? { rejectedAt: asString(raw && raw.rejectedAt).trim() } : {}),
     ...(asString(raw && raw.brief).trim() ? { brief: asString(raw && raw.brief).trim() } : {}),
     rounds,
@@ -520,7 +524,11 @@ export function markShapeDispatched(idRaw: string, sessionIdRaw?: string, dispat
   return { ok: true, record: rec }
 }
 
-/** 用户验收这份筹划（2026-12-25 问卷：以筹划验收为准；日志完成不会自动走到这里）。 */
+/**
+ * 用户验收这份筹划（2026-12-25 问卷：以筹划验收为准；日志完成不会自动走到这里）。
+ * 2026-12-28 用户纠偏：真实用户可能永不点“派给 DSH 开工” —— 已签收 / 已立项 / 已派单都能验收；
+ * 记下验收前状态 acceptedFrom，撤回时回到原状态。未签收（draft / talking / ready）仍不能验收。
+ */
 export function acceptShapeRecord(idRaw: string): { ok: boolean; error?: string; record?: ShapeRecord } {
   const r = readShapeRecord(idRaw)
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
@@ -530,9 +538,10 @@ export function acceptShapeRecord(idRaw: string): { ok: boolean; error?: string;
     return { ok: false, error: '这份筹划已判否关张，不能再验收' }
   }
   if (rec.status === 'accepted') return { ok: true, record: rec }
-  if (rec.status !== 'dispatched') {
-    return { ok: false, error: '先派单开工，再来验收这份筹划' }
+  if (rec.status !== 'signed' && rec.status !== 'project' && rec.status !== 'dispatched') {
+    return { ok: false, error: '先签收这份筹划，再来验收' }
   }
+  rec.acceptedFrom = rec.status
   rec.status = 'accepted'
   rec.acceptedAt = nowIso()
   rec.updatedAt = nowIso()
@@ -541,15 +550,23 @@ export function acceptShapeRecord(idRaw: string): { ok: boolean; error?: string;
   return { ok: true, record: rec }
 }
 
-/** 撤回验收（误点/还要继续做）：accepted → dispatched，清 acceptedAt。 */
+/**
+ * 撤回验收（误点/还要继续做）：accepted → 验收前的状态（acceptedFrom）。
+ * 旧记录没有 acceptedFrom 时仍回 dispatched；立项被挂空 / 签收后又挂项目的按当前 project 修正。
+ */
 export function reopenShapeAcceptance(idRaw: string): { ok: boolean; error?: string; record?: ShapeRecord } {
   const r = readShapeRecord(idRaw)
   if (!r.ok) return { ok: false, error: r.error || '读不到这条筹划' }
   if (!r.exists || !r.record) return { ok: false, error: '没有这条筹划（可能被删了）' }
   const rec = r.record
   if (rec.status !== 'accepted') return { ok: false, error: '这份筹划还没验收' }
-  rec.status = 'dispatched'
+  let back: ShapeStatus = rec.acceptedFrom === 'signed' || rec.acceptedFrom === 'project' || rec.acceptedFrom === 'dispatched'
+    ? rec.acceptedFrom : 'dispatched'
+  if (back === 'project' && !String(rec.project || '').trim()) back = 'signed'
+  if (back === 'signed' && String(rec.project || '').trim()) back = 'project'
+  rec.status = back
   rec.acceptedAt = undefined
+  rec.acceptedFrom = undefined
   rec.updatedAt = nowIso()
   const w = writeShapeRecord(rec)
   if (!w.ok) return { ok: false, error: w.error }

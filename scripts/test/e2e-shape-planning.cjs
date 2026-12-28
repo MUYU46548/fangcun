@@ -171,6 +171,37 @@ try {
       && /项目：newproj/.test(wp.text || ''),
     String(wp.text || '').slice(0, 240))
 
+  // 2026-12-28（用户纠偏）：真实用户可能永不点“派给 DSH 开工” —— 已签收 / 已立项也能验收
+  const notSignedAccept = shape.acceptShapeRecord(noProjShape.record.id)
+  check('反例：还没签收的筹划不能验收（先签收再验收）', notSignedAccept.ok === false, JSON.stringify(notSignedAccept))
+  const acceptFromProject = shape.acceptShapeRecord(id)
+  check('★★ 已立项（未派单）可直接验收：project → accepted，记下 acceptedFrom=project',
+    acceptFromProject.ok === true && acceptFromProject.record?.status === 'accepted'
+      && acceptFromProject.record?.acceptedFrom === 'project' && !!acceptFromProject.record?.acceptedAt,
+    JSON.stringify(acceptFromProject).slice(0, 200))
+  const reopenedToProject = shape.reopenShapeAcceptance(id)
+  check('★★ 从已立项验收后撤回：回到 project（不是固定回 dispatched），清掉 acceptedFrom / acceptedAt',
+    reopenedToProject.ok === true && reopenedToProject.record?.status === 'project'
+      && !reopenedToProject.record?.acceptedFrom && !reopenedToProject.record?.acceptedAt,
+    JSON.stringify(reopenedToProject).slice(0, 200))
+  const signedOnly = shape.linkShapeProject(id, '')
+  const acceptFromSigned = shape.acceptShapeRecord(id)
+  check('★★ 已签收（未挂项目、未派单）也能验收：signed → accepted，acceptedFrom=signed',
+    signedOnly.ok === true && signedOnly.record?.status === 'signed'
+      && acceptFromSigned.ok === true && acceptFromSigned.record?.status === 'accepted'
+      && acceptFromSigned.record?.acceptedFrom === 'signed',
+    JSON.stringify(acceptFromSigned).slice(0, 200))
+  const reopenedToSigned = shape.reopenShapeAcceptance(id)
+  check('★★ 从已签收验收后撤回：回到 signed',
+    reopenedToSigned.ok === true && reopenedToSigned.record?.status === 'signed'
+      && !reopenedToSigned.record?.acceptedFrom,
+    JSON.stringify(reopenedToSigned).slice(0, 200))
+  const relinkedAfterAccept = shape.linkShapeProject(id, 'newproj')
+  check('  重新挂回项目：signed → project，后续派单测试状态不变',
+    relinkedAfterAccept.ok === true && relinkedAfterAccept.record?.status === 'project'
+      && relinkedAfterAccept.record?.project === 'newproj',
+    JSON.stringify(relinkedAfterAccept).slice(0, 160))
+
   const dispatched = shape.markShapeDispatched(id, '', 'DSH')
   check('派活后：project → dispatched，并记住执行方 DSH',
     dispatched.ok === true && dispatched.record.status === 'dispatched'
