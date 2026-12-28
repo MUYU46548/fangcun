@@ -634,6 +634,69 @@ const store = {
   ],
   // 筹划（2026-12-22）：与主进程 task-data/筹划/<id>.json 同一形状。
   shapes: [SHAPE_DEMO_PROJECT, SHAPE_DEMO_TALKING],
+  // 规划答卷（2026-12-28）：一份待签收的答卷 + 一份在等回答的；含诊断证据、选项、标准、步骤与配方建议。
+  planAnswers: [
+    {
+      version: 1, id: 'pa-demo-1', project: 'demo', question: '城市地图观感怎么改', status: 'answered',
+      createdAt: '2026-12-28T02:00:00.000Z', updatedAt: '2026-12-28T02:10:00.000Z',
+      dispatchedAt: '2026-12-28T02:00:10.000Z', answeredAt: '2026-12-28T02:10:00.000Z',
+      signedAt: '', rejectedAt: '', rejectReason: '', sessionId: 'pa-sess-1', error: '',
+      diagnosis: [{
+        issue: '左上角区块颜色和街道底色撞在一起，地图看着糊成一片',
+        evidence: [
+          { label: '画面', path: 'shots/city.png', lines: '', quote: '', note: '主视图左上 1/4' },
+          { label: '代码', path: 'src/app.ts', lines: '10-20', quote: 'fillStyle = palette.block', note: '' },
+        ],
+      }],
+      options: [
+        { key: 'A', title: '统一地块色阶，压暗街道底色', summary: '地块只留三档明度，街道统一深灰', cost: '改调色板常量', risk: '可能影响夜景', recommended: true, sketchText: '地块 [浅][中][深] / 街道 [深灰]', image: '' },
+        { key: 'B', title: '只提高地块饱和度', summary: '不改街道', cost: '一行常量', risk: '仍可能糊', recommended: false, sketchText: '', image: '' },
+      ],
+      chosenOption: 'A',
+      standards: [{ text: '地块明度只留三档，街道底色比最暗地块再深一档', fromOption: 'A', source: '' }],
+      steps: [
+        { title: '统一地块色阶常量', detail: '在 palette 中把地块明度归为三档', criteria: 'str: 地块明度只有三档' },
+        { title: '压暗街道底色', detail: 'street 底色比最暗地块深一档', criteria: 'file: src/palette.ts' },
+      ],
+      notes: '截图来自本轮真画面',
+      recipeProposal: { runCommand: 'npm run dev', previewUrl: 'http://localhost:5173/', screenshotCommand: 'python scripts/shot.py', screenshotScript: 'scripts/shot.py', viewport: '1440x900', notes: '启动后等 3 秒' },
+      recipeAdopted: false, convertedTaskIds: [],
+    },
+    {
+      version: 1, id: 'pa-demo-2', project: 'demo', question: '下一步先改哪里', status: 'asking',
+      createdAt: '2026-12-28T01:00:00.000Z', updatedAt: '2026-12-28T01:00:00.000Z',
+      dispatchedAt: '2026-12-28T01:00:10.000Z', answeredAt: '',
+      signedAt: '', rejectedAt: '', rejectReason: '', sessionId: 'pa-sess-2', error: '',
+      diagnosis: [], options: [], chosenOption: '', standards: [], steps: [], notes: '',
+      recipeProposal: null, recipeAdopted: false, convertedTaskIds: [],
+    },
+    {
+      version: 1, id: 'pa-demo-3', project: 'demo', question: '路线图要不要重做', status: 'answered',
+      createdAt: '2026-12-28T00:30:00.000Z', updatedAt: '2026-12-28T00:40:00.000Z',
+      dispatchedAt: '2026-12-28T00:30:10.000Z', answeredAt: '2026-12-28T00:40:00.000Z',
+      signedAt: '', rejectedAt: '', rejectReason: '', sessionId: 'pa-sess-3', error: '',
+      diagnosis: [{ issue: '路线图方向不对', evidence: [{ label: '', path: '', lines: '', quote: '没有先做地图', note: '' }] }],
+      options: [{ key: 'A', title: '先做地图', summary: '', cost: '', risk: '', recommended: true, sketchText: '', image: '' }],
+      chosenOption: 'A',
+      standards: [{ text: '先做地图', fromOption: 'A', source: '' }],
+      steps: [{ title: '先做地图', detail: '', criteria: '' }],
+      notes: '', recipeProposal: null, recipeAdopted: false, convertedTaskIds: [],
+    },
+  ],
+  planRecipes: {
+    demo: {
+      version: 1, project: 'demo',
+      recipe: { runCommand: 'npm run dev', previewUrl: 'http://localhost:5173/', screenshotCommand: 'python scripts/shot.py', screenshotScript: 'scripts/shot.py', viewport: '1440x900', notes: '等 3 秒再截' },
+      updatedAt: '2026-12-28T01:00:00.000Z',
+    },
+  },
+  planStandards: {
+    demo: {
+      version: 1, project: 'demo',
+      standards: [{ id: 'std-demo-1', text: '地图区块颜色要统一，不能和街道底色撞', active: true, fromAnswer: 'pa-demo-old', fromOption: 'A', source: '', createdAt: '2026-12-28T01:00:00.000Z', updatedAt: '2026-12-28T01:00:00.000Z' }],
+      updatedAt: '2026-12-28T01:00:00.000Z',
+    },
+  },
   // 2026-12-25（筹划 sh-20261223-20lqur）：阻塞重做夹具 —— 旗与卡级阻塞共用一份，
   // “不是”会真的把它们从这份夹具里撤掉，界面重读就能验到。
   blockerFlags: [
@@ -5053,6 +5116,186 @@ contextBridge.exposeInMainWorld('tegula', {
     if (!row) return { ok: false, error: '没有这条筹划' }
     if (!row.doc || !row.sheet) return { ok: false, error: '还没出稿，没有可导出的说明' }
     return { ok: true, path: 'E:/demo/task-data/筹划/' + rid + '.md', relPath: 'task-data/筹划/' + rid + '.md' }
+  },
+  // ── 规划答卷（2026-12-28）：与主进程 plam-answer-ipc.ts 同形状 ─────────────────
+  planAnswerList: (project) => {
+    rec('planAnswerList', [project])
+    const pid = String(project || '').trim()
+    const rows = (store.planAnswers || []).filter((x) => !pid || x.project === pid)
+    return { ok: true, records: JSON.parse(JSON.stringify(rows)) }
+  },
+  planAnswerRead: (id) => {
+    const rid = String(id || '')
+    rec('planAnswerRead', [rid])
+    const row = (store.planAnswers || []).find((x) => x.id === rid)
+    return row ? { ok: true, exists: true, record: JSON.parse(JSON.stringify(row)) } : { ok: true, exists: false }
+  },
+  planAnswerCreate: (project, question) => {
+    const pid = String(project || '').trim()
+    const q = String(question || '').trim()
+    rec('planAnswerCreate', [pid, q])
+    if (!pid) return { ok: false, error: '缺项目 id' }
+    if (!q) return { ok: false, error: '问题是空的 —— 写一句再开规划' }
+    const now = new Date().toISOString()
+    const row = {
+      version: 1, id: 'pa-mock-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      project: pid, question: q, status: 'asking', createdAt: now, updatedAt: now,
+      dispatchedAt: '', answeredAt: '', signedAt: '', rejectedAt: '', rejectReason: '',
+      sessionId: '', error: '', diagnosis: [], options: [], chosenOption: '', standards: [], steps: [],
+      notes: '', recipeProposal: null, recipeAdopted: false, convertedTaskIds: [],
+    }
+    store.planAnswers = Array.isArray(store.planAnswers) ? store.planAnswers : []
+    store.planAnswers.unshift(row)
+    return { ok: true, record: JSON.parse(JSON.stringify(row)), duplicate: false }
+  },
+  planAnswerMarkDispatched: (id) => {
+    const rid = String(id || '')
+    rec('planAnswerMarkDispatched', [rid])
+    const row = (store.planAnswers || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这份规划答卷' }
+    row.status = 'asking'
+    row.error = ''
+    row.dispatchedAt = new Date().toISOString()
+    row.updatedAt = row.dispatchedAt
+    return { ok: true, record: JSON.parse(JSON.stringify(row)) }
+  },
+  planAnswerFail: (id, error) => {
+    const rid = String(id || '')
+    rec('planAnswerFail', [rid, String(error || '')])
+    const row = (store.planAnswers || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这份规划答卷' }
+    if (row.status === 'answered' || row.status === 'signed') return { ok: true, record: JSON.parse(JSON.stringify(row)) }
+    row.error = String(error || '')
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, record: JSON.parse(JSON.stringify(row)) }
+  },
+  planAnswerSign: (id) => {
+    const rid = String(id || '')
+    rec('planAnswerSign', [rid])
+    const row = (store.planAnswers || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这份规划答卷' }
+    if (row.status === 'signed') return { ok: true, record: JSON.parse(JSON.stringify(row)), addedStandards: 0 }
+    if (row.status !== 'answered') return { ok: false, error: '还没有回答卷 —— 等 DSH 把答卷写回来，再来签收' }
+    const now = new Date().toISOString()
+    store.planStandards = store.planStandards || {}
+    const doc = store.planStandards[row.project] || { version: 1, project: row.project, standards: [] }
+    let added = 0
+    for (const s of row.standards || []) {
+      if (!(doc.standards || []).some((x) => x.text === s.text)) {
+        doc.standards = doc.standards || []
+        doc.standards.push({ id: 'std-mock-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5), text: s.text, active: true, fromAnswer: rid, fromOption: s.fromOption || row.chosenOption || '', source: s.source || '', createdAt: now, updatedAt: now })
+        added += 1
+      }
+    }
+    doc.updatedAt = now
+    store.planStandards[row.project] = doc
+    row.status = 'signed'
+    row.signedAt = now
+    row.updatedAt = now
+    return { ok: true, record: JSON.parse(JSON.stringify(row)), addedStandards: added }
+  },
+  planAnswerReject: (id, reason) => {
+    const rid = String(id || '')
+    rec('planAnswerReject', [rid, String(reason || '')])
+    const row = (store.planAnswers || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这份规划答卷' }
+    if (row.status !== 'answered') return { ok: false, error: '还没有回答卷可打回' }
+    row.status = 'rejected'
+    row.rejectedAt = new Date().toISOString()
+    row.rejectReason = String(reason || '')
+    row.updatedAt = row.rejectedAt
+    return { ok: true, record: JSON.parse(JSON.stringify(row)) }
+  },
+  planAnswerConvert: (id) => {
+    const rid = String(id || '')
+    rec('planAnswerConvert', [rid])
+    const row = (store.planAnswers || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这份规划答卷' }
+    if (row.status !== 'signed') return { ok: false, error: '先签收这份答卷，再转任务卡' }
+    const ids = (row.steps || []).map((_, i) => 'task-imag-' + (i + 1))
+    row.convertedTaskIds = ids
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, taskIds: ids, created: ids.length, record: JSON.parse(JSON.stringify(row)) }
+  },
+  planAnswerRecipeRead: (project) => {
+    const pid = String(project || '').trim()
+    rec('planAnswerRecipeRead', [pid])
+    const doc = store.planRecipes && store.planRecipes[pid]
+    if (!doc) {
+      return { ok: true, exists: false, recipe: { runCommand: '', previewUrl: '', screenshotCommand: '', screenshotScript: '', viewport: '', notes: '' } }
+    }
+    return { ok: true, exists: true, recipe: JSON.parse(JSON.stringify(doc.recipe || {})), updatedAt: doc.updatedAt || '' }
+  },
+  planAnswerRecipeSave: (project, recipe) => {
+    const pid = String(project || '').trim()
+    rec('planAnswerRecipeSave', [pid, recipe])
+    const now = new Date().toISOString()
+    const copy = JSON.parse(JSON.stringify(recipe || {}))
+    store.planRecipes = store.planRecipes || {}
+    store.planRecipes[pid] = { version: 1, project: pid, recipe: copy, updatedAt: now }
+    return { ok: true, recipe: copy, updatedAt: now }
+  },
+  planAnswerRecipeAdopt: (id) => {
+    const rid = String(id || '')
+    rec('planAnswerRecipeAdopt', [rid])
+    const row = (store.planAnswers || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '没有这份规划答卷' }
+    if (!row.recipeProposal) return { ok: false, error: '这份答卷没有带回配方建议' }
+    const copy = JSON.parse(JSON.stringify(row.recipeProposal))
+    store.planRecipes = store.planRecipes || {}
+    store.planRecipes[row.project] = { version: 1, project: row.project, recipe: copy, updatedAt: new Date().toISOString() }
+    row.recipeAdopted = true
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, record: JSON.parse(JSON.stringify(row)), recipe: copy }
+  },
+  planAnswerStandardsRead: (project) => {
+    const pid = String(project || '').trim()
+    rec('planAnswerStandardsRead', [pid])
+    const doc = store.planStandards && store.planStandards[pid]
+    if (!doc) return { ok: true, exists: false, standards: [] }
+    return { ok: true, exists: true, standards: JSON.parse(JSON.stringify(doc.standards || [])) }
+  },
+  planAnswerStandardsAdd: (project, text, opts) => {
+    const pid = String(project || '').trim()
+    const t = String(text || '').trim()
+    rec('planAnswerStandardsAdd', [pid, t, opts])
+    if (!t) return { ok: false, error: '标准是空的' }
+    store.planStandards = store.planStandards || {}
+    const doc = store.planStandards[pid] || { version: 1, project: pid, standards: [] }
+    const dup = (doc.standards || []).find((s) => s.text === t)
+    if (dup) return { ok: true, standard: JSON.parse(JSON.stringify(dup)), duplicate: true }
+    const now = new Date().toISOString()
+    const standard = { id: 'std-mock-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5), text: t, active: true, fromAnswer: '', fromOption: '', source: '', createdAt: now, updatedAt: now }
+    doc.standards = [...(doc.standards || []), standard]
+    doc.updatedAt = now
+    store.planStandards[pid] = doc
+    return { ok: true, standard: JSON.parse(JSON.stringify(standard)), duplicate: false }
+  },
+  planAnswerStandardsUpdate: (project, sid, text) => {
+    const pid = String(project || '').trim()
+    rec('planAnswerStandardsUpdate', [pid, String(sid || ''), String(text || '')])
+    const doc = store.planStandards && store.planStandards[pid]
+    if (!doc) return { ok: false, error: '读不到项目标准清单' }
+    const row = (doc.standards || []).find((s) => s.id === sid)
+    if (!row) return { ok: false, error: '没有这条项目标准' }
+    row.text = String(text || '').trim() || row.text
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, standard: JSON.parse(JSON.stringify(row)) }
+  },
+  planAnswerStandardsSetActive: (project, sid, active) => {
+    const pid = String(project || '').trim()
+    rec('planAnswerStandardsSetActive', [pid, String(sid || ''), active])
+    const doc = store.planStandards && store.planStandards[pid]
+    if (!doc) return { ok: false, error: '读不到项目标准清单' }
+    const row = (doc.standards || []).find((s) => s.id === sid)
+    if (!row) return { ok: false, error: '没有这条项目标准' }
+    row.active = active === true
+    row.updatedAt = new Date().toISOString()
+    return { ok: true, standard: JSON.parse(JSON.stringify(row)) }
+  },
+  planAnswerImageDataUrl: (project, path) => {
+    rec('planAnswerImageDataUrl', [String(project || ''), String(path || '')])
+    return { ok: true, mime: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' }
   },
   // ── 项目问答（2026-12-23）：与主进程 qa-ipc.ts 同形状 ────────────────
   qaList: (project) => {

@@ -8729,6 +8729,107 @@
       // 收尾：把可能弹出的费用确认关掉，别污染后面的设置页断言
       const cancelAsk = $$('button').find((b) => /^取消$/.test((b.textContent || '').trim()))
       if (cancelAsk) { cancelAsk.click(); await sleep(300) }
+      // 2026-12-28：规划答卷（DSH 带证据答）—— 开规划 / 列表 / 答卷页 / 签收 / 打回 / 转卡 / 配方 / 标准
+      {
+        check('★★ 规划页有“开规划”主入口（旧“让 DSH 做规划”聊天入口仍在）',
+          !!$('[data-plan-ask]') && /开规划/.test(String(($('[data-plan-ask]') || {}).textContent || ''))
+            && !!$('[data-planning-chat-start]'))
+        check('★★ 规划答卷从真读口来（planAnswerList / recipe / standards），不是死夹具',
+          window.__fcTest.calls().some((c) => c.name === 'planAnswerList' && c.args && c.args[0] === 'demo')
+            && window.__fcTest.calls().some((c) => c.name === 'planAnswerRecipeRead' && c.args && c.args[0] === 'demo')
+            && window.__fcTest.calls().some((c) => c.name === 'planAnswerStandardsRead' && c.args && c.args[0] === 'demo'))
+        check('★★ 答卷列表 + 答卷页：诊断 / 证据 / 选项 / 标准 / 分步改法都在',
+          await waitFor(() => $$('[data-plan-answer-record]').length >= 3
+            && !!$('[data-plan-answer-detail]')
+            && /城市地图观感怎么改/.test(String(($('[data-plan-answer-detail]') || {}).textContent || ''))
+            && /左上角区块颜色/.test(String(($('[data-plan-answer-detail]') || {}).textContent || ''))
+            && !!$('[data-plan-option="A"]')
+            && !!$('[data-plan-option-chosen]')
+            && $$('[data-plan-standard]').length >= 1
+            && $$('[data-plan-step]').length >= 2, 5000, 'plan answer detail'),
+          String(($('[data-plan-answer-detail]') || {}).textContent || '').slice(0, 200))
+        check('★★ 证据图真的读出来（真画面证据，不是只摆路径）',
+          await waitFor(() => !!$('[data-plan-evidence-img]')
+            && /^data:image\//.test(String(($('[data-plan-evidence-img]') || {}).src || '')), 4000, 'plan evidence image')
+            && window.__fcTest.calls().some((c) => c.name === 'planAnswerImageDataUrl'))
+        check('★★ 配方与项目标准在“项目规划”页签内（可看可改，不另开页）',
+          !!$('[data-plan-recipe]') && !!$('[data-plan-standards]')
+            && String(($('[data-plan-recipe-run]') || {}).value || '') === 'npm run dev'
+            && $$('[data-plan-standard-row]').length >= 1)
+        // 开规划：真建记录 + 真派单（mode: answer，project=记录 id）
+        const askInput = $('[data-planning-question]')
+        if (askInput) {
+          askInput.value = '下一步先改哪里'
+          askInput.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        await sleep(120)
+        const askBtn = $('[data-plan-ask]')
+        if (askBtn) askBtn.click()
+        check('★★ 点“开规划”：真建答卷记录 + 真走派单（mode: answer，project=记录 id）',
+          await waitFor(() => {
+            const sent = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'plan').slice(-1)[0]
+            const marked = window.__fcTest.calls().filter((c) => c.name === 'planAnswerMarkDispatched').slice(-1)[0]
+            if (!sent || !marked) return false
+            const body = String(sent.args[2] || '')
+            return /mode: answer/.test(body) && new RegExp('id: ' + marked.args[0]).test(body) && sent.args[0] === marked.args[0]
+          }, 4000, 'plan answer ask'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planAnswerCreate' || c.name === 'planAnswerMarkDispatched').slice(-3)))
+        await waitFor(() => $$('[data-plan-answer-record]').length >= 4, 5000, 'plan answer list refresh')
+        // 签收 + 转任务卡（不自动派活）
+        const rec1 = $('[data-plan-answer-record="pa-demo-1"]')
+        if (rec1) { rec1.click(); await sleep(300) }
+        const signBtn = $('[data-plan-sign]')
+        if (signBtn) signBtn.click()
+        check('★★ 点“签收这份答卷”→ 真调 planAnswerSign，出现已签收与“转任务卡”',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planAnswerSign' && c.args && c.args[0] === 'pa-demo-1')
+            && !!$('[data-plan-answer-signed]') && !!$('[data-plan-convert]'), 4000, 'plan answer sign'))
+        const convBtn = $('[data-plan-convert]')
+        if (convBtn) convBtn.click()
+        check('★★ 点“转任务卡”→ 真调 planAnswerConvert，显示生成的卡（待办，不自动派活）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planAnswerConvert' && c.args && c.args[0] === 'pa-demo-1')
+            && $$('[data-plan-converted-task]').length >= 2, 4000, 'plan answer convert'))
+        // 打回（pa-demo-3）
+        const rec3 = $('[data-plan-answer-record="pa-demo-3"]')
+        if (rec3) { rec3.click(); await sleep(300) }
+        const rejBtn = $('[data-plan-reject]')
+        if (rejBtn) rejBtn.click()
+        await sleep(150)
+        const rejIn = $('[data-plan-reject-reason]')
+        if (rejIn) {
+          rejIn.value = '方向不对，先别改'
+          rejIn.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        const rejOk = $('[data-plan-reject-confirm]')
+        if (rejOk) rejOk.click()
+        check('★★ 点“打回”→ 填理由确认才调 planAnswerReject，答卷显示已打回',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planAnswerReject'
+            && c.args && c.args[0] === 'pa-demo-3' && /方向不对/.test(String(c.args[1] || '')))
+            && !!$('[data-plan-answer-rejected]'), 4000, 'plan answer reject'))
+        // 配方保存（真走 planAnswerRecipeSave）与标准加一条
+        const recRun = $('[data-plan-recipe-run]')
+        if (recRun) {
+          recRun.value = 'npm run dev:web'
+          recRun.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        const recSave = $('[data-plan-recipe-save]')
+        if (recSave) recSave.click()
+        check('★ 配方可编辑保存：点保存真调 planAnswerRecipeSave（带改后的启动命令）',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planAnswerRecipeSave'
+            && c.args && c.args[0] === 'demo' && c.args[1] && c.args[1].runCommand === 'npm run dev:web'), 4000, 'plan recipe save'))
+        // 等保存动作落定（busy 归零）再点加标准，别在 busy 时点
+        await sleep(600)
+        const stdIn = $('[data-plan-standard-input]')
+        if (stdIn) {
+          stdIn.value = '规划页正文不能低于 13px'
+          stdIn.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        const stdAdd = $('[data-plan-standard-add]')
+        if (stdAdd) stdAdd.click()
+        check('★ 项目标准可加：点加一条真调 planAnswerStandardsAdd，并回显',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planAnswerStandardsAdd'
+            && c.args && c.args[0] === 'demo' && c.args[1] === '规划页正文不能低于 13px')
+            && /规划页正文不能低于 13px/.test(String(($('[data-plan-standards]') || {}).textContent || '')), 4000, 'plan standard add'))
+      }
       // 切到另一个项目再切回来：输入框清空
       if (other) {
         other.click(); await sleep(250)

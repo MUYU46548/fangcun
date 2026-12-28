@@ -794,6 +794,7 @@
     <PlanningHomeView v-if="curView === 'roadmap'" :key="viewEpoch" :projects="projectStats"
       :mode="planMode" :ctl="projectsCtl" :shape-focus="shapeFocus"
       @plan-chat="dispatchPlanningChat"
+      @plan-answer-ask="dispatchPlanAnswer"
       @open-task="openTaskById"
       @open-file="openPlanningFile"
       @execute-decision="dispatchPlanningDecision"
@@ -1096,6 +1097,7 @@ import { syncCapsuleText, syncDoneText, syncPhaseLabel, isSyncPhase } from '../s
 import { buildDispatchResult, arsenalStatus } from '../shared/arsenal'
 import { clarifyOf } from '../shared/clarify'
 import { buildPlanTaskBook, planAttachmentsSection, type PlanAttachmentRef } from '../shared/planDispatch'
+import { planAnswerDispatchMarker } from '../shared/planAnswer'
 // 2026-12-06（P22）：卷批准后「继续上次规划」—— 记录键与 14 天口径在 shared 一处
 // 2026-12-06（P23）：已冻结阶段卡 → 这一格的施工单（只带这一格，纯文本生成）
 import { buildStageTaskBook } from '../shared/stageDispatch'
@@ -1943,7 +1945,7 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
   ]
   if (curView.value === 'roadmap') return [
     { v: 'shape', label: '✎ 筹划', hint: '说一句话，把想法问清楚；对话在 DSH，这里接说明、表、签收和派单。' },
-    { v: 'project', label: '▤ 项目规划', hint: '选一个项目，点“让 DSH 做规划”：项目现状、需求采访和活器官都在这里。' },
+    { v: 'project', label: '▤ 项目规划', hint: '选一个项目，写一句问题点“开规划”：DSH 跑项目、截真画面、带证据出答卷；答卷可签收 / 打回 / 转任务卡。' },
   ]
   return []
 })
@@ -5141,6 +5143,77 @@ async function dispatchPlanningChat(p: { id: string; name?: string; question?: s
   const attachSection = planAttachmentsSection(Array.isArray(p.attachments) ? p.attachments : [])
   const pre = attachSection ? `${marker}\n\n${attachSection}` : marker
   await dispatchToDsh({ id: pid, name: p.name || pid }, 'plan', pre, { confirmed: false })
+}
+
+/**
+ * 2026-12-28：规划答卷（mode: answer）。
+ * 建一份答卷记录 → 走 dispatchToDsh（总闸 / 冷却 / 费用确认一条不落）→ 派单正文只带 marker，
+ * 插件按记录 id 开“规划答卷 · 项目”会话；成功标已派单，失败把原因留给人看。
+ */
+async function dispatchPlanAnswer(p: { id: string; name?: string; question?: string; recordId?: string }): Promise<void> {
+  const pid = String(p?.id || '').trim()
+  if (!pid) return
+  const api: any = (window as any).tegula
+  const projectName = String(p.name || pid)
+  const question = String(p.question || '').replace(/\r\n?/g, '\n').trim()
+  let rid = String(p.recordId || '').trim()
+  try {
+    if (rid) {
+      const cur: any = await api?.planAnswerRead?.(rid)
+      if (!cur || cur.ok === false || !cur.record?.id) {
+        showToast('读不到这份规划答卷：' + (cur?.error || '未知原因'), 'error')
+        return
+      }
+      if (String(cur.record.status || '') !== 'asking') {
+        showToast('这份答卷不在“等回答”状态，不能重发派单', 'info')
+        return
+      }
+    } else {
+      if (!question) { showToast('先写一句想让这个项目回答的问题', 'info'); return }
+      const created: any = await api?.planAnswerCreate?.(pid, question)
+      if (!created || created.ok === false || !created.record?.id) {
+        showToast('规划答卷没建起来：' + (created?.error || '未知原因'), 'error')
+        return
+      }
+      if (created.duplicate === true) {
+        const dup = created.record
+        const failedAsking = String(dup.status || '') === 'asking' && !!String(dup.error || '').trim()
+        if (!failedAsking) {
+          showToast(`这个问题已经有一份规划答卷（${dup.id}）—— 不重复开规划`, 'info')
+          return
+        }
+        rid = String(dup.id)
+      } else {
+        rid = String(created.record.id)
+      }
+    }
+  } catch (e: any) {
+    showToast('建规划答卷失败：' + String((e && e.message) || e), 'error')
+    return
+  }
+  const marker = planAnswerDispatchMarker(rid)
+  const ok = await dispatchToDsh({ id: rid, name: projectName }, 'plan', marker, {
+    confirmed: false,
+    titleText: `开规划答卷：${projectName}`,
+    detailText: '这会开一个 DSH 规划答卷会话：它先读这个项目的运行 / 预览配方和项目标准，跑项目、截当前真画面、读相关代码，'
+      + '带证据说哪里怪；再摆 2–4 个“改成什么样算好”的样子让你选，选完把完整答卷写回方寸。可能产生真实模型费用。'
+      + '派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。',
+    confirmText: '继续（会开 DSH 规划答卷会话）',
+    whatText: '规划答卷会话',
+    onSuccess: async () => {
+      try {
+        const r: any = await api?.planAnswerMarkDispatched?.(rid)
+        if (r && r.ok === false) showToast('已发出，但答卷状态没标上：' + (r.error || '未知原因'), 'error')
+      } catch (e: any) {
+        showToast('已发出，但答卷状态没标上：' + String((e && e.message) || e), 'error')
+      }
+    },
+  })
+  if (!ok) {
+    try {
+      await api?.planAnswerFail?.(rid, '派单没发出去（可能取消了费用确认，或被总闸 / 冷却 / 日上限拒绝）')
+    } catch { /* 状态没标上不挡住错误已经弹过 */ }
+  }
 }
 
 /**

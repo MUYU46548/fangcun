@@ -14,7 +14,7 @@
     <template v-else>
     <PageHeader
       title="规划"
-      description="选一个项目，点“让 DSH 做规划”。它会在 DSH 会话里读这个项目、直接问你；聊清楚后把要做的事写成任务卡。对话在 DSH 里，这里不用等。"
+      description="选一个项目，写一句问题，点“开规划”：让 DSH 先读运行 / 预览配方与项目标准，跑项目、截当前真画面、读相关代码，再带证据出答卷；答卷可签收、打回、转任务卡。旧“让 DSH 做规划”聊天入口仍保留。"
     />
 
     <div v-if="projects.length" class="ph-projects" data-planning-projects>
@@ -53,20 +53,25 @@
       <Card class="ph-chat" :class="{ 'is-drag': dragOver }" data-planning-chat
         @paste="onPaste" @dragenter.prevent="onDragEnter" @dragleave.prevent="onDragLeave"
         @dragover.prevent @drop.prevent="onDrop">
-        <div class="ph-chat-h">让 DSH 做规划</div>
+        <div class="ph-chat-h">问这个项目一个问题</div>
         <p class="ph-chat-note">
-          DSH 会在一个规划会话里读这个项目的现状，用大白话问你，一次只问一件；你只在 DSH 会话里回答。
-          聊成的结论由它写成任务卡或待审批决定，回到方寸的看板 / 决策页。
+          写一句想让这个项目回答的问题（例如“城市地图观感怎么改”），点“开规划”：DSH 会先读运行 / 预览配方和项目标准，
+          跑项目、截当前真画面、读相关代码，带证据说哪里怪；再摆 2–4 个“改成什么样算好”的样子让你选，
+          最后把完整答卷写回下面。答卷可签收、打回、转任务卡（转卡不自动派活）。
         </p>
         <div class="ph-chat-row">
           <Input
             v-model="question"
             class="ph-chat-input"
             data-planning-question
-            placeholder="想先问什么？例如：这个项目现在最该先做什么？（留空就直接开始）"
-            @keydown.enter="startChat"
+            placeholder="想先问什么？例如：城市地图观感怎么改？（会跑项目、截真画面、带证据出答卷）"
+            @keydown.enter="startPlanAnswer"
           />
-          <Button size="tool" variant="primary" data-planning-chat-start @click="startChat">让 DSH 做规划</Button>
+          <Button size="tool" variant="primary" data-plan-ask :disabled="!question.trim()" @click="startPlanAnswer">开规划</Button>
+        </div>
+        <div class="ph-chat-row ph-chat-row-old">
+          <Button size="tool" variant="outline" data-planning-chat-start @click="startChat">让 DSH 做规划</Button>
+          <span class="ph-chat-hint">旧入口：和 DSH 聊项目规划（不出答卷；框里的问题会作为引导语带过去）。</span>
         </div>
 
         <!-- 规划附件（2026-12-23 补回新规划页 · 从旧弹窗迁回）：选择 / 拖入 / 粘贴三条入口。
@@ -87,6 +92,15 @@
 
         <div class="ph-chat-hint">点了会先过方寸的 DSH 派单总闸和费用确认；会开 DSH 会话并产生真实模型费用。</div>
       </Card>
+
+      <ProjectPlanAnswers
+        :project="selectedId"
+        :project-name="selectedName"
+        @notify="onNotify"
+        @open-task="emit('open-task', $event)"
+        @open-file="emit('open-file', $event)"
+        @reask="onPlanAnswerReask"
+      />
 
       <RequirementsInterview
         :project="selectedId"
@@ -130,6 +144,7 @@ import PageHeader from '../components/ui/PageHeader.vue'
 import ShapeView from './ShapeView.vue'
 import RequirementsInterview from '../components/planning/RequirementsInterview.vue'
 import PlanningOrgans from '../components/planning/PlanningOrgans.vue'
+import ProjectPlanAnswers from '../components/planning/ProjectPlanAnswers.vue'
 import type { PlanAttachmentRef } from '../../shared/planDispatch'
 
 interface ProjectBrief {
@@ -147,6 +162,7 @@ interface ProjectBrief {
 const props = defineProps<{ projects: ProjectBrief[]; mode: 'shape' | 'project'; ctl: any; shapeFocus?: { id: string; n: number } | null }>()
 const emit = defineEmits<{
   (e: 'plan-chat', p: { id: string; name?: string; question?: string; attachments?: PlanAttachmentRef[] }): void
+  (e: 'plan-answer-ask', p: { id: string; name?: string; question: string; recordId?: string }): void
   (e: 'open-questions'): void
   (e: 'open-legacy-plan', id: string): void
   (e: 'open-task', id: string): void
@@ -304,6 +320,24 @@ function startChat(): void {
   })
 }
 
+/** 2026-12-28：开规划答卷（主入口）—— 交给 App 走派单总闸与费用确认（这里只 emit，不直发）。 */
+function startPlanAnswer(): void {
+  if (!selectedId.value) return
+  const q = question.value.trim()
+  if (!q) return
+  emit('plan-answer-ask', { id: selectedId.value, name: selectedName.value, question: q })
+}
+
+function onPlanAnswerReask(p: { question: string; recordId?: string }): void {
+  if (!selectedId.value || !p || !String(p.question || '').trim()) return
+  emit('plan-answer-ask', {
+    id: selectedId.value,
+    name: selectedName.value,
+    question: String(p.question || '').trim(),
+    ...(p.recordId ? { recordId: String(p.recordId) } : {}),
+  })
+}
+
 function onNotify(msg: string, kind?: 'success' | 'error' | 'info'): void {
   emit('notify', msg, kind)
 }
@@ -353,6 +387,7 @@ watch(selectedId, () => { question.value = ''; resetAttach() }, { immediate: tru
 .ph-chat-row { display: flex; align-items: center; gap: 8px; }
 .ph-chat-input { flex: 1 1 auto; min-width: 0; }
 .ph-chat-row :deep(button) { flex: none; }
+.ph-chat-row-old { align-items: center; gap: 8px; }
 .ph-chat-hint { font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); }
 .ph-chat.is-drag { outline: 1px dashed var(--ui-primary); outline-offset: 1px; }
 .ph-attach { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px dashed var(--ui-border); border-radius: 6px; }

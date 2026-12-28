@@ -496,6 +496,8 @@ function main() {
       ['规划', '', 'planning-default', 'plandefault'],
       ['规划', '项目规划', 'planning-home', 'planhome'],
       ['规划', '项目规划', 'planning-question', 'planq'],
+      // 2026-12-28：规划答卷 —— 开规划入口 + 答卷列表 / 答卷页（诊断/证据/选项/标准/步骤）+ 配方 / 标准
+      ['规划', '项目规划', 'planning-plan-answers', 'plananswers'],
       // 2026-12-20（卡 212dd88b）：活器官接回新规划页 —— 目检图要看到判定器 / 验收 / 资源日历 / 模板 / IBIS / 决定。
       ['规划', '项目规划', 'planning-organs', 'planorgans'],
       ['规划', '项目规划', 'planning-bottom', 'planbottom'],
@@ -2270,6 +2272,15 @@ const SHOT_PRIOR = {
     if (el) el.scrollIntoView({ block: 'start' })
   }
   await sleep(600)` : ''}
+  ${extra === 'plananswers' ? `
+  // 2026-12-28：规划答卷段 —— 选演示项目（有答卷夹具），滚到答卷块
+  {
+    const chip = document.querySelector('[data-planning-project="demo"]')
+    if (chip) { chip.click(); await sleep(700) }
+    const el = document.querySelector('[data-plan-answers]')
+    if (el) el.scrollIntoView({ block: 'start' })
+  }
+  await sleep(900)` : ''}
 })()`
     let n = 0
     const next = () => {

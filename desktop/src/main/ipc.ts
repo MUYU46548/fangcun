@@ -33,6 +33,7 @@ import { registerQuestionnaireIpcHandlers } from './questionnaire-ipc'
 import { registerPlanningIpcHandlers } from './planning-ipc'
 import { registerShapeIpcHandlers } from './shape-ipc'
 import { registerQaIpcHandlers } from './qa-ipc'
+import { registerPlanAnswerIpcHandlers } from './plan-answer-ipc'
 import { runBackup } from './backup'
 import * as launchpad from './launchpad'
 import * as policies from './services/policies'
@@ -190,6 +191,7 @@ export function registerIpcHandlers(): void {
   registerPlanningIpcHandlers()
   registerShapeIpcHandlers()
   registerQaIpcHandlers()
+  registerPlanAnswerIpcHandlers()
 
   // ── Startup self-check ────────────────────────────────────────────
   guardedHandle('selfCheck', () => {

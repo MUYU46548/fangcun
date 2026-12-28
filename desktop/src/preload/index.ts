@@ -540,6 +540,29 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   qaRequery: (id: string) => ipcRenderer.invoke('qa:requery', id),
   qaSeen: (id: string) => ipcRenderer.invoke('qa:seen', id),
   qaClose: (id: string) => ipcRenderer.invoke('qa:close', id),
+  // 规划答卷（2026-12-28）：选项目 → 写一句问题 → DSH 带证据写回；签收/打回/转卡 + 配方 + 标准
+  planAnswerList: (project?: string) => ipcRenderer.invoke('planAnswer:list', project),
+  planAnswerRead: (id: string) => ipcRenderer.invoke('planAnswer:read', id),
+  planAnswerCreate: (project: string, question: string) =>
+    ipcRenderer.invoke('planAnswer:create', project, question),
+  planAnswerMarkDispatched: (id: string) => ipcRenderer.invoke('planAnswer:markDispatched', id),
+  planAnswerFail: (id: string, error: string) => ipcRenderer.invoke('planAnswer:fail', id, error),
+  planAnswerSign: (id: string) => ipcRenderer.invoke('planAnswer:sign', id),
+  planAnswerReject: (id: string, reason: string) => ipcRenderer.invoke('planAnswer:reject', id, reason),
+  planAnswerConvert: (id: string) => ipcRenderer.invoke('planAnswer:convert', id),
+  planAnswerRecipeRead: (project: string) => ipcRenderer.invoke('planAnswer:recipeRead', project),
+  planAnswerRecipeSave: (project: string, recipe: any) =>
+    ipcRenderer.invoke('planAnswer:recipeSave', project, recipe),
+  planAnswerRecipeAdopt: (id: string) => ipcRenderer.invoke('planAnswer:recipeAdopt', id),
+  planAnswerStandardsRead: (project: string) => ipcRenderer.invoke('planAnswer:standardsRead', project),
+  planAnswerStandardsAdd: (project: string, text: string, opts?: any) =>
+    ipcRenderer.invoke('planAnswer:standardsAdd', project, text, opts),
+  planAnswerStandardsUpdate: (project: string, sid: string, text: string) =>
+    ipcRenderer.invoke('planAnswer:standardsUpdate', project, sid, text),
+  planAnswerStandardsSetActive: (project: string, sid: string, active: boolean) =>
+    ipcRenderer.invoke('planAnswer:standardsSetActive', project, sid, active),
+  planAnswerImageDataUrl: (project: string, path: string) =>
+    ipcRenderer.invoke('planAnswer:imageDataUrl', project, path),
   /** 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。 */
   acceptanceSetVerdict: (project: string, sliceId: string, verdict: string, evidence: string) =>
     ipcRenderer.invoke('acceptance:setVerdict', project, sliceId, verdict, evidence),
