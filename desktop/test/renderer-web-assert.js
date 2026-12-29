@@ -3553,7 +3553,7 @@
         const rows = $$('main.blockers-view [data-bl-flag]')
         if (!rows.length) return false
         // ⚠ 用 textContent 判：span 之间没有空格，`/等 /` 这种带空格的写法永远不成立
-        return rows.every((r) => /在等|搁置/.test(r.textContent || ''))
+        return rows.every((r) => /在等|搁置|等规划/.test(r.textContent || ''))
           && rows.every((r) => /下一张/.test(r.textContent || ''))
           && rows.every((r) => !!r.querySelector('.bl-next-card') || !!r.querySelector('.bl-next-none'))
       })(), $$('main.blockers-view [data-bl-flag]').map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90)).join(' | '))
@@ -3628,7 +3628,7 @@
     check('★★ 挂旗层：挂着的旗 + “此项无效”按钮（悬停说明“判定此项为无效阻塞”）', (() => {
       const rows = $$('main.blockers-view [data-bl-flag]')
       const btn = rows[0] && rows[0].querySelector('[data-bl-not]')
-      return rows.length === 2 && !!btn && /^此项无效$/.test((btn.textContent || '').trim())
+      return rows.length === 3 && !!btn && /^此项无效$/.test((btn.textContent || '').trim())
         && /判定此项为无效阻塞/.test(btn.getAttribute('title') || '')
     })(), String($$('main.blockers-view [data-bl-flag]').length))
     // 2026-12-25（筹划 sh-20261223-20lqur）：AI 新建卡时自动写的旗标“AI 写的”，人手那条不标。
@@ -13690,9 +13690,10 @@
         check('★★ 已派单的筹划出现“验收这份筹划”与“继续派 DSH 开工”，并列出关联日志',
           await waitFor(() => !!$('[data-shape-accept]') && !!$('[data-shape-continue-work]')
             && $$('[data-shape-log]').length >= 1, 4000, 'shape logs + accept/continue'))
-        check('★★ DSH 派单的筹划显示“已派给 DSH 开工 / 继续派 DSH 开工”',
-          /已派给 DSH 开工/.test(String(($('[data-shape-dispatched]') || {}).textContent || ''))
-            && /继续派 DSH 开工/.test(String(($('[data-shape-continue-work]') || {}).textContent || '')),
+        check('★★ 已派单的筹划固定显示“派给 DSH 开工 / 复制提示词”，并写明已派单',
+          /已派单/.test(String(($('[data-shape-dispatched]') || {}).textContent || ''))
+            && String(($('[data-shape-continue-work]') || {}).textContent || '').trim() === '派给 DSH 开工'
+            && !!$('[data-shape-copy-prompt]'),
           String(($('[data-shape-detail]') || {}).textContent || '').slice(0, 160))
         check('★ 关联日志来自 shapeLogs（真读，不是前端编的）',
           window.__fcTest.callCount('shapeLogs') > 0
@@ -13999,75 +14000,71 @@
       check('★★ 挂上已有项目后不用再登记，直接出现“派给 DSH 开工”',
         await waitFor(() => !!$('[data-shape-work]') && !$('[data-shape-link-modal]') && /已立项/.test(String(($('[data-shape-detail]') || {}).textContent || '')), 4000, 'shape linked project work button'))
 
-      // 2026-12-27（用户追加）：非 DSH 派单 = 复制开工提示词 + 标已派单 + 建关联日志（不能只复制）
+      // 2026-12-29（用户纠偏）：按钮固定成“派给 DSH 开工 + 复制提示词（保底）”——
+      // 不再有“派给其他 AI / 改派 DSH 开工 / 继续派给其他 AI”那一套按执行方变来变去的按钮；
+      // 复制提示词只复制不写数据；外部已经在跑的用“标为已派单”手工对齐（不派单、不建日志）。
       {
-        await waitFor(() => !!$('[data-shape-external]'), 2000, 'shape external button')
-        const externalBtn = $('[data-shape-external]')
-        const beforeExternalLogs = window.__fcTest.logs().length
-        if (externalBtn) externalBtn.click()
-        const extDlg = await waitFor(() => $('#app-confirm-modal'), 3000, 'shape external confirm') ? $('#app-confirm-modal') : null
-        check('★★ 非 DSH 派单：复制后先弹确认，写明会标已派单并建“其他 AI”日志（1227 S5=B）',
-          !!extDlg && /已复制开工提示词/.test(String(extDlg.textContent || ''))
-            && /其他 AI/.test(String(extDlg.textContent || ''))
-            && /记进方寸/.test(String(extDlg.textContent || '')),
-          extDlg ? String(extDlg.textContent || '').slice(0, 160) : '(没有确认弹窗)')
-        const extCancel = extDlg ? extDlg.querySelector('[data-confirm-cancel]') : null
-        if (extCancel) extCancel.click()
-        await sleep(400)
-        check('★★ 取消“记进方寸”：只复制，不标已派单、不建日志',
-          (() => {
-            const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
-            return row && row.status === 'project' && window.__fcTest.logs().length === beforeExternalLogs
-          })(),
-          JSON.stringify({ row: window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo'), logs: window.__fcTest.logs().length }))
-        const extBtn2 = $('[data-shape-external]')
-        if (extBtn2) extBtn2.click()
-        const extDlg2 = await waitFor(() => $('#app-confirm-modal'), 3000, 'shape external confirm 2') ? $('#app-confirm-modal') : null
-        const extOk = extDlg2 ? extDlg2.querySelector('[data-confirm-ok]') : null
-        if (extOk) extOk.click()
-        check('★★ 确认后：复制提示词 + 标已派单 + 建一条 fromShape 日志（执行 Agent=其他 AI、进行中）',
-          await waitFor(() => {
-            const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
-            const newLog = window.__fcTest.logs().slice(beforeExternalLogs).find((l) => l.fromShape === 'sh-20261222-demo')
-            const calls = window.__fcTest.calls()
-            return row && row.status === 'dispatched'
-              && calls.some((c) => c.name === 'logsCreate')
-              && newLog && newLog.agentName === '其他 AI' && newLog.running === true
-              && calls.some((c) => c.name === 'clipboardWriteText' && String((c.args || [])[0] || '').indexOf('按筹划开工') >= 0)
-          }, 5000, 'shape external dispatch'),
-          JSON.stringify({ row: window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo'), logs: window.__fcTest.logs().slice(-2) }))
-        check('★★ 外部派单的日志出现在筹划页关联日志里',
-          await waitFor(() => !!$('[data-shape-log]')
-            && /其他 AI/.test(String(($('[data-shape-detail]') || {}).textContent || '')), 4000, 'external log shown'))
-        check('★★ 外部派单详情不再写“已派给 DSH 开工 / 继续派 DSH 开工”',
-          await waitFor(() => {
-            const done = String(($('[data-shape-dispatched]') || {}).textContent || '').trim()
-            const more = String(($('[data-shape-continue-external]') || {}).textContent || '').trim()
-            const dsh = String(($('[data-shape-continue-work]') || {}).textContent || '').trim()
-            return done === '已派给其他 AI 开工' && !/DSH/.test(done)
-              && /继续派给其他 AI（复制提示词）/.test(more)
-              && /改派 DSH 开工/.test(dsh)
-              && !$('[data-shape-copy-prompt]')
-          }, 4000, 'external dispatch target label'),
+        await waitFor(() => !!$('[data-shape-copy-prompt]'), 3000, 'copy prompt on project')
+        check('★★ 已立项的筹划固定同时有“派给 DSH 开工”和“复制提示词（保底）”，没有按执行方变化的按钮',
+          !!$('[data-shape-work]') && !!$('[data-shape-copy-prompt]')
+            && !$('[data-shape-external]') && !$('[data-shape-continue-external]'),
           String(($('[data-shape-detail]') || {}).textContent || '').slice(0, 220))
-        check('★★ 外部派单把执行方写进筹划记录（dispatchAgent=其他 AI）',
-          (() => {
+        const beforeCopyLogs = window.__fcTest.logs().length
+        const beforeCopyStatus = (window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}).status
+        const copyBtn = $('[data-shape-copy-prompt]')
+        const beforeCopyCalls = window.__fcTest.calls().length
+        if (copyBtn) copyBtn.click()
+        check('★★ 点“复制提示词”只复制，不弹确认、不改状态、不建日志',
+          await waitFor(() => window.__fcTest.calls().slice(beforeCopyCalls).some((c) => c.name === 'clipboardWriteText'
+            && String((c.args || [])[0] || '').indexOf('按筹划开工') >= 0), 4000, 'copy prompt clipboard')
+            && (() => {
+              const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
+              return row && row.status === beforeCopyStatus && window.__fcTest.logs().length === beforeCopyLogs
+                && !$('#app-confirm-modal')
+            })(),
+          JSON.stringify({
+            status: (window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}).status,
+            logs: window.__fcTest.logs().length,
+            modal: !!$('#app-confirm-modal'),
+          }))
+        const markBtn = $('[data-shape-mark-dispatched]')
+        check('★★ 已立项的筹划有“标为已派单”入口（外部已跑时对齐状态，不派单不建日志）', !!markBtn)
+        const beforeMarkLogs = window.__fcTest.logs().length
+        if (markBtn) markBtn.click()
+        const markDlg = await waitFor(() => $('#app-confirm-modal'), 3000, 'mark dispatched confirm') ? $('#app-confirm-modal') : null
+        const markOk = markDlg ? markDlg.querySelector('[data-confirm-ok]') : null
+        if (markOk) markOk.click()
+        check('★★ 确认“标为已派单”→ 真调 shapeMarkDispatched（不派单、不建日志）',
+          await waitFor(() => {
             const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
-            return !!row && row.dispatchAgent === '其他 AI'
-          })(),
+            const call = window.__fcTest.calls().filter((c) => c.name === 'shapeMarkDispatched').slice(-1)[0]
+            return !!row && row.status === 'dispatched' && !!call && call.args && call.args[0] === 'sh-20261222-demo'
+              && window.__fcTest.logs().length === beforeMarkLogs
+          }, 4000, 'mark dispatched'),
           JSON.stringify(window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {}))
-        // 旧记录没有 dispatchAgent 字段（用户实机 sh-20261227-ulrspx 就是这种）：仍从关联日志兜底。
+        check('★★ 已派单后仍固定显示“派给 DSH 开工 + 复制提示词”，没有“改派 DSH / 继续派其他 AI”',
+          await waitFor(() => !!$('[data-shape-continue-work]') && !!$('[data-shape-copy-prompt]')
+            && !$('[data-shape-external]') && !$('[data-shape-continue-external]')
+            && /已派单/.test(String(($('[data-shape-dispatched]') || {}).textContent || '')), 4000, 'dispatched fixed layout'),
+          String(($('[data-shape-detail]') || {}).textContent || '').slice(0, 240))
+        check('★ 已派单按钮文案固定（“派给 DSH 开工”+“复制提示词”），不再写“继续派 / 改派”',
+          String(($('[data-shape-continue-work]') || {}).textContent || '').trim() === '派给 DSH 开工'
+            && String(($('[data-shape-copy-prompt]') || {}).textContent || '').trim() === '复制提示词',
+          JSON.stringify({
+            dsh: String(($('[data-shape-continue-work]') || {}).textContent || '').trim(),
+            copy: String(($('[data-shape-copy-prompt]') || {}).textContent || '').trim(),
+          }))
+        // 旧记录缺 dispatchAgent（实机 sh-20261227-ulrspx）：不能冒充“已派给其他 AI 开工”
         window.__fcTest.setShapes(window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
           ? Object.assign({}, s, { dispatchAgent: undefined }) : s))
-        check('★★ 旧记录缺 dispatchAgent 时从关联日志兜底：仍显示已派给其他 AI',
+        check('★ 旧记录缺 dispatchAgent：状态仍是已派单，不写“已派给其他 AI 开工”',
           await waitFor(() => {
             const row = window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo')
             const done = String(($('[data-shape-dispatched]') || {}).textContent || '').trim()
-            return !!row && !row.dispatchAgent && done === '已派给其他 AI 开工'
-              && !!$('[data-shape-continue-external]')
-          }, 5000, 'external target fallback'),
-          JSON.stringify({ row: window.__fcTest.shapes().find((s) => s.id === 'sh-20261222-demo') || {},
-            done: String(($('[data-shape-dispatched]') || {}).textContent || '').trim() }))
+            return !!row && !row.dispatchAgent && /已派单/.test(done)
+              && !/已派给其他 AI 开工/.test(done) && !/已派给 DSH 开工/.test(done)
+          }, 4000, 'no fake agent label'),
+          String(($('[data-shape-dispatched]') || {}).textContent || ''))
       }
 
       // 说一句话 → 建筹划记录 → 走同一个 DSH 派单闸，标记 mode: shape（不读卡、不读问卷）
@@ -14577,6 +14574,71 @@
       await sleep(250)
       window.__fcTest.setInterrogationState('task-iq-round', null)
       window.__fcTest.setTasks(savedTasksIq)
+    }
+
+    // ══ 2026-12-29（筹划/规划续作）：等规划阻塞入口 + 开规划带上下文 ══════════
+    // 放最后跑，避免前面“规划页默认落点是筹划”的断言被这里的切页签影响。
+    {
+      window.__fcTest.setBlockerFlags([{
+        id: 'flag-plan-end', subject: 'demo', kind: 'waiting',
+        note: '缺规划：不知道下一步怎么改', target: '规划:demo',
+        since: '2026-12-29T00:00:00.000Z', by: 'human', source: '项目页记等规划', closed: '',
+      }])
+      // ① 项目页顶部入口：填一句 → flagAdd(subject=项目 id, target=规划:<项目 id>, kind=waiting)
+      clickText('项目'); await sleep(700)
+      const bar = $('[data-pv-planwait]')
+      check('★★ 项目页顶部有“等规划”阻塞入口（选项目 + 一句话记成阻塞）',
+        !!bar && !!bar.querySelector('[data-pv-planwait-project]') && !!bar.querySelector('[data-pv-planwait-text]')
+          && !!bar.querySelector('[data-pv-planwait-save]'),
+        bar ? String((bar.textContent || '').replace(/\s+/g, ' ')).slice(0, 120) : '(没有 [data-pv-planwait])')
+      const sel = bar && bar.querySelector('[data-pv-planwait-project]')
+      if (sel) {
+        sel.value = 'demo'
+        sel.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+      const pInput = bar && bar.querySelector('[data-pv-planwait-text]')
+      if (pInput) {
+        pInput.value = '缺规划：项目页入口'
+        pInput.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      await sleep(160)
+      window.__fcTest.reset()
+      const pSave = bar && bar.querySelector('[data-pv-planwait-save]')
+      if (pSave && !pSave.disabled) pSave.click()
+      check('★★ 项目页填一句“等规划”→ 真调 flagAdd(subject=demo, target=规划:demo, kind=waiting)',
+        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'flagAdd'
+          && c.args && c.args[0] && c.args[0].subject === 'demo'
+          && c.args[0].target === '规划:demo' && c.args[0].kind === 'waiting'
+          && /项目页入口/.test(String(c.args[0].note || ''))), 4000, 'project planwait flagAdd'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'flagAdd').map((c) => c.args)))
+      // ② 阻塞页“等规划”行有“开规划”，点它带项目与那句问题切到规划页，且不自动派单
+      const mb2 = document.querySelector('#views .more-btn')
+      if (mb2) { mb2.click(); await sleep(350) }
+      const blkOpt2 = $$('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('阻塞') >= 0)
+      if (blkOpt2) { blkOpt2.click(); await sleep(800) }
+      await waitFor(() => !!$('main.blockers-view [data-bl-open-plan]'), 5000, 'blockers plan open button')
+      check('★★ 阻塞页等规划行写“等规划 / 规划：演示项目”，并有“开规划”按钮',
+        (() => {
+          const row = $$('main.blockers-view [data-bl-flag]').find((r) => /等规划/.test(r.textContent || ''))
+          return !!row && /规划：演示项目/.test(row.textContent || '') && !!row.querySelector('[data-bl-open-plan]')
+        })(),
+        $$('main.blockers-view [data-bl-flag]').map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100)).join(' | '))
+      const row2 = $$('main.blockers-view [data-bl-flag]').find((r) => /等规划/.test(r.textContent || ''))
+      const openBtn = row2 && row2.querySelector('[data-bl-open-plan]')
+      const beforeOpenDispatch = window.__fcTest.callCount('dispatchMessageDsh')
+      if (openBtn) openBtn.click()
+      const opened = await waitFor(() => {
+        const home = $('[data-planning-home]')
+        const inp = $('[data-planning-question]')
+        const onProj = $('[data-planning-project="demo"].on')
+        return !!home && !!onProj && !!inp && String(inp.value || '').indexOf('缺规划') >= 0
+      }, 5000, 'planning home prefilled from blocker')
+      check('★★ 点“开规划”→ 带项目与问题切到规划页（不自动派单、不自动开记录）',
+        opened && window.__fcTest.callCount('dispatchMessageDsh') === beforeOpenDispatch
+          && window.__fcTest.callCount('planAnswerCreate') === 0,
+        'home=' + !!$('[data-planning-home]') + ' on=' + !!$('[data-planning-project="demo"].on')
+          + ' q=' + String((($('[data-planning-question]') || {}).value) || '').slice(0, 40)
+          + ' create=' + window.__fcTest.callCount('planAnswerCreate'))
     }
   } catch (e) {
     fail++

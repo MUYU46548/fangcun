@@ -48,6 +48,10 @@
           <span v-else class="bl-next-none">{{ r.noneText }}</span>
         </div>
         <div class="bl-wait-acts">
+          <Button v-if="r.planProjectId" variant="primary" size="tool" :disabled="busy"
+            :data-bl-open-plan="r.id"
+            title="带着这句“缺什么规划”去方寸规划页开一次规划（不自动派单、不自动开记录）"
+            @click="emit('open-plan', { projectId: r.planProjectId, question: r.planQuestion, flagId: r.flagId })">开规划</Button>
           <Button v-if="r.subjectIsTask" variant="ghost" size="tool"
             @click="emit('open-task', r.subject)">打开卡</Button>
           <Button v-if="r.next" variant="ghost" size="tool" :disabled="busy" :data-bl-dispatch="r.next.id"
@@ -136,6 +140,7 @@ import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { statusClass } from '../../shared/status'
 import { classifyBlockerTarget } from '../../shared/blockerBrief'
+import { planWaitProjectOf } from '../../shared/planAnswer'
 import { daysSince } from '../../shared/time'
 
 /** 旧输入：主进程 getBlockerChains 给的阻塞链，只用于折叠证据 */
@@ -144,6 +149,8 @@ const emit = defineEmits<{
   (e: 'open-task', id: string): void
   /** 派单：只发意图，闸与确认在 App（dispatchTaskToDsh → dispatchToDsh） */
   (e: 'dispatch-task', id: string): void
+  /** 2026-12-29：等规划阻塞点“开规划”→ 带项目与那句缺什么规划去规划页（不自动派单） */
+  (e: 'open-plan', p: { projectId: string; question: string; flagId: string }): void
 }>()
 
 const api = (): any => (window as any).tegula
@@ -265,9 +272,17 @@ const flagRows = computed(() => {
     const subject = String(f?.subject || '')
     const t = classifyBlockerTarget(f?.target, projects.value)
     const parked = String(f?.kind || 'waiting') !== 'waiting'
-    const next = !parked && t.kind === '项目' && t.projectId ? nextCardOf(t.projectId) : null
+    // 2026-12-29：“等规划”阻塞 —— target=`规划:<项目 id>`；项目级/卡级同一类
+    const planPid = planWaitProjectOf(f?.target)
+    const planProject = planPid
+      ? projects.value.find((p: any) => String(p?.id || '') === planPid || String(p?.name || '') === planPid)
+      : null
+    const planProjectId = planPid ? String(planProject?.id || planPid) : ''
+    const next = !parked && !planPid && t.kind === '项目' && t.projectId ? nextCardOf(t.projectId) : null
     const noneText = parked
       ? '搁置着 —— 不排下一张'
+      : planPid
+        ? '点“开规划”带着这句去规划；答卷签收后自动解除这条'
       : !String(f?.target || '').trim()
         ? '没写等谁 —— 先补一句'
         : t.kind === '外部'
@@ -284,8 +299,10 @@ const flagRows = computed(() => {
       subject,
       subjectTitle: titleOf(subject),
       subjectIsTask: !!taskTitles.value[subject],
-      kindLabel: parked ? '搁置' : '在等',
-      targetName: String(t.name || ''),
+      kindLabel: parked ? '搁置' : (planPid ? '等规划' : '在等'),
+      targetName: planPid ? '规划：' + String(planProject?.name || planPid) : String(t.name || ''),
+      planProjectId,
+      planQuestion: String(f?.note || '').trim() || '缺规划：不知道下一步怎么改',
       source,
       note: String(f?.note || '').trim() === source ? '' : String(f?.note || '').trim(),
       days: f?.since ? sinceDays(f.since) : null,

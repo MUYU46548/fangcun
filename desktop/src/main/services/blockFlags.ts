@@ -120,10 +120,18 @@ export function addFlag(input: {
   if (!subject) return { ok: false, error: '要给 subject（卡 id 或项目 id）' }
   const kind = str(input?.kind) as FlagKind
   if (kind && !FLAG_KINDS.includes(kind)) return { ok: false, error: `kind 只能是 ${FLAG_KINDS.join(' / ')}` }
+  const target = str(input?.target)
   const cur = loadFlags()
   if (!cur.ok) return { ok: false, error: cur.error }
   if (!input?.allowDuplicate) {
-    const same = cur.doc.flags.find((f) => f.subject === subject && f.kind === (kind || 'parked') && !f.closed)
+    const same = cur.doc.flags.find((f) => {
+      if (f.subject !== subject || f.kind !== (kind || 'parked') || f.closed) return false
+      const ft = str(f.target)
+      // 2026-12-29：双方都写了 target 且不同 → 各自成旗（例如等规划和等人都挂在同一 subject 上）；
+      // 任一方没写 target 时沿用旧口径（同 subject+kind 去重）。
+      if (!ft || !target) return true
+      return ft === target
+    })
     if (same) return { ok: true, flag: same, existed: true }
   }
   const now = new Date().toISOString()
@@ -132,7 +140,7 @@ export function addFlag(input: {
     subject,
     kind: kind || 'parked',
     note: str(input?.note),
-    target: str(input?.target),
+    target,
     since: now,
     by: str(input?.by) || 'human',
     source: str(input?.source),

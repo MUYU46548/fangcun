@@ -543,8 +543,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   // 规划答卷（2026-12-28）：选项目 → 写一句问题 → DSH 带证据写回；签收/打回/转卡 + 配方 + 标准
   planAnswerList: (project?: string) => ipcRenderer.invoke('planAnswer:list', project),
   planAnswerRead: (id: string) => ipcRenderer.invoke('planAnswer:read', id),
-  planAnswerCreate: (project: string, question: string) =>
-    ipcRenderer.invoke('planAnswer:create', project, question),
+  planAnswerCreate: (project: string, question: string, fromBlockerFlag?: string) =>
+    ipcRenderer.invoke('planAnswer:create', project, question, fromBlockerFlag || ''),
   planAnswerMarkDispatched: (id: string) => ipcRenderer.invoke('planAnswer:markDispatched', id),
   planAnswerFail: (id: string, error: string) => ipcRenderer.invoke('planAnswer:fail', id, error),
   planAnswerSign: (id: string) => ipcRenderer.invoke('planAnswer:sign', id),

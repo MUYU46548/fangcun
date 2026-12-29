@@ -25,16 +25,31 @@ import {
   updatePlanStandard,
 } from './data/planAnswer'
 import { convertPlanAnswerToTasks } from './services/planAnswer'
+import { closeFlag } from './services/blockFlags'
 
 export function registerPlanAnswerIpcHandlers(): void {
   guardedHandle('planAnswer:list', (_event: any, project?: string) => listPlanAnswerRecords(String(project || '')))
   guardedHandle('planAnswer:read', (_event: any, id: string) => readPlanAnswerRecord(String(id || '')))
-  guardedHandle('planAnswer:create', (_event: any, project: string, question: string) =>
-    createPlanAnswerRecord(String(project || ''), String(question ?? '')))
+  guardedHandle('planAnswer:create', (_event: any, project: string, question: string, fromBlockerFlag?: string) =>
+    createPlanAnswerRecord(String(project || ''), String(question ?? ''), {
+      fromBlockerFlag: String(fromBlockerFlag || ''),
+    }))
   guardedHandle('planAnswer:markDispatched', (_event: any, id: string) => markPlanAnswerDispatched(String(id || '')))
   guardedHandle('planAnswer:fail', (_event: any, id: string, error: string) =>
     failPlanAnswerDispatch(String(id || ''), String(error || '')))
-  guardedHandle('planAnswer:sign', (_event: any, id: string) => signPlanAnswerRecord(String(id || '')))
+  guardedHandle('planAnswer:sign', (_event: any, id: string) => {
+    const r = signPlanAnswerRecord(String(id || ''))
+    // 2026-12-29：这份答卷是从“等规划”阻塞旗开的 → 签收自动解除那条旗（手动“此项无效”仍是兜底）。
+    if (r && r.ok && r.record && r.record.fromBlockerFlag) {
+      let closedBlockerFlag = false
+      try {
+        const c = closeFlag(String(r.record.fromBlockerFlag))
+        closedBlockerFlag = !!c.ok
+      } catch { /* 解旗失败不影响签收已成立；用户可在阻塞页手动撤 */ }
+      return { ...r, closedBlockerFlag }
+    }
+    return r
+  })
   guardedHandle('planAnswer:reject', (_event: any, id: string, reason: string) =>
     rejectPlanAnswerRecord(String(id || ''), String(reason || '')))
   guardedHandle('planAnswer:convert', (_event: any, id: string) => convertPlanAnswerToTasks(String(id || '')))

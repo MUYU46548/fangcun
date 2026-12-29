@@ -41,6 +41,20 @@
         <span class="cs-label">建议</span>
         <span v-for="(s, i) in ctl.crossSuggest" :key="i" class="cs-item">{{ s }}</span>
       </div>
+      <!-- 2026-12-29：项目级“等规划”阻塞入口 —— 顺手记一句“缺什么规划”，
+           阻塞页点“开规划”带着它去规划页；答卷签收后自动解除这条阻塞。只记关系，不派单。 -->
+      <div class="planwait-bar" data-pv-planwait>
+        <span class="pw-label">等规划</span>
+        <select v-model="planWaitProject" class="pw-select" data-pv-planwait-project aria-label="选项目">
+          <option value="" disabled>选项目</option>
+          <option v-for="p in ctl.projectStats" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+        <input v-model="planWaitText" class="pw-input" data-pv-planwait-text
+          placeholder="一句话：缺什么规划（例如：不知道下一步怎么改）" @keyup.enter="savePlanWait" />
+        <Button variant="outline" size="tool" data-pv-planwait-save :disabled="!planWaitProject || !planWaitText.trim()"
+          @click="savePlanWait">记成“等规划”阻塞</Button>
+        <span class="pw-hint">记在阻塞页；点那里的“开规划”带着这句去规划，答卷签收后自动解除</span>
+      </div>
       <!-- ══ ① 项目墙（默认，旧摆法原样保留 —— 加视图不改旧的）══════════════ -->
       <div class="pvgrid" v-if="ctl.pvView === 'tiles'">
         <div
@@ -479,6 +493,8 @@ import PlanView from './PlanView.vue'
 import LayerProfileView from './LayerProfileView.vue'
 import CompetitorView from './CompetitorView.vue'
 import ProjectQaView from './ProjectQaView.vue'
+import { ref } from 'vue'
+import { planWaitTarget } from '../../shared/planAnswer'
 
 /**
  * 项目页（2026-11-03 · App.vue 拆分「视图刀」）
@@ -491,4 +507,35 @@ const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
 /** 拆分守卫反查锚点 */
 const projectsCtl = ctl
+
+// 2026-12-29：项目页“等规划”阻塞入口（写 flags.yaml 的 waiting 旗；不派单）
+const planWaitProject = ref('')
+const planWaitText = ref('')
+async function savePlanWait(): Promise<void> {
+  const pid = String(planWaitProject.value || '').trim()
+  const text = String(planWaitText.value || '').trim()
+  if (!pid || !text) return
+  const api: any = (window as any).tegula
+  try {
+    if (typeof api?.flagAdd !== 'function') {
+      ctl.showToast?.('这个版本没有挂等待旗的通道', 'error')
+      return
+    }
+    const res: any = await api.flagAdd({
+      subject: pid,
+      kind: 'waiting',
+      target: planWaitTarget(pid),
+      note: text,
+      source: '项目页记等规划',
+    })
+    if (!res || res.ok === false) {
+      ctl.showToast?.('没记上：' + String(res?.error || '未知原因'), 'error')
+      return
+    }
+    planWaitText.value = ''
+    ctl.showToast?.('已记成“等规划”阻塞 —— 去阻塞页点“开规划”', 'success')
+  } catch (e: any) {
+    ctl.showToast?.('记等规划失败：' + String(e?.message || e), 'error')
+  }
+}
 </script>

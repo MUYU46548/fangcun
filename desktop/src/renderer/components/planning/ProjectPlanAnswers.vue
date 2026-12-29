@@ -8,7 +8,7 @@
       <Button size="tool" variant="ghost" data-plan-answers-refresh :disabled="loading" @click="refreshAll(true)">刷新</Button>
     </div>
     <p class="ppa-note">
-      在上面写一句问题、点“开规划”：DSH 会跑项目、截当前真画面、读相关代码，再带证据回答
+      在上面写一句问题、点“开规划”：DSH 会先用选项问你需求澄清，再跑项目、截当前真画面、读相关代码，带证据回答
       “哪里怪 → 改成什么样算好 → 分几步改”。这里看答卷、签收、打回或转任务卡（转卡不自动派活）。
     </p>
     <p v-if="error" class="ppa-err" data-plan-answer-error role="alert">{{ error }}</p>
@@ -39,7 +39,7 @@
       <p v-if="detail.status === 'asking'" class="ppa-hint" data-plan-answer-waiting>
         <template v-if="detail.error">这次没派出去：{{ detail.error }}</template>
         <template v-else>
-          已发起：等 DSH 在会话里跑项目、截真画面、读代码，先摆 2–4 个“什么算好”的样子让你选，再把答卷写回来。
+          已发起：等 DSH 先问你需求澄清（选项式、一次一件），再跑项目、截真画面、读代码，先摆 2–4 个“什么算好”的样子让你选，再把答卷写回来。
           没写回前这里不显示假答案。
         </template>
       </p>

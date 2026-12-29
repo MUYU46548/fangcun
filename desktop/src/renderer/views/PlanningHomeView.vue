@@ -14,7 +14,7 @@
     <template v-else>
     <PageHeader
       title="规划"
-      description="选一个项目，写一句问题，点“开规划”：让 DSH 先读运行 / 预览配方与项目标准，跑项目、截当前真画面、读相关代码，再带证据出答卷；答卷可签收、打回、转任务卡。旧“让 DSH 做规划”聊天入口仍保留。"
+      description="选一个项目，写一句问题，点“开规划”：DSH 会先用选项问清你的需求（这次最想先解决哪一块），再读运行 / 预览配方与项目标准，跑项目、截当前真画面、读相关代码，带证据出答卷；答卷可签收、打回、转任务卡。旧“让 DSH 做规划”聊天入口仍保留。"
     />
 
     <div v-if="projects.length" class="ph-projects" data-planning-projects>
@@ -55,7 +55,7 @@
         @dragover.prevent @drop.prevent="onDrop">
         <div class="ph-chat-h">问这个项目一个问题</div>
         <p class="ph-chat-note">
-          写一句想让这个项目回答的问题（例如“城市地图观感怎么改”），点“开规划”：DSH 会先读运行 / 预览配方和项目标准，
+          写一句想让这个项目回答的问题（例如“城市地图观感怎么改”），点“开规划”：DSH 会先用选项问你需求澄清（一次一件，2–4 个具体样子），再读运行 / 预览配方和项目标准，
           跑项目、截当前真画面、读相关代码，带证据说哪里怪；再摆 2–4 个“改成什么样算好”的样子让你选，
           最后把完整答卷写回下面。答卷可签收、打回、转任务卡（转卡不自动派活）。
         </p>
@@ -159,10 +159,17 @@ interface ProjectBrief {
   completedTasks?: number
 }
 
-const props = defineProps<{ projects: ProjectBrief[]; mode: 'shape' | 'project'; ctl: any; shapeFocus?: { id: string; n: number } | null }>()
+const props = defineProps<{
+  projects: ProjectBrief[]
+  mode: 'shape' | 'project'
+  ctl: any
+  shapeFocus?: { id: string; n: number } | null
+  /** 2026-12-29：从项目页/卡上的“等规划”阻塞点“开规划”带过来的上下文（只预填，不自动派单） */
+  planFocus?: { id: string; n: number; question?: string; flagId?: string } | null
+}>()
 const emit = defineEmits<{
   (e: 'plan-chat', p: { id: string; name?: string; question?: string; attachments?: PlanAttachmentRef[] }): void
-  (e: 'plan-answer-ask', p: { id: string; name?: string; question: string; recordId?: string }): void
+  (e: 'plan-answer-ask', p: { id: string; name?: string; question: string; recordId?: string; flagId?: string }): void
   (e: 'open-questions'): void
   (e: 'open-legacy-plan', id: string): void
   (e: 'open-task', id: string): void
@@ -173,6 +180,9 @@ const emit = defineEmits<{
 
 const selectedId = ref('')
 const question = ref('')
+/** 从“等规划”阻塞进来时带着的旗 id；开规划时交给答卷记录，签收后自动解这条旗 */
+const pendingFlagId = ref('')
+let applyingPlanFocus = false
 
 const selectedProject = computed(() => props.projects.find((x) => x.id === selectedId.value) || null)
 const selectedName = computed(() => selectedProject.value?.name || selectedId.value)
@@ -325,7 +335,14 @@ function startPlanAnswer(): void {
   if (!selectedId.value) return
   const q = question.value.trim()
   if (!q) return
-  emit('plan-answer-ask', { id: selectedId.value, name: selectedName.value, question: q })
+  const flagId = pendingFlagId.value
+  emit('plan-answer-ask', {
+    id: selectedId.value,
+    name: selectedName.value,
+    question: q,
+    ...(flagId ? { flagId } : {}),
+  })
+  pendingFlagId.value = ''
 }
 
 function onPlanAnswerReask(p: { question: string; recordId?: string }): void {
@@ -361,7 +378,23 @@ function pickDefault(): void {
 
 pickDefault()
 watch(() => props.projects.map((p) => p.id).join(','), pickDefault)
-watch(selectedId, () => { question.value = ''; resetAttach() }, { immediate: true })
+watch(selectedId, () => {
+  if (applyingPlanFocus) { applyingPlanFocus = false; resetAttach(); return }
+  question.value = ''
+  pendingFlagId.value = ''
+  resetAttach()
+}, { immediate: true })
+// 2026-12-29：阻塞点“开规划”带上下文来 —— 选项目 + 预填那句“缺什么规划”，不自动派单
+watch(() => props.planFocus, (f) => {
+  if (!f || !String(f.id || '').trim()) return
+  const pid = String(f.id).trim()
+  if (props.projects.some((p) => p.id === pid) && selectedId.value !== pid) {
+    applyingPlanFocus = true
+    selectedId.value = pid
+  }
+  question.value = String(f.question || '')
+  pendingFlagId.value = String(f.flagId || '')
+}, { immediate: true })
 </script>
 
 <style scoped>

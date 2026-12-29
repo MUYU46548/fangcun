@@ -176,38 +176,42 @@
                 <span class="sh-action-hint">看完再签。想改就点“退回重谈”，回 DSH 里接着说；重新出稿后还要再签收。</span>
               </template>
               <template v-else-if="detail.status === 'signed'">
-                <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">派给 DSH 开工</Button>
-                <Button variant="outline" size="tool" data-shape-external :disabled="busy" @click="dispatchExternal(detail)">派给其他 AI（复制提示词）</Button>
+                <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">{{ busy ? '正在开…' : '派给 DSH 开工' }}</Button>
+                <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制提示词</Button>
                 <Button variant="success" size="tool" data-shape-accept :disabled="busy" @click="accept(detail)">验收这份筹划</Button>
+                <Button v-if="linkedTail" variant="outline" size="tool" data-shape-continue-log :disabled="busy || !linkedTail" @click="continueLog(detail)"
+                        title="从链尾最新日志接着写一条普通接力日志（不会再开 DSH 会话）">续写下一轮日志</Button>
                 <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">挂到已有项目</Button>
                 <Button variant="outline" size="tool" data-shape-new-project :disabled="busy" @click="newProject(detail)">新建项目…</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">不挂项目也能派单（走 DSH 默认工作区）；挂到项目后派单会带上仓库与规范路径。也可以不派单，直接点“验收这份筹划”。</span>
+                <Button variant="ghost" size="tool" data-shape-mark-dispatched :disabled="busy"
+                        title="外部已经在跑了：只把状态标成已派单（不派单、不建日志）" @click="markDispatched(detail)">标为已派单</Button>
+                <span class="sh-action-hint">派给 DSH 开工：开一个 DSH 开工会话；复制提示词：给别的 AI 用（保底，只复制不派单）。不挂项目也能派（走 DSH 默认工作区）；也可以不派单，直接点“验收这份筹划”。</span>
               </template>
               <template v-else-if="detail.status === 'project'">
-                <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">派给 DSH 开工</Button>
-                <Button variant="outline" size="tool" data-shape-external :disabled="busy" @click="dispatchExternal(detail)">派给其他 AI（复制提示词）</Button>
+                <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">{{ busy ? '正在开…' : '派给 DSH 开工' }}</Button>
+                <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制提示词</Button>
                 <Button variant="success" size="tool" data-shape-accept :disabled="busy" @click="accept(detail)">验收这份筹划</Button>
+                <Button v-if="linkedTail" variant="outline" size="tool" data-shape-continue-log :disabled="busy || !linkedTail" @click="continueLog(detail)"
+                        title="从链尾最新日志接着写一条普通接力日志（不会再开 DSH 会话）">续写下一轮日志</Button>
                 <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">改挂项目</Button>
                 <Button variant="outline" size="tool" data-shape-link-none-detail :disabled="busy" @click="clearProject(detail)">挂空</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派单会带上这份筹划的开工简报和验收标准原文；也可以改挂或挂空（挂空走 DSH 默认工作区）。“派给其他 AI”会复制提示词，并把这次开工记进方寸。也可以不派单，直接点“验收这份筹划”。</span>
+                <Button variant="ghost" size="tool" data-shape-mark-dispatched :disabled="busy"
+                        title="外部已经在跑了：只把状态标成已派单（不派单、不建日志）" @click="markDispatched(detail)">标为已派单</Button>
+                <span class="sh-action-hint">已立项：{{ projectLabel(detail.project) }}。派给 DSH 开工：开一个 DSH 开工会话；复制提示词：给别的 AI 用（保底，只复制不派单）。外部已经在跑就点“标为已派单”对齐状态（不派单、不建日志）；也可以不派单，直接点“验收这份筹划”。</span>
               </template>
               <template v-else-if="detail.status === 'dispatched'">
                 <span class="sh-done-line" data-shape-dispatched>{{ dispatchDoneText }}</span>
-                <template v-if="dispatchByExternal">
-                  <Button variant="primary" size="tool" data-shape-continue-external :disabled="busy" @click="dispatchExternal(detail)">继续派给其他 AI（复制提示词）</Button>
-                  <Button variant="outline" size="tool" data-shape-continue-work :disabled="busy" @click="work(detail)">改派 DSH 开工</Button>
-                </template>
-                <Button v-else variant="primary" size="tool" data-shape-continue-work :disabled="busy" @click="work(detail)">继续派 DSH 开工</Button>
-                <Button variant="outline" size="tool" data-shape-continue-log :disabled="busy || !linkedTail" @click="continueLog(detail)"
+                <Button variant="primary" size="tool" data-shape-continue-work :disabled="busy" @click="work(detail)">{{ busy ? '正在开…' : '派给 DSH 开工' }}</Button>
+                <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制提示词</Button>
+                <Button v-if="linkedTail" variant="outline" size="tool" data-shape-continue-log :disabled="busy || !linkedTail" @click="continueLog(detail)"
                         title="从链尾最新日志接着写一条普通接力日志（不会再开 DSH 会话）">续写下一轮日志</Button>
                 <Button variant="success" size="tool" data-shape-accept :disabled="busy" @click="accept(detail)">验收这份筹划</Button>
-                <Button v-if="!dispatchByExternal" variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制开工提示词</Button>
                 <Button variant="outline" size="tool" data-shape-link-open :disabled="busy" @click="openLinkPicker(detail)">改挂项目</Button>
                 <Button variant="outline" size="tool" data-shape-link-none-detail :disabled="busy" @click="clearProject(detail)">挂空</Button>
                 <Button variant="outline" size="tool" data-shape-open-doc :disabled="busy" @click="openDoc(detail)">打开说明 (.md)</Button>
-                <span class="sh-action-hint">上下文不够就在当前日志后面续写一轮，或{{ dispatchByExternal ? '继续派给其他 AI（复制提示词）' : '继续派 DSH 开工' }}接力 —— 新日志接在链尾最新一条后面，上一轮写回的“下一步”也会带进任务书。做完点“验收这份筹划”；{{ dispatchByExternal ? '要换回 DSH 用“改派 DSH 开工”' : '要换别的 AI 可复制开工提示词' }}。</span>
+                <span class="sh-action-hint">继续 DSH 就点“派给 DSH 开工”（自动接上一轮日志的下一步）；给别的 AI 用“复制提示词”。上下文不够可在当前日志后“续写下一轮日志”。做完点“验收这份筹划”。</span>
               </template>
               <template v-else-if="detail.status === 'accepted'">
                 <span class="sh-done-line" data-shape-accepted>已验收{{ detail.acceptedAt ? ' · ' + when(detail.acceptedAt) : '' }}</span>
@@ -710,6 +714,7 @@ const progressLine = computed(() => {
   if (d.status === 'draft') return '还没发起对话。'
   if (d.status === 'ready') return '说明和表已经写好，等你签收。'
   if (d.status === 'signed') return '已签收。下一步：不挂项目也能直接派单（走 DSH 默认工作区），或挂到已有 / 新建项目；也可以不派单，直接验收这份筹划。'
+  if (d.status === 'project') return '已立项。派给 DSH 开工 / 复制提示词 / 验收都在下面；方寸不知道外面的派单，外部已经在跑可点“标为已派单”。'
   if (d.status === 'dispatched') return ''
   if (d.status === 'accepted') return ''
   if (d.status === 'rejected') return '已判否，整条筹划链关张：不再派单、不再接后继；链上日志原样保留。'
@@ -733,11 +738,9 @@ const dispatchAgent = computed<'DSH' | '其他 AI' | ''>(() => {
   }
   return ''
 })
-const dispatchByExternal = computed(() => dispatchAgent.value === '其他 AI')
 const dispatchDoneText = computed(() => {
-  if (dispatchAgent.value === '其他 AI') return '已派给其他 AI 开工'
-  if (dispatchAgent.value === 'DSH') return '已派给 DSH 开工'
-  return '已派单'
+  const a = dispatchAgent.value
+  return a ? `已派单 · 上次记录：${a} 开工` : '已派单 · 执行方方寸没记'
 })
 
 /**
@@ -1500,25 +1503,39 @@ async function copyPrompt(rec: ShapeRecord | null): Promise<void> {
 }
 
 /**
- * 2026-12-27（用户追加）：非 DSH 派单不能只复制提示词 —— 复制成功后要标已派单、
- * 建一条关联日志，方寸才知道活已经开始。真正实现（复制 + 建日志 + 改状态）在 App.vue
- * 的 dispatchShapeExternal；旧版本没有它时退回仅复制，不假装已经记进方寸。
+ * 2026-12-29（用户纠偏）：方寸不可能知道外面所有 agent 会话 —— 给一个老实的手工对齐口：
+ * 只把状态标成已派单，不派单、不建日志、不写 dispatchAgent。
  */
-async function dispatchExternal(rec: ShapeRecord | null): Promise<void> {
+async function markDispatched(rec: ShapeRecord | null): Promise<void> {
   if (!rec || busy.value) return
-  if (typeof ctl?.dispatchShapeExternal === 'function') {
-    busy.value = true
-    try {
-      const ok = await ctl.dispatchShapeExternal(rec, { relayFull: relayFull.value })
-      if (ok) await refresh(false)
-    } catch (e: any) {
-      notify('派给其他 AI 失败：' + String((e && e.message) || e), 'error')
-    } finally {
-      busy.value = false
+  const st = String(rec.status || '')
+  if (st !== 'signed' && st !== 'project') return
+  const yes = await askConfirm({
+    title: '标为已派单？',
+    message: '只把这份筹划的状态标成“已派单”，不会派单、不会建日志、不会开 DSH 会话。\n外部会话已经跑起来的用它对齐状态。',
+    confirmText: '只标状态',
+    cancelText: '取消',
+  })
+  if (!yes) return
+  busy.value = true
+  try {
+    const api: any = (window as any).tegula
+    if (typeof api?.shapeMarkDispatched !== 'function') {
+      notify('这个版本没有标记已派单的通道', 'error')
+      return
     }
-    return
+    const r: any = await api.shapeMarkDispatched(rec.id, '', '')
+    if (!r || r.ok === false) {
+      notify('没标上：' + String(r?.error || '未知原因'), 'error')
+      return
+    }
+    notify('已标为已派单（没有派单、没有建日志）', 'success')
+    await refresh(false)
+  } catch (e: any) {
+    notify('标注失败：' + String((e && e.message) || e), 'error')
+  } finally {
+    busy.value = false
   }
-  await copyPrompt(rec)
 }
 
 async function work(rec: ShapeRecord | null): Promise<void> {

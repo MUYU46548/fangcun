@@ -618,7 +618,7 @@
          为什么不是方案原定的 calendar —— 见 BlockersView.vue 头部的实测。 -->
     <BlockersView v-else-if="curView === 'blockers'" :key="viewEpoch" :chains="blockerChains"
       @open-task="openTaskById" @finish-task="finishTaskById"
-      @dispatch-task="dispatchTaskToDsh" />
+      @dispatch-task="dispatchTaskToDsh" @open-plan="openPlanFromBlocker" />
 
     <!-- 决策卡（2026-10-12 AI 规划包第 3 件；2026-10-14 术语白话化 + UI 基座第 ④ 步第一单）：
          定下来的事都在这——事情 / 哪天定的 / 还算不算数 / 出处。数据 = task-data/decisions.md
@@ -792,7 +792,7 @@
     <!-- 规划页（2026-12-19 重做）：只留一个入口 —— 本地项目现状 + “让 DSH 做规划”。
          规划是一次 DSH 会话里的对话：不出现模式选择、待答问题、确认、导出这些把会话搬回方寸的东西。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :key="viewEpoch" :projects="projectStats"
-      :mode="planMode" :ctl="projectsCtl" :shape-focus="shapeFocus"
+      :mode="planMode" :ctl="projectsCtl" :shape-focus="shapeFocus" :plan-focus="planFocus"
       @plan-chat="dispatchPlanningChat"
       @plan-answer-ask="dispatchPlanAnswer"
       @open-task="openTaskById"
@@ -1097,7 +1097,7 @@ import { syncCapsuleText, syncDoneText, syncPhaseLabel, isSyncPhase } from '../s
 import { buildDispatchResult, arsenalStatus } from '../shared/arsenal'
 import { clarifyOf } from '../shared/clarify'
 import { buildPlanTaskBook, planAttachmentsSection, type PlanAttachmentRef } from '../shared/planDispatch'
-import { planAnswerDispatchMarker } from '../shared/planAnswer'
+import { planAnswerDispatchMarker, planWaitTarget } from '../shared/planAnswer'
 // 2026-12-06（P22）：卷批准后「继续上次规划」—— 记录键与 14 天口径在 shared 一处
 // 2026-12-06（P23）：已冻结阶段卡 → 这一格的施工单（只带这一格，纯文本生成）
 import { buildStageTaskBook } from '../shared/stageDispatch'
@@ -1891,6 +1891,8 @@ const PLAN_MODE_KEY = 'fc_plan_mode'
 const planMode = ref<'shape' | 'project'>(readUiPref<'shape' | 'project'>(PLAN_MODE_KEY, 'shape'))
 /** 从日志卡“筹划”徽章跳过来时要选中的筹划 id；n 每次自增，重复点同一条也能触发 */
 const shapeFocus = ref<{ id: string; n: number } | null>(null)
+/** 2026-12-29：从“等规划”阻塞点“开规划”带到规划页的上下文（项目 + 那句问题 + 旗 id） */
+const planFocus = ref<{ id: string; n: number; question?: string; flagId?: string } | null>(null)
 
 /**
  * 2026-12-25：日志卡片标题行的“筹划”徽章点一下 → 切到规划页·筹划并选中这张筹划。
@@ -1902,6 +1904,24 @@ function openShapeFromLog(id: string): void {
   planMode.value = 'shape'
   saveUiPref(PLAN_MODE_KEY, 'shape')
   shapeFocus.value = { id: sid, n: (shapeFocus.value?.n || 0) + 1 }
+  curView.value = 'roadmap'
+}
+
+/**
+ * 2026-12-29：阻塞页“等规划”行点“开规划” → 切到规划页·项目规划，选中项目并预填那句
+ * “缺什么规划”。不自动派单、不自动开记录；用户点“开规划”才走总闸与费用确认。
+ */
+function openPlanFromBlocker(p: { projectId?: string; question?: string; flagId?: string }): void {
+  const pid = String(p?.projectId || '').trim()
+  if (!pid) return
+  planMode.value = 'project'
+  saveUiPref(PLAN_MODE_KEY, 'project')
+  planFocus.value = {
+    id: pid,
+    n: (planFocus.value?.n || 0) + 1,
+    question: String(p?.question || ''),
+    flagId: String(p?.flagId || ''),
+  }
   curView.value = 'roadmap'
 }
 
@@ -5150,7 +5170,7 @@ async function dispatchPlanningChat(p: { id: string; name?: string; question?: s
  * 建一份答卷记录 → 走 dispatchToDsh（总闸 / 冷却 / 费用确认一条不落）→ 派单正文只带 marker，
  * 插件按记录 id 开“规划答卷 · 项目”会话；成功标已派单，失败把原因留给人看。
  */
-async function dispatchPlanAnswer(p: { id: string; name?: string; question?: string; recordId?: string }): Promise<void> {
+async function dispatchPlanAnswer(p: { id: string; name?: string; question?: string; recordId?: string; flagId?: string }): Promise<void> {
   const pid = String(p?.id || '').trim()
   if (!pid) return
   const api: any = (window as any).tegula
@@ -5170,7 +5190,7 @@ async function dispatchPlanAnswer(p: { id: string; name?: string; question?: str
       }
     } else {
       if (!question) { showToast('先写一句想让这个项目回答的问题', 'info'); return }
-      const created: any = await api?.planAnswerCreate?.(pid, question)
+      const created: any = await api?.planAnswerCreate?.(pid, question, String(p.flagId || ''))
       if (!created || created.ok === false || !created.record?.id) {
         showToast('规划答卷没建起来：' + (created?.error || '未知原因'), 'error')
         return
@@ -5195,7 +5215,7 @@ async function dispatchPlanAnswer(p: { id: string; name?: string; question?: str
   const ok = await dispatchToDsh({ id: rid, name: projectName }, 'plan', marker, {
     confirmed: false,
     titleText: `开规划答卷：${projectName}`,
-    detailText: '这会开一个 DSH 规划答卷会话：它先读这个项目的运行 / 预览配方和项目标准，跑项目、截当前真画面、读相关代码，'
+    detailText: '这会开一个 DSH 规划答卷会话：它先用选项问你需求澄清（一次一件），再读这个项目的运行 / 预览配方和项目标准，跑项目、截当前真画面、读相关代码，'
       + '带证据说哪里怪；再摆 2–4 个“改成什么样算好”的样子让你选，选完把完整答卷写回方寸。可能产生真实模型费用。'
       + '派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。',
     confirmText: '继续（会开 DSH 规划答卷会话）',
@@ -10024,6 +10044,44 @@ async function removePreviewBlocker(entry: any): Promise<void> {
   }
 }
 
+/**
+ * 2026-12-29：卡详情里记一条“等规划”阻塞 —— 落 flags.yaml 的 waiting 旗：
+ * subject=卡 id、target=规划:<项目 id>、note=缺什么规划。只记关系，不派单、不改卡状态。
+ */
+async function addPreviewPlanWait(questionRaw: unknown): Promise<boolean> {
+  const id = String(previewTask.value?.id || '').trim()
+  const q = String(questionRaw ?? '').trim()
+  const t: any = previewTask.value || {}
+  const project = Array.isArray(t.project) ? String(t.project[0] || '').trim() : String(t.project || '').trim()
+  if (!id) return false
+  if (!project) { showToast('这张卡没写项目 —— “等规划”要归到项目上，先把卡挂到项目', 'error'); return false }
+  if (!q) { showToast('先写一句缺什么规划（例如：不知道下一步怎么改）', 'info'); return false }
+  try {
+    const api: any = (window as any).tegula
+    if (typeof api?.flagAdd !== 'function') {
+      showToast('这个版本没有挂等待旗的通道', 'error')
+      return false
+    }
+    const res: any = await api.flagAdd({
+      subject: id,
+      kind: 'waiting',
+      target: planWaitTarget(project),
+      note: q,
+      source: '卡详情记等规划',
+    })
+    if (!res || res.ok === false) {
+      showToast('没记上：' + String(res?.error || '未知原因'), 'error')
+      return false
+    }
+    showToast('已记成“等规划”阻塞 —— 去阻塞页点“开规划”', 'success')
+    await loadPreviewWaiting(id)
+    return true
+  } catch (e: any) {
+    showToast('记等规划失败：' + String(e?.message || e), 'error')
+    return false
+  }
+}
+
 const taskPreviewCtl = reactive({
   previewTask, previewArch, rejectEdit, rejectEditText, rejectSaving,
   taskLogs, taskCommits, taskCommitsLoading,
@@ -10034,6 +10092,8 @@ const taskPreviewCtl = reactive({
   openEdit, openCalAssignTask, copyId, openTaskFile, copyTaskClick, deleteTask,
   // 2026-12-25：详情里直接看“在等谁 + 出处”，每条可判“此项无效”，与卡面角标同一份数据。
   previewWaiting, removePreviewBlocker, openTaskById,
+  // 2026-12-29：把这张卡记成“等规划”阻塞（写给阻塞页的“开规划”用）。
+  addPreviewPlanWait,
   // 2026-11-15：详情弹窗「操作」行也放一枚「📐 派工单」——
   // 它原来只在右键菜单里，而右键没有任何视觉提示，等于藏起来了。
   copyTaskAsDispatch,

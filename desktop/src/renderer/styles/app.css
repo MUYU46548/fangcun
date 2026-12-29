@@ -4571,6 +4571,12 @@ button[data-cost]::after {
 /* 项目页工具条（2026-10-17 第 6 条）：新建项目按钮常驻在最上面，别再让人找 */
 .pv-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .pv-tools-hint { font-size: 12px; color: var(--muted); }
+.planwait-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }
+.planwait-bar .pw-label { font-weight: 700; color: var(--ink); }
+.planwait-bar .pw-select,
+.planwait-bar .pw-input { height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; }
+.planwait-bar .pw-input { min-width: 240px; flex: 1 1 240px; }
+.planwait-bar .pw-hint { color: var(--muted); }
 /* AI 用量（2026-10-17 第 10 条）：一眼能读的数字块，不做图表 */
 .usage-box { margin-top: 8px; padding: 10px 12px; background: var(--tint-3); border: 1px solid var(--border); border-radius: 10px; }
 .usage-line { font-size: 14px; line-height: 1.9; color: var(--ink); }
@@ -6142,6 +6148,7 @@ button[data-cost]::after {
 .blk-row { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 2px; font-size: 12px; }
 .blk-row .k { color: var(--muted); flex: none; min-width: 52px; }
 .blk-row .v { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.blk-planwait .blk-planwait-i { height: 28px; min-width: 220px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; font-size: 12px; }
 .blk-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
   border: 1px solid var(--warning-line); background: var(--warning-soft); color: var(--warn-text);
   font-size: 12px; font-family: inherit; cursor: pointer; }

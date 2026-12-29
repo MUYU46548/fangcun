@@ -286,6 +286,34 @@ try {
       && !fs.existsSync(path.join(TMP, 'task-data', '需求'))
       && !fs.existsSync(path.join(TMP, 'task-data', '决定.md')),
     '')
+
+  // ── 2026-12-29：从“等规划”阻塞旗开的答卷记住出处；签收保留它（IPC 据此自动解旗） ──
+  const flagId = 'flag-wait-plan-1'
+  const fromWait = pa.createPlanAnswerRecord('demo', '缺规划：下一步先改哪里', { fromBlockerFlag: flagId })
+  check('★★ 从等规划阻塞开的答卷记录 fromBlockerFlag',
+    fromWait.ok === true && fromWait.record && fromWait.record.fromBlockerFlag === flagId,
+    JSON.stringify(fromWait).slice(0, 220))
+  const againWait = pa.createPlanAnswerRecord('demo', '缺规划：下一步先改哪里', { fromBlockerFlag: 'flag-other' })
+  check('同一问重复开 → 复用记录且保留原 fromBlockerFlag（不覆盖）',
+    againWait.ok === true && againWait.duplicate === true && againWait.record?.fromBlockerFlag === flagId,
+    JSON.stringify(againWait).slice(0, 220))
+  const waitRec = pa.readPlanAnswerRecord(fromWait.record.id).record
+  waitRec.status = 'answered'
+  waitRec.diagnosis = [{ issue: '下一步没定', evidence: [{ quote: '不知道下一步怎么改' }] }]
+  waitRec.options = [{ key: 'A', title: '先定下一步', summary: '', cost: '', risk: '', recommended: true, sketchText: '', image: '' }]
+  waitRec.chosenOption = 'A'
+  waitRec.standards = [{ text: '下一步先定下来', fromOption: 'A', source: '' }]
+  waitRec.steps = [{ title: '定下一步', detail: '', criteria: 'file: task-data/11' }]
+  pa.writePlanAnswerRecord(waitRec)
+  const signedWait = pa.signPlanAnswerRecord(fromWait.record.id)
+  check('签收保留 fromBlockerFlag（自动解旗靠它）',
+    signedWait.ok === true && signedWait.record?.fromBlockerFlag === flagId,
+    JSON.stringify(signedWait).slice(0, 200))
+  check('共享帮助：planWaitTarget / planWaitProjectOf',
+    shared.planWaitTarget('sitian') === '规划:sitian'
+      && shared.planWaitProjectOf('规划:sitian') === 'sitian'
+      && shared.planWaitProjectOf('人:暮雨') === '',
+    '')
 } catch (e) {
   fail++
   failures.push(String(e && e.stack || e))

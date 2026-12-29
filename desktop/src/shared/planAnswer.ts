@@ -116,6 +116,8 @@ export interface PlanAnswerRecord {
   recipeAdopted: boolean
   /** 已从这份答卷转出的任务卡 id（幂等，防止重复转卡） */
   convertedTaskIds: string[]
+  /** 2026-12-29：从哪条“等规划”阻塞旗开的（签收时自动解这条旗；空 = 不是从阻塞开的） */
+  fromBlockerFlag: string
 }
 
 export const PLAN_RECIPE_BLANK: PlanRecipe = {
@@ -146,6 +148,20 @@ export function planAnswerStatusLabel(v: unknown): string {
 /** 规划答卷派单标记：插件按 `mode: answer` 开/续“规划答卷 · 项目”会话。 */
 export function planAnswerDispatchMarker(id: string): string {
   return ['<!-- fc-plan v1', 'mode: answer', `id: ${String(id || '').trim()}`, '-->'].join('\n')
+}
+
+/** 2026-12-29：“等规划”阻塞的 target 写法 —— `规划:<项目 id>`（项目级与卡级同一类）。 */
+export const PLAN_WAIT_PREFIX = '规划:'
+
+export function planWaitTarget(projectId: string): string {
+  return PLAN_WAIT_PREFIX + String(projectId || '').trim()
+}
+
+/** 从等待旗的 target 里认出“等规划”的项目 id；不是等规划返回空串。 */
+export function planWaitProjectOf(target: unknown): string {
+  const raw = String(target ?? '').trim()
+  if (!raw.startsWith(PLAN_WAIT_PREFIX)) return ''
+  return raw.slice(PLAN_WAIT_PREFIX.length).trim()
 }
 
 export function normalizePlanEvidence(raw: any): PlanAnswerEvidence | null {
@@ -289,5 +305,6 @@ export function normalizePlanAnswerRecord(raw: any, fallbackId = ''): PlanAnswer
     recipeAdopted: r.recipeAdopted === true,
     convertedTaskIds: (Array.isArray(r.convertedTaskIds) ? r.convertedTaskIds : [])
       .map((x: any) => asStr(x).trim()).filter(Boolean),
+    fromBlockerFlag: asStr(r.fromBlockerFlag).trim(),
   }
 }

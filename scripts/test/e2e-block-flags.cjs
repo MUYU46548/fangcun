@@ -125,6 +125,20 @@ const { staleCandidates, capStale, noticeDue, weeklyText } = P
 }
 
 // ── ④ 接线：IPC + preload 四条口在 ────────────────────────────────────
+// ── ③b 2026-12-29：“等规划”阻塞旗（target=规划:<项目 id>）与其它等待旗并存 ──
+{
+  const a = S.addFlag({ subject: 'demo', kind: 'waiting', target: '规划:demo', note: '不知道下一步怎么改', source: '项目页记等规划' })
+  const a2 = S.addFlag({ subject: 'demo', kind: 'waiting', target: '规划:demo', note: '重复' })
+  check('★★ 等规划旗按 subject+target 去重（同 target 复用，不写第二条）',
+    a.ok === true && a2.ok === true && a2.existed === true && a2.flag.id === a.flag.id, JSON.stringify(a2))
+  const b = S.addFlag({ subject: 'demo', kind: 'waiting', target: '人:暮雨', note: '等人' })
+  check('★ 同 subject 不同 target 并存（等规划 + 等人）',
+    b.ok === true && b.existed !== true && b.flag.target === '人:暮雨', JSON.stringify(b))
+  check('★ 没写 target 的老口径仍在：同 subject+kind 去重',
+    S.addFlag({ subject: 'demo', kind: 'waiting' }).existed === true, '')
+  S.closeFlag(a.flag.id)
+  S.closeFlag(b.flag.id)
+}
 {
   const ipc = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'main', 'ipc.ts'), 'utf-8')
   const pre = fs.readFileSync(path.join(REPO, 'desktop', 'src', 'preload', 'index.ts'), 'utf-8')

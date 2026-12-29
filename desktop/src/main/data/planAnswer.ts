@@ -228,7 +228,11 @@ export function listPlanAnswerRecords(project?: string): {
 }
 
 /** 建一份答卷（status=asking），不在这里派单；派单在界面走 App 的总闸 + 费用确认。 */
-export function createPlanAnswerRecord(project: string, question: string): {
+export function createPlanAnswerRecord(
+  project: string,
+  question: string,
+  opts: { fromBlockerFlag?: string } = {},
+): {
   ok: boolean
   record?: PlanAnswerRecord
   duplicate?: boolean
@@ -236,6 +240,7 @@ export function createPlanAnswerRecord(project: string, question: string): {
 } {
   const pid = String(project || '').trim()
   const q = String(question ?? '').replace(/\r\n?/g, '\n').trim()
+  const fromBlockerFlag = String(opts?.fromBlockerFlag || '').trim()
   if (!pid) return { ok: false, error: '缺项目 id' }
   if (!validProject(pid)) return { ok: false, error: `registry 里没有项目“${pid}”` }
   if (!q) return { ok: false, error: '问题是空的 —— 写一句再开规划' }
@@ -243,7 +248,15 @@ export function createPlanAnswerRecord(project: string, question: string): {
 
   const existing = listPlanAnswerRecords(pid).records
   const dup = existing.find((r) => (r.status === 'asking' || r.status === 'answered') && r.question === q)
-  if (dup) return { ok: true, record: dup, duplicate: true }
+  if (dup) {
+    // 2026-12-29：从“等规划”阻塞再开同一问时，把阻塞出处补到旧记录上（不重复建记录）
+    if (fromBlockerFlag && !dup.fromBlockerFlag) {
+      dup.fromBlockerFlag = fromBlockerFlag
+      dup.updatedAt = nowIso()
+      writePlanAnswerRecord(dup)
+    }
+    return { ok: true, record: dup, duplicate: true }
+  }
 
   const at = nowIso()
   const rec: PlanAnswerRecord = {
@@ -270,6 +283,7 @@ export function createPlanAnswerRecord(project: string, question: string): {
     recipeProposal: null,
     recipeAdopted: false,
     convertedTaskIds: [],
+    fromBlockerFlag,
   }
   const w = writePlanAnswerRecord(rec)
   if (!w.ok) return { ok: false, error: w.error }

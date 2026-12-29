@@ -65,6 +65,18 @@
           <span v-else class="blk-none" title="在等谁还没读到，不写“没被挡”">读不到{{ previewWaiting.error ? '：' + previewWaiting.error : '' }}</span>
         </span>
       </div>
+      <!-- 2026-12-29：卡级“等规划”阻塞 —— 一句话记进 flags.yaml（subject=卡 id、target=规划:<项目>）；
+           去阻塞页点“开规划”带着这句去规划，答卷签收后自动解除。只记关系，不派单、不改卡状态。 -->
+      <div class="blk-row blk-planwait" data-task-planwait>
+        <span class="k">等规划</span>
+        <span class="v">
+          <input v-model="planWaitText" class="blk-planwait-i" data-task-planwait-text
+            placeholder="一句话：缺什么规划" @keyup.enter="savePlanWait" />
+          <Button variant="ghost" size="tool" data-task-planwait-add
+            :disabled="!planWaitText.trim() || planWaitSaving" @click="savePlanWait">记成“等规划”阻塞</Button>
+          <span class="blk-src">只记阻塞；去阻塞页点“开规划”带着这句去规划，答卷签收后自动解除</span>
+        </span>
+      </div>
       <!-- 上次驳回（2026-10-30 暮雨第 2 条）：理由可选、可改、退回返工后仍在卡上。
            没有理由也如实说“当时没写理由”—— 那不是"没问题"。 -->
       <div class="reject-block" v-if="rejectReasonOf(previewTask) || previewTask.reject_at || previewTask.status === '驳回'">
@@ -333,6 +345,21 @@ const previewArch = toRef(ctl, 'previewArch')
 const previewWaiting = toRef(ctl, 'previewWaiting')
 const removePreviewBlocker = ctl.removePreviewBlocker
 const openTaskById = ctl.openTaskById
+// 2026-12-29：卡级“等规划”阻塞入口（父组件 ctl.addPreviewPlanWait 写 flags.yaml）
+const planWaitText = ref('')
+const planWaitSaving = ref(false)
+async function savePlanWait(): Promise<void> {
+  const q = String(planWaitText.value || '').trim()
+  if (!q || planWaitSaving.value) return
+  planWaitSaving.value = true
+  try {
+    const ok = await ctl.addPreviewPlanWait?.(q)
+    if (ok) planWaitText.value = ''
+  } finally {
+    planWaitSaving.value = false
+  }
+}
+watch(() => String(previewTask.value?.id || ''), () => { planWaitText.value = '' })
 /** 对照镜：body 已经在预览对象里，直接算 —— 不新增 IPC，也不多读一次盘。 */
 const mirror = computed(() => extractMirror(previewTask.value?.body || ''))
 /** 开工拷问状态（只给界面看；不拦用户改卡） */

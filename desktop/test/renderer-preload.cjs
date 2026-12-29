@@ -702,6 +702,8 @@ const store = {
   blockerFlags: [
     { id: 'flag-1', subject: 'task-demo-002', kind: 'waiting', note: '等接口', target: 'demo', since: '2026-11-25T00:00:00.000Z', by: 'human', source: '人工挂旗', closed: '' },
     { id: 'flag-ai-1', subject: 'task-demo-005', kind: 'waiting', note: '新建卡时答的在等谁：人:暮雨', target: '人:暮雨', since: '2026-12-08T00:00:00.000Z', by: 'ai', source: '新建卡时答的在等谁：人:暮雨', closed: '' },
+    // 2026-12-29：“等规划”阻塞（项目级）—— 阻塞页显示“开规划”，带着这句去规划页
+    { id: 'flag-plan-1', subject: 'demo', kind: 'waiting', note: '缺规划：不知道下一步怎么改', target: '规划:demo', since: '2026-12-29T00:00:00.000Z', by: 'human', source: '项目页记等规划', closed: '' },
   ],
   cardBlockers: [
     {
@@ -5130,10 +5132,11 @@ contextBridge.exposeInMainWorld('tegula', {
     const row = (store.planAnswers || []).find((x) => x.id === rid)
     return row ? { ok: true, exists: true, record: JSON.parse(JSON.stringify(row)) } : { ok: true, exists: false }
   },
-  planAnswerCreate: (project, question) => {
+  planAnswerCreate: (project, question, fromBlockerFlag) => {
     const pid = String(project || '').trim()
     const q = String(question || '').trim()
-    rec('planAnswerCreate', [pid, q])
+    const fromFlag = String(fromBlockerFlag || '').trim()
+    rec('planAnswerCreate', [pid, q, fromFlag])
     if (!pid) return { ok: false, error: '缺项目 id' }
     if (!q) return { ok: false, error: '问题是空的 —— 写一句再开规划' }
     const now = new Date().toISOString()
@@ -5142,7 +5145,7 @@ contextBridge.exposeInMainWorld('tegula', {
       project: pid, question: q, status: 'asking', createdAt: now, updatedAt: now,
       dispatchedAt: '', answeredAt: '', signedAt: '', rejectedAt: '', rejectReason: '',
       sessionId: '', error: '', diagnosis: [], options: [], chosenOption: '', standards: [], steps: [],
-      notes: '', recipeProposal: null, recipeAdopted: false, convertedTaskIds: [],
+      notes: '', recipeProposal: null, recipeAdopted: false, convertedTaskIds: [], fromBlockerFlag: fromFlag,
     }
     store.planAnswers = Array.isArray(store.planAnswers) ? store.planAnswers : []
     store.planAnswers.unshift(row)
