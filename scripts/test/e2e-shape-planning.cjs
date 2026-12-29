@@ -35,6 +35,16 @@ process.env.FC_DISPATCH_SECRET_PATH = path.join(SECRET_TMP, 'dispatch-secret')
 
 try {
   fs.mkdirSync(path.join(TMP, 'task-data'), { recursive: true })
+  fs.mkdirSync(path.join(TMP, 'repo'), { recursive: true })
+  // 2026-12-29：发起筹划可预选项目 → createShapeRecord 要校验 registry；给本夹具登记一个项目。
+  fs.writeFileSync(path.join(TMP, 'registry.yaml'), [
+    'members: []',
+    'projects:',
+    '  - id: newproj',
+    '    name: newproj',
+    '    repo: ' + JSON.stringify(path.join(TMP, 'repo')),
+    '',
+  ].join('\n'), 'utf8')
   const data = require(path.join(DIST, 'data', 'index.js'))
   data.setDataDir(TMP)
   const shape = require(path.join(DIST, 'data', 'shapePlanning.js'))
@@ -95,6 +105,24 @@ try {
     decisions: [{ question: '先给谁用？', chosen: '项目经理', rejected: '班组长', why: '先解决看不全' }],
   }
   fs.writeFileSync(file, JSON.stringify(raw, null, 2) + '\n', 'utf8')
+
+  // 2026-12-29（上轮反馈 + 问卷 v2）：发起筹划时就能预选项目（也可不选）。
+  const preset = shape.createShapeRecord({ idea: '发起筹划时预选项目', project: 'newproj' })
+  check('★ 发起筹划可预选项目：project 落进筹划记录，状态仍是草稿',
+    preset.ok === true && preset.record && preset.record.project === 'newproj' && preset.record.status === 'draft',
+    JSON.stringify(preset).slice(0, 200))
+  const badPreset = shape.createShapeRecord({ idea: '不存在的项目', project: 'not-in-registry' })
+  check('反例：预选的项目不在 registry 里 → 拒建（不写脏记录）', badPreset.ok === false, JSON.stringify(badPreset))
+  const presetFile = path.join(TMP, 'task-data', '筹划', preset.record.id + '.json')
+  const praw = JSON.parse(fs.readFileSync(presetFile, 'utf8'))
+  praw.status = 'ready'
+  praw.doc = raw.doc
+  praw.sheet = raw.sheet
+  fs.writeFileSync(presetFile, JSON.stringify(praw, null, 2) + '\n', 'utf8')
+  const presetSigned = shape.signShapeRecord(preset.record.id)
+  check('★★ 预选了项目的筹划：签收即已立项（signed → project），不用再挂一次',
+    presetSigned.ok === true && presetSigned.status === 'project' && presetSigned.record.project === 'newproj',
+    JSON.stringify(presetSigned).slice(0, 200))
 
   const ready = shape.readShapeRecord(id)
   check('待签收记录读得回（含说明 / 表 / 被否 / 未定）',

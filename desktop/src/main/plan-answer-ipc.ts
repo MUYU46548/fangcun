@@ -35,9 +35,10 @@ import {
 export function registerPlanAnswerIpcHandlers(): void {
   guardedHandle('planAnswer:list', (_event: any, project?: string) => listPlanAnswerRecords(String(project || '')))
   guardedHandle('planAnswer:read', (_event: any, id: string) => readPlanAnswerRecord(String(id || '')))
-  guardedHandle('planAnswer:create', (_event: any, project: string, question: string, fromBlockerFlag?: string) =>
+  guardedHandle('planAnswer:create', (_event: any, project: string, question: string, fromBlockerFlag?: string, attachments?: string[]) =>
     createPlanAnswerRecord(String(project || ''), String(question ?? ''), {
       fromBlockerFlag: String(fromBlockerFlag || ''),
+      attachments: Array.isArray(attachments) ? attachments.map((x: any) => String(x ?? '')) : [],
     }))
   guardedHandle('planAnswer:markDispatched', (_event: any, id: string) => markPlanAnswerDispatched(String(id || '')))
   guardedHandle('planAnswer:fail', (_event: any, id: string, error: string) =>

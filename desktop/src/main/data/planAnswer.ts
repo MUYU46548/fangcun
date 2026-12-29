@@ -70,11 +70,14 @@ export function readPlanAnswerImageDataUrl(projectRaw: string, pathRaw: string):
   const repo = repoOfProject(pid)
   if (repo) roots.push(path.resolve(repo))
   roots.push(path.resolve(planAnswerDir()))
+  // 2026-12-29：答卷会话把截图存成 `task-data/规划答卷/_assets/x.png`（相对数据根），
+  // 读图时也要按数据根解析一次；否则每次都报“找不到这张证据图”、页面上真截图全挂。
+  const dataRoot = path.resolve(getTaskDir(), '..')
   let abs = ''
   if (path.isAbsolute(raw)) {
     abs = path.resolve(raw)
   } else {
-    for (const root of roots) {
+    for (const root of [...roots, dataRoot]) {
       const cand = path.resolve(root, raw)
       if (insideDir(root, cand) && fs.existsSync(cand)) { abs = cand; break }
     }
@@ -231,7 +234,7 @@ export function listPlanAnswerRecords(project?: string): {
 export function createPlanAnswerRecord(
   project: string,
   question: string,
-  opts: { fromBlockerFlag?: string } = {},
+  opts: { fromBlockerFlag?: string; attachments?: string[] } = {},
 ): {
   ok: boolean
   record?: PlanAnswerRecord
@@ -241,6 +244,8 @@ export function createPlanAnswerRecord(
   const pid = String(project || '').trim()
   const q = String(question ?? '').replace(/\r\n?/g, '\n').trim()
   const fromBlockerFlag = String(opts?.fromBlockerFlag || '').trim()
+  const attachments = (Array.isArray(opts?.attachments) ? opts.attachments : [])
+    .map((x: any) => String(x ?? '').trim()).filter(Boolean)
   if (!pid) return { ok: false, error: '缺项目 id' }
   if (!validProject(pid)) return { ok: false, error: `registry 里没有项目“${pid}”` }
   if (!q) return { ok: false, error: '问题是空的 —— 写一句再开规划' }
@@ -285,6 +290,7 @@ export function createPlanAnswerRecord(
     convertedTaskIds: [],
     fromBlockerFlag,
     lawSuggestions: [],
+    attachments,
   }
   const w = writePlanAnswerRecord(rec)
   if (!w.ok) return { ok: false, error: w.error }

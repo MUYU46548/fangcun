@@ -169,6 +169,27 @@ export function boxAgentHome(): string {
   return process.env.FC_BOXAGENT_HOME || path.join(os.homedir(), '.box-agent')
 }
 
+/**
+ * 商汤小浣熊新版的活数据根 —— 默认 `~/.office-raccoon`（2026-12-29 实测）。
+ *
+ * 技能是宿主实际从 `<office-raccoon>/agent/skills` 加载的；只往旧的 `~/.box-agent/skills`
+ * 同步会让活副本永远停在旧技能（自检还是 `ls \\.\pipe\...`，于是方寸一直报 pipe MISSING）。
+ * `FC_OFFICE_RACCOON_HOME` 是测试专用重定向。
+ */
+export function officeRaccoonHome(): string {
+  return process.env.FC_OFFICE_RACCOON_HOME || path.join(os.homedir(), '.office-raccoon')
+}
+
+/**
+ * 小浣熊实际加载的技能目录：新版 `agent/skills` 在就用它；没有新版目录才退回旧版
+ * `<box-agent>/skills`（不凭空造目录 —— 安装目标仍受 present() 约束）。
+ */
+export function raccoonSkillsDir(): string {
+  const live = path.join(officeRaccoonHome(), 'agent', 'skills')
+  if (isDir(live)) return live
+  return path.join(boxAgentHome(), 'skills')
+}
+
 function readJsonFile(p: string): any {
   try { return JSON.parse(fs.readFileSync(p, 'utf-8')) } catch { return null }
 }
@@ -347,6 +368,8 @@ export function probeQwenWork(): ExternalAppProbe {
 /** 商汤小浣熊：数据根在就先算检测到；否则按安装根找本体（不写死任何用户路径） */
 export function probeRaccoon(): ExternalAppProbe {
   const homeDir = boxAgentHome()
+  const liveDir = officeRaccoonHome()
+  if (isDir(liveDir)) return { detected: true, evidence: liveDir, dir: liveDir }
   if (isDir(homeDir)) return { detected: true, evidence: homeDir, dir: homeDir }
   return probeExternalApp(['@raccoonoffice-desktop'], ['商汤小浣熊.exe'])
 }

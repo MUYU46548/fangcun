@@ -8573,11 +8573,13 @@
     check('★★ 旧规划只读归档入口在规划页（出口可点，不是空文案）',
       !!$('[data-planning-archive]') && !!$('[data-planning-archive-open]')
         && /旧规划归档/.test(String(($('[data-planning-archive]') || {}).textContent || '')))
-    // 规划唯一入口：一个“让 DSH 做规划”按钮 + 可选的一句“想先问什么”
+    // 项目规划唯一入口：“开规划”答卷（2026-12-29 · 问卷 v2 S1=A 删掉旧聊天入口）
     {
-      check('★★ 规划页只有一个主入口：让 DSH 做规划（没有第二种规划按钮）',
-        !!$('[data-planning-chat-start]')
-          && /让 DSH 做规划/.test(String(($('[data-planning-chat-start]') || {}).textContent || '')))
+      check('★★ 项目规划只有一个主入口：开规划（旧“让 DSH 做规划”聊天入口已删）',
+        !!$('[data-plan-ask]')
+          && /开规划/.test(String(($('[data-plan-ask]') || {}).textContent || ''))
+          && !$('[data-planning-chat-start]')
+          && !$$('button').some((b) => /让 DSH 做规划/.test(String(b.textContent || ''))))
       check('★★ 入口带一个“想先问什么”的输入框（可留空；真人会问的话，不是规划范围）',
         !!$('[data-planning-question]')
           && /想先问什么/.test(String(($('[data-planning-question]') || {}).placeholder || '')))
@@ -8710,22 +8712,29 @@
         qInput.dispatchEvent(new Event('input', { bubbles: true }))
       }
       await sleep(120)
-      const goBtn = $('[data-planning-chat-start]')
+      const goBtn = $('[data-plan-ask]')
       if (goBtn) goBtn.click()
       await sleep(600)
-      check('★★ 点“让 DSH 做规划”真走派单（dispatchMessageDsh，kind=plan），不是只改界面',
-        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'dispatchMessageDsh'
-          && c.args && c.args[0] === 'demo' && c.args[1] === 'plan'), 3000, '规划派单'),
-        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0] || {}))
-      const planCall = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'plan').slice(-1)[0]
-      const planBody = String((planCall && planCall.args && planCall.args[2]) || '')
-      check('★★ 派单正文带 fc-plan mode:chat 标记（插件据此开规划对话会话，不开回合）',
-        /<!-- fc-plan v1/.test(planBody) && /mode: chat/.test(planBody), planBody.slice(0, 120))
-      check('★ 用户填的那句话原样进了派单（方寸替用户把问题带给 AI）',
-        /focus: 这个项目现在最该先做什么？/.test(planBody), planBody.slice(0, 200))
-      check('★★ 附件段随派单正文进 DSH（绝对路径 + 未读标记，不是只放界面）',
-        /## 附件（/.test(planBody) && /\[未读\] C:\/mock-data\/task-data\/plans\/_attachments\/plan-demo-/.test(planBody),
-        planBody.slice(0, 700))
+      check('★★ 点“开规划”真走派单（dispatchMessageDsh，kind=plan，mode: answer，不是旧 chat 规划）',
+        await waitFor(() => {
+          const sent = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh' && c.args && c.args[1] === 'plan').slice(-1)[0]
+          const marked = window.__fcTest.calls().filter((c) => c.name === 'planAnswerMarkDispatched').slice(-1)[0]
+          const created = window.__fcTest.calls().filter((c) => c.name === 'planAnswerCreate').slice(-1)[0]
+          if (!sent || !marked || !created) return false
+          const body = String(sent.args[2] || '')
+          return /mode: answer/.test(body) && new RegExp('id: ' + marked.args[0]).test(body) && sent.args[0] === marked.args[0]
+        }, 4000, '规划答卷派单'),
+        JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'planAnswerCreate' || c.name === 'dispatchMessageDsh' || c.name === 'planAnswerMarkDispatched').slice(-4)))
+      {
+        const created = window.__fcTest.calls().filter((c) => c.name === 'planAnswerCreate').slice(-1)[0]
+        check('★★ 用户填的那句话进了规划答卷的问题（planAnswerCreate 第 2 参数）',
+          !!created && created.args && created.args[0] === 'demo' && created.args[1] === '这个项目现在最该先做什么？',
+          JSON.stringify((created || {}).args || []))
+        check('★★ 附件路径随“开规划”进答卷记录（planAnswerCreate 第 4 参数，不是只放界面）',
+          !!created && Array.isArray(created.args && created.args[3])
+            && created.args[3].some((p) => /\/task-data\/plans\/_attachments\/plan-demo-/.test(String(p)) && /参考截图\.png$/.test(String(p))),
+          JSON.stringify(created && created.args && created.args[3] || []))
+      }
       check('★★ 点完不出现“请在这里回答 / 请在这里等 DSH / 确认 / 导出”（对话在 DSH 里）',
         !$('[data-planning-control-answer]') && !$('[data-planning-control-continue]')
           && !$('[data-planning-control-confirm]') && !$('[data-planning-control-export]'))
@@ -8734,9 +8743,9 @@
       if (cancelAsk) { cancelAsk.click(); await sleep(300) }
       // 2026-12-28：规划答卷（DSH 带证据答）—— 开规划 / 列表 / 答卷页 / 签收 / 打回 / 转卡 / 配方 / 标准
       {
-        check('★★ 规划页有“开规划”主入口（旧“让 DSH 做规划”聊天入口仍在）',
+        check('★★ 规划页有“开规划”主入口，旧“让 DSH 做规划”聊天入口已删',
           !!$('[data-plan-ask]') && /开规划/.test(String(($('[data-plan-ask]') || {}).textContent || ''))
-            && !!$('[data-planning-chat-start]'))
+            && !$('[data-planning-chat-start]'))
         check('★★ 规划答卷从真读口来（planAnswerList / recipe / standards），不是死夹具',
           window.__fcTest.calls().some((c) => c.name === 'planAnswerList' && c.args && c.args[0] === 'demo')
             && window.__fcTest.calls().some((c) => c.name === 'planAnswerRecipeRead' && c.args && c.args[0] === 'demo')
@@ -14072,6 +14081,17 @@
 
       // 说一句话 → 建筹划记录 → 走同一个 DSH 派单闸，标记 mode: shape（不读卡、不读问卷）
       const ideaText = '做一个把施工日程一屏看全的小工具'
+      const shapeProjSel = $('[data-shape-project]')
+      check('★ 发起筹划时可预选项目（可选“不挂项目”，2026-12-29 用户反馈）',
+        !!shapeProjSel
+          && $$('[data-shape-project] option').some((o) => o.value === '')
+          && $$('[data-shape-project] option').some((o) => o.value === 'demo'),
+        shapeProjSel ? $$('[data-shape-project] option').map((o) => o.value).join(',') : 'no select')
+      if (shapeProjSel) {
+        shapeProjSel.value = 'demo'
+        shapeProjSel.dispatchEvent(new Event('change', { bubbles: true }))
+        await sleep(100)
+      }
       const ideaTa = $('[data-shape-view] textarea')
       if (ideaTa) {
         ideaTa.value = ideaText
@@ -14081,14 +14101,18 @@
       const startShapeBtn = $('[data-shape-start]')
       check('★ 输入一句话后“开始筹划”可点（不用先建项目 / 建卡）', !!startShapeBtn && !startShapeBtn.disabled)
       if (startShapeBtn) startShapeBtn.click()
-      check('★★ 点“开始筹划”真建筹划记录（shapeStart，带用户原话）',
+      check('★★ 点“开始筹划”真建筹划记录（shapeStart，带用户原话与预选项目）',
         await waitFor(() => {
           const call = window.__fcTest.calls().filter((c) => c.name === 'shapeStart').slice(-1)[0]
           return call && call.args && call.args[0] && call.args[0].idea === ideaText
+            && call.args[0].project === 'demo'
             && window.__fcTest.shapes().some((s) => s.idea === ideaText)
         }, 5000, 'shapeStart'),
         JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'shapeStart').slice(-1)[0] || {}))
       const startedShape = window.__fcTest.shapes().find((s) => s.idea === ideaText)
+      check('★ 预选项目写进筹划记录（project=demo），不是只停在输入框',
+        !!startedShape && startedShape.project === 'demo',
+        JSON.stringify({ project: startedShape && startedShape.project }))
       check('★★ 新筹划走现有 DSH 派单（kind=plan，正文带 fc-plan mode:shape，记录 id 原样带上）',
         await waitFor(() => {
           const call = window.__fcTest.calls().filter((c) => c.name === 'dispatchMessageDsh').slice(-1)[0]

@@ -33,6 +33,19 @@
           @keydown.ctrl.enter.prevent="startShape"
           @keydown.meta.enter.prevent="startShape"
         ></textarea>
+        <div class="sh-proj-row">
+          <label class="sh-label sh-proj-label" for="shape-project">挂到哪个项目？（可不选）</label>
+          <select
+            id="shape-project"
+            v-model="createProject"
+            class="sh-proj"
+            data-shape-project
+            :disabled="busy"
+          >
+            <option value="">不挂项目</option>
+            <option v-for="p in (projects || [])" :key="'sp-' + p.id" :value="p.id">{{ p.name || p.id }}</option>
+          </select>
+        </div>
         <div class="sh-composer-foot">
           <span class="sh-hint">Ctrl + Enter 也可以；想到哪写到哪，不用整理。草稿自动存在本机；多个窗口同时写时以最后写入者为准。</span>
           <span class="sh-composer-acts">
@@ -150,11 +163,11 @@
             </div>
             <blockquote class="sh-quote" data-shape-idea-quote>{{ detail.idea }}</blockquote>
             <div
-               v-if="detail.status === 'signed' || detail.status === 'project' || detail.status === 'dispatched' || detail.status === 'accepted'"
+               v-if="detail.project || detail.status === 'signed' || detail.status === 'project' || detail.status === 'dispatched' || detail.status === 'accepted'"
               class="sh-project-line"
               data-shape-project-line
             >
-              <span class="sh-project-k">挂到项目</span>
+              <span class="sh-project-k">{{ detail.status === 'draft' || detail.status === 'talking' || detail.status === 'ready' ? '预选项目' : '挂到项目' }}</span>
               <span class="sh-project-v" data-shape-project-value>{{
                 detail.project ? projectLabel(detail.project) : '未挂项目（派单走 DSH 默认工作区）'
               }}</span>
@@ -570,12 +583,14 @@ import {
   type ShapeSortKey,
 } from '../../shared/shapeFilters'
 
-const props = defineProps<{ ctl: any; focusShape?: { id: string; n: number } | null }>()
+const props = defineProps<{ ctl: any; projects?: Array<{ id: string; name?: string }>; focusShape?: { id: string; n: number } | null }>()
 const ctl = props.ctl
 
 const list = ref<ShapeSummary[]>([])
 const selectedId = ref('')
 const detail = ref<ShapeRecord | null>(null)
+/** 2026-12-29：发起筹划时可预选项目（也可不选；空串 = 不挂项目）。 */
+const createProject = ref('')
 /** 2026-12-26：侧栏筛选 / 查找 / 排序（只影响列表，不改记录） */
 const query = ref('')
 const statusFilter = ref('')
@@ -1025,7 +1040,7 @@ async function startShape(): Promise<boolean> {
   busy.value = true
   shapeDraft.submitting = true
   try {
-    const r: any = await a.shapeStart({ idea })
+    const r: any = await a.shapeStart({ idea, project: String(createProject.value || '') })
     if (!r || r.ok === false) {
       error.value = String((r && r.error) || '没能开始筹划')
       return false
@@ -1033,6 +1048,7 @@ async function startShape(): Promise<boolean> {
     const rec = r.record as ShapeRecord
     // 提交成功才清草稿；失败（上面 return false）保留原样，回来还能接着写。
     clearShapeDraft()
+    createProject.value = ''
     selectedId.value = String(rec?.id || '')
     await refresh(true)
     notice.value = '记录已经留在这里，正在让 DSH 开筹划会话…'
@@ -1715,6 +1731,30 @@ onUnmounted(() => {
   border: 1px solid var(--line-2);
   border-radius: 12px;
   background: var(--tint-3);
+}
+
+.sh-proj-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sh-proj-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ui-muted-foreground);
+}
+
+.sh-proj {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-size: 13px;
 }
 
 .sh-label {

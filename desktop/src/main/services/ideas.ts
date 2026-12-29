@@ -342,7 +342,7 @@ export function startIdeaShape(id: string): {
     }
   }
 
-  const made = createShapeRecord({ idea: cur.text })
+  const made = createShapeRecord({ idea: cur.text, project: cur.project || '' })
   if (!made.ok || !made.record) return { ok: false, error: made.error || '筹划记录没建成' }
   const now = new Date().toISOString()
   all[idx] = { ...cur, shapeId: made.record.id, status: '筹划中', planError: '', updatedAt: now }

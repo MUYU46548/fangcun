@@ -78,7 +78,7 @@ import { detectDshPlugin, probeDispatchConsumer } from './services/dshPlugin'
 import { guardedHandle } from './guarded-ipc'
 // 退出闸（2026-11-17 · 卡 p0-1）：「不同意并退出」要真退，必须置位与 close 钩子**同一个**状态
 import { markQuitting } from './quitGate'
-import { readSummary as readUsageSummary, taskToNeverReadInput } from './mcp/usage'
+import { readSummaryAsync as readUsageSummaryAsync, taskToNeverReadInput } from './mcp/usage'
 // MCP 写口闸 + 写侧留痕（2026-11-11 卡《MCP 写口无闸》）—— 设置页与清单都读这一层
 import * as writeGate from './mcp/writeGate'
 // 运行态识别（2026-11-11 卡 task-20261017-002）：客户端态 / 开发态必须一眼看得见
@@ -2147,13 +2147,13 @@ function registerExtraIpcHandlers(): void {
   //   ① 只认 `mcp-usage.jsonl`（agent 经 MCP 读卡）；**你在界面点开一张卡不算被读过**；
   //   ② 完成 / 驳回不进清单（做完了没人读是正常的）；
   //   ③ 窗口内一条读卡记录都没有时，界面不许报“N 张没人碰过”—— 那是计量没开始。
-  guardedHandle('usage:neverRead', (_event, days?: number) => {
+  guardedHandle('usage:neverRead', async (_event, days?: number) => {
     // 空值要单独判：`Number('')` 和 `Number(null)` 都是 0，而 0 在这里是“不限时间”——
     // 直接 Number 会把"没传参"静默变成"不限时间"（卡 20261025-006 第一版就是这么写的）。
     const blank = days === undefined || days === null || String(days).trim() === ''
     const raw = blank ? 30 : Number(days)
     const win = Number.isFinite(raw) ? (raw > 0 ? Math.floor(raw) : 0) : 30
-    const { stats, events } = readUsageSummary(win)
+    const { stats, events } = await readUsageSummaryAsync(win)
     const tasks = data.loadTasks('active').map(taskToNeverReadInput)
     return { ok: true, ...pickNeverRead(tasks, stats, { days: win, windowEvents: events }) }
   })
@@ -2161,11 +2161,11 @@ function registerExtraIpcHandlers(): void {
   // ── 整理体检（2026-10-30，卡 20261025-006 剩下的“接进整理流程”）──────
   // 一次摊开两批**清理候选**：没人碰过 + 驳回后没人管。判据与口径全在
   // services/cleanup.ts（纯函数，e2e-cleanup 用真数据根跑）。
-  guardedHandle('cleanup:scan', (_event, days?: number) => {
+  guardedHandle('cleanup:scan', async (_event, days?: number) => {
     const blank = days === undefined || days === null || String(days).trim() === ''
     const raw = blank ? 30 : Number(days)
     const win = Number.isFinite(raw) ? (raw > 0 ? Math.floor(raw) : 0) : 30
-    const { stats, events } = readUsageSummary(win)
+    const { stats, events } = await readUsageSummaryAsync(win)
     const tasks = data.loadTasks('active').map((t) => ({
       ...taskToNeverReadInput(t),
       result_log: String((t.fm as any)?.result_log ?? ''),

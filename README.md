@@ -188,7 +188,7 @@ Windows 11 x64，从 [Releases](https://github.com/MUYU46548/fangcun/releases/la
    - 配置文件落点明确的（如DSH）会直接给出配置段和落点；落点不可知的或由客户端自己控制的用“让它自装”把指令贴给那个 AI。
    - 实际上直接让AI装是最快捷、最安全、最简单的，如果安装遇到问题可以直接问你的AI，确认是方寸本身缺陷的再反馈给本项目维护者。
    - 千问办公当前版本禁止自动写入 stdio MCP：到“技能·扩展 → 连接器 → 添加”粘贴 JSON 保存，重启并新开会话。
-   - 商汤小浣熊的 MCP 配置在 `~/.box-agent/config/mcp.json` 的 `mcpServers`；技能在 `~/.box-agent/skills/<名>/SKILL.md`。
+- 商汤小浣熊的 MCP 配置在 `~/.box-agent/config/mcp.json` 的 `mcpServers`；技能在 `~/.office-raccoon/agent/skills/<名>/SKILL.md`（旧版才是 `~/.box-agent/skills/<名>/SKILL.md`）。
 6. **装技能**：接上之后到方寸“技能”页，点“⚡ 装到本机 agent”（DSH / Hermes / 千问办公 / 商汤小浣熊 可直装）；其它客户端用“复制安装提示词”或“让它自装”让 AI 自己放。技能随方寸版本分发，升级并重启后会自动同步；也能在该页点“核对”/“现在同步”看逐个文件的真实指纹。
 7. **验收**：插件页看 MCP 通道通不通；用 DSH 的话再看 DSH 插件版本与诊断项；技能页看每个目标“x / y 最新”。读不到会明说“读不到”，不报 0。
 8. **兼容范围**：只支持 Windows 11 x64 桌面；macOS、Linux、WSL、安卓等系统不支持。

@@ -326,7 +326,7 @@ export function newShapeId(): string {
   return `sh-${day}-${Date.now().toString(36)}`
 }
 
-export function createShapeRecord(input: { idea?: string; title?: string }): {
+export function createShapeRecord(input: { idea?: string; title?: string; project?: string }): {
   ok: boolean
   record?: ShapeRecord
   error?: string
@@ -335,6 +335,14 @@ export function createShapeRecord(input: { idea?: string; title?: string }): {
   const idea = asString(input && input.idea).replace(/\r\n?/g, '\n').trim()
   if (!idea) return { ok: false, error: '先说一句你想做成什么样' }
   if (idea.length > 4000) return { ok: false, error: '第一句太长了（超过 4000 字）；先留一句就行，细节在会话里问' }
+  const project = asString(input && input.project).trim()
+  if (project) {
+    let known: any[] = []
+    try { known = parseRegistry(true) as any[] } catch { known = [] }
+    if (!known.some((p) => String(p?.id || '') === project)) {
+      return { ok: false, error: `registry 里没有项目“${project}”` }
+    }
+  }
   const id = newShapeId()
   const first = idea.replace(/\s+/g, ' ').trim()
   const title = asString(input && input.title).trim() || (first.length > 36 ? first.slice(0, 36) + '…' : first)
@@ -344,6 +352,7 @@ export function createShapeRecord(input: { idea?: string; title?: string }): {
     id,
     title,
     idea,
+    project,
     status: 'draft',
     createdAt: at,
     updatedAt: at,
@@ -373,7 +382,8 @@ export function signShapeRecord(idRaw: string): { ok: boolean; status?: ShapeSta
     return { ok: false, error: '还没有可签收的说明和一眼全的表' }
   }
   if (rec.status === 'ready') {
-    rec.status = 'signed'
+    // 2026-12-29：发起筹划时已预选项目 → 签收即“已立项”（与事后挂项目同一状态）。
+    rec.status = rec.project ? 'project' : 'signed'
     // 2026-12-27：开工简报随签收冻结；新版筹划由会话写好 brief，
     // 旧版缺字段时从签收稿确定性地摘一份（不调模型、不改用户原文）。
     if (!String(rec.brief || '').trim()) {

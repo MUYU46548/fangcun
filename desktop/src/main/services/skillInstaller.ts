@@ -9,7 +9,7 @@
  * 数据来源：应用 resources/skills/（随安装包分发的真源）
  * 安装目标：**可直装目标**——Hermes（%LOCALAPPDATA%\hermes\skills）、
  *           DSH（~/.dsh/skills，2026-10-03 卡 task-20261003-011 纳入）、
- *           千问办公（~/.qwenworkcn/skills，2026-12-23 纳入）、商汤小浣熊（~/.box-agent/skills，2026-12-25 纳入）；
+ *           千问办公（~/.qwenworkcn/skills，2026-12-23 纳入）、商汤小浣熊（活副本 ~/.office-raccoon/agent/skills，旧版 ~/.box-agent/skills；2026-12-29 核）；
  *           目录都按用户 home 动态解析。
  *           两家落点都是**实测过**的：方寸技能卡已被这两个 agent 各装进去一份。
  *           其余 agent（WorkBuddy 等）目录不可知 → 只给文件 + 自装指令，不写。
@@ -20,7 +20,7 @@ import * as path from 'path'
 import * as crypto from 'crypto'
 import { app, shell } from 'electron'
 import * as appLog from './appLog'
-import { boxAgentHome, dshHome, probeRaccoon, qwenworkHome } from './probe'
+import { boxAgentHome, dshHome, officeRaccoonHome, probeRaccoon, qwenworkHome, raccoonSkillsDir } from './probe'
 import { FALLBACK_SKILL_DIRS, readSkillIdsFromDir, judgeSkillSyncStale } from '../../shared/skillSync'
 
 /**
@@ -128,9 +128,10 @@ export const INSTALL_TARGETS: InstallTargetDef[] = [
   { id: 'dsh', name: 'DSH', dir: () => getDshSkillsDir(), present: () => fs.existsSync(dshHome()) },
   // 千问办公（QwenWorkCN）：技能目录实测在 ~/.qwenworkcn/skills；只有数据根存在才算在场，不凭空造目录。
   { id: 'qwenwork', name: '千问办公', dir: () => path.join(qwenworkHome(), 'skills'), present: () => fs.existsSync(qwenworkHome()) },
-  // 商汤小浣熊（@raccoon/office-desktop）：技能目录来自 app.asar 源码 `~/.box-agent/skills`
-  // （boxAgentManager.js:10056 / capabilityService.js:147）；不在场就不凭空造目录。
-  { id: 'raccoon', name: '商汤小浣熊', dir: () => path.join(boxAgentHome(), 'skills'), present: () => { try { return probeRaccoon().detected } catch { return false } } },
+  // 商汤小浣熊（@raccoon/office-desktop）：2026-12-29 实测实际加载的技能目录是
+  // `~/.office-raccoon/agent/skills`（活副本仍是旧版，旧落点 ~/.box-agent/skills 会假绿）；
+  // 新版目录不存在时才退回旧落点。不在场就不凭空造目录。
+  { id: 'raccoon', name: '商汤小浣熊', dir: () => raccoonSkillsDir(), present: () => { try { return probeRaccoon().detected } catch { return false } } },
 ]
 
 function findTarget(id: string): InstallTargetDef | undefined {
@@ -662,7 +663,7 @@ function buildInstallPrompt(it: { id: string; target: string; absPath: string })
     `- 技能文件（绝对路径）：${it.absPath}`,
     `- 落点：你自己的技能目录下 ${it.id}/SKILL.md，例如：`,
     `    千问办公 ~/.qwenworkcn/skills/${it.id}/SKILL.md（也可在方寸“技能”页点“⚡ 装到 千问办公”直装）`,
-    `    商汤小浣熊 ~/.box-agent/skills/${it.id}/SKILL.md（也可在方寸“技能”页点“⚡ 装到 商汤小浣熊”直装）`,
+    `    商汤小浣熊 ~/.office-raccoon/agent/skills/${it.id}/SKILL.md（旧版 ~/.box-agent/skills；也可在方寸“技能”页点“⚡ 装到 商汤小浣熊”直装）`,
     `    DSH ~/.dsh/skills/${it.id}/SKILL.md`,
     `    Hermes %LOCALAPPDATA%/hermes/skills/${it.id}/SKILL.md`,
     '做法：先读技能文件 → 复制到落点 → 读回确认字节一致 → 告诉用户落在哪、要不要新开会话（千问办公的技能清单是会话启动时的快照，新会话才加载）。',
@@ -806,6 +807,7 @@ export function resolveRevealTarget(dirOrFile: string): {
     { root: path.resolve(primary.dir()), label: `${primary.name} 侧副本` },
     { root: path.resolve(getHermesSkillsDir()), label: 'Hermes 侧副本' },
     { root: path.resolve(getDshSkillsDir()), label: 'DSH 侧副本' },
+    { root: path.resolve(path.join(officeRaccoonHome(), 'agent', 'skills')), label: '商汤小浣熊侧副本（活）' },
     { root: path.resolve(path.join(boxAgentHome(), 'skills')), label: '商汤小浣熊侧副本' },
     { root: path.resolve(getResourcesSkillsDir()), label: '方寸真源' },
   ]

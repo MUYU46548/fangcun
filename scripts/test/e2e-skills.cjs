@@ -40,6 +40,7 @@ process.env.FC_QWENWORK_HOME = path.join(TEST_ROOT, 'qwenwork')
 // 2026-12-25：商汤小浣熊（box-agent）技能目标也关进沙盒（否则会读写用户真实 ~/.box-agent/skills）
 process.env.FC_BOXAGENT_HOME = path.join(TEST_ROOT, 'boxagent')
 fs.mkdirSync(process.env.FC_BOXAGENT_HOME, { recursive: true })
+process.env.FC_OFFICE_RACCOON_HOME = path.join(TEST_ROOT, 'officeraccoon')
 
 const DIST = path.resolve(__dirname, '../../desktop/dist/main')
 const REPO = path.resolve(__dirname, '../..')

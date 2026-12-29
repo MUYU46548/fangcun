@@ -27,7 +27,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { boxAgentHome, cliRuns, dshHome, probeClaudeCode, probeWorkBuddy, probeQwenWork, probeRaccoon, qwenworkHome } from './probe'
+import { cliRuns, dshHome, probeClaudeCode, probeWorkBuddy, probeQwenWork, probeRaccoon, qwenworkHome, raccoonSkillsDir } from './probe'
 import { detectMcpTargets } from './mcpConnect'
 import { checkSkillsStatus } from './skillInstaller'
 
@@ -147,8 +147,8 @@ export function detectAgentTargets(hermesSkillsDir: string): AgentTarget[] {
     })
   }
 
-  // ③c 商汤小浣熊（@raccoon/office-desktop）：技能目录来自 app.asar 源码
-  //     `<box-agent home>/skills/<名>/SKILL.md`（capabilityService.js:147），可直装。
+  // ③c 商汤小浣熊（@raccoon/office-desktop）：2026-12-29 实测活副本在
+  //     `~/.office-raccoon/agent/skills/<名>/SKILL.md`，旧版才是 `<box-agent home>/skills`，可直装。
   {
     const rc = probeRaccoon()
     out.push({
@@ -157,8 +157,8 @@ export function detectAgentTargets(hermesSkillsDir: string): AgentTarget[] {
       mode: 'installable',
       detected: rc.detected,
       evidence: rc.evidence,
-      skillsDir: path.join(boxAgentHome(), 'skills'),
-      howTo: '点“⚡ 装到 商汤小浣熊”写进 ~/.box-agent/skills/<名>/SKILL.md（新会话或重启后加载）。MCP 接入见“接入”页的商汤小浣熊行：配置并进 ~/.box-agent/config/mcp.json 的 mcpServers。',
+      skillsDir: raccoonSkillsDir(),
+      howTo: '点“⚡ 装到 商汤小浣熊”写进 ~/.office-raccoon/agent/skills/<名>/SKILL.md（旧版 ~/.box-agent/skills；新会话或重启后加载）。MCP 接入见“接入”页的商汤小浣熊行：配置并进 ~/.box-agent/config/mcp.json 的 mcpServers。',
     })
   }
 

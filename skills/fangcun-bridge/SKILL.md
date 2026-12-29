@@ -15,7 +15,7 @@ metadata:
 本卡 **agent 中立**：DSH / Claude Code / Cursor / OpenCode / Codex / Hermes / 千问办公 / 商汤小浣熊 通用。
 各家落点不同（技能目录与配置文件位置由各家自己的文档规定，方寸不猜、不代写）：
 方寸桌面版“插件”页的“接入其他 AI 工具”提供**按本机安装路径生成的配置段 + 一键复制 + 打开目标文件 + 让它自装**按钮；
-“技能”页的“装到本机 agent”可直接装进 DSH / Hermes / 千问办公 / 商汤小浣熊（小浣熊的技能落点是 `~/.box-agent/skills/<名>/SKILL.md`）。
+“技能”页的“装到本机 agent”可直接装进 DSH / Hermes / 千问办公 / 商汤小浣熊（小浣熊技能落点是 `~/.office-raccoon/agent/skills/<名>/SKILL.md`；旧版才是 `~/.box-agent/skills/<名>/SKILL.md`）。
 Hermes 侧的自动装卡与覆盖策略是特例（`skills/manifest.json` 登记 + hash 比对），见 `skill-management-policy`。
 
 ---

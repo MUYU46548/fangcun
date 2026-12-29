@@ -33,6 +33,7 @@ import {
   probeRaccoon,
   probeWorkBuddy,
   qwenworkHome,
+  raccoonSkillsDir,
 } from './probe'
 
 export type McpEntryId = 'A' | 'B' | 'C'
@@ -459,7 +460,7 @@ export function detectMcpTargets(): McpTarget[] {
       evidence: isFile(cfg) ? cfg : rc.evidence,
       configPath: isFile(cfg) ? cfg : undefined,
       configPathKnown: isDir(boxAgentHome()),
-      howTo: `把配置段并进 ${cfg} 的 mcpServers（文件没有就按配置段整份新建），保存后重启小浣熊或新开会话生效；技能卡复制到 ${path.join(boxAgentHome(), 'skills', 'fangcun-bridge', 'SKILL.md')}（也可点“🤖 让它自装”由它自己完成）。`,
+      howTo: `把配置段并进 ${cfg} 的 mcpServers（文件没有就按配置段整份新建），保存后重启小浣熊或新开会话生效；技能卡复制到 ${path.join(raccoonSkillsDir(), 'fangcun-bridge', 'SKILL.md')}（也可点“🤖 让它自装”由它自己完成）。`,
     })
   }
 
@@ -721,11 +722,12 @@ export function buildSelfInstallPrompt(targetId: string, entryId: McpEntryId):
 
   // ── 商汤小浣熊专用（2026-12-25）──────────────────────────────────────────
   // 落点已从 app.asar 源码核实：配置 = ~/.box-agent/config/mcp.json（mcpServers），
-  // 技能 = ~/.box-agent/skills/<名>/SKILL.md。直接把两个绝对落点写出来，省掉对方猜目录。
+  // 技能 = ~/.office-raccoon/agent/skills/<名>/SKILL.md（旧版才是 ~/.box-agent/skills），
+  // 2026-12-29 实测活副本在 office-raccoon；直接把两个绝对落点写出来，省掉对方猜目录。
   if (targetId === 'raccoon') {
     const homeDir = boxAgentHome()
     const cfg = path.join(homeDir, 'config', 'mcp.json')
-    const skillDest = path.join(homeDir, 'skills', 'fangcun-bridge', 'SKILL.md')
+    const skillDest = path.join(raccoonSkillsDir(), 'fangcun-bridge', 'SKILL.md')
     return {
       ok: true, message: '',
       prompt: [
@@ -769,7 +771,7 @@ export function buildSelfInstallPrompt(targetId: string, entryId: McpEntryId):
     skill
       ? `   源文件：${skill}`
       : '   源文件：本机未找到随包技能卡，请从方寸仓库 skills/fangcun-bridge/ 取 SKILL.md',
-    '   复制到你自己的技能目录；已知落点：DSH ~/.dsh/skills/<名>/SKILL.md、Hermes %LOCALAPPDATA%/hermes/skills/<名>/SKILL.md、商汤小浣熊 ~/.box-agent/skills/<名>/SKILL.md；',
+    '   复制到你自己的技能目录；已知落点：DSH ~/.dsh/skills/<名>/SKILL.md、Hermes %LOCALAPPDATA%/hermes/skills/<名>/SKILL.md、商汤小浣熊 ~/.office-raccoon/agent/skills/<名>/SKILL.md（旧版 ~/.box-agent/skills）；',
     '   其他客户端按你自己的规则放，装完确认重启后能加载。',
     '',
     '2）配置 MCP 服务（配置段已按你家格式生成，可直接使用）：',

@@ -5187,12 +5187,16 @@ async function dispatchPlanningChat(p: { id: string; name?: string; question?: s
  * 建一份答卷记录 → 走 dispatchToDsh（总闸 / 冷却 / 费用确认一条不落）→ 派单正文只带 marker，
  * 插件按记录 id 开“规划答卷 · 项目”会话；成功标已派单，失败把原因留给人看。
  */
-async function dispatchPlanAnswer(p: { id: string; name?: string; question?: string; recordId?: string; flagId?: string }): Promise<void> {
+async function dispatchPlanAnswer(p: { id: string; name?: string; question?: string; recordId?: string; flagId?: string; attachments?: PlanAttachmentRef[] }): Promise<void> {
   const pid = String(p?.id || '').trim()
   if (!pid) return
   const api: any = (window as any).tegula
   const projectName = String(p.name || pid)
   const question = String(p.question || '').replace(/\r\n?/g, '\n').trim()
+  const attachmentPaths = (Array.isArray(p.attachments) ? p.attachments : [])
+    .filter((x) => x && !x.missing)
+    .map((x) => String(x.abs || '').trim())
+    .filter(Boolean)
   let rid = String(p.recordId || '').trim()
   try {
     if (rid) {
@@ -5207,7 +5211,7 @@ async function dispatchPlanAnswer(p: { id: string; name?: string; question?: str
       }
     } else {
       if (!question) { showToast('先写一句想让这个项目回答的问题', 'info'); return }
-      const created: any = await api?.planAnswerCreate?.(pid, question, String(p.flagId || ''))
+      const created: any = await api?.planAnswerCreate?.(pid, question, String(p.flagId || ''), attachmentPaths)
       if (!created || created.ok === false || !created.record?.id) {
         showToast('规划答卷没建起来：' + (created?.error || '未知原因'), 'error')
         return

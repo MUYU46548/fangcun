@@ -149,6 +149,44 @@ function cliChecks() {
   }
 }
 
+// ── ①b 2026-12-29：550MB mcp-usage.jsonl 的读法（异步流 + 缓存，不把主进程卡 7 秒）──
+async function asyncChecks() {
+  console.log('\n── ①b 异步读 usage ──')
+  const base = mkTmp('fc-usage-async-')
+  const STUB = path.join(REPO, 'scripts/test/electron-stub.cjs')
+  const orig = Module._resolveFilename
+  process.env.FC_TEST_USERDATA = base
+  try {
+    fs.mkdirSync(path.join(base, 'task-data'), { recursive: true })
+    fs.writeFileSync(path.join(base, 'registry.yaml'), 'projects: []\n', 'utf-8')
+    Module._resolveFilename = function (r, ...a) { return r === 'electron' ? STUB : orig.call(this, r, ...a) }
+    // eslint-disable-next-line
+    const data = require(path.join(REPO, 'desktop/dist/main/data/index.js'))
+    data.setDataDir(base)
+    // eslint-disable-next-line
+    const U = require(path.join(REPO, 'desktop/dist/main/mcp/usage.js'))
+    const now = new Date().toISOString()
+    const lines = []
+    for (let i = 0; i < 2000; i += 1) {
+      lines.push(JSON.stringify({ ts: now, via: 'get_task', ids: ['task-' + (i % 40), 'task-' + ((i + 1) % 40)] }))
+    }
+    fs.writeFileSync(path.join(base, 'mcp-usage.jsonl'), lines.join('\n') + '\n', 'utf-8')
+    const a = await U.readSummaryAsync(30)
+    const s = U.readSummary(30)
+    check('★ 异步流读与同步读同口径（事件数 2000 / 40 个 id / task-0 读 100 次）',
+      a.events === 2000 && s.events === 2000
+        && Object.keys(a.stats).length === 40 && Object.keys(s.stats).length === 40
+        && a.stats['task-0'] && a.stats['task-0'].reads === 100
+        && s.stats['task-0'] && s.stats['task-0'].reads === 100,
+      JSON.stringify({ ae: a.events, se: s.events, ak: Object.keys(a.stats).length, sk: Object.keys(s.stats).length, ar: a.stats['task-0'] }))
+    const a2 = await U.readSummaryAsync(30)
+    check('★ 同文件再读命中缓存（同结果，不再重解析）',
+      a2.events === 2000 && a2.stats['task-0'].reads === 100)
+  } finally {
+    Module._resolveFilename = orig
+  }
+}
+
 // ── ③ 源码守卫 ─────────────────────────────────────────────────────────
 function guardChecks() {
   console.log('\n── ③ 源码守卫 ──')
@@ -156,6 +194,7 @@ function guardChecks() {
   const tools = read('desktop/src/main/mcp/tools.ts')
   const usage = read('desktop/src/main/mcp/usage.ts')
   const cli = read('tegula/cli.py')
+  const ipcSrc = read('desktop/src/main/ipc.ts')
 
   check('★ 三条读工具都记了（list_tasks / get_task / search_tasks）',
     /recordRead\('list_tasks'/.test(tools) && /recordRead\('get_task'/.test(tools) && /recordRead\('search_tasks'/.test(tools))
@@ -170,16 +209,22 @@ function guardChecks() {
   check('  计量写入失败静默（catch 里不做任何 UI/日志动作）', /catch \{ \/\* 铁律：静默 \*\/ \}/.test(usage))
   check('★ cli.py 用的是 core 的 DATA_DIR（同一数据根，不在别处另算）',
     /DATA_DIR/.test(cli) && /os\.path\.join\(DATA_DIR, "mcp-usage\.jsonl"\)/.test(cli))
+  check('★★ usage:neverRead 走异步流读（550MB 同步解析会把主进程卡 7 秒，2026-12-29 实测）',
+    /scanEventsAsync/.test(usage)
+      && /readSummaryAsync/.test(ipcSrc)
+      && /guardedHandle\('usage:neverRead',\s*async/.test(ipcSrc))
 }
 
-usageChecks()
-cliChecks()
-guardChecks()
-
-console.log('\n──────────────────────────────')
-if (fails.length) {
-  console.log(`通过 ${pass} / 失败 ${fails.length}`)
-  fails.forEach((f) => console.log('  · ' + f))
-  process.exit(1)
-}
-console.log(`RESULT ${pass} / 0  —— 卡 006 读卡计量全绿`)
+;(async () => {
+  usageChecks()
+  cliChecks()
+  guardChecks()
+  await asyncChecks()
+  console.log('\n──────────────────────────────')
+  if (fails.length) {
+    console.log(`通过 ${pass} / 失败 ${fails.length}`)
+    fails.forEach((f) => console.log('  · ' + f))
+    process.exit(1)
+  }
+  console.log(`RESULT ${pass} / 0  —— 卡 006 读卡计量全绿`)
+})()

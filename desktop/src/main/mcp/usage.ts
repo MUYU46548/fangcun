@@ -11,10 +11,16 @@
  *     所以计数落**独立追加日志** `mcp-usage.jsonl`，任务文件一个字节都不动。
  *  ② **写失败静默**。计量是锦上添花，绝不能因为磁盘满了就让 agent 读不到卡。
  *  ③ **只记 id + 时间 + 来源**，不记查询串原文（可能含项目名/人名等业务词）。
+ *
+ * 2026-12-29（性能）：真机 `mcp-usage.jsonl` 已涨到 549 MB（7.5 万行），而看板切回时
+ * `usage:neverRead` 同步 readFileSync + JSON.parse 整份 → 主进程卡 7 秒（点验收 / 切项目都像死）。
+ * 改成：① 按文件增量解析（记住已读 offset，只解析新追加的行；每 id 按天聚合，不存大数组）；
+ *       ② 给 IPC 用的异步逐行流（不占住主线程）；③ 同步读也走同一份增量缓存，不反复重扫。
  */
 
 import * as fs from 'fs'
 import * as path from 'path'
+import * as readline from 'readline'
 import { getDataDir } from '../data'
 import type { NeverReadInput } from '../../shared/neverRead'
 
@@ -28,6 +34,7 @@ export interface UsageEvent {
 }
 
 const MAX_IDS_PER_EVENT = 200
+const DAY_MS = 86_400_000
 
 export function usageFilePath(): string {
   return path.join(getDataDir(), 'mcp-usage.jsonl')
@@ -58,45 +65,174 @@ export interface ReadStat {
   lastVia: string
 }
 
-/**
- * 聚合最近 N 天的读取统计（按卡 id）。
- * `days <= 0` 表示不限时间。坏行跳过，不因为一行坏数据整份作废。
- */
-function scanEvents(days: number): { stats: Map<string, ReadStat>; events: number } {
-  const out = new Map<string, ReadStat>()
-  let events = 0
-  let raw = ''
-  try {
-    raw = fs.readFileSync(usageFilePath(), 'utf-8')
-  } catch {
-    return { stats: out, events }
+/** 每个 id 只存：最后时间 / 最后来源 / 按天计数（千万事件也不会把内存撑爆） */
+interface IdUsageState {
+  lastRead: string
+  lastVia: string
+  byDay: Map<number, number>
+}
+
+interface UsageFileState {
+  file: string
+  /** 已消费的字节偏移（最后一个换行之后） */
+  offset: number
+  mtimeMs: number
+  size: number
+  ids: Map<string, IdUsageState>
+  eventsByDay: Map<number, number>
+  asyncRunning: boolean
+}
+
+const _usageStates: UsageFileState[] = []
+const USAGE_STATE_MAX = 4
+const _usageAsyncLocks = new Map<string, Promise<unknown>>()
+
+function newState(file: string, size = 0, mtimeMs = 0): UsageFileState {
+  return { file, offset: 0, size, mtimeMs, ids: new Map(), eventsByDay: new Map(), asyncRunning: false }
+}
+
+function stateFor(file: string): UsageFileState | null {
+  const idx = _usageStates.findIndex((s) => s.file === file)
+  if (idx < 0) return null
+  const s = _usageStates[idx]
+  // 最近使用挪到尾部（LRU）
+  _usageStates.splice(idx, 1)
+  _usageStates.push(s)
+  return s
+}
+
+function resetState(file: string, size: number, mtimeMs: number): UsageFileState {
+  const idx = _usageStates.findIndex((s) => s.file === file)
+  if (idx >= 0) _usageStates.splice(idx, 1)
+  const s = newState(file, size, mtimeMs)
+  _usageStates.push(s)
+  while (_usageStates.length > USAGE_STATE_MAX) _usageStates.shift()
+  return s
+}
+
+function getStateForUpdate(file: string, size: number, mtimeMs: number): UsageFileState {
+  const cur = stateFor(file)
+  if (cur && cur.asyncRunning) return cur
+  // 文件变短或同尺寸但 mtime 变了（被重写）→ 缓存作废重来；正常情况只追加
+  if (!cur || size < cur.offset || (size === cur.size && mtimeMs !== cur.mtimeMs && size === cur.offset)) {
+    return resetState(file, 0, mtimeMs)
   }
-  const since = days > 0 ? Date.now() - days * 86400_000 : 0
-  for (const line of raw.split('\n')) {
-    const s = line.trim()
-    if (!s) continue
-    let ev: any
-    try { ev = JSON.parse(s) } catch { continue }
-    const ts = String(ev?.ts || '')
-    const t = Date.parse(ts)
-    if (!Number.isFinite(t)) continue
-    if (since && t < since) continue
-    events++
-    const via = String(ev?.via || '')
-    const list: string[] = Array.isArray(ev?.ids) ? ev.ids.map((x: unknown) => String(x)) : []
-    for (const id of list) {
-      if (!id) continue
-      const cur = out.get(id) || { id, reads: 0, lastRead: '', lastVia: '' }
-      cur.reads++
-      // `>=` 而不是 `>`：同一条毫秒内的两次读（agent 连续 get 两张卡很常见）用 `>` 时
-      // 第二次不会覆盖 → `lastVia` 永远记着**前一次**的工具名。
-      // 2026-10-27 实测：`e2e-mcp-usage` 的“记下最后来源”那条断言就是这个红
-      // （期望 list_tasks、实际 get_task），连续跑三次稳定复现。
-      if (!cur.lastRead || ts >= cur.lastRead) { cur.lastRead = ts; cur.lastVia = via }
-      out.set(id, cur)
+  cur.size = size
+  cur.mtimeMs = mtimeMs
+  return cur
+}
+
+function applyLine(state: UsageFileState, rawLine: string): void {
+  const s = rawLine.trim()
+  if (!s) return
+  let ev: any
+  try { ev = JSON.parse(s) } catch { return }
+  const ts = String(ev?.ts || '')
+  const t = Date.parse(ts)
+  if (!Number.isFinite(t)) return
+  const day = Math.floor(t / DAY_MS)
+  state.eventsByDay.set(day, (state.eventsByDay.get(day) || 0) + 1)
+  const via = String(ev?.via || '')
+  const list: string[] = Array.isArray(ev?.ids) ? ev.ids.map((x: unknown) => String(x)) : []
+  for (const id of list) {
+    if (!id) continue
+    const cur = state.ids.get(id) || { lastRead: '', lastVia: '', byDay: new Map<number, number>() }
+    cur.byDay.set(day, (cur.byDay.get(day) || 0) + 1)
+    // `>=` 而不是 `>`：同一条毫秒内的两次读（agent 连续 get 两张卡很常见）用 `>` 时
+    // 第二次不会覆盖 → `lastVia` 永远记着**前一次**的工具名。
+    if (!cur.lastRead || ts >= cur.lastRead) { cur.lastRead = ts; cur.lastVia = via }
+    state.ids.set(id, cur)
+  }
+}
+
+function syncState(file: string): UsageFileState | null {
+  let st: fs.Stats
+  try { st = fs.statSync(file) } catch { return null }
+  const state = getStateForUpdate(file, st.size, st.mtimeMs)
+  // 异步流正在读同一文件时，同步读先返回当前已聚合状态（不重读同一段，避免重复计数）
+  if (state.asyncRunning) return state
+  if (st.size <= state.offset) return state
+  let fd: number | null = null
+  try {
+    const len = st.size - state.offset
+    const buf = Buffer.alloc(len)
+    fd = fs.openSync(file, 'r')
+    fs.readSync(fd, buf, 0, len, state.offset)
+    // 只消费到最后一个换行；尾部的半行留给下一次（文件追加后补齐）
+    let pos = 0
+    for (let i = 0; i < buf.length; i += 1) {
+      if (buf[i] === 0x0a) {
+        applyLine(state, buf.subarray(pos, i).toString('utf-8'))
+        pos = i + 1
+      }
     }
+    state.offset += pos
+  } catch { /* 读不到就当这次没有新事件 */ } finally {
+    if (fd !== null) { try { fs.closeSync(fd) } catch { /* ignore */ } }
+  }
+  return state
+}
+
+/** 异步增量：只从上次 offset 开始流式读新追加的字节，逐行让出事件循环。 */
+async function syncStateAsync(file: string): Promise<UsageFileState | null> {
+  let st: fs.Stats
+  try { st = fs.statSync(file) } catch { return null }
+  const state = getStateForUpdate(file, st.size, st.mtimeMs)
+  if (st.size <= state.offset) return state
+  const start = state.offset
+  const end = st.size
+  state.asyncRunning = true
+  try {
+    const stream = fs.createReadStream(file, { start, end: end - 1, encoding: 'utf-8' })
+    const rl = readline.createInterface({ input: stream, crlfDelay: Infinity })
+    for await (const line of rl) applyLine(state, line)
+    state.offset = end
+    state.size = end
+    state.mtimeMs = st.mtimeMs
+  } catch { /* 读不到按没有新事件（offset 不前进，下次再试） */ } finally {
+    state.asyncRunning = false
+  }
+  return state
+}
+
+/** 同一文件的异步增量读串行化：避免两次 usage:neverRead 并发把同一段重复计数。 */
+function withUsageAsyncLock<T>(file: string, fn: () => Promise<T>): Promise<T> {
+  const prev = _usageAsyncLocks.get(file) || Promise.resolve()
+  const next = prev.catch(() => undefined).then(fn)
+  _usageAsyncLocks.set(file, next.catch(() => undefined))
+  return next
+}
+
+function resultFromState(state: UsageFileState | null, days: number): { stats: Map<string, ReadStat>; events: number } {
+  const out = new Map<string, ReadStat>()
+  if (!state) return { stats: out, events: 0 }
+  const cutoff = days > 0 ? Date.now() - days * DAY_MS : 0
+  const minDay = days > 0 ? Math.floor(cutoff / DAY_MS) : -Infinity
+  let events = 0
+  for (const [day, n] of state.eventsByDay) if (day >= minDay) events += n
+  for (const [id, entry] of state.ids) {
+    const lastMs = entry.lastRead ? Date.parse(entry.lastRead) : NaN
+    if (days > 0 && (!Number.isFinite(lastMs) || lastMs < cutoff)) continue
+    let reads = 0
+    for (const [day, n] of entry.byDay) if (day >= minDay) reads += n
+    if (reads > 0) out.set(id, { id, reads, lastRead: entry.lastRead, lastVia: entry.lastVia })
   }
   return { stats: out, events }
+}
+
+/**
+ * 聚合最近 N 天的读取统计（按卡 id）。`days <= 0` 表示不限时间。
+ * 同步路径也走增量缓存；文件没变时是 O(1) 命中。
+ */
+function scanEvents(days: number): { stats: Map<string, ReadStat>; events: number } {
+  return resultFromState(syncState(usageFilePath()), days)
+}
+
+/** 异步路径：给 IPC（usage:neverRead / cleanup:scan）用，避免 550MB 文件把主线程卡死。 */
+export async function scanEventsAsync(days: number): Promise<{ stats: Map<string, ReadStat>; events: number }> {
+  const file = usageFilePath()
+  const state = await withUsageAsyncLock(file, () => syncStateAsync(file))
+  return resultFromState(state, days)
 }
 
 export function readStats(days = 30): Map<string, ReadStat> {
@@ -113,6 +249,13 @@ export function readStats(days = 30): Map<string, ReadStat> {
  */
 export function readSummary(days = 30): { stats: Record<string, ReadStat>; events: number } {
   const { stats, events } = scanEvents(days)
+  const obj: Record<string, ReadStat> = {}
+  stats.forEach((v, k) => { obj[k] = v })
+  return { stats: obj, events }
+}
+
+export async function readSummaryAsync(days = 30): Promise<{ stats: Record<string, ReadStat>; events: number }> {
+  const { stats, events } = await scanEventsAsync(days)
   const obj: Record<string, ReadStat> = {}
   stats.forEach((v, k) => { obj[k] = v })
   return { stats: obj, events }

@@ -40,6 +40,7 @@ process.env.LOCALAPPDATA = LOCAL
 process.env.FC_QWENWORK_HOME = path.join(TEST_ROOT, 'qwenwork')
 // 2026-12-25：商汤小浣熊（box-agent）技能目标也关进沙盒（不碰用户真实 ~/.box-agent）
 process.env.FC_BOXAGENT_HOME = path.join(TEST_ROOT, 'boxagent')
+process.env.FC_OFFICE_RACCOON_HOME = path.join(TEST_ROOT, 'officeraccoon')
 
 const DIST = path.resolve(__dirname, '../../desktop/dist/main')
 const REPO = path.resolve(__dirname, '../..')
@@ -279,6 +280,32 @@ async function main() {
       if (oldHome === undefined) delete process.env.HOME; else process.env.HOME = oldHome
       if (oldNoCli === undefined) delete process.env.FC_NO_CLI_PROBE; else process.env.FC_NO_CLI_PROBE = oldNoCli
     }
+  }
+
+  // ── 2026-12-29：小浣熊活副本在 ~/.office-raccoon/agent/skills（旧的 .box-agent 会是假绿）──
+  {
+    const liveHome = process.env.FC_OFFICE_RACCOON_HOME
+    const liveSkills = path.join(liveHome, 'agent', 'skills')
+    fs.mkdirSync(path.join(liveSkills, 'fangcun-bridge'), { recursive: true })
+    fs.writeFileSync(path.join(liveSkills, 'fangcun-bridge', 'SKILL.md'),
+      '---\nname: fangcun-bridge\n---\n旧版自检：ls \\\\.\\\\pipe\\\\tegula-mcp\n', 'utf-8')
+    const rcLive = agents.detectAgentTargets(hermesSkillsDir).find(t => t.id === 'raccoon')
+    check('★★ 小浣熊活副本旧（~/.office-raccoon/agent/skills）→ skillsDir 指活副本、skillOutdated=true',
+      !!rcLive && path.resolve(rcLive.skillsDir) === path.resolve(liveSkills) && rcLive.skillOutdated === true,
+      JSON.stringify(rcLive && { dir: rcLive.skillsDir, outdated: rcLive.skillOutdated }))
+    const irl = skillsMod.installSkillsTo('raccoon')
+    check('★★ 装到小浣熊写的是活副本（不再只写旧的 .box-agent/skills）',
+      irl.errors.length === 0 && irl.installed.indexOf('fangcun-bridge') >= 0
+        && fs.readFileSync(path.join(liveSkills, 'fangcun-bridge', 'SKILL.md'), 'utf-8')
+          === fs.readFileSync(path.join(REPO, 'skills', 'fangcun-bridge', 'SKILL.md'), 'utf-8'),
+      JSON.stringify(irl))
+    const liveText = fs.readFileSync(path.join(liveSkills, 'fangcun-bridge', 'SKILL.md'), 'utf-8')
+    check('★★ 活副本更新后用 net.connect 自检，旧 ls \\\\.\\pipe 命令消失',
+      /net\.connect/.test(liveText) && !/ls \\\\+\.\\\\+pipe\\\\+tegula-mcp/.test(liveText))
+    const rcLive2 = agents.detectAgentTargets(hermesSkillsDir).find(t => t.id === 'raccoon')
+    check('★★ 活副本更新后 skillOutdated=false（活副本才算数）',
+      !!rcLive2 && rcLive2.skillLinked === true && rcLive2.skillOutdated === false,
+      JSON.stringify(rcLive2 && { linked: rcLive2.skillLinked, outdated: rcLive2.skillOutdated }))
   }
 
   console.log(`\n通过 ${pass} / 失败 ${fail}`)

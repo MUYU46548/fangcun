@@ -122,10 +122,11 @@ check('备忘行有采纳/过期/标回待读', /setMemoStatus\(m\.id, '已采�
 const OLD_PLAN_DIALOG = path.join(ROOT, 'desktop/src/renderer/components/PlanDispatchDialog.vue')
 check('★★ 旧 PlanDispatchDialog.vue 已物理删除（旧四模式弹窗退场，规划只剩对话入口）',
   !fs.existsSync(OLD_PLAN_DIALOG), OLD_PLAN_DIALOG)
-check('★★ 规划页旧“让 DSH 出题”入口已退场：不再走旧弹窗，规划页只留“让 DSH 做规划”一个入口',
+check('★★ 规划页旧“让 DSH 出题”入口已退场：不再走旧弹窗，项目规划入口是“开规划”答卷一条',
   !/async function dispatchNewPlanning\b/.test(read('desktop/src/renderer/App.vue'))
     && !/@dispatch-plan=/.test(read('desktop/src/renderer/App.vue'))
-    && /data-planning-chat-start/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
+    && /data-plan-ask/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
+    && !/data-planning-chat-start/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
     && !/<PlanningControlConsole\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue')))
 check('★★ 四个模式共用一条任务书构建（asks / targeted / full / artifact）',
   /export const PLAN_MODES = \['asks', 'targeted', 'full', 'artifact'\]/.test(read('desktop/src/shared/planDispatch.ts')))
@@ -172,10 +173,11 @@ check('★★ 旧 PlanningView.vue 已物理删除（旧出题 / 生成规划文
   !fs.existsSync(OLD_PLANNING_VIEW), OLD_PLANNING_VIEW)
 check('★★ 新规划页保留需求访谈组件（需求门槛在新线承接）',
   /<RequirementsInterview\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue')))
-check('★★ 项目页旧“让 DSH 做规划…”入口已物理移除（规划入口只剩顶部规划页唯一入口）',
+check('★★ 项目页旧“让 DSH 做规划…”入口已物理移除（项目规划入口只剩顶部规划页“开规划”）',
   !/ctl\.openPlanDialog\(ctl\.pvCurrent\)/.test(read('desktop/src/renderer/views/ProjectsView.vue'))
     && !/plp-legacy-plan-entry/.test(read('desktop/src/renderer/views/ProjectsView.vue'))
-    && /data-planning-chat-start/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
+    && /data-plan-ask/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
+    && !/data-planning-chat-start/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
     && !/<PlanningView\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue'))
     && !/<PlanningControlConsole\b/.test(read('desktop/src/renderer/views/PlanningHomeView.vue')))
 check('★★ 新规划页的对话入口只发 mode: chat（老出题/软问卷链随旧页退场）',

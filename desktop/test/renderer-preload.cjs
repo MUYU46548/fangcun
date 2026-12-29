@@ -4915,6 +4915,7 @@ contextBridge.exposeInMainWorld('tegula', {
   },
   shapeStart: (input) => {
     const idea = String((input && input.idea) || '').trim()
+    const project = String((input && input.project) || '').trim()
     rec('shapeStart', [input])
     if (!idea) return { ok: false, error: '先说一句你想做成什么样' }
     if (store.shapeFailNext) { store.shapeFailNext = false; return { ok: false, error: '夹具：筹划记录写不进去' } }
@@ -4923,7 +4924,7 @@ contextBridge.exposeInMainWorld('tegula', {
     const title = String((input && input.title) || idea).trim()
     const row = {
       version: 1, id, title, idea, status: 'draft', createdAt: at, updatedAt: at,
-      project: '', sessionId: '', rounds: [], rejected: [], open: [], doc: null, sheet: null, sources: [],
+      project, sessionId: '', rounds: [], rejected: [], open: [], doc: null, sheet: null, sources: [],
     }
     if (!Array.isArray(store.shapes)) store.shapes = []
     store.shapes.unshift(row)
@@ -4937,8 +4938,8 @@ contextBridge.exposeInMainWorld('tegula', {
     if (row.status === 'draft' || row.status === 'talking') return { ok: false, error: '这间筹划还没出稿 —— 先在 DSH 里把话问完说过“行了”，再来签收' }
     if (!row.doc || !row.sheet) return { ok: false, error: '还没有可签收的说明和一眼全的表' }
     if (row.status === 'rejected') return { ok: false, error: '这份筹划已判否关张，不能再签收' }
-    if (row.status === 'ready') row.status = 'signed'
-    if (row.status === 'signed' && !String(row.brief || '').trim() && row.doc) {
+    if (row.status === 'ready') row.status = String(row.project || '').trim() ? 'project' : 'signed'
+    if ((row.status === 'signed' || row.status === 'project') && !String(row.brief || '').trim() && row.doc) {
       row.brief = [
         `- 目标与交付物：${String(row.doc.what || '').slice(0, 200)}`,
         `- 硬边界：${String(row.doc.principles || '').slice(0, 160)}`,
@@ -5143,11 +5144,12 @@ contextBridge.exposeInMainWorld('tegula', {
     const row = (store.planAnswers || []).find((x) => x.id === rid)
     return row ? { ok: true, exists: true, record: JSON.parse(JSON.stringify(row)) } : { ok: true, exists: false }
   },
-  planAnswerCreate: (project, question, fromBlockerFlag) => {
+  planAnswerCreate: (project, question, fromBlockerFlag, attachments) => {
     const pid = String(project || '').trim()
     const q = String(question || '').trim()
     const fromFlag = String(fromBlockerFlag || '').trim()
-    rec('planAnswerCreate', [pid, q, fromFlag])
+    const atts = (Array.isArray(attachments) ? attachments : []).map((x) => String(x || '').trim()).filter(Boolean)
+    rec('planAnswerCreate', [pid, q, fromFlag, atts])
     if (!pid) return { ok: false, error: '缺项目 id' }
     if (!q) return { ok: false, error: '问题是空的 —— 写一句再开规划' }
     const now = new Date().toISOString()
@@ -5157,6 +5159,7 @@ contextBridge.exposeInMainWorld('tegula', {
       dispatchedAt: '', answeredAt: '', signedAt: '', rejectedAt: '', rejectReason: '',
       sessionId: '', error: '', diagnosis: [], options: [], chosenOption: '', standards: [], steps: [],
       notes: '', recipeProposal: null, recipeAdopted: false, convertedTaskIds: [], fromBlockerFlag: fromFlag,
+      attachments: atts,
     }
     store.planAnswers = Array.isArray(store.planAnswers) ? store.planAnswers : []
     store.planAnswers.unshift(row)

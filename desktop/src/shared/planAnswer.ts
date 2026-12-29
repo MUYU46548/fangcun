@@ -145,6 +145,8 @@ export interface PlanAnswerRecord {
   fromBlockerFlag: string
   /** 2026-12-29：对项目硬规范 / 立项契约 / 项目方针的更新建议（点采纳才落方寸约法台账） */
   lawSuggestions: PlanAnswerLawSuggestion[]
+  /** 2026-12-29：从规划页附上的文件 / 截图绝对路径（规划答卷会话读它们取证） */
+  attachments: string[]
 }
 
 export const PLAN_RECIPE_BLANK: PlanRecipe = {
@@ -375,5 +377,7 @@ export function normalizePlanAnswerRecord(raw: any, fallbackId = ''): PlanAnswer
     lawSuggestions: (Array.isArray(r.lawSuggestions) ? r.lawSuggestions : [])
       .map((x: any, i: number) => normalizePlanLawSuggestion(x, i))
       .filter((x: PlanAnswerLawSuggestion | null): x is PlanAnswerLawSuggestion => !!x),
+    attachments: (Array.isArray(r.attachments) ? r.attachments : [])
+      .map((x: any) => asStr(x).trim()).filter(Boolean),
   }
 }

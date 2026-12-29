@@ -29,6 +29,7 @@ process.env.LOCALAPPDATA = path.join(TEST_ROOT, 'localappdata')
 // 2026-12-25：商汤小浣熊（box-agent）的 MCP / 技能落点也关进沙盒，不读用户真实 ~/.box-agent
 const BOX_AGENT_HOME = path.join(TEST_ROOT, 'boxagent')
 process.env.FC_BOXAGENT_HOME = BOX_AGENT_HOME
+process.env.FC_OFFICE_RACCOON_HOME = path.join(TEST_ROOT, 'officeraccoon')
 // 2026-12-26：DSH 插件 / 千问办公连接器配置检测也关进沙盒（不读用户真实 ~/.dsh / ~/.qwenworkcn）
 const DSH_HOME = path.join(TEST_ROOT, 'dsh')
 process.env.FC_DSH_HOME = DSH_HOME

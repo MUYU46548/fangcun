@@ -104,8 +104,9 @@
                 variant="ghost"
                 class="ppa-ev-path"
                 data-plan-option-image
+                :title="o.image"
                 @click="emit('open-file', o.image)"
-              >打开参考图：{{ o.image }}</Button>
+              >打开参考图</Button>
               <img v-if="o.image && images[o.image]" class="ppa-ev-img" :src="images[o.image]" :alt="o.title" />
             </li>
           </ul>

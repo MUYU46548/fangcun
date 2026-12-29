@@ -516,7 +516,7 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   /** 筹划记录（2026-12-22）：独立于任务卡 / 问卷 / 决定；新项目从零也能有一条 */
   shapeList: () => ipcRenderer.invoke('shape:list'),
   shapeRead: (id: string) => ipcRenderer.invoke('shape:read', id),
-  shapeStart: (input: { idea: string; title?: string }) => ipcRenderer.invoke('shape:start', input),
+  shapeStart: (input: { idea: string; title?: string; project?: string }) => ipcRenderer.invoke('shape:start', input),
   shapeSign: (id: string) => ipcRenderer.invoke('shape:sign', id),
   shapeRejectSign: (id: string) => ipcRenderer.invoke('shape:rejectSign', id),
   shapeCancel: (id: string) => ipcRenderer.invoke('shape:cancel', id),
@@ -543,8 +543,8 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   // 规划答卷（2026-12-28）：选项目 → 写一句问题 → DSH 带证据写回；签收/打回/转卡 + 配方 + 标准
   planAnswerList: (project?: string) => ipcRenderer.invoke('planAnswer:list', project),
   planAnswerRead: (id: string) => ipcRenderer.invoke('planAnswer:read', id),
-  planAnswerCreate: (project: string, question: string, fromBlockerFlag?: string) =>
-    ipcRenderer.invoke('planAnswer:create', project, question, fromBlockerFlag || ''),
+  planAnswerCreate: (project: string, question: string, fromBlockerFlag?: string, attachments?: string[]) =>
+    ipcRenderer.invoke('planAnswer:create', project, question, fromBlockerFlag || '', Array.isArray(attachments) ? attachments : []),
   planAnswerMarkDispatched: (id: string) => ipcRenderer.invoke('planAnswer:markDispatched', id),
   planAnswerFail: (id: string, error: string) => ipcRenderer.invoke('planAnswer:fail', id, error),
   planAnswerSign: (id: string) => ipcRenderer.invoke('planAnswer:sign', id),

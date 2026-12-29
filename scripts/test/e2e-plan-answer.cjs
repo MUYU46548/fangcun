@@ -205,6 +205,12 @@ try {
   check('反例：未登记项目不能存配方', badRecipe.ok === false)
 
   // ── 证据图读取（只准项目仓库 / 规划答卷素材目录里的图片） ──
+  fs.mkdirSync(path.join(ANSWER_DIR, '_assets'), { recursive: true })
+  fs.writeFileSync(path.join(ANSWER_DIR, '_assets', 'abs-shot.png'), Buffer.from('fakepng'))
+  const absRelImg = pa.readPlanAnswerImageDataUrl('demo', 'task-data/规划答卷/_assets/abs-shot.png')
+  check('证据图支持数据根相对路径（task-data/规划答卷/_assets/…，2026-12-29 真机报找不到）',
+    absRelImg.ok === true && /^data:image\/png;base64,/.test(String(absRelImg.dataUrl || '')),
+    JSON.stringify(absRelImg).slice(0, 140))
   const img = pa.readPlanAnswerImageDataUrl('demo', 'shots/city.png')
   check('证据图读得到：返回 image/png 的 data URL',
     img.ok === true && img.mime === 'image/png' && /^data:image\/png;base64,/.test(String(img.dataUrl || '')),
