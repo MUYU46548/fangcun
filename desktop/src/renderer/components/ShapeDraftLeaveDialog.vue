@@ -57,7 +57,7 @@ function choose(choice: 'keep' | 'send' | 'discard' | 'cancel'): void {
 .sdl-copy {
   margin: 0 0 10px;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
@@ -67,7 +67,7 @@ function choose(choice: 'keep' | 'send' | 'discard' | 'cancel'): void {
   border-left: 3px solid var(--accent-soft, var(--ui-border));
   background: var(--tint-3);
   color: var(--ui-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   word-break: break-word;
 }

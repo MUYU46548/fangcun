@@ -474,7 +474,7 @@
                 style="margin-top: 4px"
               />
               <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
-                <span style="color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.5">{{ l.title || '(无标题)' }}</span>
+                <span style="color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.5">{{ l.title || '(无标题)' }}</span>
                 <span style="color: var(--muted); font-size: 12px; line-height: 1.5">{{ l.id }} · {{ linkedLogStatusText(l) }}</span>
               </span>
             </label>
@@ -1705,7 +1705,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -1741,7 +1741,7 @@ onUnmounted(() => {
 }
 
 .sh-proj-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--ui-muted-foreground);
 }
@@ -1754,7 +1754,7 @@ onUnmounted(() => {
   border-radius: 8px;
   background: var(--ui-card);
   color: var(--ui-foreground);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .sh-label {
@@ -1813,7 +1813,7 @@ onUnmounted(() => {
 .sh-error {
   margin: 0;
   color: var(--danger-text);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
 }
@@ -1821,7 +1821,7 @@ onUnmounted(() => {
 .sh-notice {
   margin: 0;
   color: var(--accent);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
 }
@@ -1829,7 +1829,7 @@ onUnmounted(() => {
 .sh-muted {
   margin: 0;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -1889,7 +1889,7 @@ onUnmounted(() => {
   background: var(--ui-card);
   color: var(--ui-foreground);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .sh-filter-search {
@@ -1991,7 +1991,7 @@ onUnmounted(() => {
 .sh-item-id {
   color: var(--ui-muted-foreground);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2015,7 +2015,7 @@ onUnmounted(() => {
 
 .sh-item-idea {
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2026,7 +2026,7 @@ onUnmounted(() => {
   margin: 0;
   padding: 12px 8px 16px;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
@@ -2130,13 +2130,13 @@ onUnmounted(() => {
 
 .sh-action-hint {
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
 .sh-done-line {
   color: var(--accent);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -2146,7 +2146,7 @@ onUnmounted(() => {
   gap: 6px;
   min-height: 28px;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   cursor: pointer;
 }
@@ -2159,7 +2159,7 @@ onUnmounted(() => {
 .sh-progress {
   margin: 8px 0 0;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -2272,7 +2272,7 @@ onUnmounted(() => {
 .sh-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -2372,7 +2372,7 @@ onUnmounted(() => {
   border-radius: 8px;
   background: var(--tint-3);
   color: var(--ui-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -2408,7 +2408,7 @@ onUnmounted(() => {
 .sh-link-lead {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.65;
 }
 
@@ -2509,7 +2509,7 @@ onUnmounted(() => {
 .sh-link-empty {
   margin: 12px 0 0;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -2553,12 +2553,12 @@ onUnmounted(() => {
 
 .sh-project-k {
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .sh-project-v {
   color: var(--ui-foreground);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.6;
 }
@@ -2613,7 +2613,7 @@ onUnmounted(() => {
 }
 .sh-log-status.is-completed { color: var(--ok-text); background: var(--tint-3); border-color: var(--success); }
 .sh-log-status.is-archived { color: var(--ui-muted-foreground); }
-.sh-log-title { font-size: 13px; font-weight: 600; color: var(--ui-foreground); }
+.sh-log-title { font-size: 14px; font-weight: 600; color: var(--ui-foreground); }
 .sh-log-id { font-size: 12px; color: var(--ui-muted-foreground); font-family: ui-monospace, Consolas, monospace; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-log-date { font-size: 12px; color: var(--ui-muted-foreground); margin-left: auto; }
 

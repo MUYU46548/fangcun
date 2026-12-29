@@ -166,7 +166,7 @@ const projectsCtl = ctl
   border-radius: 999px;
   background: transparent;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -222,13 +222,13 @@ const projectsCtl = ctl
 
 .qa-hint {
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .qa-err {
   margin-top: 8px;
   color: var(--ui-destructive);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -301,7 +301,7 @@ const projectsCtl = ctl
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--accent);
-  color: var(--ui-accent-foreground, #fff);
+  color: var(--ui-accent-foreground);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
@@ -321,7 +321,7 @@ const projectsCtl = ctl
 .qa-wait {
   margin-top: 12px;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
@@ -340,7 +340,7 @@ const projectsCtl = ctl
 .qa-ev-h {
   margin-bottom: 8px;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .qa-ev-item {
@@ -371,7 +371,7 @@ const projectsCtl = ctl
 }
 
 .qa-ev-t {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -383,7 +383,7 @@ const projectsCtl = ctl
 .qa-ev-q {
   flex-basis: 100%;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 

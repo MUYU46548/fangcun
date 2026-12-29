@@ -191,7 +191,7 @@ onBeforeUnmount(unbind)
 .blk-pop-head {
   margin-bottom: 8px;
   color: var(--ui-foreground);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -224,7 +224,7 @@ onBeforeUnmount(unbind)
   background: transparent;
   color: var(--ui-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
   text-align: left;

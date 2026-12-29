@@ -241,13 +241,13 @@ watch(() => props.project, () => { void load() }, { immediate: true })
 .law-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 16px; }
 .law-h { font-size: 14px; font-weight: 600; color: var(--ui-foreground); }
 .law-note { margin: 4px 0 0; font-size: 14px; line-height: 1.6; color: var(--ui-muted-foreground); }
-.law-err { margin: 0; font-size: 13px; color: var(--ui-destructive); }
+.law-err { margin: 0; font-size: 14px; color: var(--ui-destructive); }
 .law-docs { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
 .law-doc { padding: 12px 14px; border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-card, var(--ui-background)); min-width: 0; }
 .law-doc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .law-doc-h { margin: 0; font-size: 14px; font-weight: 600; color: var(--ui-foreground); }
 .law-src { font-size: 12px; color: var(--ui-muted-foreground); overflow-wrap: anywhere; }
-.law-empty { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ui-muted-foreground); }
+.law-empty { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ui-muted-foreground); }
 .law-pre { margin: 0; max-height: 360px; overflow: auto; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ui-foreground); font-family: inherit; }
 .law-sug { padding: 12px 16px; }
 .law-sug-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
@@ -256,7 +256,7 @@ watch(() => props.project, () => { void load() }, { immediate: true })
 .law-sug-row, .law-adopted-row { padding: 8px 10px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-muted); min-width: 0; }
 .law-sug-meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .law-tag { flex: none; padding: 1px 6px; border-radius: 6px; background: var(--ui-accent); color: var(--ui-foreground); font-size: 12px; }
-.law-sug-quote { margin: 2px 0; font-size: 13px; line-height: 1.6; color: var(--ui-muted-foreground); overflow-wrap: anywhere; }
+.law-sug-quote { margin: 2px 0; font-size: 14px; line-height: 1.6; color: var(--ui-muted-foreground); overflow-wrap: anywhere; }
 .law-sug-text { margin: 2px 0; font-size: 14px; line-height: 1.6; color: var(--ui-foreground); overflow-wrap: anywhere; }
 .law-sug-source { margin: 2px 0; font-size: 12px; line-height: 1.6; color: var(--ui-muted-foreground); overflow-wrap: anywhere; }
 .law-sug-acts { display: flex; gap: 8px; margin-top: 6px; }

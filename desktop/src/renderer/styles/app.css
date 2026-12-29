@@ -1120,7 +1120,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .preview-decide {
   margin: 0 0 10px; padding: 7px 10px; border-radius: 8px;
   background: var(--warning-soft); border: 1px solid var(--warning-line);
-  font-size: 13px; line-height: 1.6; color: var(--ink);
+  font-size: 14px; line-height: 1.6; color: var(--ink);
 }
 .preview-decide b { color: var(--warning-text); }
 #modal h3, #rmodal h3, #smodal h3 { margin: 0 0 12px; font-size: 16px; color: var(--ink); }
@@ -1916,7 +1916,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .ub-ring[data-budget-state="over"] .ub-ring-fg { stroke: var(--danger); }
 .ub-ring-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 2px; padding: 0 10px; box-sizing: border-box; text-align: center; }
-.ub-ring-text b { font-size: 18px; line-height: 1.15; max-width: 100%; white-space: nowrap;
+.ub-ring-text b { font-size: 16px; line-height: 1.15; max-width: 100%; white-space: nowrap;
   color: var(--ink); font-variant-numeric: tabular-nums; }
 .ub-ring-text span { font-size: 12px; line-height: 1.2; max-width: 100%; white-space: nowrap;
   color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -3055,7 +3055,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .plan-decide-hint {
   margin: 8px 0 0; padding: 6px 9px; border-radius: 8px;
   background: var(--warning-soft); border: 1px solid var(--warning-line);
-  font-size: 13px; line-height: 1.6; color: var(--ink);
+  font-size: 14px; line-height: 1.6; color: var(--ink);
 }
 .plan-decide-hint b { color: var(--warning-text); }
 .plan-pending-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -5225,7 +5225,7 @@ button[data-cost]::after {
 .plg-empty { font-size: 14px; color: var(--muted); line-height: 1.6; padding: 4px 0; }
 /* 2026-12-25：DSH 未安装时的可选说明 —— 不用把推荐客户端当成“故障” */
 .plg-optional { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
-  background: var(--tint-3); font-size: 13px; line-height: 1.65; color: var(--ink); }
+  background: var(--tint-3); font-size: 14px; line-height: 1.65; color: var(--ink); }
 .plg-optional b { display: block; margin-bottom: 4px; font-size: 14px; }
 .plg-optional .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
 
@@ -6180,11 +6180,11 @@ button[data-cost]::after {
 .ubk-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .ubk-head b { font-size: 14px; color: var(--ink); }
 .ubk-head em { font-style: normal; font-size: 12px; color: var(--muted); }
-.ubk-note { font-size: 13px; color: var(--muted); line-height: 1.6; }
-.ubk-error { font-size: 13px; color: var(--danger-text, var(--danger)); line-height: 1.6; }
+.ubk-note { font-size: 14px; color: var(--muted); line-height: 1.6; }
+.ubk-error { font-size: 14px; color: var(--danger-text, var(--danger)); line-height: 1.6; }
 .ubk-grid { display: flex; flex-direction: column; gap: 2px; }
 .ubk-row { display: grid; grid-template-columns: minmax(120px, 1.4fr) repeat(4, minmax(64px, 1fr));
-  gap: 8px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--border); font-size: 13px; }
+  gap: 8px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--border); font-size: 14px; }
 .ubk-row:first-child { border-top: 0; }
 .ubk-row-head { color: var(--muted); font-size: 12px; }
 .ubk-name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

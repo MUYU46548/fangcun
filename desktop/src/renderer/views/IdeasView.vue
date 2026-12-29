@@ -265,7 +265,7 @@ function projectName(id: string): string {
 .idea-more {
   margin-top: 4px;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .idea-more summary {
@@ -295,7 +295,7 @@ function projectName(id: string): string {
   border-radius: 8px;
   background: var(--ui-card);
   color: var(--ui-foreground);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .idea-more-hint {
@@ -314,7 +314,7 @@ function projectName(id: string): string {
 
 .ideas-hint {
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .idea-filters {
@@ -334,7 +334,7 @@ function projectName(id: string): string {
   border-radius: 999px;
   background: transparent;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -486,19 +486,19 @@ function projectName(id: string): string {
 
 .idea-detail-empty {
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
 .idea-plan-line {
   color: var(--ui-destructive);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
 .idea-plan-meta {
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -514,7 +514,7 @@ function projectName(id: string): string {
 
 .idea-flow {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
   white-space: pre-wrap;
 }
@@ -527,7 +527,7 @@ function projectName(id: string): string {
 .idea-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -550,13 +550,13 @@ function projectName(id: string): string {
 
 .idea-sec h5 {
   margin: 0 0 4px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .idea-sec p {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -569,7 +569,7 @@ function projectName(id: string): string {
 .idea-open-list {
   margin: 0;
   padding-left: 20px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 
@@ -583,14 +583,14 @@ function projectName(id: string): string {
 
 .idea-sign-hint {
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 
 .idea-signed-line {
   margin-top: 12px;
   color: var(--ui-muted-foreground);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
 }
 </style>
