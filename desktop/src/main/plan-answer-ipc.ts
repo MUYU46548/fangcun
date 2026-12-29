@@ -26,6 +26,11 @@ import {
 } from './data/planAnswer'
 import { convertPlanAnswerToTasks } from './services/planAnswer'
 import { closeFlag } from './services/blockFlags'
+import {
+  adoptPlanAnswerLawSuggestion,
+  dismissPlanAnswerLawSuggestion,
+  readLawLedger,
+} from './data/projectLaw'
 
 export function registerPlanAnswerIpcHandlers(): void {
   guardedHandle('planAnswer:list', (_event: any, project?: string) => listPlanAnswerRecords(String(project || '')))
@@ -73,4 +78,10 @@ export function registerPlanAnswerIpcHandlers(): void {
     setPlanStandardActive(String(project || ''), String(sid || ''), active === true))
   guardedHandle('planAnswer:imageDataUrl', (_event: any, project: string, path: string) =>
     readPlanAnswerImageDataUrl(String(project || ''), String(path || '')))
+  // 2026-12-29：项目约法更新建议 —— 点“采纳”才落方寸约法台账（不自动改三份用户文档）。
+  guardedHandle('planAnswer:lawAdopt', (_event: any, id: string, suggestionId: string) =>
+    adoptPlanAnswerLawSuggestion(String(id || ''), String(suggestionId || '')))
+  guardedHandle('planAnswer:lawDismiss', (_event: any, id: string, suggestionId: string) =>
+    dismissPlanAnswerLawSuggestion(String(id || ''), String(suggestionId || '')))
+  guardedHandle('planAnswer:lawRead', (_event: any, project: string) => readLawLedger(String(project || '')))
 }

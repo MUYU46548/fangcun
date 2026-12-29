@@ -498,6 +498,8 @@ function main() {
       ['规划', '项目规划', 'planning-question', 'planq'],
       // 2026-12-28：规划答卷 —— 开规划入口 + 答卷列表 / 答卷页（诊断/证据/选项/标准/步骤）+ 配方 / 标准
       ['规划', '项目规划', 'planning-plan-answers', 'plananswers'],
+      // 2026-12-29：项目约法页签（三份文件合并 + 更新建议点采纳才落台账）
+      ['规划', '项目约法', 'project-law', 'projectlaw'],
       // 2026-12-20（卡 212dd88b）：活器官接回新规划页 —— 目检图要看到判定器 / 验收 / 资源日历 / 模板 / IBIS / 决定。
       ['规划', '项目规划', 'planning-organs', 'planorgans'],
       ['规划', '项目规划', 'planning-bottom', 'planbottom'],
@@ -2281,6 +2283,27 @@ const SHOT_PRIOR = {
     if (el) el.scrollIntoView({ block: 'start' })
   }
   await sleep(900)` : ''}
+  ${extra === 'projectlaw' ? `
+  // 2026-12-29：项目约法页 —— 三份文件夹具 + 待采纳的更新建议（来自规划答卷 pa-demo-1）
+  {
+    if (window.__fcTest && window.__fcTest.setLawFixtures) {
+      window.__fcTest.setLawFixtures({
+        spec: { exists: true, ok: true, relPath: '立项契约.md · 技术规范（Spec）', path: 'E:/CODE/CangKu/fangcun/立项契约.md', source: 'contract', version: 1, updated: '2026-12-23', entries: [], outOfScope: [], proposals: [] },
+        specText: '## 技术规范（Spec）\\n### 硬规范\\n- S-01: 运行环境定死 Windows 11 桌面（x64）\\n- S-02: 主产品形态是 Electron 桌面端',
+        contract: { exists: true, text: '## 终态形态\\n本地优先的项目全周期管理台。\\n\\n## 验收线\\n验收按 Spec 编号核对。', path: 'E:/CODE/CangKu/fangcun/立项契约.md', repo: 'E:/CODE/CangKu/fangcun' },
+        policy: {
+          demo: '## 方针边界\\n1. 不乱改乱删用户的数据。\\n2. 未经用户允许不提供风险项服务。',
+          'fangcun-base': '## 方针边界\\n1. 不乱改乱删用户的数据。\\n2. 未经用户允许不提供风险项服务。',
+        },
+      })
+    }
+    // 夹具先设、再切项目触发重读（默认选中的就是 demo，直接点它不会重读）
+    const demo2Chip = document.querySelector('[data-planning-project="demo2"]')
+    if (demo2Chip) { demo2Chip.click(); await sleep(500) }
+    const demoChip = document.querySelector('[data-planning-project="demo"]')
+    if (demoChip) { demoChip.click(); await sleep(900) }
+    await sleep(900)
+  }` : ''}
 })()`
     let n = 0
     const next = () => {

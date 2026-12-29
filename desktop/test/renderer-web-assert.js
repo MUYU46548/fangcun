@@ -8531,12 +8531,15 @@
       const homeTabs = $$('.pagehead button.vsb')
         .map((b) => ({ t: (b.textContent || '').trim(), on: b.classList.contains('on') }))
       check('★★ 规划页首个子页签是“筹划”（默认落点；筹划本来就是规划功能的一部分）',
-        homeTabs.length === 2 && homeTabs[0].t.indexOf('筹划') >= 0 && homeTabs[0].on
+        homeTabs.length === 3 && homeTabs[0].t.indexOf('筹划') >= 0 && homeTabs[0].on
           && await waitFor(() => !!$('[data-shape-view]'), 4000, '规划页默认筹划视图')
           && !$('[data-planning-project]') && !$('[data-planning-chat]'),
         JSON.stringify(homeTabs))
       const planProjectTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('项目规划') >= 0)
       check('★ 规划页第二个子页签是“项目规划”（选项目做规划的原内容还在）', !!planProjectTab,
+        $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim()).join(' | '))
+      const planLawTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('项目约法') >= 0)
+      check('★ 规划页第三个子页签是“项目约法”（硬规范+立项契约+方针合并）', !!planLawTab,
         $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim()).join(' | '))
       if (planProjectTab) { planProjectTab.click(); await sleep(900) }
     }
@@ -14639,6 +14642,78 @@
         'home=' + !!$('[data-planning-home]') + ' on=' + !!$('[data-planning-project="demo"].on')
           + ' q=' + String((($('[data-planning-question]') || {}).value) || '').slice(0, 40)
           + ' create=' + window.__fcTest.callCount('planAnswerCreate'))
+      // ③ 2026-12-29：阻塞页主清单顶部“记一条在等谁”（项目/卡 + 等人/等外部/等项目/等规划）
+      const mb3 = document.querySelector('#views .more-btn')
+      if (mb3) { mb3.click(); await sleep(350) }
+      const blkOpt3 = $$('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('阻塞') >= 0)
+      if (blkOpt3) { blkOpt3.click(); await sleep(800) }
+      const addForm = await waitFor(() => !!$('main.blockers-view [data-bl-add]'), 5000, 'blockers add form')
+      check('★★ 阻塞页顶部有“记一条在等谁”表单（选对象 + 类型 + 名字 + 说明）',
+        addForm && !!$('[data-bl-add-subject]') && !!$('[data-bl-add-kind]') && !!$('[data-bl-add-note]')
+          && !!$('[data-bl-add-save]'),
+        addForm ? String(($('main.blockers-view [data-bl-add]') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 120) : '(没有 [data-bl-add])')
+      {
+        const subSel = $('[data-bl-add-subject]')
+        if (subSel) { subSel.value = '项目:demo'; subSel.dispatchEvent(new Event('change', { bubbles: true })) }
+        const kindSel = $('[data-bl-add-kind]')
+        if (kindSel) { kindSel.value = 'person'; kindSel.dispatchEvent(new Event('change', { bubbles: true })) }
+        await sleep(120)
+        const nameInp = $('[data-bl-add-name]')
+        if (nameInp) { nameInp.value = '暮雨'; nameInp.dispatchEvent(new Event('input', { bubbles: true })) }
+        const noteInp = $('[data-bl-add-note]')
+        if (noteInp) { noteInp.value = '等人回话才能继续'; noteInp.dispatchEvent(new Event('input', { bubbles: true })) }
+        await sleep(160)
+        window.__fcTest.reset()
+        const saveBtn = $('[data-bl-add-save]')
+        if (saveBtn && !saveBtn.disabled) saveBtn.click()
+        check('★★ 阻塞页填“等人:暮雨”→ 真调 flagAdd(subject=demo, target=人:暮雨, kind=waiting)',
+          await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'flagAdd'
+            && c.args && c.args[0] && c.args[0].subject === 'demo'
+            && c.args[0].target === '人:暮雨' && c.args[0].kind === 'waiting'
+            && /等人回话/.test(String(c.args[0].note || ''))), 4000, 'blockers add flagAdd'),
+          JSON.stringify(window.__fcTest.calls().filter((c) => c.name === 'flagAdd').map((c) => c.args)))
+      }
+      // ④ 2026-12-29：项目约法页签（三份文件合并 + 更新建议点采纳才记进约法台账）
+      window.__fcTest.setLawFixtures({
+        spec: { exists: true, ok: true, relPath: '立项契约.md · 技术规范（Spec）', path: 'E:/mock/demo/立项契约.md', source: 'contract', version: 1, updated: '2026-12-23', entries: [{ id: 'S-02' }], outOfScope: [], proposals: [] },
+        specText: '## 技术规范（Spec）\n- S-02: 主产品形态是 Electron 桌面端',
+        contract: { exists: true, text: '## ① 终态形态\n本地优先的项目管理台。', path: 'E:/mock/demo/立项契约.md', repo: 'E:/mock/demo' },
+        policy: { demo: '## 方针边界\n不乱改用户数据。' },
+      })
+      clickText('规划'); await sleep(900)
+      const lawTab = $$('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('项目约法') >= 0)
+      check('★ 规划页有“项目约法”子页签可点', !!lawTab,
+        $$('.pagehead button.vsb').map((b) => (b.textContent || '').trim()).join(' | '))
+      if (lawTab) { lawTab.click(); await sleep(900) }
+      const lawShown = await waitFor(() => !!$('[data-law-view]'), 5000, 'law view')
+      check('★★ 项目约法页并排渲染三份文件（硬规范 / 立项契约 / 项目方针）',
+        lawShown && !!$('[data-law-doc="spec"]') && !!$('[data-law-doc="contract"]') && !!$('[data-law-doc="policy"]')
+          && /S-02/.test(String(($('[data-law-spec-text]') || {}).textContent || ''))
+          && /本地优先/.test(String(($('[data-law-contract-text]') || {}).textContent || ''))
+          && /不乱改用户数据/.test(String(($('[data-law-policy-text]') || {}).textContent || '')),
+        lawShown ? String(($('[data-law-view]') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 200) : '(没有 [data-law-view])')
+      check('★★ 规划更新建议列出来了（2 条待采纳；带原句、建议、出处、采纳按钮）',
+        $$('[data-law-suggestion]').length === 2
+          && !!$('[data-law-sug-adopt="pa-demo-1:ls-1"]')
+          && /2 条待采纳/.test(String(($('[data-law-sug-count]') || {}).textContent || ''))
+          && /原句/.test(String(($('[data-law-suggestion="pa-demo-1:ls-1"]') || {}).textContent || '')),
+        String(($('[data-law-suggestions]') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 180))
+      const adoptBtn = $('[data-law-sug-adopt="pa-demo-1:ls-1"]')
+      if (adoptBtn) adoptBtn.click()
+      check('★★ 点“采纳”→ 真调 planAnswerLawAdopt(pa-demo-1, ls-1)，记进约法台账并出现已采纳行',
+        await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'planAnswerLawAdopt'
+          && c.args && c.args[0] === 'pa-demo-1' && c.args[1] === 'ls-1'), 4000, 'law adopt call')
+          && await waitFor(() => !!$('[data-law-adopted-row="pa-demo-1:ls-1"]'), 5000, 'law adopted row'),
+        String(($('[data-law-adopted]') || {}).textContent || '').replace(/\s+/g, ' ').slice(0, 160))
+      // ⑤ 项目页“项目约法 →”直达
+      clickText('项目'); await sleep(700)
+      const lawJump = $('[data-pv-open-law]')
+      check('★★ 项目页顶部有“项目约法”直达按钮', !!lawJump,
+        lawJump ? String((lawJump.textContent || '').trim()) : '(没有 [data-pv-open-law])')
+      if (lawJump) lawJump.click()
+      check('★★ 点“项目约法”→ 切到规划页·项目约法并渲染该页',
+        await waitFor(() => !!$('[data-law-view]') && !!$('.pagehead button.vsb.on') 
+          && String((($('.pagehead button.vsb.on') || {}).textContent) || '').indexOf('项目约法') >= 0, 5000, 'law jump'))
     }
   } catch (e) {
     fail++

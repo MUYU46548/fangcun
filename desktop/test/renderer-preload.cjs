@@ -661,6 +661,11 @@ const store = {
       notes: '截图来自本轮真画面',
       recipeProposal: { runCommand: 'npm run dev', previewUrl: 'http://localhost:5173/', screenshotCommand: 'python scripts/shot.py', screenshotScript: 'scripts/shot.py', viewport: '1440x900', notes: '启动后等 3 秒' },
       recipeAdopted: false, convertedTaskIds: [],
+      // 2026-12-29：项目约法更新建议（点采纳才落约法台账）
+      lawSuggestions: [
+        { id: 'ls-1', doc: 'spec', quote: 'Spec: S-02 主产品形态是 Electron 桌面端', suggestion: '新增 S-05：规划页“项目约法”三份文件只读并排看，更新建议点采纳才落台账', source: '答卷标准 A', status: 'pending', time: '' },
+        { id: 'ls-2', doc: 'policy', quote: '方针边界：不乱改乱删用户的数据', suggestion: '补一句：约法更新建议只记进方寸台账，不自动写文档', source: '答卷诊断 1', status: 'pending', time: '' },
+      ],
     },
     {
       version: 1, id: 'pa-demo-2', project: 'demo', question: '下一步先改哪里', status: 'asking',
@@ -3916,7 +3921,10 @@ contextBridge.exposeInMainWorld('tegula', {
   policySave: (p) => { rec('policySave', [p]); return ok({ path: 'C:/mock/policies/' + (p && p.projectId) + '.md' }) },
   // 2026-11-21 结构地图「签字并应用」：界面只负责先 moveStatus(完成) 再调它
   smapApply: (taskId) => { rec('smapApply', [taskId]); return { ok: true, project: 'demo', taskId, bytes: 321, note: '夹具' } },
-  policyText: () => '',
+  policyText: (project) => {
+    const t = (store.lawPolicyText && store.lawPolicyText[String(project || '')]) || ''
+    return t ? { ok: true, text: t } : { ok: false, error: '方针卡不存在' }
+  },
   // 使命草稿（2026-11-14 · P1-2）：从 README 取一句。
   // 默认给一条**看起来像真的**夹具（草稿 + 原文），断言据此验"填进去了且原文也展示了"。
   // 要换形态就 `__fcTest.setMissionDraft({ draft:'', reason:'…' })`。
@@ -3984,7 +3992,10 @@ contextBridge.exposeInMainWorld('tegula', {
       { id: 'demo3', name: '还没开工的项目', kind: 'no-activity', reason: '没有任务卡、没有执行日志，30 天内也没有提交' },
     ],
   }),
-  contractText: () => ok({ exists: false, text: '## ① 终态形态\n', path: '', repo: '' }),
+  contractText: (project) => {
+    if (store.contractTextFixture) return ok(store.contractTextFixture)
+    return ok({ exists: false, text: '## ① 终态形态\n', path: '', repo: '' })
+  },
   tripOpenRepo: () => ok({ repo: 'E:/CODE/mock/demo' }),
   tripInitContract: () => ok({ path: 'E:/CODE/mock/demo/立项契约.md' }),
   openFile: (p) => { rec('openFile', [p]); return ok() },
@@ -5300,6 +5311,48 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('planAnswerImageDataUrl', [String(project || ''), String(path || '')])
     return { ok: true, mime: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' }
   },
+  // 2026-12-29：项目约法更新建议 —— 采纳落方寸约法台账（不写三份用户文档）；忽略标 dismissed
+  planAnswerLawRead: (project) => {
+    const pid = String(project || '').trim()
+    rec('planAnswerLawRead', [pid])
+    const all = (store.lawLedger && store.lawLedger[pid]) || []
+    return { ok: true, exists: all.length > 0, adopted: JSON.parse(JSON.stringify(all)), path: 'E:/mock/task-data/项目约法/' + pid + '.json' }
+  },
+  planAnswerLawAdopt: (id, suggestionId) => {
+    const rid = String(id || '')
+    const sid = String(suggestionId || '')
+    rec('planAnswerLawAdopt', [rid, sid])
+    const ans = (store.planAnswers || []).find((x) => x.id === rid)
+    if (!ans) return { ok: false, error: '没有这份规划答卷' }
+    const s = (ans.lawSuggestions || []).find((x) => x.id === sid)
+    if (!s) return { ok: false, error: '这份答卷里没有这条更新建议' }
+    if (s.status === 'dismissed') return { ok: false, error: '这条建议你已经忽略了，不能再采纳' }
+    const now = new Date().toISOString()
+    s.status = 'adopted'
+    s.time = now
+    if (!store.lawLedger) store.lawLedger = {}
+    const pid = String(ans.project || '')
+    const arr = Array.isArray(store.lawLedger[pid]) ? store.lawLedger[pid].slice() : []
+    const rowId = rid + ':' + sid
+    if (!arr.some((x) => x.id === rowId)) {
+      arr.push({ id: rowId, doc: s.doc, quote: s.quote, suggestion: s.suggestion, source: s.source, fromAnswer: rid, adoptedAt: now })
+    }
+    store.lawLedger[pid] = arr
+    return { ok: true, row: arr[arr.length - 1] }
+  },
+  planAnswerLawDismiss: (id, suggestionId) => {
+    const rid = String(id || '')
+    const sid = String(suggestionId || '')
+    rec('planAnswerLawDismiss', [rid, sid])
+    const ans = (store.planAnswers || []).find((x) => x.id === rid)
+    if (!ans) return { ok: false, error: '没有这份规划答卷' }
+    const s = (ans.lawSuggestions || []).find((x) => x.id === sid)
+    if (!s) return { ok: false, error: '这份答卷里没有这条更新建议' }
+    if (s.status === 'adopted') return { ok: false, error: '这条建议已经采纳，不能再忽略' }
+    s.status = 'dismissed'
+    s.time = new Date().toISOString()
+    return { ok: true }
+  },
   // ── 项目问答（2026-12-23）：与主进程 qa-ipc.ts 同形状 ────────────────
   qaList: (project) => {
     rec('qaList', [project])
@@ -5926,6 +5979,17 @@ contextBridge.exposeInMainWorld('__fcTest', {
   setUsageBucketsError: (msg) => { store.usageBucketsError = msg ? String(msg) : ''; return store.usageBucketsError },
   setBlockerFlags: (list) => { store.blockerFlags = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : []; return store.blockerFlags.length },
   setCardBlockers: (list) => { store.cardBlockers = Array.isArray(list) ? JSON.parse(JSON.stringify(list)) : []; return store.cardBlockers.length },
+  /** 2026-12-29：项目约法页夹具（硬规范 / 立项契约 / 项目方针正文） */
+  setLawFixtures: (o) => {
+    const x = o && typeof o === 'object' ? o : {}
+    if (x.spec !== undefined) store.planningSpec = x.spec
+    if (x.specText !== undefined) store.planningSpecText = String(x.specText)
+    if (x.contract !== undefined) store.contractTextFixture = x.contract
+    if (x.policy && typeof x.policy === 'object') {
+      store.lawPolicyText = Object.assign({}, store.lawPolicyText || {}, x.policy)
+    }
+    return true
+  },
   /** 派单四项的假桩真身（调试"界面显示的是不是回读值"用） */
   dispatchSettings: () => ({ ...store.dispatchSettings }),
   // 作战计划夹具复位（2026-11-03）：裁决会改 PLAN_DOCS，后面的每日推进面断言要靠它

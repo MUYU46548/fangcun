@@ -21,6 +21,24 @@
         <b>这是什么：</b>AI 新建任务卡时答的“在等谁”会自动落在这里（等任务卡 → 卡的阻塞字段；等项目 / 外部 / 人 → 等待旗）；
         人也可以手工挂旗补录。它<b>不改卡的状态</b>；点“此项无效”判定这一条为无效阻塞并留痕。
       </p>
+      <!-- 2026-12-29：人不用等停摆卡也能在这里记一条“在等谁”（项目或卡都行；等人/等外部/等项目/等规划）。 -->
+      <form class="bl-addw" data-bl-add @submit.prevent="saveAddWait">
+        <span class="bl-addw-k">记一条在等谁</span>
+        <select v-model="addSubject" class="bl-addw-sel" data-bl-add-subject aria-label="谁被卡住">
+          <option value="" disabled>谁被卡住</option>
+          <option v-for="p in projects" :key="'p:' + p.id" :value="'项目:' + p.id">项目：{{ p.name || p.id }}</option>
+          <option v-for="t in taskRows" :key="'t:' + t.id" :value="'卡:' + t.id">卡：{{ t.title || t.id }}</option>
+        </select>
+        <select v-model="addKind" class="bl-addw-sel" data-bl-add-kind aria-label="在等谁的类型">
+          <option v-for="o in WAIT_KIND_OPTIONS" :key="o.k" :value="o.k">{{ o.label }}</option>
+        </select>
+        <input v-if="addKind !== 'plan'" v-model="addName" class="bl-input bl-addw-name" data-bl-add-name
+          placeholder="在等谁的名字（人名 / 外部事由 / 项目名）" />
+        <input v-model="addNote" class="bl-input bl-addw-note" data-bl-add-note
+          placeholder="一句话：为什么卡住 / 缺什么规划" />
+        <Button variant="outline" size="tool" data-bl-add-save :disabled="!addSubject || (addKind !== 'plan' && !addName.trim())"
+          @click="saveAddWait">记下</Button>
+      </form>
       <p v-if="actionError" class="bl-error" role="alert" data-bl-action-error>{{ actionError }}</p>
       <div v-if="!mainRows.length" class="bl-empty" data-bl-empty>
         现在没有在等谁。AI 新建卡时必须答一次“在等谁”；卡住了也可以去下面“其它 → 停摆”挂一面旗。
@@ -141,6 +159,7 @@ import Button from '../components/ui/Button.vue'
 import { statusClass } from '../../shared/status'
 import { classifyBlockerTarget } from '../../shared/blockerBrief'
 import { planWaitProjectOf } from '../../shared/planAnswer'
+import { WAIT_KIND_OPTIONS, waitTargetFor, type WaitKind } from '../../shared/planAnswer'
 import { daysSince } from '../../shared/time'
 
 /** 旧输入：主进程 getBlockerChains 给的阻塞链，只用于折叠证据 */
@@ -159,6 +178,11 @@ const projects = ref<any[]>([])
 const taskTitles = ref<Record<string, string>>({})
 const taskRows = ref<any[]>([])
 const weeklyDraft = ref<Record<string, string>>({})
+// 2026-12-29：通用“记一条在等谁”表单
+const addSubject = ref('')
+const addKind = ref<WaitKind>('plan')
+const addName = ref('')
+const addNote = ref('')
 const busy = ref(false)
 const loadError = ref('')
 const actionError = ref('')
@@ -403,5 +427,49 @@ async function saveWeekly(project: string): Promise<void> {
     await load()
     weeklyDraft.value = { ...weeklyDraft.value, [project]: text }
   } finally { busy.value = false }
+}
+
+/** 2026-12-29：阻塞页主清单顶部“记一条在等谁”—— 项目或卡作 subject，等人/等外部/等项目/等规划作 target。 */
+async function saveAddWait(): Promise<void> {
+  if (busy.value) return
+  const sub = String(addSubject.value || '')
+  const idx = sub.indexOf(':')
+  const st = idx > 0 ? sub.slice(0, idx) : ''
+  const sid = idx > 0 ? sub.slice(idx + 1) : ''
+  if (!st || !sid) return
+  const card = st === '卡' ? taskRows.value.find((t: any) => String(t?.id || '') === sid) : null
+  const projectId = st === '项目' ? sid : projectIdOf(card)
+  const kind = addKind.value
+  const name = String(addName.value || '').trim()
+  if (kind !== 'plan' && !name) {
+    actionError.value = '写一下在等谁的名字'
+    return
+  }
+  if (kind === 'plan' && !projectId) {
+    actionError.value = '这张卡没写项目 —— 等规划要归到项目上，先把卡挂到项目'
+    return
+  }
+  busy.value = true
+  actionError.value = ''
+  try {
+    const res: any = await api()?.flagAdd?.({
+      subject: sid,
+      kind: 'waiting',
+      target: waitTargetFor(kind, name, projectId),
+      note: String(addNote.value || '').trim(),
+      source: '阻塞页记在等谁',
+    })
+    if (!res || res.ok === false) {
+      actionError.value = String(res?.error || '没记上')
+      return
+    }
+    addName.value = ''
+    addNote.value = ''
+    await load()
+  } catch (e: any) {
+    actionError.value = '记等谁失败：' + String(e?.message || e)
+  } finally {
+    busy.value = false
+  }
 }
 </script>

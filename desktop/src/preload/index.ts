@@ -563,6 +563,13 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
     ipcRenderer.invoke('planAnswer:standardsSetActive', project, sid, active),
   planAnswerImageDataUrl: (project: string, path: string) =>
     ipcRenderer.invoke('planAnswer:imageDataUrl', project, path),
+  // 2026-12-29：项目约法更新建议（点采纳才落方寸约法台账；不自动改三份用户文档）
+  planAnswerLawAdopt: (id: string, suggestionId: string) =>
+    ipcRenderer.invoke('planAnswer:lawAdopt', id, suggestionId),
+  planAnswerLawDismiss: (id: string, suggestionId: string) =>
+    ipcRenderer.invoke('planAnswer:lawDismiss', id, suggestionId),
+  planAnswerLawRead: (project: string) =>
+    ipcRenderer.invoke('planAnswer:lawRead', project),
   /** 验收页（2026-12-15）：每个切片记 好 / 不好 + 证据。 */
   acceptanceSetVerdict: (project: string, sliceId: string, verdict: string, evidence: string) =>
     ipcRenderer.invoke('acceptance:setVerdict', project, sliceId, verdict, evidence),

@@ -10,6 +10,9 @@
            删除入口原来只在每张项目卡右上角那个小 🗑 上，这里明写出来省得再找。 -->
       <div class="pv-tools">
         <button class="pri" title="在 registry.yaml 里登记一个新项目" @click="ctl.openNewProject">＋ 新建项目</button>
+        <Button variant="ghost" size="tool" data-pv-open-law
+          title="打开这个项目的项目约法：硬规范 + 立项契约 + 项目方针并排看，规划更新建议点采纳才记"
+          @click="ctl.openProjectLaw()">⛭ 项目约法</Button>
         <span class="pv-tools-hint">删除项目：每张卡右上角 🗑（只删登记，不动任务卡与文件）</span>
       </div>
       <!-- 第 7 条：项目章程缺口一眼可见 + 一键补骨架（原先只能逐个点开卡看） -->
@@ -44,16 +47,22 @@
       <!-- 2026-12-29：项目级“等规划”阻塞入口 —— 顺手记一句“缺什么规划”，
            阻塞页点“开规划”带着它去规划页；答卷签收后自动解除这条阻塞。只记关系，不派单。 -->
       <div class="planwait-bar" data-pv-planwait>
-        <span class="pw-label">等规划</span>
+        <span class="pw-label">记阻塞</span>
         <select v-model="planWaitProject" class="pw-select" data-pv-planwait-project aria-label="选项目">
           <option value="" disabled>选项目</option>
           <option v-for="p in ctl.projectStats" :key="p.id" :value="p.id">{{ p.name }}</option>
         </select>
+        <select v-model="planWaitKind" class="pw-select" data-pv-planwait-type aria-label="在等谁的类型">
+          <option v-for="o in WAIT_KIND_OPTIONS" :key="o.k" :value="o.k">{{ o.label }}</option>
+        </select>
+        <input v-if="planWaitKind !== 'plan'" v-model="planWaitName" class="pw-input pw-name" data-pv-planwait-name
+          placeholder="在等谁的名字（人名 / 外部事由 / 项目名）" />
         <input v-model="planWaitText" class="pw-input" data-pv-planwait-text
-          placeholder="一句话：缺什么规划（例如：不知道下一步怎么改）" @keyup.enter="savePlanWait" />
-        <Button variant="outline" size="tool" data-pv-planwait-save :disabled="!planWaitProject || !planWaitText.trim()"
-          @click="savePlanWait">记成“等规划”阻塞</Button>
-        <span class="pw-hint">记在阻塞页；点那里的“开规划”带着这句去规划，答卷签收后自动解除</span>
+          placeholder="一句话：为什么卡住 / 缺什么规划" @keyup.enter="savePlanWait" />
+        <Button variant="outline" size="tool" data-pv-planwait-save
+          :disabled="!planWaitProject || !planWaitText.trim() || (planWaitKind !== 'plan' && !planWaitName.trim())"
+          @click="savePlanWait">记成阻塞</Button>
+        <span class="pw-hint">记在阻塞页；等规划点那里“开规划”带着这句去规划，答卷签收后自动解除</span>
       </div>
       <!-- ══ ① 项目墙（默认，旧摆法原样保留 —— 加视图不改旧的）══════════════ -->
       <div class="pvgrid" v-if="ctl.pvView === 'tiles'">
@@ -494,7 +503,7 @@ import LayerProfileView from './LayerProfileView.vue'
 import CompetitorView from './CompetitorView.vue'
 import ProjectQaView from './ProjectQaView.vue'
 import { ref } from 'vue'
-import { planWaitTarget } from '../../shared/planAnswer'
+import { WAIT_KIND_OPTIONS, waitTargetFor, type WaitKind } from '../../shared/planAnswer'
 
 /**
  * 项目页（2026-11-03 · App.vue 拆分「视图刀」）
@@ -511,10 +520,15 @@ const projectsCtl = ctl
 // 2026-12-29：项目页“等规划”阻塞入口（写 flags.yaml 的 waiting 旗；不派单）
 const planWaitProject = ref('')
 const planWaitText = ref('')
+const planWaitKind = ref<WaitKind>('plan')
+const planWaitName = ref('')
 async function savePlanWait(): Promise<void> {
   const pid = String(planWaitProject.value || '').trim()
   const text = String(planWaitText.value || '').trim()
   if (!pid || !text) return
+  const kind = planWaitKind.value
+  const name = String(planWaitName.value || '').trim()
+  if (kind !== 'plan' && !name) return
   const api: any = (window as any).tegula
   try {
     if (typeof api?.flagAdd !== 'function') {
@@ -524,15 +538,16 @@ async function savePlanWait(): Promise<void> {
     const res: any = await api.flagAdd({
       subject: pid,
       kind: 'waiting',
-      target: planWaitTarget(pid),
+      target: waitTargetFor(kind, name, pid),
       note: text,
-      source: '项目页记等规划',
+      source: kind === 'plan' ? '项目页记等规划' : '项目页记在等谁',
     })
     if (!res || res.ok === false) {
       ctl.showToast?.('没记上：' + String(res?.error || '未知原因'), 'error')
       return
     }
     planWaitText.value = ''
+    planWaitName.value = ''
     ctl.showToast?.('已记成“等规划”阻塞 —— 去阻塞页点“开规划”', 'success')
   } catch (e: any) {
     ctl.showToast?.('记等规划失败：' + String(e?.message || e), 'error')

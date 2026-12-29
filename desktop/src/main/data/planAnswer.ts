@@ -284,6 +284,7 @@ export function createPlanAnswerRecord(
     recipeAdopted: false,
     convertedTaskIds: [],
     fromBlockerFlag,
+    lawSuggestions: [],
   }
   const w = writePlanAnswerRecord(rec)
   if (!w.ok) return { ok: false, error: w.error }

@@ -67,6 +67,31 @@ export interface PlanAnswerStep {
   criteria: string
 }
 
+/** 2026-12-29：规划给“项目约法”三件套（硬规范/立项契约/项目方针）的更新建议。 */
+export type PlanLawDoc = 'spec' | 'contract' | 'policy'
+export const PLAN_LAW_DOCS: Array<{ k: PlanLawDoc; label: string }> = [
+  { k: 'spec', label: '项目硬规范' },
+  { k: 'contract', label: '立项契约' },
+  { k: 'policy', label: '项目方针' },
+]
+export function planLawDocLabel(doc: unknown): string {
+  const k = asStr(doc).trim()
+  return PLAN_LAW_DOCS.find((x) => x.k === k)?.label || (k || '未知文件')
+}
+export interface PlanAnswerLawSuggestion {
+  id: string
+  doc: PlanLawDoc
+  /** 引用的原文 / 现状原句 */
+  quote: string
+  /** 建议改成 / 新增什么 */
+  suggestion: string
+  /** 出处（哪条证据 / 哪份答卷） */
+  source: string
+  /** pending / adopted / dismissed */
+  status: string
+  time: string
+}
+
 /** 项目级“运行 / 预览配方”：怎么启动、打开哪、怎么截真画面、视口多大。 */
 export interface PlanRecipe {
   runCommand: string
@@ -118,6 +143,8 @@ export interface PlanAnswerRecord {
   convertedTaskIds: string[]
   /** 2026-12-29：从哪条“等规划”阻塞旗开的（签收时自动解这条旗；空 = 不是从阻塞开的） */
   fromBlockerFlag: string
+  /** 2026-12-29：对项目硬规范 / 立项契约 / 项目方针的更新建议（点采纳才落方寸约法台账） */
+  lawSuggestions: PlanAnswerLawSuggestion[]
 }
 
 export const PLAN_RECIPE_BLANK: PlanRecipe = {
@@ -162,6 +189,25 @@ export function planWaitProjectOf(target: unknown): string {
   const raw = String(target ?? '').trim()
   if (!raw.startsWith(PLAN_WAIT_PREFIX)) return ''
   return raw.slice(PLAN_WAIT_PREFIX.length).trim()
+}
+
+/** 2026-12-29：“在等谁”的通用类型（方寸任何页都能记）。 */
+export type WaitKind = 'plan' | 'project' | 'external' | 'person'
+
+export const WAIT_KIND_OPTIONS: Array<{ k: WaitKind; label: string; needName: boolean }> = [
+  { k: 'plan', label: '等规划', needName: false },
+  { k: 'project', label: '等别的项目', needName: true },
+  { k: 'external', label: '等外部', needName: true },
+  { k: 'person', label: '等人', needName: true },
+]
+
+/** 按类型拼 flags.yaml 的 target：等规划=规划:<项目 id>，其余=项目:/外部:/人:<输入>。 */
+export function waitTargetFor(kind: WaitKind, name: string, projectId?: string): string {
+  const n = String(name ?? '').trim()
+  if (kind === 'plan') return planWaitTarget(String(projectId ?? ''))
+  if (kind === 'project') return '项目:' + n
+  if (kind === 'external') return '外部:' + n
+  return '人:' + n
 }
 
 export function normalizePlanEvidence(raw: any): PlanAnswerEvidence | null {
@@ -250,6 +296,26 @@ export function normalizePlanRecipe(raw: any): PlanRecipe | null {
   return Object.values(rec).some((s) => s) ? rec : null
 }
 
+/** 归一化一条约法更新建议；doc 认不出或 suggestion 为空 → 丢掉。 */
+export function normalizePlanLawSuggestion(raw: any, index = 0): PlanAnswerLawSuggestion | null {
+  const o = asObj(raw)
+  const docRaw = asStr(o.doc).trim().toLowerCase()
+  const doc = planLawDocLabel(docRaw) === '未知文件' ? '' : (docRaw as PlanLawDoc)
+  const suggestion = asStr(o.suggestion).trim()
+  if (!doc || !suggestion) return null
+  const statusRaw = asStr(o.status).trim()
+  const status = statusRaw === 'adopted' || statusRaw === 'dismissed' ? statusRaw : 'pending'
+  return {
+    id: asStr(o.id).trim() || `ls-${index + 1}`,
+    doc,
+    quote: asStr(o.quote).trim(),
+    suggestion,
+    source: asStr(o.source).trim(),
+    status,
+    time: asStr(o.time).trim(),
+  }
+}
+
 export function normalizeProjectStandard(raw: any, fallbackId = ''): ProjectStandard | null {
   const o = asObj(raw)
   const text = asStr(o.text).trim()
@@ -306,5 +372,8 @@ export function normalizePlanAnswerRecord(raw: any, fallbackId = ''): PlanAnswer
     convertedTaskIds: (Array.isArray(r.convertedTaskIds) ? r.convertedTaskIds : [])
       .map((x: any) => asStr(x).trim()).filter(Boolean),
     fromBlockerFlag: asStr(r.fromBlockerFlag).trim(),
+    lawSuggestions: (Array.isArray(r.lawSuggestions) ? r.lawSuggestions : [])
+      .map((x: any, i: number) => normalizePlanLawSuggestion(x, i))
+      .filter((x: PlanAnswerLawSuggestion | null): x is PlanAnswerLawSuggestion => !!x),
   }
 }

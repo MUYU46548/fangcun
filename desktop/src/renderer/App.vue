@@ -792,7 +792,7 @@
     <!-- 规划页（2026-12-19 重做）：只留一个入口 —— 本地项目现状 + “让 DSH 做规划”。
          规划是一次 DSH 会话里的对话：不出现模式选择、待答问题、确认、导出这些把会话搬回方寸的东西。 -->
     <PlanningHomeView v-if="curView === 'roadmap'" :key="viewEpoch" :projects="projectStats"
-      :mode="planMode" :ctl="projectsCtl" :shape-focus="shapeFocus" :plan-focus="planFocus"
+      :mode="planMode" :ctl="projectsCtl" :shape-focus="shapeFocus" :plan-focus="planFocus" :law-focus="lawFocus"
       @plan-chat="dispatchPlanningChat"
       @plan-answer-ask="dispatchPlanAnswer"
       @open-task="openTaskById"
@@ -1888,7 +1888,9 @@ const pvView = ref<'tiles' | 'overview' | 'master' | 'trip' | 'tier' | 'mismatch
 const PV_VIEWS: string[] = ['tiles', 'overview', 'master', 'trip', 'tier', 'mismatch', 'rice', 'layer', 'competitor', 'qa']
 const PLAN_MODE_KEY = 'fc_plan_mode'
 // 2026-12-22 用户拍板：筹划是规划页首个子页签（默认）；原“选项目 + 让 DSH 做规划”收进第二个子页签“项目规划”。
-const planMode = ref<'shape' | 'project'>(readUiPref<'shape' | 'project'>(PLAN_MODE_KEY, 'shape'))
+const planMode = ref<'shape' | 'project' | 'law'>(readUiPref<'shape' | 'project' | 'law'>(PLAN_MODE_KEY, 'shape'))
+/** 2026-12-29：项目页“项目约法 →”跳过来时要选中的项目 */
+const lawFocus = ref<{ id: string; n: number } | null>(null)
 /** 从日志卡“筹划”徽章跳过来时要选中的筹划 id；n 每次自增，重复点同一条也能触发 */
 const shapeFocus = ref<{ id: string; n: number } | null>(null)
 /** 2026-12-29：从“等规划”阻塞点“开规划”带到规划页的上下文（项目 + 那句问题 + 旗 id） */
@@ -1922,6 +1924,20 @@ function openPlanFromBlocker(p: { projectId?: string; question?: string; flagId?
     question: String(p?.question || ''),
     flagId: String(p?.flagId || ''),
   }
+  curView.value = 'roadmap'
+}
+
+/**
+ * 2026-12-29：项目页“项目约法 →” → 切到规划页·项目约法并选中该项目（不派单、不改数据）。
+ */
+function openProjectLaw(projectId?: string): void {
+  const pid = String(projectId || pvSelected.value || pvCurrent.value?.id || projectStats.value[0]?.id || '').trim()
+  if (pid) {
+    pvSelected.value = pid
+    lawFocus.value = { id: pid, n: (lawFocus.value?.n || 0) + 1 }
+  }
+  planMode.value = 'law'
+  saveUiPref(PLAN_MODE_KEY, 'law')
   curView.value = 'roadmap'
 }
 
@@ -1966,6 +1982,7 @@ const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(
   if (curView.value === 'roadmap') return [
     { v: 'shape', label: '✎ 筹划', hint: '说一句话，把想法问清楚；对话在 DSH，这里接说明、表、签收和派单。' },
     { v: 'project', label: '▤ 项目规划', hint: '选一个项目，写一句问题点“开规划”：DSH 跑项目、截真画面、带证据出答卷；答卷可签收 / 打回 / 转任务卡。' },
+    { v: 'law', label: '⛭ 项目约法', hint: '硬规范 + 立项契约 + 项目方针并排看；规划提的更新建议点采纳才记进约法台账。' },
   ]
   return []
 })
@@ -2001,7 +2018,7 @@ async function setViewMode(v: string): Promise<void> {
     if (planMode.value === 'shape' && v !== 'shape') {
       if (!(await guardShapeDraftLeave())) return
     }
-    planMode.value = v === 'project' ? 'project' : 'shape'
+    planMode.value = v === 'project' ? 'project' : v === 'law' ? 'law' : 'shape'
     saveUiPref(PLAN_MODE_KEY, planMode.value)
   }
 }
@@ -10048,14 +10065,20 @@ async function removePreviewBlocker(entry: any): Promise<void> {
  * 2026-12-29：卡详情里记一条“等规划”阻塞 —— 落 flags.yaml 的 waiting 旗：
  * subject=卡 id、target=规划:<项目 id>、note=缺什么规划。只记关系，不派单、不改卡状态。
  */
-async function addPreviewPlanWait(questionRaw: unknown): Promise<boolean> {
+async function addPreviewPlanWait(questionRaw: unknown, targetRaw?: unknown, kindRaw?: unknown): Promise<boolean> {
   const id = String(previewTask.value?.id || '').trim()
   const q = String(questionRaw ?? '').trim()
+  const kind = String(kindRaw || 'plan')
+  const targetGiven = String(targetRaw ?? '').trim()
   const t: any = previewTask.value || {}
   const project = Array.isArray(t.project) ? String(t.project[0] || '').trim() : String(t.project || '').trim()
   if (!id) return false
-  if (!project) { showToast('这张卡没写项目 —— “等规划”要归到项目上，先把卡挂到项目', 'error'); return false }
-  if (!q) { showToast('先写一句缺什么规划（例如：不知道下一步怎么改）', 'info'); return false }
+  let target = targetGiven
+  if (kind === 'plan' || !target) {
+    if (!project) { showToast('这张卡没写项目 —— “等规划”要归到项目上，先把卡挂到项目', 'error'); return false }
+    target = planWaitTarget(project)
+  }
+  if (!q) { showToast('先写一句为什么卡住 / 缺什么规划', 'info'); return false }
   try {
     const api: any = (window as any).tegula
     if (typeof api?.flagAdd !== 'function') {
@@ -10065,15 +10088,15 @@ async function addPreviewPlanWait(questionRaw: unknown): Promise<boolean> {
     const res: any = await api.flagAdd({
       subject: id,
       kind: 'waiting',
-      target: planWaitTarget(project),
+      target,
       note: q,
-      source: '卡详情记等规划',
+      source: kind === 'plan' ? '卡详情记等规划' : '卡详情记在等谁',
     })
     if (!res || res.ok === false) {
       showToast('没记上：' + String(res?.error || '未知原因'), 'error')
       return false
     }
-    showToast('已记成“等规划”阻塞 —— 去阻塞页点“开规划”', 'success')
+    showToast(kind === 'plan' ? '已记成“等规划”阻塞 —— 去阻塞页点“开规划”' : '已记成阻塞 —— 阻塞页可见', 'success')
     await loadPreviewWaiting(id)
     return true
   } catch (e: any) {
@@ -10378,6 +10401,8 @@ const projectsCtl = reactive({
   openPolicyEdit, openProjectDiagram, openSelfArch, openProjectTasks,
   // 2026-12-11：项目记忆住记忆页子页签；项目页只留这一个跳转入口
   openProjectMemory,
+  // 2026-12-29：项目页直达“项目约法”（规划页子页签）
+  openProjectLaw,
   // 使命草稿（2026-11-14 · P1-2）：方针弹窗里「从 README 取一句」
   draftMissionNow,
   saveNoteEdit, cancelNoteEdit, openNoteEdit, toggleDoc, loadTripBoard, openProjectLogs,

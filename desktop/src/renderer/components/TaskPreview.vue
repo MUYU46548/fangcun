@@ -68,12 +68,18 @@
       <!-- 2026-12-29：卡级“等规划”阻塞 —— 一句话记进 flags.yaml（subject=卡 id、target=规划:<项目>）；
            去阻塞页点“开规划”带着这句去规划，答卷签收后自动解除。只记关系，不派单、不改卡状态。 -->
       <div class="blk-row blk-planwait" data-task-planwait>
-        <span class="k">等规划</span>
+        <span class="k">记阻塞</span>
         <span class="v">
+          <select v-model="planWaitKind" class="blk-planwait-i" data-task-planwait-type aria-label="在等谁的类型">
+            <option v-for="o in WAIT_KIND_OPTIONS" :key="o.k" :value="o.k">{{ o.label }}</option>
+          </select>
+          <input v-if="planWaitKind !== 'plan'" v-model="planWaitName" class="blk-planwait-i" data-task-planwait-name
+            placeholder="在等谁的名字" />
           <input v-model="planWaitText" class="blk-planwait-i" data-task-planwait-text
             placeholder="一句话：缺什么规划" @keyup.enter="savePlanWait" />
           <Button variant="ghost" size="tool" data-task-planwait-add
-            :disabled="!planWaitText.trim() || planWaitSaving" @click="savePlanWait">记成“等规划”阻塞</Button>
+            :disabled="!planWaitText.trim() || (planWaitKind !== 'plan' && !planWaitName.trim()) || planWaitSaving"
+            @click="savePlanWait">记成阻塞</Button>
           <span class="blk-src">只记阻塞；去阻塞页点“开规划”带着这句去规划，答卷签收后自动解除</span>
         </span>
       </div>
@@ -330,6 +336,7 @@ import { formatDate, formatDateTime } from '../../shared/time'
 import { renderBody } from '../markdown'
 // U1=A（2026-11-11）：手搓按钮换基座
 import Button from './ui/Button.vue'
+import { WAIT_KIND_OPTIONS, waitTargetFor, type WaitKind } from '../../shared/planAnswer'
 
 /**
  * 唯一 prop：任务预览控制器（父组件用 `reactive()` 包过的那一坨）。
@@ -348,18 +355,24 @@ const openTaskById = ctl.openTaskById
 // 2026-12-29：卡级“等规划”阻塞入口（父组件 ctl.addPreviewPlanWait 写 flags.yaml）
 const planWaitText = ref('')
 const planWaitSaving = ref(false)
+const planWaitKind = ref<WaitKind>('plan')
+const planWaitName = ref('')
 async function savePlanWait(): Promise<void> {
   const q = String(planWaitText.value || '').trim()
+  const kind = planWaitKind.value
+  const name = String(planWaitName.value || '').trim()
   if (!q || planWaitSaving.value) return
+  if (kind !== 'plan' && !name) return
   planWaitSaving.value = true
   try {
-    const ok = await ctl.addPreviewPlanWait?.(q)
-    if (ok) planWaitText.value = ''
+    const target = kind === 'plan' ? '' : waitTargetFor(kind, name)
+    const ok = await ctl.addPreviewPlanWait?.(q, target, kind)
+    if (ok) { planWaitText.value = ''; planWaitName.value = '' }
   } finally {
     planWaitSaving.value = false
   }
 }
-watch(() => String(previewTask.value?.id || ''), () => { planWaitText.value = '' })
+watch(() => String(previewTask.value?.id || ''), () => { planWaitText.value = ''; planWaitName.value = '' })
 /** 对照镜：body 已经在预览对象里，直接算 —— 不新增 IPC，也不多读一次盘。 */
 const mirror = computed(() => extractMirror(previewTask.value?.body || ''))
 /** 开工拷问状态（只给界面看；不拦用户改卡） */

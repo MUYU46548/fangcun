@@ -97,6 +97,48 @@ function check(name, cond, detail = '') {
     check('★ 没从阻塞旗开的答卷：签收不碰旗（closedBlockerFlag 不出现）',
       plainSigned && plainSigned.ok === true && plainSigned.closedBlockerFlag === undefined
         && JSON.stringify(blockFlags.loadFlags().doc.flags) === before)
+
+    // ── 2026-12-29：项目约法更新建议 —— 点采纳才落方寸约法台账；忽略后不能再采纳；不改三份用户文档 ──
+    const lawRec = pa.readPlanAnswerRecord(plain.record.id).record
+    lawRec.lawSuggestions = [
+      { id: 'ls-1', doc: 'spec', quote: 'S-02 主产品形态是 Electron 桌面端', suggestion: '新增 S-05：规划页约法三份文件只读并排看', source: '答卷标准 A', status: 'pending', time: '' },
+      { id: 'ls-2', doc: 'policy', quote: '方针边界：不乱改用户数据', suggestion: '补一句：约法更新建议只记台账不自动写文档', source: '答卷诊断 1', status: 'pending', time: '' },
+    ]
+    pa.writePlanAnswerRecord(lawRec)
+    check('planAnswer:lawAdopt / lawDismiss / lawRead 通道已注册',
+      typeof handlers['planAnswer:lawAdopt'] === 'function'
+        && typeof handlers['planAnswer:lawDismiss'] === 'function'
+        && typeof handlers['planAnswer:lawRead'] === 'function')
+    const adopted = await handlers['planAnswer:lawAdopt']({}, plain.record.id, 'ls-1')
+    const ledgerFile = path.join(TMP, 'task-data', '项目约法', 'demo.json')
+    const ledger1 = fs.existsSync(ledgerFile) ? JSON.parse(fs.readFileSync(ledgerFile, 'utf-8')) : { adopted: [] }
+    check('★★ 采纳：记进方寸约法台账（doc/suggestion/fromAnswer 可追溯）+ 建议标 adopted；不写三份用户文档',
+      adopted && adopted.ok === true && Array.isArray(ledger1.adopted)
+        && ledger1.adopted.length === 1 && ledger1.adopted[0].id === plain.record.id + ':ls-1'
+        && ledger1.adopted[0].doc === 'spec' && ledger1.adopted[0].fromAnswer === plain.record.id
+        && !fs.existsSync(path.join(TMP, 'repo', '立项契约.md'))
+        && !fs.existsSync(path.join(TMP, 'policies')),
+      JSON.stringify({ adopted: adopted && adopted.ok, ledger: ledger1 }).slice(0, 300))
+    const recAfterAdopt = pa.readPlanAnswerRecord(plain.record.id).record
+    check('★ 采纳后答卷里建议状态 = adopted',
+      recAfterAdopt.lawSuggestions.find((s) => s.id === 'ls-1')?.status === 'adopted',
+      JSON.stringify(recAfterAdopt.lawSuggestions))
+    const adoptedAgain = await handlers['planAnswer:lawAdopt']({}, plain.record.id, 'ls-1')
+    const ledger2 = JSON.parse(fs.readFileSync(ledgerFile, 'utf-8'))
+    check('★ 重复采纳幂等（台账仍 1 条）', adoptedAgain && adoptedAgain.ok === true && ledger2.adopted.length === 1)
+    const dismissed = await handlers['planAnswer:lawDismiss']({}, plain.record.id, 'ls-2')
+    check('★ 忽略：建议标 dismissed，不进台账',
+      dismissed && dismissed.ok === true
+        && pa.readPlanAnswerRecord(plain.record.id).record.lawSuggestions.find((s) => s.id === 'ls-2')?.status === 'dismissed'
+        && JSON.parse(fs.readFileSync(ledgerFile, 'utf-8')).adopted.length === 1)
+    const adoptDismissed = await handlers['planAnswer:lawAdopt']({}, plain.record.id, 'ls-2')
+    check('★ 忽略过的建议不能再采纳', adoptDismissed && adoptDismissed.ok === false
+      && /忽略/.test(String(adoptDismissed.error || '')))
+    const dismissedAdopted = await handlers['planAnswer:lawDismiss']({}, plain.record.id, 'ls-1')
+    check('★ 已采纳的建议不能再忽略', dismissedAdopted && dismissedAdopted.ok === false
+      && /采纳/.test(String(dismissedAdopted.error || '')))
+    const lawRead = await handlers['planAnswer:lawRead']({}, 'demo')
+    check('★ lawRead 读回已采纳台账（1 条）', lawRead && lawRead.ok === true && lawRead.adopted.length === 1)
   } catch (e) {
     fail++
     failures.push(String(e && e.stack || e))

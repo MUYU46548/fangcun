@@ -11,6 +11,31 @@
     <!-- 2026-12-22：筹划从项目页移回规划页（它本来就是规划功能的一部分），
          与“选项目做规划”并列；筹划是第一子页签（默认），原内容收在“项目规划”。 -->
     <ShapeView v-if="mode === 'shape'" :ctl="ctl" :focus-shape="shapeFocus" />
+    <!-- 2026-12-29：项目约法（筹划 q12 B / q13 A）—— 硬规范 + 立项契约 + 项目方针合并 + 规划更新建议。 -->
+    <template v-else-if="mode === 'law'">
+      <PageHeader
+        title="项目约法"
+        description="三份文件并排看：项目硬规范（立项契约里的技术规范节）、立项契约、项目方针；规划提的更新建议列在下面，点“采纳”才记进方寸约法台账（方寸不替你改这三份文件）。"
+      />
+      <div v-if="projects.length" class="ph-projects" data-planning-projects>
+        <Button
+          v-for="p in projects"
+          :key="'law-' + p.id"
+          variant="outline"
+          class="ph-proj"
+          :class="{ on: p.id === selectedId }"
+          :data-planning-project="p.id"
+          :title="p.name"
+          @click="selectedId = p.id"
+        >
+          <span class="ph-proj-name">{{ p.name }}</span>
+        </Button>
+      </div>
+      <template v-if="selectedId">
+        <ProjectLawView :project="selectedId" :project-name="selectedName" @notify="onNotify" />
+      </template>
+      <div v-else class="ph-empty">还没有登记项目。</div>
+    </template>
     <template v-else>
     <PageHeader
       title="规划"
@@ -145,6 +170,7 @@ import ShapeView from './ShapeView.vue'
 import RequirementsInterview from '../components/planning/RequirementsInterview.vue'
 import PlanningOrgans from '../components/planning/PlanningOrgans.vue'
 import ProjectPlanAnswers from '../components/planning/ProjectPlanAnswers.vue'
+import ProjectLawView from '../components/planning/ProjectLawView.vue'
 import type { PlanAttachmentRef } from '../../shared/planDispatch'
 
 interface ProjectBrief {
@@ -161,11 +187,13 @@ interface ProjectBrief {
 
 const props = defineProps<{
   projects: ProjectBrief[]
-  mode: 'shape' | 'project'
+  mode: 'shape' | 'project' | 'law'
   ctl: any
   shapeFocus?: { id: string; n: number } | null
   /** 2026-12-29：从项目页/卡上的“等规划”阻塞点“开规划”带过来的上下文（只预填，不自动派单） */
   planFocus?: { id: string; n: number; question?: string; flagId?: string } | null
+  /** 2026-12-29：从项目页“项目约法 →”跳来时选中的项目 */
+  lawFocus?: { id: string; n: number } | null
 }>()
 const emit = defineEmits<{
   (e: 'plan-chat', p: { id: string; name?: string; question?: string; attachments?: PlanAttachmentRef[] }): void
@@ -394,6 +422,12 @@ watch(() => props.planFocus, (f) => {
   }
   question.value = String(f.question || '')
   pendingFlagId.value = String(f.flagId || '')
+}, { immediate: true })
+// 2026-12-29：项目页“项目约法 →”跳过来 —— 选中那个项目
+watch(() => props.lawFocus, (f) => {
+  const pid = String(f?.id || '').trim()
+  if (!pid) return
+  if (props.projects.some((p) => p.id === pid)) selectedId.value = pid
 }, { immediate: true })
 </script>
 

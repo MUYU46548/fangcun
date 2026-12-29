@@ -4576,7 +4576,13 @@ button[data-cost]::after {
 .planwait-bar .pw-select,
 .planwait-bar .pw-input { height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; }
 .planwait-bar .pw-input { min-width: 240px; flex: 1 1 240px; }
+.planwait-bar .pw-name { flex: 0 1 200px; min-width: 140px; }
 .planwait-bar .pw-hint { color: var(--muted); }
+.bl-addw { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; font-size: 12px; }
+.bl-addw-k { font-weight: 700; color: var(--ink); }
+.bl-addw-sel { height: 28px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; }
+.bl-addw-name { min-width: 160px; }
+.bl-addw-note { min-width: 200px; flex: 1 1 200px; }
 /* AI 用量（2026-10-17 第 10 条）：一眼能读的数字块，不做图表 */
 .usage-box { margin-top: 8px; padding: 10px 12px; background: var(--tint-3); border: 1px solid var(--border); border-radius: 10px; }
 .usage-line { font-size: 14px; line-height: 1.9; color: var(--ink); }
