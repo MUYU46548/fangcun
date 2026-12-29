@@ -277,7 +277,7 @@ body {
      只有 34 高的（弹窗主按钮 / 决策页控件 / 输入框）用 10 —— 就是暮雨记着的那套。 */
   --btn-r-lg: 10px;
   --btn-fs: 12px;
-  --btn-px: 14px;
+  --btn-px: 12px;   /* 2026-12-29 问卷 N4 样板间：内距 14 → 12（4 的倍数） */
 }
 button { font-family: inherit; cursor: pointer; }
 /* 2026-11-21（卡 30980018）：不可点 = **箭头**，不是手型、也不是 not-allowed。

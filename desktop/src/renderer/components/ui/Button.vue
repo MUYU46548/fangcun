@@ -27,7 +27,7 @@ const buttonVariants = cva(
   // 它会让置灰按钮不接指针 —— 指针落到下面那张 `cursor:pointer` 的日志卡上，
   // 于是"点不动的按钮"显示白手（用户实测）。改为按钮自己接指针 + `cursor:default`，
   // 同时把 hover 效果在 disabled 下按回原样（否则置灰按钮还会亮起来像能点）。
-  'ui-btn-elev inline-flex shrink-0 appearance-none items-center justify-center gap-1.5 whitespace-nowrap border-0 border-solid font-[inherit] font-semibold transition-[background-color,border-color,color,filter,opacity,box-shadow] duration-100 outline-none disabled:cursor-default disabled:opacity-50 disabled:hover:brightness-100',
+  'ui-btn-elev inline-flex shrink-0 appearance-none items-center justify-center gap-2 whitespace-nowrap border-0 border-solid font-[inherit] font-semibold transition-[background-color,border-color,color,filter,opacity,box-shadow] duration-100 outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--ui-ring)_20%,transparent)] disabled:cursor-default disabled:opacity-50 disabled:hover:brightness-100',
   {
     variants: {
       variant: {
@@ -91,7 +91,7 @@ const buttonVariants = cva(
         //   显式加类型前缀 `length:`，两件事一起解决。判据：渲染层那条“success 的字是白的”。
         //   ⚠ 注释里也别再出现那个旧字面量：Tailwind 扫的是**整份文本**（含注释），写一遍就照样生成一条废规则。
         tool: 'h-[var(--btn-h)] rounded-[var(--btn-r)] px-[var(--btn-px)] text-[length:var(--btn-fs)]',
-        sm: 'h-[var(--btn-h-sm)] rounded-[var(--btn-r)] px-2.5 text-[12px]',
+        sm: 'h-[var(--btn-h-sm)] rounded-[var(--btn-r)] px-3 text-[12px]',
         /**
          * `inline`（2026-11-12 · 卡《缺 bare/success/xl》变体一的第二半）。
          *
@@ -104,9 +104,9 @@ const buttonVariants = cva(
          * 它只保证“小件该有的样子”（圆角 8、字号 11.5、内距可由 class 覆盖）。
          * ⚠ 别把 h-* 加回来 —— 那正是这一档存在的理由。
          */
-        inline: 'rounded-[var(--btn-r)] px-[5px] text-[12px] leading-[1.5]',
+        inline: 'rounded-[var(--btn-r)] px-1 text-[12px] leading-[1.5]',
         // 大档用单独一档圆角（--btn-r-lg=10）：24 高的 sm 配 10 会圆成胶囊
-        md: 'h-[var(--btn-h-lg)] rounded-[var(--btn-r-lg)] px-3.5 text-[14px]',
+        md: 'h-[var(--btn-h-lg)] rounded-[var(--btn-r-lg)] px-4 text-[14px]',
         icon: 'h-[var(--btn-h-lg)] w-[var(--btn-h-lg)] rounded-[var(--btn-r-lg)] p-0',
       },
     },

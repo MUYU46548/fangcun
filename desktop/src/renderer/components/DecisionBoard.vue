@@ -757,7 +757,7 @@ onUnmounted(() => {
       </div>
       <!-- 2026-12-09（卡 bc08cefc）：与记忆页同一句「待审批提醒」——
            关掉只是不提醒，决策页「待审批」那一列照常在（不替用户隐藏东西）。 -->
-      <label class="flex flex-none cursor-pointer items-center gap-2 text-[14px]"
+      <label class="flex min-h-7 flex-none cursor-pointer items-center gap-2 py-1 text-[14px]"
         title="关掉后通知中心不再提醒「决策待审批」；决策页里的「待审批」一列照常在">
         <input type="checkbox" data-dec="notify-pending" v-model="notifyPending" @change="saveNotifyPending" />
         待审批提醒
@@ -908,7 +908,7 @@ onUnmounted(() => {
               v-model="draft.备注"
               data-dec="edit-note"
               rows="2"
-              class="w-full resize-y rounded-[var(--btn-r)] border border-[var(--ui-input)] bg-[var(--ui-card)] px-3 py-2 font-[inherit] text-[14px] leading-[1.6] text-[var(--ui-foreground)] outline-none"
+              class="w-full resize-y rounded-[var(--btn-r)] border border-[var(--ui-input)] bg-[var(--ui-card)] px-3 py-2 font-[inherit] text-[14px] leading-[1.6] text-[var(--ui-foreground)] outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--ui-ring)_20%,transparent)]"
               placeholder="备注（可留空，可多行）"
             ></textarea>
             <div class="flex items-center justify-end gap-2">
@@ -921,21 +921,23 @@ onUnmounted(() => {
         <div
           v-else
           data-dec="card"
-          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_360px] items-center gap-3 border-b border-[var(--ui-border)] px-4 py-3 transition-colors first:rounded-t-[14px] last:rounded-b-[14px] last:border-b-0 hover:bg-[var(--ui-muted)]"
+          class="grid items-center gap-3 border-b border-[var(--ui-border)] px-4 py-3 transition-colors first:rounded-t-[14px] last:rounded-b-[14px] last:border-b-0 hover:bg-[var(--ui-muted)]"
           :class="[
+            selectMode ? 'grid-cols-[120px_minmax(0,1fr)_112px_110px_360px]' : 'grid-cols-[72px_minmax(0,1fr)_112px_110px_360px]',
             d.状态 === '有效' ? '' : 'bg-[var(--ui-muted)]',
             selected.includes(d.id) ? 'bg-[var(--ui-accent)]' : '',
           ]"
         >
           <div class="flex items-center gap-2">
-            <input
-              v-if="selectMode"
-              type="checkbox"
-              data-dec="pick"
-              class="h-3.5 w-3.5 cursor-pointer accent-[var(--ui-primary)]"
-              :checked="selected.includes(d.id)"
-              @change="toggleOne(d.id)"
-            />
+            <label v-if="selectMode" class="flex h-7 w-7 flex-none cursor-pointer items-center justify-center">
+              <input
+                type="checkbox"
+                data-dec="pick"
+                class="h-4 w-4 cursor-pointer accent-[var(--ui-primary)]"
+                :checked="selected.includes(d.id)"
+                @change="toggleOne(d.id)"
+              />
+            </label>
             <Badge data-dec="badge" :variant="badgeOf(d.状态)">
               <span class="h-1.5 w-1.5 rounded-full bg-current"></span>{{ d.状态 }}
             </Badge>
