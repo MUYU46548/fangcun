@@ -106,9 +106,12 @@ function main() {
   const bfCount = (vueNoComment.match(/backdrop-filter/g) || []).length
   check('D8 App.vue 全域零 backdrop-filter（不再一个元素一个元素地漏）',
     bfCount === 0, `backdrop-filter 仍出现 ${bfCount} 次`)
-  check('D9 装饰光斑保留合成层提升（blur 结果缓存成纹理，不随每次合成重算）',
-    /\.blob \{[^}]*filter: blur\(/.test(vueNoComment) && /\.blob \{[^}]*will-change: transform/.test(vueNoComment),
-    '.blob 缺 filter: blur 或 will-change: transform')
+  // 2026-12-29（问卷 1229-UI改善方向-小浣熊同色系 N2=A）：装饰光斑与多余染色全部移除。
+  //   旧 D9 要求 .blob 保留 blur + 合成层提升、D16 要求它 z-index 为负；规则删掉后两条翻面：
+  //   现在断言“不再有 .blob 规则 / 元素 / --blob-* 令牌”，防止有人按旧设计加回来。
+  check('D9 装饰光斑已移除（问卷 N2=A）：源码与样式里不再有 .blob 规则 / 元素 / --blob-* 令牌',
+    !/\.blob\b/.test(vueNoComment) && !/--blob-[ab]\s*:/.test(vueNoComment),
+    '仍出现 .blob 规则/元素或 --blob-* 令牌')
 
   // D10–D12（2026-09-25 第二批）：
   //   D10 快捷键 Ctrl+S —“通道早通、UI 无入口”的教训：新功能必须证明**真挂上了**，
@@ -183,19 +186,12 @@ function main() {
   check('D15 没有“全屏 + backdrop-filter”的遮罩残留（含死 CSS）',
     !/inset:0[^}]*backdrop-filter/.test(boardNoComment) && !/inset:\s*0[^}]*backdrop-filter/.test(vueNoComment))
 
-  // D16（2026-09-28 用户第 1 条）：**装饰层必须真的在背景层**。
-  //   `.blob`（左上角 460×460 淡紫光斑）一直是 `position: fixed` + `z-index: 0`，
-  //   而看板的 .col / 卡片都是**非定位的流内元素**。按 CSS 绘制顺序：
-  //     负 z 子层 → 流内块背景 → 行内内容 → z-index:0/auto 的**已定位**元素
-  //   也就是说 z-index:0 的它画在所有正文**之上**，只被 z-index:2 的 #bar / #views 挡着 ——
-  //   "淡淡一层紫盖住左上角文字"就是这么来的。它同时是 pointer-events:none，
-  //   所以既不响应点击、也不会被命中测试抓到（上一轮"无盖字"断言因此漏报）。
-  //   判据：装饰光斑的 z-index 必须是负的（真的落到背景层）。
-  const blobRule = (/(^|\n)\s*\.blob\s*\{[^}]*\}/.exec(vueNoComment) || [])[0] || ''
-  const blobZ = (/z-index:\s*(-?\d+)/.exec(blobRule) || [])[1]
-  check('D16 装饰光斑（.blob）在背景层：z-index 为负，不画在正文之上',
-    blobRule !== '' && blobZ !== undefined && parseInt(blobZ, 10) < 0,
-    `规则=${blobRule.replace(/\s+/g, ' ').slice(0, 120)} z-index=${blobZ}`)
+  // D16（2026-09-28 用户第 1 条；2026-12-29 问卷 N2=A 翻面）：
+  //   旧设计是两团固定光斑（.blob.b1/.b2），曾被 z-index:0 压住左上角正文，后来改成负 z-index。
+  //   问卷 N2=A 定了“去掉装饰光斑与多余染色”，所以现在断言它们不再挂载；若有人加回来，本条当场红。
+  check('D16 装饰光斑（.blob）不再挂载：模板里没有 blob 元素',
+    !/class="blob\b/.test(vueNoComment),
+    'App.vue 模板里又挂回了 .blob 元素')
 
   // D17（2026-10-03 卡 task-20261003-004·族1）：老看板编辑弹窗必须有关闭防丢。
   //   保存时的 expected_update 乐观锁防的是并发覆盖，防不了“点遮罩/取消/Esc 把没保存的

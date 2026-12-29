@@ -36,6 +36,7 @@ import Card from './ui/Card.vue'
 import Input from './ui/Input.vue'
 import WorkOrderModal from './WorkOrderModal.vue'
 import RootInterrogationModal from './RootInterrogationModal.vue'
+import { Plus, ChevronDown, Compass } from 'lucide-vue-next'
 
 interface Decision {
   id: string
@@ -714,16 +715,16 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-[1080px] flex-col gap-3">
+  <div class="mx-auto flex w-full max-w-[1080px] flex-col gap-4">
     <!-- 页头：标题 + 搜索 + 项目筛（只留一个记一条入口，在下面单行） -->
-    <div class="flex flex-wrap items-center gap-2.5">
-      <h3 class="m-0 text-[21px] font-bold tracking-[0.2px]">决策</h3>
-      <span class="rounded-full bg-[var(--ui-muted)] px-2.5 py-0.5 text-[11.5px] text-[var(--ui-muted-foreground)]">{{ items.length }} 条</span>
+    <div class="flex flex-wrap items-center gap-3">
+      <h3 class="m-0 text-[20px] font-bold tracking-[0.2px]">决策</h3>
+      <span class="rounded-full bg-[var(--ui-muted)] px-2 py-1 text-[12px] font-medium text-[var(--ui-muted-foreground)]">{{ items.length }} 条</span>
       <span class="flex-1"></span>
       <Input
         v-model="query"
         data-dec="search"
-        class="w-[210px] flex-none h-[var(--btn-h)] rounded-[var(--btn-r)]"
+        class="h-[var(--btn-h)] w-[240px] flex-none rounded-[var(--btn-r)]"
         placeholder="搜内容 / 出处 / 项目…"
         title="在内容、出处、项目、备注里搜"
       />
@@ -735,7 +736,7 @@ onUnmounted(() => {
           :title="'按项目筛选（当前：' + currentProjectLabel + '）'"
           :aria-expanded="projectMenuOpen"
           @click="projectMenuOpen = !projectMenuOpen"
-        >{{ currentProjectLabel }}<span class="ml-1 text-[10px] opacity-60">▾</span></Button>
+        >{{ currentProjectLabel }}<ChevronDown :size="12" class="ml-1 opacity-60" aria-hidden="true" /></Button>
         <div
           v-if="projectMenuOpen"
           data-dec="proj-menu"
@@ -748,7 +749,7 @@ onUnmounted(() => {
             :data-value="o.value"
             role="option"
             :aria-selected="projFilter === o.value"
-            class="cursor-pointer px-3 py-1.5 text-[12px] hover:bg-[var(--ui-accent)]"
+            class="cursor-pointer px-3 py-2 text-[14px] hover:bg-[var(--ui-accent)]"
             :class="projFilter === o.value ? 'bg-[var(--ui-accent)] font-semibold' : ''"
             @click="selectProject(o.value)"
           >{{ o.label }}</div>
@@ -756,7 +757,7 @@ onUnmounted(() => {
       </div>
       <!-- 2026-12-09（卡 bc08cefc）：与记忆页同一句「待审批提醒」——
            关掉只是不提醒，决策页「待审批」那一列照常在（不替用户隐藏东西）。 -->
-      <label class="flex flex-none cursor-pointer items-center gap-1.5 text-[12px]"
+      <label class="flex flex-none cursor-pointer items-center gap-2 text-[14px]"
         title="关掉后通知中心不再提醒「决策待审批」；决策页里的「待审批」一列照常在">
         <input type="checkbox" data-dec="notify-pending" v-model="notifyPending" @change="saveNotifyPending" />
         待审批提醒
@@ -766,37 +767,39 @@ onUnmounted(() => {
     <!-- 生命周期 tabs -->
     <TabsRoot
       v-model="filter"
-      class="inline-flex w-max gap-0.5 rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-muted)] p-0.5"
+      class="inline-flex w-max gap-1 rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-muted)] p-1"
     >
-      <TabsList class="inline-flex gap-0.5">
+      <TabsList class="inline-flex gap-1">
         <TabsTrigger
           v-for="s in FILTERS"
           :key="s"
           :value="s"
           data-dec="tab"
-          class="inline-flex h-[28px] cursor-pointer appearance-none items-center gap-1 rounded-md border-0 border-solid bg-transparent px-[13px] text-[12.5px] font-medium text-[var(--ui-muted-foreground)] outline-none transition-colors hover:text-[var(--ui-foreground)] data-[state=active]:bg-[var(--ui-card)] data-[state=active]:font-semibold data-[state=active]:text-[var(--ui-foreground)]"
+          class="inline-flex h-[28px] cursor-pointer appearance-none items-center gap-1 rounded-md border-0 border-solid bg-transparent px-3 text-[14px] font-medium text-[var(--ui-muted-foreground)] outline-none transition-colors hover:text-[var(--ui-foreground)] focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--ui-ring)_20%,transparent)] data-[state=active]:bg-[var(--ui-card)] data-[state=active]:font-semibold data-[state=active]:text-[var(--ui-primary)]"
         >
-          {{ s }}<span class="text-[11px] font-normal text-[var(--ui-muted-foreground)]">{{ countOf(s) }}</span>
+          {{ s }}<span class="text-[12px] font-normal text-[var(--ui-muted-foreground)]">{{ countOf(s) }}</span>
         </TabsTrigger>
       </TabsList>
     </TabsRoot>
 
     <!-- 施工状态 + 右侧动作：同一行，不再各占一层 -->
-    <div class="flex flex-wrap items-center gap-1.5" data-dec="work-filter-row">
-      <span class="mr-1 text-[11.5px] text-[var(--ui-muted-foreground)]">施工状态</span>
+    <div class="flex flex-wrap items-center gap-2" data-dec="work-filter-row">
+      <span class="mr-1 text-[12px] text-[var(--ui-muted-foreground)]">施工状态</span>
       <Button
         v-for="w in WORK_FILTERS"
         :key="'w-' + w.k"
         data-dec="work-filter"
         size="tool"
-        :variant="workFilter === w.k ? 'primary' : 'outline'"
+        variant="outline"
+        :class="workFilter === w.k ? 'border-[var(--ui-primary)] bg-[var(--ui-accent)] text-[var(--ui-primary)]' : ''"
         @click="workFilter = w.k"
-      >{{ w.label }}<span v-if="w.k !== '全部'" class="ml-1 text-[10.5px] opacity-70">{{ items.filter((d) => (d.work?.state || 'none') === w.k).length }}</span></Button>
+      >{{ w.label }}<span v-if="w.k !== '全部'" class="ml-1 text-[12px] font-normal opacity-70">{{ items.filter((d) => (d.work?.state || 'none') === w.k).length }}</span></Button>
       <span class="flex-1"></span>
       <Button
         data-dec="select-mode"
         size="tool"
-        :variant="selectMode ? 'primary' : 'outline'"
+        variant="outline"
+        :class="selectMode ? 'border-[var(--ui-primary)] bg-[var(--ui-accent)] text-[var(--ui-primary)]' : ''"
         :title="selectMode ? '退出多选' : '多选：批量改状态 / 批量删除'"
         @click="toggleSelectMode"
       >{{ selectMode ? '退出多选' : '多选' }}</Button>
@@ -812,11 +815,11 @@ onUnmounted(() => {
 
     <!-- 从问卷跳过来：只看这一卷的决策 -->
     <div v-if="deckFilter" data-dec="deck-filter"
-      class="flex flex-wrap items-center gap-2 rounded-[var(--btn-r)] border border-[var(--ui-ring)] bg-[var(--ui-muted)] px-3 py-2 text-[12px]">
+      class="flex flex-wrap items-center gap-2 rounded-[var(--btn-r)] border border-[var(--ui-ring)] bg-[var(--ui-muted)] px-3 py-2 text-[14px]">
       <span class="font-semibold">只看问卷《{{ deckFilter }}》的决策</span>
       <span class="text-[var(--ui-muted-foreground)]">共 {{ byDeck.length }} 条 · 点每条的「开施工单」</span>
       <span class="flex-1"></span>
-      <Button size="sm" variant="ghost" data-dec="deck-filter-clear" @click="clearDeckFocus">看全部决策</Button>
+      <Button size="tool" variant="ghost" data-dec="deck-filter-clear" @click="clearDeckFocus">看全部决策</Button>
     </div>
 
     <!-- 批量栏 -->
@@ -826,32 +829,32 @@ onUnmounted(() => {
       class="flex flex-wrap items-center gap-2 rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-card)] px-3 py-2"
     >
       <span class="text-[12px] font-semibold">已选 {{ selected.length }}</span>
-      <Button size="sm" variant="outline" @click="toggleAllVisible">
+      <Button size="tool" variant="outline" @click="toggleAllVisible">
         {{ filtered.length && selected.length === filtered.length ? '取消全选' : '全选当前' }}
       </Button>
-      <Button size="sm" variant="primary" data-dec="open-selected" :disabled="!selected.length || batchBusy"
+      <Button size="tool" variant="primary" data-dec="open-selected" :disabled="!selected.length || batchBusy"
         @click="openWork(items.filter((d) => selected.includes(d.id)))">开施工单（{{ selected.length }}）</Button>
       <span class="flex-1"></span>
-      <span class="text-[11.5px] text-[var(--ui-muted-foreground)]">批量设为</span>
-      <Button size="sm" variant="ghost" :disabled="!selected.length || batchBusy" @click="batchSetStatus('有效')">有效</Button>
-      <Button size="sm" variant="ghost" :disabled="!selected.length || batchBusy" @click="batchSetStatus('已撤销')">已撤销</Button>
-      <Button size="sm" variant="ghost" :disabled="!selected.length || batchBusy" @click="batchSetStatus('已合并')">已合并</Button>
+      <span class="text-[12px] text-[var(--ui-muted-foreground)]">批量设为</span>
+      <Button size="tool" variant="ghost" :disabled="!selected.length || batchBusy" @click="batchSetStatus('有效')">有效</Button>
+      <Button size="tool" variant="ghost" :disabled="!selected.length || batchBusy" @click="batchSetStatus('已撤销')">已撤销</Button>
+      <Button size="tool" variant="ghost" :disabled="!selected.length || batchBusy" @click="batchSetStatus('已合并')">已合并</Button>
       <span class="mx-1 h-4 w-px bg-[var(--ui-border)]"></span>
       <template v-if="!batchDeleteConfirm">
-        <Button size="sm" variant="danger" :disabled="!selected.length || batchBusy" @click="batchDeleteConfirm = true">删除所选</Button>
+        <Button size="tool" variant="danger" :disabled="!selected.length || batchBusy" @click="batchDeleteConfirm = true">删除所选</Button>
       </template>
       <template v-else>
-        <span class="text-[11.5px] text-[var(--ui-muted-foreground)]">删除前每条都会留底到 decisions-deleted.md</span>
-        <Button size="sm" variant="ghost" @click="batchDeleteConfirm = false">取消</Button>
-        <Button size="sm" variant="danger" :disabled="batchBusy" @click="doBatchDelete">确认删除 {{ selected.length }} 条</Button>
+        <span class="text-[12px] text-[var(--ui-muted-foreground)]">删除前每条都会留底到 decisions-deleted.md</span>
+        <Button size="tool" variant="ghost" @click="batchDeleteConfirm = false">取消</Button>
+        <Button size="tool" variant="danger" :disabled="batchBusy" @click="doBatchDelete">确认删除 {{ selected.length }} 条</Button>
       </template>
-      <Button size="sm" variant="ghost" @click="toggleSelectMode">退出多选</Button>
+      <Button size="tool" variant="ghost" @click="toggleSelectMode">退出多选</Button>
     </div>
 
-    <!-- 记一条：单行；日期/项目/出处收进「更多字段」 -->
-    <Card class="px-3.5 py-2.5">
+    <!-- 记一条：单行；日期/项目/出处收进“更多字段” -->
+    <Card class="px-4 py-3">
       <div class="flex items-center gap-2">
-        <span class="flex h-6 w-6 flex-none items-center justify-center rounded-lg bg-[var(--ui-muted)] text-[var(--ui-primary)]">＋</span>
+        <span class="flex h-6 w-6 flex-none items-center justify-center rounded-lg bg-[var(--ui-muted)] text-[var(--ui-primary)]"><Plus :size="16" aria-hidden="true" /></span>
         <Input
           v-model="newContent"
           data-dec="add-input"
@@ -859,10 +862,10 @@ onUnmounted(() => {
           placeholder="记一条新决策（一句话，回车即记）"
           @keydown.enter="add"
         />
-        <Button variant="ghost" size="sm" :title="moreOpen ? '收起日期 / 项目 / 出处' : '填日期 / 项目 / 出处，或贴一句话自动拆'" @click="moreOpen = !moreOpen">
+        <Button variant="ghost" size="tool" :title="moreOpen ? '收起日期 / 项目 / 出处' : '填日期 / 项目 / 出处，或贴一句话自动拆'" @click="moreOpen = !moreOpen">
           {{ moreOpen ? '收起' : '更多字段' }}
         </Button>
-        <Button variant="primary" size="md" data-dec="add" :disabled="busy || !newContent.trim()" @click="add">记下</Button>
+        <Button variant="primary" size="md" class="text-[14px]" data-dec="add" :disabled="busy || !newContent.trim()" @click="add">记下</Button>
       </div>
       <div v-show="moreOpen" class="mt-3 grid grid-cols-1 gap-2 border-t border-dashed border-[var(--ui-border)] pt-3 sm:grid-cols-3">
         <Input v-model="newDate" data-dec="add-date" type="date" class="w-full" title="哪天定的（默认今天）" />
@@ -870,7 +873,7 @@ onUnmounted(() => {
         <Input v-model="newSource" data-dec="add-source" class="w-full" placeholder="出处（如 10-14 群 18:40）" />
         <div class="flex items-center gap-2 sm:col-span-3">
           <Input v-model="smartText" data-dec="smart-input" class="min-w-0 flex-1" placeholder="贴一句话，自动拆出日期 / 项目 / 出处（回车即拆）" @keydown.enter="splitSmart" />
-          <Button variant="outline" size="md" :disabled="!smartText.trim()" @click="splitSmart">拆分</Button>
+          <Button variant="outline" size="md" class="text-[14px]" :disabled="!smartText.trim()" @click="splitSmart">拆分</Button>
         </div>
         <datalist id="dec-proj-list">
           <option v-for="p in knownProjects" :key="p" :value="p" />
@@ -881,9 +884,9 @@ onUnmounted(() => {
     <!-- 列表：紧凑行；编辑时就地展开表单 -->
     <div
       v-if="!filtered.length"
-      class="flex flex-col items-center gap-2 py-11 text-[12.5px] text-[var(--ui-muted-foreground)]"
+      class="flex flex-col items-center gap-3 py-12 text-[14px] text-[var(--ui-muted-foreground)]"
     >
-      <div class="text-[26px] opacity-55">🧭</div>
+      <Compass :size="24" class="opacity-55" aria-hidden="true" />
       <div>{{ emptyHint }}</div>
     </div>
 
@@ -905,12 +908,12 @@ onUnmounted(() => {
               v-model="draft.备注"
               data-dec="edit-note"
               rows="2"
-              class="w-full resize-y rounded-[var(--btn-r)] border border-[var(--ui-input)] bg-[var(--ui-card)] px-3 py-2 font-[inherit] text-[12.5px] leading-[1.6] text-[var(--ui-foreground)] outline-none"
+              class="w-full resize-y rounded-[var(--btn-r)] border border-[var(--ui-input)] bg-[var(--ui-card)] px-3 py-2 font-[inherit] text-[14px] leading-[1.6] text-[var(--ui-foreground)] outline-none"
               placeholder="备注（可留空，可多行）"
             ></textarea>
             <div class="flex items-center justify-end gap-2">
-              <Button variant="ghost" size="sm" data-dec="edit-cancel" @click="cancelEdit">取消</Button>
-              <Button variant="primary" size="sm" data-dec="edit-save" :disabled="busy" @click="saveEdit">保存</Button>
+              <Button variant="ghost" size="tool" data-dec="edit-cancel" @click="cancelEdit">取消</Button>
+              <Button variant="primary" size="tool" data-dec="edit-save" :disabled="busy" @click="saveEdit">保存</Button>
             </div>
           </div>
         </div>
@@ -918,7 +921,7 @@ onUnmounted(() => {
         <div
           v-else
           data-dec="card"
-          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_300px] items-center gap-3 border-b border-[#f0eef6] px-4 py-3 transition-colors first:rounded-t-[14px] last:rounded-b-[14px] last:border-b-0 hover:bg-[var(--ui-muted)]"
+          class="grid grid-cols-[72px_minmax(0,1fr)_112px_110px_360px] items-center gap-3 border-b border-[var(--ui-border)] px-4 py-3 transition-colors first:rounded-t-[14px] last:rounded-b-[14px] last:border-b-0 hover:bg-[var(--ui-muted)]"
           :class="[
             d.状态 === '有效' ? '' : 'bg-[var(--ui-muted)]',
             selected.includes(d.id) ? 'bg-[var(--ui-accent)]' : '',
@@ -943,16 +946,16 @@ onUnmounted(() => {
               class="truncate text-[14px] font-semibold leading-[1.5]"
               :class="d.状态 === '已撤销' ? 'line-through opacity-60' : d.状态 === '已合并' ? 'opacity-75' : ''"
             >{{ d.内容 }}</div>
-            <div v-if="d.被取代 || d.取代" data-dec="supersede-link" class="mt-1 truncate text-[11px] text-[var(--ui-muted-foreground)]">
+            <div v-if="d.被取代 || d.取代" data-dec="supersede-link" class="mt-1 truncate text-[12px] text-[var(--ui-muted-foreground)]">
               <span v-if="d.被取代">已被 <b class="font-mono">{{ d.被取代 }}</b> 取代</span>
               <span v-if="d.取代" class="ml-2">取代了 <b class="font-mono">{{ d.取代 }}</b></span>
             </div>
-            <div v-if="d.被修正 || d.修正" data-dec="amend-link" class="mt-1 truncate text-[11px] text-[var(--ui-muted-foreground)]">
+            <div v-if="d.被修正 || d.修正" data-dec="amend-link" class="mt-1 truncate text-[12px] text-[var(--ui-muted-foreground)]">
               <span v-if="d.被修正">已被 <b class="font-mono">{{ d.被修正 }}</b> 修正：{{ d.被修正部分 }}</span>
               <span v-if="d.修正" class="ml-2">修正了 <b class="font-mono">{{ d.修正 }}</b>：{{ d.修正部分 }}</span>
             </div>
-            <div class="mt-1 truncate text-[11.5px] text-[var(--ui-muted-foreground)]">
-              <span class="rounded bg-[var(--ui-muted)] px-1 py-px font-mono text-[10.5px] text-[var(--ui-primary)]">{{ d.id }}</span>
+            <div class="mt-1 truncate text-[12px] text-[var(--ui-muted-foreground)]">
+              <span class="rounded bg-[var(--ui-muted)] px-1 font-mono text-[12px] text-[var(--ui-primary)]">{{ d.id }}</span>
               <span class="mx-1 opacity-50">·</span>{{ d.日期 }}
               <span class="mx-1 opacity-50">·</span>{{ projectLabelOf(d) }}
               <template v-if="d.出处"><span class="mx-1 opacity-50">·</span>{{ d.出处 }}</template>
@@ -964,9 +967,9 @@ onUnmounted(() => {
             <span
               v-if="showWork(d)"
               data-dec="work-badge"
-              class="inline-flex h-[23px] items-center rounded-[7px] px-2 text-[11px] font-semibold"
+              class="inline-flex h-6 items-center rounded-md px-2 text-[12px] font-semibold"
               :class="{
-                'bg-[#f1f2f5] text-[#5f6474]': (d.work?.state || 'none') === 'none',
+                'bg-[var(--ui-muted)] text-[var(--ui-muted-foreground)]': (d.work?.state || 'none') === 'none',
                 'bg-[var(--badge-merged-bg)] text-[var(--badge-merged-fg)]': d.work?.state === 'doing',
                 'bg-[var(--badge-ok-bg)] text-[var(--badge-ok-fg)]': d.work?.state === 'done',
                 'bg-[var(--badge-revoked-bg)] text-[var(--badge-revoked-fg)]': d.work?.state === 'dropped',
@@ -977,11 +980,11 @@ onUnmounted(() => {
           <div class="relative">
             <Button
               variant="outline"
-              size="sm"
+              size="tool"
               data-dec="status"
               :title="'改状态（当前：' + d.状态 + '）'"
               @click.stop="toggleStatusMenu(d, $event)"
-            >{{ d.状态 }}<span class="ml-0.5 text-[9px] opacity-50">▾</span></Button>
+            >{{ d.状态 }}<ChevronDown :size="12" class="ml-0.5 opacity-50" aria-hidden="true" /></Button>
             <div
               v-if="statusMenuFor === d.id"
               data-dec="status-menu"
@@ -992,78 +995,78 @@ onUnmounted(() => {
                 v-for="s in STATUSES"
                 :key="'st-' + s"
                 data-dec="status-option"
-                class="cursor-pointer px-3 py-1.5 text-[12px] hover:bg-[var(--ui-accent)]"
+                class="cursor-pointer px-3 py-2 text-[14px] hover:bg-[var(--ui-accent)]"
                 :class="s === d.状态 ? 'font-semibold' : ''"
                 @click="chooseStatus(d, s)"
               >{{ s }}</div>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-end gap-1.5">
+          <div class="flex flex-wrap items-center justify-end gap-1">
             <template v-if="pendingDeleteId === d.id">
-              <span class="text-[11px] text-[var(--ui-muted-foreground)]">删除前留底</span>
-              <Button variant="ghost" size="sm" data-dec="delete-cancel" @click="pendingDeleteId = ''">取消</Button>
-              <Button variant="danger" size="sm" data-dec="delete-confirm" :disabled="busy" @click="confirmDelete(d)">确认删除</Button>
+              <span class="text-[12px] text-[var(--ui-muted-foreground)]">删除前留底</span>
+              <Button variant="ghost" size="tool" data-dec="delete-cancel" @click="pendingDeleteId = ''">取消</Button>
+              <Button variant="danger" size="tool" data-dec="delete-confirm" :disabled="busy" @click="confirmDelete(d)">确认删除</Button>
             </template>
             <template v-else>
               <template v-if="d.状态 === '待审批'">
-                <Button variant="success" size="sm" data-dec="approve" :disabled="busy" @click="setStatus(d, '有效')">通过</Button>
-                <Button variant="danger" size="sm" data-dec="reject" :disabled="busy" @click="setStatus(d, '已撤销')">驳回</Button>
+                <Button variant="success" size="tool" data-dec="approve" :disabled="busy" @click="setStatus(d, '有效')">通过</Button>
+                <Button variant="danger" size="tool" data-dec="reject" :disabled="busy" @click="setStatus(d, '已撤销')">驳回</Button>
               </template>
-              <Button v-if="canOpenWork(d)" variant="primary" size="sm" data-dec="open-work" @click="openWork([d])">开施工单</Button>
-              <span v-else-if="d.work?.cardIds?.length" class="mr-1 text-[11px] text-[var(--ui-muted-foreground)]">已关联 {{ d.work.cardIds.length }} 张卡</span>
-              <Button v-if="!isNewFileDecision(d.id) && d.状态 !== '已取代'" variant="outline" size="sm" data-dec="supersede" @click="openSupersede(d)">取代…</Button>
-              <Button v-if="!isNewFileDecision(d.id) && d.状态 === '有效'" variant="outline" size="sm" data-dec="amend" @click="openAmend(d)">修正…</Button>
-              <Button variant="outline" size="sm" data-dec="edit" @click="startEdit(d)">编辑</Button>
-              <Button variant="outline" size="sm" data-dec="delete" @click="askDelete(d)">删除</Button>
+              <Button v-if="canOpenWork(d)" variant="outline" size="tool" class="border-[var(--ui-primary)] text-[var(--ui-primary)]" data-dec="open-work" @click="openWork([d])">开施工单</Button>
+              <span v-else-if="d.work?.cardIds?.length" class="mr-1 text-[12px] text-[var(--ui-muted-foreground)]">已关联 {{ d.work.cardIds.length }} 张卡</span>
+              <Button v-if="!isNewFileDecision(d.id) && d.状态 !== '已取代'" variant="outline" size="tool" data-dec="supersede" @click="openSupersede(d)">取代…</Button>
+              <Button v-if="!isNewFileDecision(d.id) && d.状态 === '有效'" variant="outline" size="tool" data-dec="amend" @click="openAmend(d)">修正…</Button>
+              <Button variant="outline" size="tool" data-dec="edit" @click="startEdit(d)">编辑</Button>
+              <Button variant="outline" size="tool" data-dec="delete" @click="askDelete(d)">删除</Button>
             </template>
           </div>
         </div>
         <div
           v-if="supersedeFor === d.id"
           data-dec="supersede-panel"
-          class="flex flex-wrap items-center gap-1.5 border-b border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-2 text-[11px] last:rounded-b-[14px] last:border-b-0"
+          class="flex flex-wrap items-center gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-2 text-[12px] last:rounded-b-[14px] last:border-b-0"
         >
           <span class="text-[var(--ui-muted-foreground)]">用哪条新决定取代 {{ d.id }}？旧记录只改状态与“被取代”，正文不改。</span>
           <select
             v-model="supersedeTarget"
             data-dec="supersede-target"
-            class="h-[26px] rounded-[7px] border border-[var(--ui-border)] bg-[var(--ui-card)] px-2 text-[11.5px] text-[var(--ui-foreground)]"
+            class="h-[28px] rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-card)] px-2 text-[12px] text-[var(--ui-foreground)]"
           >
             <option value="">选一条…</option>
             <option v-for="o in supersedeCandidates(d)" :key="o.id" :value="o.id">{{ o.id }} · {{ String(o.内容 || '').slice(0, 40) }}</option>
           </select>
-          <Button variant="primary" size="sm" data-dec="supersede-confirm" :disabled="!supersedeTarget || busy" @click="doSupersede(d)">确认取代</Button>
-          <Button variant="ghost" size="sm" data-dec="supersede-cancel" @click="supersedeFor = ''">取消</Button>
+          <Button variant="primary" size="tool" data-dec="supersede-confirm" :disabled="!supersedeTarget || busy" @click="doSupersede(d)">确认取代</Button>
+          <Button variant="ghost" size="tool" data-dec="supersede-cancel" @click="supersedeFor = ''">取消</Button>
         </div>
         <div
           v-if="amendFor === d.id"
           data-dec="amend-panel"
-          class="flex flex-wrap items-center gap-1.5 border-b border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-2 text-[11px] last:rounded-b-[14px] last:border-b-0"
+          class="flex flex-wrap items-center gap-2 border-b border-[var(--ui-border)] bg-[var(--ui-muted)] px-4 py-2 text-[12px] last:rounded-b-[14px] last:border-b-0"
         >
           <span class="text-[var(--ui-muted-foreground)]">只推翻 {{ d.id }} 的哪一部分？旧记录状态仍是“有效”，正文不改。</span>
           <Input v-model="amendPart" data-dec="amend-part" class="w-[180px]" placeholder="例如：只推翻第 2 条" />
           <select
             v-model="amendTarget"
             data-dec="amend-target"
-            class="h-[26px] rounded-[7px] border border-[var(--ui-border)] bg-[var(--ui-card)] px-2 text-[11.5px] text-[var(--ui-foreground)]"
+            class="h-[28px] rounded-[var(--btn-r)] border border-[var(--ui-border)] bg-[var(--ui-card)] px-2 text-[12px] text-[var(--ui-foreground)]"
           >
             <option value="">用哪条新决定修正…</option>
             <option v-for="o in amendCandidates(d)" :key="o.id" :value="o.id">{{ o.id }} · {{ String(o.内容 || '').slice(0, 40) }}</option>
           </select>
-          <Button variant="primary" size="sm" data-dec="amend-confirm" :disabled="!amendTarget || !amendPart.trim() || busy" @click="doAmend(d)">确认修正</Button>
-          <Button variant="ghost" size="sm" data-dec="amend-cancel" @click="amendFor = ''">取消</Button>
+          <Button variant="primary" size="tool" data-dec="amend-confirm" :disabled="!amendTarget || !amendPart.trim() || busy" @click="doAmend(d)">确认修正</Button>
+          <Button variant="ghost" size="tool" data-dec="amend-cancel" @click="amendFor = ''">取消</Button>
         </div>
       </template>
     </div>
 
-    <div class="flex items-center gap-2 text-[11.5px] text-[var(--ui-muted-foreground)]">
+    <div class="flex items-center gap-2 text-[12px] text-[var(--ui-muted-foreground)]">
       <span>显示 {{ visibleFiltered.length }} / {{ filtered.length }} 条{{ filtered.length !== items.length ? `（共 ${items.length} 条）` : '' }}</span>
       <span class="flex-1"></span>
       <Button
         v-if="hiddenDecisionCount > 0"
         data-dec="show-more"
-        size="sm"
+        size="tool"
         variant="outline"
         @click="visibleLimit += DECISION_PAGE_SIZE"
       >显示更多（还有 {{ hiddenDecisionCount }} 条）</Button>

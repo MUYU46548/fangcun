@@ -7,10 +7,7 @@
     @dragleave="dragLeave('global')"
     @drop="onAppDrop"
   >
-    <!-- Decorative blobs -->
-    <div class="blob b1"></div>
-    <div class="blob b2"></div>
-
+    <!-- 装饰光斑已按 2026-12-29 问卷 N2=A 移除（不再挂两团固定光斑） -->
     <!-- 卡片悬停轻提示（2026-09-28 密度方案 B 的配套）。
          为什么不是"鼠标悬停滚动"：字在动的东西没法读，鼠标一进就动、扫一遍看板时全在动，
          而且卡片本身可拖拽，两者会打架。
