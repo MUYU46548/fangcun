@@ -71,13 +71,13 @@
         <div class="ask-foot">
           <span class="ask-src" v-if="ctl.askAns.source">来源：{{ ctl.askAns.source }}</span>
           <Button class="ask-llm-btn" variant="ghost" size="tool" v-if="ctl.askAns.needsLlm" @click="ctl.askToDshPackage()">
-            📋 打包给 DSH（不调模型）
+            <ClipboardList :size="14" aria-hidden="true" /> 打包给 DSH（不调模型）
           </Button>
           <!-- 出单（2026-10-22 · 03 任务三）：从台账 + 决策卡派生下一批任务卡。
                一次调用 = 一批；产出只落“待审批”（点头才转正）。这是全应用**第二处**会
                为规划花 token 的入口（另一处是上面的模糊问答）。 -->
           <Button class="ask-llm-btn ask-batch-btn" data-cost variant="ghost" size="tool" v-if="ctl.askAns.projectId" :disabled="ctl.batchBusy" @click="ctl.runBatch()">
-            {{ ctl.batchBusy ? '正在出…' : '📋 出下一批任务卡（会计费）' }}
+            <ClipboardList :size="14" aria-hidden="true" />{{ ctl.batchBusy ? '正在出…' : '出下一批任务卡（会计费）' }}
           </Button>
         </div>
         <!-- 随纠（2026-10-22 · 03 任务二）：从这条答案直接改这个项目的方向 ——
@@ -85,7 +85,7 @@
              只认固定句式（改 <字段> 为 <值>）：不猜，参数清。 -->
         <div class="ask-correct" v-if="ctl.askAns.projectId">
           <Button class="ask-correct-open" variant="ghost" size="tool" v-if="!ctl.correctOpen" @click="ctl.openCorrect()">
-            ✎ 一句话改这个项目（状态 / 路线图 / 说明）
+            <PenLine :size="14" aria-hidden="true" /> 一句话改这个项目（状态 / 路线图 / 说明）
           </Button>
           <template v-else>
             <div class="ask-correct-row">
@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+import { ClipboardList, PenLine } from 'lucide-vue-next'
 import Button from '../components/ui/Button.vue'
 import { onMounted } from 'vue'
 

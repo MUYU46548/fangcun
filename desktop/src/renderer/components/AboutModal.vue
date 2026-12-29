@@ -22,9 +22,9 @@
         <div><span class="k">当前视图</span><span class="v">{{ ctl.curViewLabel }} · {{ ctl.countText }}</span></div>
       </div>
       <div class="about-links">
-        <Button variant="ghost" @click="ctl.aboutGoHelp">📖 使用手册</Button>
-        <Button variant="ghost" @click="ctl.aboutGoDisclaimer">📄 免责声明与用户协议</Button>
-        <Button variant="ghost" @click="ctl.aboutGoSettings">⚙ 设置</Button>
+        <Button variant="ghost" @click="ctl.aboutGoHelp"><BookOpen :size="14" aria-hidden="true" /> 使用手册</Button>
+        <Button variant="ghost" @click="ctl.aboutGoDisclaimer"><FileText :size="14" aria-hidden="true" /> 免责声明与用户协议</Button>
+        <Button variant="ghost" @click="ctl.aboutGoSettings"><Settings :size="14" aria-hidden="true" /> 设置</Button>
         <Button variant="ghost" @click="ctl.bkOpenDir">打开备份目录</Button>
         <Button variant="ghost" @click="ctl.openAppLogDir">打开日志目录</Button>
       </div>
@@ -43,6 +43,7 @@
 </template>
 
 <script setup lang="ts">
+import { BookOpen, FileText, Settings } from 'lucide-vue-next'
 /**
  * 关于方寸（2026-11-02 · App.vue 后三刀的第一刀「浮层」）
  *

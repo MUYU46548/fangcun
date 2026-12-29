@@ -27,7 +27,7 @@
               <template v-else>有结构地图，但没写最后核实日期</template>
               <!-- 2026-11-08：AI 只能提议，签字是你的 —— 所以“有几张在等你”必须在这里说出来 -->
               <button v-if="row.pending" class="smap-pending" @click.stop="ctl.openMapProposal(row.id)">
-                ⏳ {{ row.pending }} 张提议等你签字
+                <Hourglass :size="16" aria-hidden="true" /> {{ row.pending }} 张提议等你签字
               </button>
             </div>
             <!-- 2026-11-08：结构大改也会让地图失效（新增/删掉模块目录）—— 理由直接写在这里，
@@ -48,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import { Hourglass } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl

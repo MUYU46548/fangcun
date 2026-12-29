@@ -33,7 +33,7 @@
       <div class="attach-block" data-attach-block>
         <div class="attach-head">
           <label class="attach-lbl">附件</label>
-          <Button class="attach-add" variant="ghost" size="sm" @click="attachAdd(logPreview.id)">＋ 添加文件…</Button>
+          <Button class="attach-add" variant="ghost" size="sm" @click="attachAdd(logPreview.id)"><Plus :size="14" aria-hidden="true" /> 添加文件…</Button>
         </div>
         <div v-if="!logPreview.attachments || !logPreview.attachments.length" class="attach-empty">
           还没有附件 —— 截图、分析报告、日志文件都可以挂上来（文件会复制进数据目录，随日志一起备份）
@@ -46,7 +46,7 @@
             <div class="attach-cap">
               <span class="attach-fn" :title="a">{{ attachName(a) }}</span>
               <button class="attach-x" title="解除关联（文件保留，不删）"
-                @click.stop="attachRemove(logPreview.id, a)">✕</button>
+                @click.stop="attachRemove(logPreview.id, a)"><X :size="16" aria-hidden="true" /></button>
             </div>
           </div>
         </div>
@@ -60,8 +60,8 @@
              压过了兜底规则 `:where(button.ghost){ border: 1px solid … ; background: var(--card) }`（0,1,0）。
              于是它变成**透明底 + 无边框** —— 在白色弹窗上就是"看不见"。
              改法：用基座 Button（与旁边两枚同源），class 冲突整类消失。 -->
-        <Button variant="ghost" size="tool" @click="openLogFromPreview">✏️ 编辑</Button>
-        <Button variant="ghost" size="tool" @click="copyLogAsPrompt(logPreview.id)">📋 复制</Button>
+        <Button variant="ghost" size="tool" @click="openLogFromPreview"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
+        <Button variant="ghost" size="tool" @click="copyLogAsPrompt(logPreview.id)"><ClipboardList :size="14" aria-hidden="true" /> 复制</Button>
         <Button variant="ghost" size="tool" @click="logPreview = null">关闭</Button>
       </div>
     </div>
@@ -69,6 +69,7 @@
 </template>
 
 <script setup lang="ts">
+import { ClipboardList, Pencil, Plus, X } from 'lucide-vue-next'
 import { toRef } from 'vue'
 import { formatDateTime } from '../../shared/time'
 import { renderBody } from '../markdown'

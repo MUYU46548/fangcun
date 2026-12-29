@@ -11,6 +11,7 @@
     · 数字旁边永远带着口径（清理候选 ≠ 优先级；大附件只列不删）。
 -->
 <script setup lang="ts">
+import { LoaderCircle } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import { ref } from 'vue'
 
@@ -86,7 +87,7 @@ async function openAttachmentsDir(): Promise<void> {
       <div class="hint">三批卡一起看：近 30 天没有 agent 读过的、被驳回后没人再管的、以及挂着“进行中”却很久没动的。只提示该核一下，不自动删、不自动改。</div>
       <div class="sect-btns">
         <button class="ghost font-[inherit]" :disabled="cleanupBusy" @click="runCleanup">
-          {{ cleanupBusy ? '⟳ 正在扫…' : '跑一次整理体检' }}</button>
+          <LoaderCircle v-if="cleanupBusy" :size="14" aria-hidden="true" />{{ cleanupBusy ? '正在扫…' : '跑一次整理体检' }}</button>
       </div>
       <div v-if="cleanup" class="cleanup">
         <div class="cleanup-row">
@@ -132,7 +133,7 @@ async function openAttachmentsDir(): Promise<void> {
       <div class="hint">执行日志的附件都存在数据目录里并进备份。这里只列不删 —— 删之前会二次确认，且只允许删附件目录内的单个文件。</div>
       <div class="sect-btns">
         <button class="ghost font-[inherit]" :disabled="bigAttBusy" @click="scanBigAttachments">
-          {{ bigAttBusy ? '⟳ 正在扫…' : '扫描大附件' }}</button>
+          <LoaderCircle v-if="bigAttBusy" :size="14" aria-hidden="true" />{{ bigAttBusy ? '正在扫…' : '扫描大附件' }}</button>
         <button class="ghost font-[inherit]" @click="openAttachmentsDir">打开附件目录</button>
       </div>
       <div v-if="bigAtt" class="bigatt">

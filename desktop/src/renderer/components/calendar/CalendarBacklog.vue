@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowRight } from 'lucide-vue-next'
 /**
  * 日历页 · 未排期底栏（2026-12-19 · 卡 日历页-ui-重做--同类产品参考与日历-6e59f45b）
  *
@@ -69,13 +70,13 @@ function jumpMonth(g: any): void {
           <span v-if="ctl.unschedMatches.length > ctl.searchLimit">只显示前 {{ ctl.searchLimit }} 条；继续输入缩小范围</span>
           <span v-else>拖到日期格上排期，或点它指派时间</span>
           <span v-if="ctl.otherMonths.length" class="flex flex-wrap items-center gap-2">其它月份 <b>{{ ctl.otherTotal }}</b> 个
-            <Button v-for="g in ctl.otherMonths" :key="g.key" variant="ghost" size="tool" @click="jumpMonth(g)">{{ g.label }} · {{ g.count }} 个 →</Button>
+            <Button v-for="g in ctl.otherMonths" :key="g.key" variant="ghost" size="tool" @click="jumpMonth(g)">{{ g.label }} · {{ g.count }} 个 <ArrowRight :size="14" aria-hidden="true" /></Button>
           </span>
         </div>
       </template>
       <div v-else-if="ctl.otherMonths.length" class="flex flex-wrap items-center gap-2 text-[12px] text-[var(--ui-muted-foreground)]">
         <span>其它月份 <b>{{ ctl.otherTotal }}</b> 个：</span>
-        <Button v-for="g in ctl.otherMonths" :key="g.key" variant="ghost" size="tool" @click="jumpMonth(g)">{{ g.label }} · {{ g.count }} 个 →</Button>
+        <Button v-for="g in ctl.otherMonths" :key="g.key" variant="ghost" size="tool" @click="jumpMonth(g)">{{ g.label }} · {{ g.count }} 个 <ArrowRight :size="14" aria-hidden="true" /></Button>
       </div>
     </div>
   </section>

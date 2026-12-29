@@ -21,7 +21,7 @@
             <b>{{ t.fm.title }}</b>
             <span class="plan-badge" :data-plan-status="t.fm.plan_status || 'draft'">{{ ctl.planStatusLabel(t.fm.plan_status) }}</span>
           </div>
-          <button class="ghost" @click="ctl.openPlanDetail(t.fm.id)">看决策点 →</button>
+          <button class="ghost" @click="ctl.openPlanDetail(t.fm.id)">看决策点 <ArrowRight :size="14" aria-hidden="true" /></button>
         </div>
       </div>
 
@@ -63,13 +63,13 @@
           <textarea v-model="dp.options" rows="2" placeholder="端口=配置项&#10;端口=观测结果"></textarea>
           <button class="ghost" v-if="ctl.planForm.dps.length > 1" @click="ctl.planForm.dps.splice(i, 1)">删这条决策点</button>
         </template>
-        <button class="ghost" @click="ctl.planForm.dps.push({ question: '', options: '' })">＋ 加决策点</button>
+        <button class="ghost" @click="ctl.planForm.dps.push({ question: '', options: '' })"><Plus :size="14" aria-hidden="true" /> 加决策点</button>
       </div>
 
       <div class="acts">
         <button class="ghost" @click="ctl.closePlans()">关闭</button>
-        <button class="ghost" v-if="ctl.planDetail" @click="ctl.backPlanList()">← 回列表</button>
-        <button class="pri" v-if="!ctl.planDetail && !ctl.planCreating" @click="ctl.startPlanCreate()">＋ 新建规划</button>
+        <button class="ghost" v-if="ctl.planDetail" @click="ctl.backPlanList()"><ArrowLeft :size="14" aria-hidden="true" /> 回列表</button>
+        <button class="pri" v-if="!ctl.planDetail && !ctl.planCreating" @click="ctl.startPlanCreate()"><Plus :size="14" aria-hidden="true" /> 新建规划</button>
         <button class="pri" v-else-if="ctl.planCreating" :disabled="!ctl.planForm.title.trim()" @click="ctl.submitPlan()">建规划</button>
       </div>
     </div>
@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { ArrowLeft, ArrowRight, Plus } from 'lucide-vue-next'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
 /** 拆分守卫反查锚点 */

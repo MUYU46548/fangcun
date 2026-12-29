@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { X } from 'lucide-vue-next'
 /**
  * 根基拷问卷弹窗（2026-11-28 · 问卷出口重构第三件）
  *
@@ -85,7 +86,7 @@ onMounted(load)
           </div>
         </div>
         <span class="flex-1"></span>
-        <Button variant="ghost" size="tool" title="关闭" @click="emit('close')">✕</Button>
+        <Button variant="ghost" size="tool" title="关闭" @click="emit('close')"><X :size="16" aria-hidden="true" /></Button>
       </div>
 
       <div class="min-h-[260px] flex-1 overflow-auto px-6 py-4">

@@ -26,7 +26,7 @@
       <Button v-if="doneStages.length" variant="ghost" size="sm" @click="showDone = !showDone">
         {{ showDone ? '收起已完成' : '展开已完成 ' + doneStages.length }}
       </Button>
-      <Button class="plan-reload" variant="ghost" size="sm" @click="load()">⟳ 重读</Button>
+      <Button class="plan-reload" variant="ghost" size="sm" @click="load()"><LoaderCircle :size="14" aria-hidden="true" /> 重读</Button>
     </div>
 
     <div class="plan-archived" data-plan-archived>
@@ -66,20 +66,20 @@
             <Button v-if="nowFull.isPending" variant="success" size="tool" class="plan-act-pass"
               :disabled="busy || nowFull.stage.missing.length > 0"
               :title="nowFull.stage.missing.length ? '缺块不能通过' : '同意这一段，冻结后 AI 才能开工'"
-              @click="verdict(nowFull.doc, nowFull.stage, 'pass')">✓ 通过（冻结）</Button>
+              @click="verdict(nowFull.doc, nowFull.stage, 'pass')"><Check :size="14" aria-hidden="true" /> 通过（冻结）</Button>
             <Button v-if="nowFull.isPending" class="plan-act-reject" variant="danger" size="sm" :disabled="busy"
-              @click="openText(nowFull.doc, nowFull.stage, 'reject')">↩ 打回</Button>
+              @click="openText(nowFull.doc, nowFull.stage, 'reject')"><Undo2 :size="14" aria-hidden="true" /> 打回</Button>
             <Button v-if="nowFull.isPending" class="plan-act-amend" variant="ghost" size="sm" :disabled="busy"
-              @click="openText(nowFull.doc, nowFull.stage, 'amend')">✎ 改一句</Button>
+              @click="openText(nowFull.doc, nowFull.stage, 'amend')"><PenLine :size="14" aria-hidden="true" /> 改一句</Button>
             <Button v-if="!nowFull.isPending" class="plan-run-checks" variant="ghost" size="sm" :disabled="runBusy"
-              title="跑这一段的验收条件（不写任何文件）" @click="runChecks(nowFull.doc, nowFull.stage)">⚙ 跑验收</Button>
+              title="跑这一段的验收条件（不写任何文件）" @click="runChecks(nowFull.doc, nowFull.stage)"><Settings :size="14" aria-hidden="true" /> 跑验收</Button>
             <Button v-if="!nowFull.isPending && nowFull.status !== '完成'" class="plan-run-advance" variant="primary" size="sm"
               :disabled="runBusy || !canAdvanceNow(nowFull.stage)"
               :title="!canAdvanceNow(nowFull.stage) ? '先跑验收' : '全过后把这一段记成完成'"
-              @click="advance(nowFull.doc, nowFull.stage)">✓ 确认这一段做完</Button>
+              @click="advance(nowFull.doc, nowFull.stage)"><Check :size="14" aria-hidden="true" /> 确认这一段做完</Button>
             <Button v-if="canDispatchStage(nowFull.stage)" class="plan-dispatch-stage" variant="primary" size="sm"
               :disabled="busy" title="把这一格做成施工单，发给 DSH 开工（会开新会话，可能产生真实费用）"
-              @click="dispatchStage(nowFull.doc, nowFull.stage)">▶ 交给 DSH 做这一格</Button>
+              @click="dispatchStage(nowFull.doc, nowFull.stage)"><Send :size="14" aria-hidden="true" /> 交给 DSH 做这一格</Button>
           </div>
           <div v-if="textTarget && textTarget.file === nowFull.doc.file && textTarget.stageId === nowFull.stage.id" class="plan-text plan-hero-text">
             <textarea class="plan-ta font-[inherit]" v-model="text" rows="2"
@@ -93,8 +93,8 @@
             </div>
           </div>
           <div v-if="memoPending || draftRows.length" class="plan-hero-jumps">
-            <button v-if="memoPending" class="plan-jump" @click="openMemos">{{ memoPending }} 条规划备忘待读（规划产物，不是任务卡，所以看板里看不到）→</button>
-            <button v-if="draftRows.length" class="plan-jump" @click="openDrafts">{{ draftRows.length }} 份草案等你提成阶段卡 →</button>
+            <button v-if="memoPending" class="plan-jump" @click="openMemos">{{ memoPending }} 条规划备忘待读（规划产物，不是任务卡，所以看板里看不到）<ArrowRight :size="14" aria-hidden="true" /></button>
+            <button v-if="draftRows.length" class="plan-jump" @click="openDrafts">{{ draftRows.length }} 份草案等你提成阶段卡 <ArrowRight :size="14" aria-hidden="true" /></button>
           </div>
         </article>
         <article v-else class="plan-card plan-card-empty">
@@ -146,7 +146,7 @@
       <span v-if="recent.recorded" class="pr-done">✓ 已记决策卡 {{ recent.decisionId }}</span>
       <template v-else>
         <Button variant="ghost" size="tool" :disabled="decisionBusy" @click="recordDecision">
-          {{ decisionBusy ? '记…' : '＋ 记成决策卡' }}</Button>
+          <Plus :size="14" aria-hidden="true" />{{ decisionBusy ? '记…' : '记成决策卡' }}</Button>
         <Button variant="ghost" size="tool" @click="recent = null">不用</Button>
       </template>
     </div>
@@ -222,7 +222,7 @@
       <button class="plan-ref-head" data-plan-ref-head :class="{ on: refOpen }"
         :title="refOpen ? '收起参考区（投入产出账 / 规划备忘 / 草案）' : '展开参考区：投入产出账 / 规划备忘 / 草案'"
         @click="refOpen = !refOpen">
-        <span class="plan-ref-ic" aria-hidden="true">{{ refOpen ? '▾' : '▸' }}</span>
+        <span class="plan-ref-ic" aria-hidden="true"><ChevronDown v-if="refOpen" :size="14" aria-hidden="true" /><ChevronRight v-else :size="14" aria-hidden="true" /></span>
         <span class="plan-ref-t">参考</span>
         <span class="plan-ref-sub">{{ refSummary }}</span>
         <span class="plan-ref-act">{{ refOpen ? '收起' : '展开' }}</span>
@@ -264,7 +264,7 @@
                 {{ draftFileOpen[d.file] ? '收起' : '展开阶段' }}</Button>
               <Button v-if="pdReadyCount(d) > 0" variant="ghost" size="tool" :disabled="draftBusy"
                 :title="'把这份草案里三块齐全的 ' + pdReadyCount(d) + ' 格一次提成「待裁决」阶段卡（逐格仍走同一条闸）'"
-                @click="proposeReadyStages(d)">提成齐的 {{ pdReadyCount(d) }} 格 →</Button>
+                @click="proposeReadyStages(d)">提成齐的 {{ pdReadyCount(d) }} 格 <ArrowRight :size="14" aria-hidden="true" /></Button>
             </div>
             <template v-if="draftFileOpen[d.file]">
             <div v-for="s in d.stages" :key="s.id" class="pd-stage" :data-pd-stage="s.id">
@@ -276,9 +276,9 @@
               <span v-else class="pd-ok">三块齐全</span>
               <Button variant="ghost" size="tool" :disabled="draftBusy"
                 :title="editingKey === pdKey(d, s) ? '收起编辑框（改过的内容留着，提成时才生效）' : '展开编辑框：提成前就地改技术方案 / 参照点 / 判据'"
-                @click="toggleDraftEdit(d, s)">{{ editingKey === pdKey(d, s) ? '收起' : '✎ 改一下' }}</Button>
+                @click="toggleDraftEdit(d, s)"><PenLine v-if="editingKey !== pdKey(d, s)" :size="14" aria-hidden="true" />{{ editingKey === pdKey(d, s) ? '收起' : '改一下' }}</Button>
               <Button v-if="!pdMissing(d, s).length" variant="ghost" size="tool" :disabled="draftBusy"
-                :title="'把这一格提成「待裁决」阶段卡（走 proposeStage 同一条闸）'" @click="proposeDraft(d, s)">提成阶段卡 →</Button>
+                :title="'把这一格提成“待裁决”阶段卡（走 proposeStage 同一条闸）'" @click="proposeDraft(d, s)">提成阶段卡 <ArrowRight :size="14" aria-hidden="true" /></Button>
               <span v-if="pdChangedNote(d, s)" class="pd-changed">{{ pdChangedNote(d, s) }}</span>
             </div>
             <!-- 编辑框（2026-11-12）：三块各一个文本框；参照点用文件里同样的 `| a | b |` 写法 -->
@@ -423,7 +423,7 @@
           <span class="plan-id">{{ s.id }}</span>
           <span class="plan-title">{{ s.title }}</span>
           <span class="plan-status" :class="'ps-' + statusKey(s.status)">{{ s.status || '未填状态' }}</span>
-          <span v-if="s.evidence" class="plan-evidence" :title="'完成证据：' + s.evidence">✔ {{ evidenceText(s.evidence) }}</span>
+          <span v-if="s.evidence" class="plan-evidence" :title="'完成证据：' + s.evidence"><Check :size="16" aria-hidden="true" /> {{ evidenceText(s.evidence) }}</span>
           <!-- 2026-11-15（暮雨第三次说"界面依然很不美观"）：
                真数据 12 张卡里 10 张是「完成 + 三块齐全」，于是**同一个词在屏幕上重复十遍**。
                重复的"正常"会把"不正常"淹掉 —— 现在只在**缺块时**说话，齐全的沉默。 -->
@@ -504,7 +504,7 @@
           <Button v-if="canDispatchStage(s)" class="plan-dispatch-stage" variant="primary" size="sm"
             :disabled="busy"
             title="把这一格做成施工单，发给 DSH 开工（只带这一格；会开新会话，可能产生真实费用）"
-            @click="dispatchStage(doc, s)">▶ 交给 DSH 做这一格</Button>
+            @click="dispatchStage(doc, s)"><Play :size="14" aria-hidden="true" /> 交给 DSH 做这一格</Button>
           <!-- 2026-11-03：冻结/完成后按钮改成“已冻结 / 已完成”并禁用 ——
                以前点完仍写着“通过（冻结）”，用户看不出到底成没成，只能狂点。 -->
           <!-- 2026-11-12：`.ok` 手搓 → 基座 `success` 变体。它原来只有 `font-weight:600` 一条局部规则，
@@ -512,16 +512,16 @@
           <Button variant="success" size="tool" class="plan-act-pass" :disabled="busy || s.missing.length > 0 || !canFreeze(s)"
             :title="s.missing.length ? '缺块不能通过' : !canFreeze(s) ? '这张卡已经' + (s.status || '处理过') : '冻结这张阶段卡'"
             @click="verdict(doc, s, 'pass')">
-            {{ s.status === '已冻结' ? '✓ 已冻结' : s.status === '完成' ? '✓ 已完成' : '✓ 通过（冻结）' }}
+            <Check :size="14" aria-hidden="true" />{{ s.status === '已冻结' ? '已冻结' : s.status === '完成' ? '已完成' : '通过（冻结）' }}
           </Button>
-          <Button class="plan-act-reject" variant="danger" size="sm" :disabled="busy || s.status === '完成'" @click="openText(doc, s, 'reject')">↩ 打回</Button>
-          <Button class="plan-act-amend" variant="ghost" size="sm" :disabled="busy || s.status === '完成'" @click="openText(doc, s, 'amend')">✎ 改一句</Button>
+          <Button class="plan-act-reject" variant="danger" size="sm" :disabled="busy || s.status === '完成'" @click="openText(doc, s, 'reject')"><Undo2 :size="14" aria-hidden="true" /> 打回</Button>
+          <Button class="plan-act-amend" variant="ghost" size="sm" :disabled="busy || s.status === '完成'" @click="openText(doc, s, 'amend')"><PenLine :size="14" aria-hidden="true" /> 改一句</Button>
           <!-- P4 界面入口（2026-11-02）：只有点这里才起进程；打开这一页永远不会跑判据 -->
           <Button class="plan-run-checks" variant="ghost" size="sm" :disabled="runBusy" title="真跑这一格的验收条件（不写任何文件）"
-            @click="runChecks(doc, s)">⚙ 跑验收</Button>
+            @click="runChecks(doc, s)"><Settings :size="14" aria-hidden="true" /> 跑验收</Button>
           <Button class="plan-run-advance" variant="primary" size="sm" :disabled="runBusy" :class="{ 'needs-freeze': !canAdvanceNow(s) }"
-            :title="!canAdvanceNow(s) ? '这张卡还没裁决 —— 先点「通过（冻结）」' : (s.status === '未完成' ? '重跑验收；全过就记成完成' : '跑验收 → 全过才记成完成')"
-            @click="advance(doc, s)">✓ 确认这一段做完</Button>
+            :title="!canAdvanceNow(s) ? '这张卡还没裁决 —— 先点“通过（冻结）”' : (s.status === '未完成' ? '重跑验收；全过就记成完成' : '跑验收 全过才记成完成')"
+            @click="advance(doc, s)"><Check :size="14" aria-hidden="true" /> 确认这一段做完</Button>
           <span v-if="s.rejectReason" class="plan-reason">上次打回：{{ s.rejectReason }}</span>
           <span v-if="s.verdict" class="plan-verdict">{{ s.verdict }}</span>
         </div>
@@ -563,6 +563,7 @@
 </template>
 
 <script setup lang="ts">
+import { ArrowRight, Check, ChevronDown, ChevronRight, LoaderCircle, PenLine, Play, Plus, Send, Settings, Undo2 } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Plus, X } from 'lucide-vue-next'
 /**
  * 开施工单弹窗（2026-11-28 · 问卷 S1–S5 全 A / Q1 B+C）
  *
@@ -157,7 +158,7 @@ async function submit(): Promise<void> {
           </div>
         </div>
         <span class="flex-1"></span>
-        <Button variant="ghost" size="tool" title="关闭" @click="emit('close')">✕</Button>
+        <Button variant="ghost" size="tool" title="关闭" @click="emit('close')"><X :size="16" aria-hidden="true" /></Button>
       </div>
 
       <div class="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -218,9 +219,9 @@ async function submit(): Promise<void> {
                 <option value="num">num:</option>
               </select>
               <Input v-model="c.value" data-wo="criterion" class="min-w-0 flex-1" placeholder="命令 / 文件路径 / 字符串 / 数值条件" />
-              <Button variant="ghost" size="sm" :disabled="criteria.length <= 1" title="删掉这条判据" @click="removeCriterion(i)">✕</Button>
+              <Button variant="ghost" size="sm" :disabled="criteria.length <= 1" title="删掉这条判据" @click="removeCriterion(i)"><X :size="16" aria-hidden="true" /></Button>
             </div>
-            <Button variant="ghost" size="sm" @click="addCriterion">＋ 加一条判据</Button>
+            <Button variant="ghost" size="sm" @click="addCriterion"><Plus :size="14" aria-hidden="true" /> 加一条判据</Button>
             <div class="mt-1 text-[11.5px] text-[var(--ui-muted-foreground)]">
               判据是给机器跑的，你看不懂没关系；你只需要看交付物是不是你要的。
             </div>

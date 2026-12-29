@@ -16,7 +16,7 @@
       <div class="roadmap-header">
         <h3>规划 · 该推哪一批</h3>
         <div class="roadmap-ctrls">
-          <Button variant="ghost" size="tool" @click="loadRoadmap">⟳ 刷新</Button>
+          <Button variant="ghost" size="tool" @click="loadRoadmap"><LoaderCircle :size="14" aria-hidden="true" /> 刷新</Button>
         </div>
       </div>
       <div class="roadmap-lead">
@@ -80,7 +80,7 @@
             <Button v-if="canDispatchStage(s)" class="rm-stage-go" variant="primary" size="sm"
               :title="'只带这一格（范围/技术方案/参照点/判据）+ 项目记忆 + 已拍板，派给 DSH 做'"
               @click="emit('dispatch-stage', { file: doc.file, project: projectOfDoc(doc), stage: s })">
-              ▶ 派给 DSH 做这一格
+              <Play :size="14" aria-hidden="true" /> 派给 DSH 做这一格
             </Button>
           </div>
         </div>
@@ -163,6 +163,7 @@
 </template>
 
 <script setup lang="ts">
+import { LoaderCircle, Play } from 'lucide-vue-next'
 import Button from '../components/ui/Button.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { statusClass } from '../../shared/status'

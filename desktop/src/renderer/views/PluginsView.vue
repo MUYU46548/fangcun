@@ -119,11 +119,11 @@
                要改 DSH 配置的（升级插件 / 删旧桥）给一段可复制提示词，由用户贴给 DSH 执行。 -->
           <div class="plg-fixbar" v-if="dshIssues.length" data-dsh-fixbar>
             <Button v-if="secretNeedsFix" variant="primary" size="tool" @click="fixSecret()"
-              title="只写方寸自己的 userData/dispatch-secret，不碰 DSH 任何配置">🔑 生成派单密钥</Button>
+              title="只写方寸自己的 userData/dispatch-secret，不碰 DSH 任何配置"><KeyRound :size="14" aria-hidden="true" /> 生成派单密钥</Button>
             <Button variant="primary" size="tool" @click="copyRepairPrompt()"
-              title="把当前诊断 + 逐条修复动作复制成一段 Markdown，粘给 DSH 让它自己修">📋 复制修复提示词（贴给 DSH）</Button>
+              title="把当前诊断 + 逐条修复动作复制成一段 Markdown，粘给 DSH 让它自己修"><ClipboardList :size="14" aria-hidden="true" /> 复制修复提示词（贴给 DSH）</Button>
             <Button variant="outline" size="tool" @click="openDshProfile()"
-              title="只打开资源管理器；方寸不会写 DSH 配置">📂 打开 DSH 配置目录</Button>
+              title="只打开资源管理器；方寸不会写 DSH 配置"><Folder :size="14" aria-hidden="true" /> 打开 DSH 配置目录</Button>
           </div>
           <div class="plg-checks" v-if="dshStatus.checks && dshStatus.checks.length" data-dsh-checks>
             <div v-for="c in dshStatus.checks" :key="c.key" class="plg-check" :class="'plg-check-' + c.status">
@@ -146,6 +146,7 @@
 </template>
 
 <script setup lang="ts">
+import { ClipboardList, Folder, KeyRound } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 

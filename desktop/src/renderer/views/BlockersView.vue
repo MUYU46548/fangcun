@@ -61,7 +61,7 @@
           <span class="bl-next-k">下一张</span>
           <button v-if="r.next" class="bl-next-card" :data-bl-next="r.id"
             :title="'打开这一张：' + r.next.title" @click="emit('open-task', r.next.id)">
-            {{ r.next.title }}<span class="bl-next-go"> →</span>
+            {{ r.next.title }}<span class="bl-next-go"> <ArrowRight :size="14" aria-hidden="true" /></span>
           </button>
           <span v-else class="bl-next-none">{{ r.noneText }}</span>
         </div>
@@ -74,7 +74,7 @@
             @click="emit('open-task', r.subject)">打开卡</Button>
           <Button v-if="r.next" variant="ghost" size="tool" :disabled="busy" :data-bl-dispatch="r.next.id"
             title="把这张卡拼成派工单发给 DSH 开工 —— 会走总闸 / 冷却 / 费用确认，真的会花钱"
-            @click="emit('dispatch-task', r.next.id)">▶ 派单</Button>
+            @click="emit('dispatch-task', r.next.id)"><Send :size="14" aria-hidden="true" /> 派单</Button>
           <Button variant="ghost" size="tool" :disabled="busy" :data-bl-not="r.id"
             :title="r.kind === 'flag' ? '判定此项为无效阻塞：解旗并留痕' : '判定此项为无效阻塞：从卡的阻塞字段摘掉并留痕'"
             @click="removeRow(r)">此项无效</Button>
@@ -96,7 +96,7 @@
           <span class="bl-id">{{ r2.id }}</span>
           <span v-if="r2.ask" class="bl-ask" title="超过 21 天：续 / 砍 / 挂旗，选一个">该问：续 / 砍 / 挂旗</span>
           <Button variant="ghost" size="tool" :disabled="busy" :title="'给这张卡挂一面旗：记下它在等谁（不填目标 = 搁置）。不改它的状态'"
-            @click="openFlag(r2.id)">🚩 挂旗</Button>
+            @click="openFlag(r2.id)"><Flag :size="14" aria-hidden="true" /> 挂旗</Button>
           <Button variant="ghost" size="tool" @click="emit('open-task', r2.id)">打开卡</Button>
           <div v-if="flagOpen === r2.id" class="bl-flagform" data-bl-flagform>
             <span class="bl-flagform-k">在等谁</span>
@@ -129,7 +129,7 @@
               <span class="chain-id">{{ src.id }}</span>
               <span class="chain-title">{{ src.title }}</span>
               <span class="st" :class="'st-' + statusClass(src.status)">{{ src.status }}</span>
-              <Button class="chain-go" variant="ghost" size="tool" @click="emit('open-task', src.id)">打开卡片 →</Button>
+              <Button class="chain-go" variant="ghost" size="tool" @click="emit('open-task', src.id)">打开卡片 <ArrowRight :size="14" aria-hidden="true" /></Button>
             </div>
             <div class="chain-arrow">↓ 阻塞了 {{ (src.blockedTasks || []).length }} 个任务</div>
             <div class="chain-blockers">
@@ -154,6 +154,7 @@
 </template>
 
 <script setup lang="ts">
+import { ArrowRight, Flag, Send } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { statusClass } from '../../shared/status'

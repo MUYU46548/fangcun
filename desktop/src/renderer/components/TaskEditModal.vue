@@ -84,7 +84,7 @@
            .backup 接出来 —— 看见列表、逐版预览、恢复任意一版。恢复前会自动备份当前版。 -->
       <div v-if="ctl.editTask_.id" class="ver-sect">
         <Button class="ver-toggle" variant="ghost" size="sm" @click="ctl.toggleTaskHistory">
-          🕘 历史版本<span v-if="ctl.taskVersions.length"> · {{ ctl.taskVersions.length }}</span>
+          <History :size="14" aria-hidden="true" /> 历史版本<span v-if="ctl.taskVersions.length"> · {{ ctl.taskVersions.length }}</span>
         </Button>
         <div v-if="ctl.taskHistoryOpen" class="ver-panel">
           <div class="ver-head">
@@ -115,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+import { History } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl

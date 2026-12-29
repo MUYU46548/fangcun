@@ -15,6 +15,7 @@
   `e2e-project-arch.cjs` 真跑断言）。组件只做三件事：贴图、点节点、把证据/校验/缺项摆出来。
 -->
 <script setup lang="ts">
+import { CircleCheck, LoaderCircle, Plus, Scissors, Undo2, X } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { renderArchSvg } from '../../shared/archSvg'
@@ -237,7 +238,7 @@ function switchMode(m: ArchMode): void {
     <button type="button" data-arch-close
       class="absolute right-2 top-2 z-10 h-7 w-7 rounded-md border-0 bg-transparent text-[18px] leading-none text-[var(--muted)] hover:bg-[var(--tint)] hover:text-[var(--ink)]"
       aria-label="关闭架构图" title="关闭这张图（生成不会停，草稿卡留在任务库）"
-      @click="requestClose()">✕</button>
+      @click="requestClose()"><X :size="16" aria-hidden="true" /></button>
     <div class="archd-head">
       <div class="archd-head-main">
         <div class="archd-ttl">{{ graph.title }}</div>
@@ -296,7 +297,7 @@ function switchMode(m: ArchMode): void {
            ⚠ 2026-12-03：原来挂着 `.archd-refresh`，但 app.css 里从来没有这条规则 ——
            死类（`e2e-dispatch-click-only` 的死类守卫抓到的）。基座 Button 本来就有样式，直接去掉。 -->
       <Button class="font-[inherit]" variant="ghost" size="tool" :disabled="busy"
-        title="按当前代码重新扫描（不花 token；会替换面板上回放的图）" @click="emit('refresh')">⟳ 重扫</Button>
+        title="按当前代码重新扫描（不花 token；会替换面板上回放的图）" @click="emit('refresh')"><LoaderCircle :size="14" aria-hidden="true" /> 重扫</Button>
     </div>
 
     <!-- 2026-12-07 · 暮雨：「我还是不知道画完的图在哪里，什么都看不到。每次点进去只叫我重新画。」
@@ -342,7 +343,7 @@ function switchMode(m: ArchMode): void {
         <div class="archd-zoom" role="group" aria-label="缩放">
           <Button size="sm" variant="ghost" data-arch-zoom-out :disabled="zoom <= 0.2" title="缩小" @click="zoomBy(-0.2)">−</Button>
           <span class="archd-zoom-pct" title="当前显示比例（100% = 原图像素）">{{ zoomPct }}%</span>
-          <Button size="sm" variant="ghost" data-arch-zoom-in :disabled="zoom >= 3" title="放大" @click="zoomBy(0.2)">＋</Button>
+          <Button size="sm" variant="ghost" data-arch-zoom-in :disabled="zoom >= 3" title="放大" @click="zoomBy(0.2)"><Plus :size="16" aria-hidden="true" /></Button>
           <Button size="sm" variant="ghost" data-arch-zoom-fit title="缩到刚好放得下整个宽度" @click="fitZoom">适应</Button>
           <Button size="sm" variant="ghost" data-arch-zoom-one title="按原图像素显示，字最大；看不全就横向滚" @click="zoom = 1">100%</Button>
         </div>
@@ -360,7 +361,7 @@ function switchMode(m: ArchMode): void {
             <div v-if="!node.samples.length" class="archd-side-none">这个节点没有可列的证据</div>
           </div>
           <Button class="archd-exclude" variant="ghost" size="tool" title="这一块画得不对：把它从图里剔掉（不是改数据，只是这张图不画它）"
-            @click="emit('exclude', node.id)">✂ 剔除这一块</Button>
+            @click="emit('exclude', node.id)"><Scissors :size="14" aria-hidden="true" /> 剔除这一块</Button>
         </div>
         <div class="archd-side-block" v-else>
           <div class="archd-side-h">怎么读</div>
@@ -430,9 +431,9 @@ function switchMode(m: ArchMode): void {
       <div class="archd-foot-acts">
         <template v-if="!rejecting">
           <Button v-if="mode === 'code'" variant="ghost" size="tool" :disabled="busy" title="这张图不认：写下哪里不行，方寸按诊断重画一版（不会改你的仓库）"
-            @click="rejecting = true">↩ 驳回重画</Button>
+            @click="rejecting = true"><Undo2 :size="14" aria-hidden="true" /> 驳回重画</Button>
           <button class="ok" :disabled="!canApprove || approved" :title="review?.ok ? '确认这张图，允许导出' : '校验没过，先把硬门修过'"
-            @click="emit('approve')">{{ approved ? '✅ 已通过' : (review?.ok ? '✅ 通过这张图' : '硬门未过，不能通过') }}</button>
+            @click="emit('approve')"><CircleCheck v-if="approved || review?.ok" :size="14" aria-hidden="true" />{{ approved ? '已通过' : (review?.ok ? '通过这张图' : '硬门未过，不能通过') }}</button>
         </template>
         <template v-else>
           <input v-model="rejectText" class="archd-reject-in" placeholder="哪里不行（例如：主进程太碎 / 有一条线连错了）"

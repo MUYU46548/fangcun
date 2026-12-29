@@ -22,6 +22,7 @@
   ⚠ 零网络：只走 window.tegula 上的 rice 系列通道（本地文件 IPC）。
 -->
 <script setup lang="ts">
+import { ArrowLeft, LoaderCircle, PenLine, RefreshCw } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import Button from '../components/ui/Button.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -620,7 +621,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
           </select>
         </label>
         <Button class="rice-refresh" variant="ghost" size="tool" :disabled="loading || saving" @click="load">
-          {{ loading ? '⟳ 读取中…' : '↻ 刷新' }}</Button>
+          <LoaderCircle v-if="loading" :size="14" aria-hidden="true" /><RefreshCw v-else :size="14" aria-hidden="true" />{{ loading ? '读取中…' : '刷新' }}</Button>
       </div>
     </div>
 
@@ -680,7 +681,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
         </template>
       </div>
       <div class="rice-empty-act">
-        <Button variant="ghost" size="tool" @click="projectFilter = 'all'">← 看全部项目（{{ items.length }} 条）</Button>
+        <Button variant="ghost" size="tool" @click="projectFilter = 'all'"><ArrowLeft :size="14" aria-hidden="true" /> 看全部项目（{{ items.length }} 条）</Button>
         <Button variant="ghost" size="tool" v-if="projectFilter !== '__none__'" @click="copyAddPrompt()">
           ⧉ 复制“往池里加需求”的指令</Button>
       </div>
@@ -795,7 +796,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
                 <div class="rice-detail-note" v-if="detail.it.note">{{ detail.it.note }}</div>
                 <div class="rice-detail-hint">
                   数字只说明相对位置，不替你做决定
-                  <Button class="rice-kick" variant="ghost" size="tool" title="复制一段开工交接单：先问清楚 → 写规格 → 拆成能验收的工单 → 先写测试再实现 + 两路复查"
+                  <Button class="rice-kick" variant="ghost" size="tool" title="复制一段开工交接单：先问清楚 写规格 拆成能验收的工单 先写测试再实现 + 两路复查"
                     @click="copyKickoff(detail.it)">⧉ 复制开工交接单</Button>
                 </div>
               </template>
@@ -940,7 +941,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
                   <span class="rice-why-ev" v-if="r.evidence">证据：{{ r.evidence }}</span>
                   <!-- 缺理由的当场就能补：点名之后必须给出口，否则那句“不算决定”只是骂人 -->
                   <div class="rice-why-act" v-if="!r.hasWhy">
-                    <Button v-if="reasonFor !== r.eid" class="rice-why-btn" variant="ghost" size="tool" @click="openReason(r.eid)">✎ 补一句理由</Button>
+                    <Button v-if="reasonFor !== r.eid" class="rice-why-btn" variant="ghost" size="tool" @click="openReason(r.eid)"><PenLine :size="14" aria-hidden="true" /> 补一句理由</Button>
                     <div class="rice-why-edit" v-else>
                       <textarea v-model="reasonDraft" rows="2" placeholder="为什么做？一句话就够"></textarea>
                       <div class="rice-why-edit-act">
@@ -961,7 +962,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
                   </span>
                   <span class="rice-why-ev" v-if="r.evidence">证据：{{ r.evidence }}</span>
                   <div class="rice-why-act" v-if="!r.hasWhy">
-                    <Button v-if="reasonFor !== r.eid" class="rice-why-btn" variant="ghost" size="tool" @click="openReason(r.eid)">✎ 补一句理由</Button>
+                    <Button v-if="reasonFor !== r.eid" class="rice-why-btn" variant="ghost" size="tool" @click="openReason(r.eid)"><PenLine :size="14" aria-hidden="true" /> 补一句理由</Button>
                     <div class="rice-why-edit" v-else>
                       <textarea v-model="reasonDraft" rows="2" placeholder="为什么砍？一句话就够（下次它还会以“听起来很酷”回来）"></textarea>
                       <div class="rice-why-edit-act">

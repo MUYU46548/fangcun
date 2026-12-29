@@ -66,7 +66,7 @@
              并排摊开，6 个控件挤一条线。抽屉里有值时按钮上带角标，避免"筛了却忘了"。 -->
         <Button class="log-more-btn" variant="ghost" size="tool" :class="{ on: logMoreFilterOpen }"
           title="更多筛选：按 Agent、按日期范围" @click="toggleLogMoreFilter">
-          ⚙ 更多筛选<span v-if="logMoreFilterCount" class="more-badge">{{ logMoreFilterCount }}</span>
+          <Settings :size="14" aria-hidden="true" /> 更多筛选<span v-if="logMoreFilterCount" class="more-badge">{{ logMoreFilterCount }}</span>
         </Button>
         <template v-if="logMoreFilterOpen">
           <select v-model="logAgentFilter" class="log-filter" @change="loadLogs">
@@ -80,8 +80,8 @@
         </template>
         <!-- 2026-09-23：日志批量操作入口（用户第1条） -->
         <Button class="batch-mode-btn" variant="ghost" size="tool" :class="{ active: logBatchMode }" @click="toggleLogBatchMode" title="开启批量选择，点击卡片即勾选/取消">
-          <span v-if="!logBatchMode">☑ 多选</span>
-          <span v-else>☑ <i style="color:#fff">{{ selectedLogBatch.length || 0 }}</i></span>
+          <span v-if="!logBatchMode"><ListChecks :size="14" aria-hidden="true" /> 多选</span>
+          <span v-else><ListChecks :size="16" aria-hidden="true" /> <i style="color:#fff">{{ selectedLogBatch.length || 0 }}</i></span>
         </Button>
         <Button variant="primary" size="tool" @click="openNewLog">+ 新建日志</Button>
         <!-- 分区｜按链 分段开关（2026-09-29 第 3 条方案二）：
@@ -90,7 +90,7 @@
           <button class="lvs" :class="{ on: logsViewMode === 'groups' }" @click="setLogsViewMode('groups')">分区</button>
           <button class="lvs" :class="{ on: logsViewMode === 'chain' }" @click="setLogsViewMode('chain')">按链</button>
         </div>
-        <Button variant="ghost" size="tool" title="把外部 txt / md / log 导入成日志（也可直接把文件拖进来）" @click="importLogFile">↑ 导入文件</Button>
+        <Button variant="ghost" size="tool" title="把外部 txt / md / log 导入成日志（也可直接把文件拖进来）" @click="importLogFile"><Upload :size="14" aria-hidden="true" /> 导入文件</Button>
         <!-- “清理超期”到底做什么：把 status=completed 且 retain_until 已过的日志
              批量改成 archived（**只改状态，不删文件**，logs.ts:cleanupLogs）。
              此前只有这四个字，用户不知道它有什么用（第 3 条）。 -->
@@ -120,7 +120,7 @@
         </span>
         <span class="dps-hint">打开 DSH 后会自动开工；还没被取走的可以逐条撤回</span>
         <Button variant="ghost" size="tool" title="重新读一次队列（自己也会每 20 秒刷一次）"
-          @click="ctl.refreshPendingDispatches()">⟳ 重读</Button>
+          @click="ctl.refreshPendingDispatches()"><LoaderCircle :size="14" aria-hidden="true" /> 重读</Button>
       </div>
       <div class="dps-items">
         <div v-for="p in pendingList" :key="p.file" class="dps-item" :data-dispatch-pending-item="p.file">
@@ -184,7 +184,7 @@
           <span class="chain-name">{{ g.chain.name }}</span>
           <span class="chain-meta">{{ g.chain.count }} 段 · 起于 {{ g.chain.since }} · 最近活跃 {{ g.chain.recent }}</span>
           <span class="chain-grow"></span>
-          <Button variant="ghost" size="tool" title="从这条链的最新一格接力：出清旧的 + 建新日志（一个对话框做完四件事）" @click="openRelay(g.chain.tail)">＋ 从链尾继续</Button>
+          <Button variant="ghost" size="tool" title="从这条链的最新一格接力：出清旧的 + 建新日志（一个对话框做完四件事）" @click="openRelay(g.chain.tail)"><Plus :size="14" aria-hidden="true" /> 从链尾继续</Button>
           <Button variant="ghost" size="tool" title="复制链尾日志 ID —— 贴给 AI，get_log 会带回整条链的上下游" @click="copyId(g.chain.tail.id)">⧉ 复制链 ID</Button>
         </div>
         <!-- 分区头（分区视图，原样） -->
@@ -249,7 +249,7 @@
               @click="openLogAttach(log)">改绑定</Button>
             <Button v-if="log.status !== 'archived'" class="lg-done" variant="ghost" size="tool"
               title="主日志 + 全部附属一起完成（已完成/已归档的跳过；保留天数用默认值）"
-              @click="completeLogGroupItem(log)">✅ 全组完成</Button>
+              @click="completeLogGroupItem(log)"><CircleCheck :size="14" aria-hidden="true" /> 全组完成</Button>
             <Button class="lg-prompt" variant="ghost" size="tool"
               title="把主日志 + 全部附属按顺序拼成一段提示词复制到剪贴板。只复制，不改任何日志、不启动 agent"
               @click="copyLogGroupAsPrompt(log)">⧉ 复制开工单</Button>
@@ -274,14 +274,14 @@
               <span class="lk-actions" @click.stop>
                 <Button v-if="k.status === 'active'" class="lk-btn lk-run" variant="ghost" size="tool" :class="{ on: k.running }"
                   :title="k.running ? '单独撤销这条的“进行中”，回到“' + logRunningRestoreLabel(k) + '”' : '单独把这条标为“进行中”（不影响同组其它条）'"
-                  @click="toggleLogRunning(k)">{{ k.running ? '⏸' : '▶' }}</Button>
+                  @click="toggleLogRunning(k)"><Pause v-if="k.running" :size="14" aria-hidden="true" /><Play v-else :size="14" aria-hidden="true" /></Button>
                 <Button v-if="k.status !== 'completed' && k.status !== 'archived'"
                   class="lk-btn lk-done" variant="ghost" size="tool"
                   title="单独完成这一条（不要求先标进行中）"
                   @click="completeLogItem(k.id)">完成</Button>
                 <Button v-if="k.status === 'completed' || k.status === 'archived'"
                   class="lk-btn lk-reopen" variant="ghost" size="tool" title="单独撤销完成 / 归档，退回“待处理”"
-                  @click="reopenLogItem(k.id)">↩</Button>
+                  @click="reopenLogItem(k.id)"><Undo2 :size="16" aria-hidden="true" /></Button>
                 <Button class="lk-btn lk-edit" variant="ghost" size="tool" title="单独编辑这一条（只读预览也可以点整行）"
                   @click="openLog(k)">编辑</Button>
               </span>
@@ -340,8 +340,8 @@
              “进行中”是一个**手动开关**，可开可关；完成/归档**不要求**先打开它，
              所以“完成”按钮在任何未完成/未归档的日志上都直接可用。 -->
         <div class="log-card-actions" @click.stop>
-          <Button variant="ghost" size="tool" title="编辑这条日志（点击卡片是只读预览）" @click="openLog(log)">✏️ 编辑</Button>
-          <Button variant="ghost" size="tool" title="复制成可直接粘给 agent 的提示词块" @click="copyLogAsPrompt(log.id)">📋 复制</Button>
+          <Button variant="ghost" size="tool" title="编辑这条日志（点击卡片是只读预览）" @click="openLog(log)"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
+          <Button variant="ghost" size="tool" title="复制成可直接粘给 agent 的提示词块" @click="copyLogAsPrompt(log.id)"><ClipboardList :size="14" aria-hidden="true" /> 复制</Button>
           <!-- 2026-11-21 暮雨：「后续在日志里加个按钮我顺手测就行」——
                把这条日志的“下一步”写成任务书发给 DSH。没项目就禁用（上下文包按项目拼，不能瞎猜）。 -->
           <!-- ⚠ 2026-11-23（卡 5c315cb7）：这里漏了 `data-cost` —— 而它是**真会开 DSH 会话花钱**的入口。
@@ -363,7 +363,7 @@
                附属框头（那里才是组的地盘），卡上只留一个“绑定 / 改绑定”入口。 -->
           <Button v-if="!logHasGroup(log) && !logGroupParent.get(log.id) && log.status !== 'archived'" class="log-bind-btn" variant="ghost" size="tool"
             title="把同一轮的其它日志绑到这条主日志下面（绑定关系会存下来，下次还在）"
-            @click="openLogAttach(log)">🔗 绑定附属</Button>
+            @click="openLogAttach(log)"><Link :size="14" aria-hidden="true" /> 绑定附属</Button>
           <!-- 卡 004（2026-10-08 拍板=双向）：日志 → 待办。
                2026-10-09 用户第 1 条：先开确认框（可顺手勾“归档源”）；同一条只转一次（待办记 fromLog 防重）。 -->
           <Button variant="ghost" size="tool" title="把这条日志的“下一步”变成一条待办（先确认，可顺手把源日志归档）—— 同一条只转一次"
@@ -371,12 +371,12 @@
           <!-- 接力（2026-09-29 方案二）：完成态才有“下一段”——出清 + 新建 + 可开跑在一个对话框里做完 -->
           <Button v-if="log.status === 'completed'" class="relay-btn" variant="ghost" size="tool"
             title="接力：出清这条 + 建新日志继承“下一步”/项目/任务/Agent —— 一个对话框做完四件事"
-            @click="openRelay(log)">⏭ 从这里继续</Button>
+            @click="openRelay(log)"><SkipForward :size="14" aria-hidden="true" /> 从这里继续</Button>
           <Button class="log-run-btn" variant="ghost" size="tool" :class="{ on: log.running }"
             :title="logHasGroup(log)
               ? (logGroupAllRunning(log)
                 ? '撤销全组“进行中”（主日志 + 全部附属）'
-                : '把主日志 + 全部附属一起标为“进行中”；要单独改某一条，用下面框里那行的 ▶ / ⏸')
+                : '把主日志 + 全部附属一起标为“进行中”；要单独改某一条，用下面框里那行的 / ')
               : (log.running
                 ? '撤销“进行中”标记，回到“' + logRunningRestoreLabel(log) + '”'
                 : '手动标为“进行中”——只有点了它，这条才算正在跑（不会自动打上）')"
@@ -386,7 +386,7 @@
             @click="completeLogItem(log.id)">完成</Button>
           <Button variant="ghost" size="tool" v-if="log.status === 'completed' || log.status === 'archived'"
             title="撤销完成 / 撤销归档，退回“待处理”（只改状态，不删文件）"
-            @click="reopenLogItem(log.id)">↩ 撤销</Button>
+            @click="reopenLogItem(log.id)"><Undo2 :size="14" aria-hidden="true" /> 撤销</Button>
           <Button variant="ghost" size="tool" v-if="log.status !== 'archived'" title="收进“已归档”分区" @click="archiveLogItem(log.id)">归档</Button>
           <button class="danger" title="彻底删除这条日志（会二次确认，不可撤销）" @click="destroyLogItem(log.id)">彻底删除</button>
         </div>
@@ -398,6 +398,7 @@
 </template>
 
 <script setup lang="ts">
+import { CircleCheck, ClipboardList, Link, ListChecks, LoaderCircle, Pause, Pencil, Play, Plus, Settings, SkipForward, Undo2, Upload } from 'lucide-vue-next'
 import { computed, ref, toRef } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { formatDate, formatDateTime } from '../../shared/time'

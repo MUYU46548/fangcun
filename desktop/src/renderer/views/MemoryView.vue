@@ -43,8 +43,8 @@
           {{ moreOpen ? '收起筛选' : '筛选' }}<template v-if="extraFilterCount"> · {{ extraFilterCount }} 项</template>
         </Button>
         <Button v-if="overview && overview.pending" size="tool" variant="ghost" :disabled="busy"
-          title="一次看一条：可改、可通过、可驳回、可跳过；键盘 Y 通过 / N 驳回 / → 跳过 / Esc 退出" @click="openWalk">逐条审阅 {{ overview.pending }}</Button>
-        <Button size="tool" variant="primary" @click="openNew()">＋ 记一条</Button>
+          title="一次看一条：可改、可通过、可驳回、可跳过；键盘 Y 通过 / N 驳回 / 跳过 / Esc 退出" @click="openWalk">逐条审阅 {{ overview.pending }}</Button>
+        <Button size="tool" variant="primary" @click="openNew()"><Plus :size="14" aria-hidden="true" /> 记一条</Button>
       </div>
 
       <div class="mem-status-chips">
@@ -157,7 +157,7 @@
           :title="selectedRevokedRows.length
             ? '把选中的「已驳回」条目批量移入回收站（会再确认一次；可还原）'
             : '选中的里没有「已驳回」条目 —— 有效 / 待审批不许移入回收站'"
-          @click="trashSelAsk = true">🗑 移入回收站<template v-if="selectedRevokedRows.length">（{{ selectedRevokedRows.length }}）</template></Button>
+          @click="trashSelAsk = true"><Trash2 :size="14" aria-hidden="true" /> 移入回收站<template v-if="selectedRevokedRows.length">（{{ selectedRevokedRows.length }}）</template></Button>
         <Button size="tool" variant="ghost" :disabled="!selectedFiles.length || batchBusy" @click="selectedFiles = []">清空选择</Button>
         <span class="mem-sep">·</span>
         <Button size="tool" variant="primary" :disabled="batchBusy || !pendingSafeVisible.length"
@@ -312,7 +312,7 @@
         <template v-if="overview && overview.total === 0">
           还没有记过任何东西。点「记一条」开始：一句话说清是什么，原文放详情。
           <div class="mem-empty-act">
-            <Button size="tool" variant="primary" @click="openNew()">＋ 记下第一条</Button>
+            <Button size="tool" variant="primary" @click="openNew()"><Plus :size="14" aria-hidden="true" /> 记下第一条</Button>
           </div>
         </template>
         <template v-else>
@@ -355,20 +355,20 @@
         </div>
         <div class="mem-i-acts">
           <Button size="sm" variant="ghost" @click="open(r.file, r)" title="看这一条的一句话、原文，以及编辑 / 撤销 / 移入回收站">详情</Button>
-          <Button size="sm" variant="ghost" @click="openEdit(r)" title="改这句话 / 原文 / 参数">✏ 编辑</Button>
+          <Button size="sm" variant="ghost" @click="openEdit(r)" title="改这句话 / 原文 / 参数"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
           <template v-if="r.status === '待审批'">
             <Button size="sm" variant="primary" @click="setStatus(r, '有效')"
-              title="通过后这条才参与默认检索">✓ 通过</Button>
+              title="通过后这条才参与默认检索"><Check :size="14" aria-hidden="true" /> 通过</Button>
             <Button size="sm" variant="ghost" @click="setStatus(r, '已撤销')"
-              title="驳回：文件不删，标为已撤销（撤销≠删除）">✗ 驳回</Button>
+              title="驳回：文件不删，标为已撤销（撤销≠删除）"><CircleX :size="14" aria-hidden="true" /> 驳回</Button>
           </template>
           <Button v-else-if="r.status !== '已撤销'" size="sm" variant="ghost" @click="setStatus(r, '已撤销')"
             title="标记为已撤销：文件不删，只是不再算数（撤销后可恢复）">∅ 撤销这条</Button>
           <template v-else>
             <Button size="sm" variant="ghost" @click="setStatus(r, '有效')"
-              title="恢复成有效（撤销≠删除，所以能恢复）">↺ 恢复有效</Button>
+              title="恢复成有效（撤销≠删除，所以能恢复）"><RotateCcw :size="14" aria-hidden="true" /> 恢复有效</Button>
             <Button size="sm" variant="ghost" class="mem-trash-one" @click="askTrashOne(r)"
-              title="把这一条移入回收站（不参与检索 / 注入，随时能还原）">🗑 移入回收站</Button>
+              title="把这一条移入回收站（不参与检索 / 注入，随时能还原）"><Trash2 :size="14" aria-hidden="true" /> 移入回收站</Button>
           </template>
         </div>
       </div>
@@ -421,11 +421,11 @@
         <div class="mem-detail-sub">原文 / 证据</div>
         <pre class="mem-preview-body">{{ openedEvidence || openedText || '（原文为空）' }}</pre>
         <div v-if="openedRow" class="mem-edit-acts">
-          <Button size="tool" variant="primary" @click="openEdit(openedRow); closePreview()">✏ 编辑</Button>
+          <Button size="tool" variant="primary" @click="openEdit(openedRow); closePreview()"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
           <Button v-if="openedRow.status === '已撤销'" size="tool" variant="ghost"
-            @click="askTrashOne(openedRow); closePreview()">🗑 移入回收站</Button>
+            @click="askTrashOne(openedRow); closePreview()"><Trash2 :size="14" aria-hidden="true" /> 移入回收站</Button>
           <Button v-if="openedRow.status === '已撤销'" size="tool" variant="ghost"
-            @click="setStatus(openedRow, '有效'); closePreview()">↺ 恢复有效</Button>
+            @click="setStatus(openedRow, '有效'); closePreview()"><RotateCcw :size="14" aria-hidden="true" /> 恢复有效</Button>
           <Button v-else size="tool" variant="ghost"
             @click="setStatus(openedRow, '已撤销'); closePreview()">∅ 撤销这条</Button>
         </div>
@@ -750,9 +750,9 @@
           <div v-else class="mem-inbox-why bad"><b>为什么值得记</b> 缺（不记会怎样；补上后才算安全项）</div>
           <pre class="mem-inbox-ev">{{ p.evidence || '（原文为空）' }}</pre>
           <div class="mem-inbox-acts">
-            <Button size="sm" variant="primary" @click="passPending(p)" title="通过后这条才参与默认检索">✓ 通过</Button>
-            <Button size="sm" variant="ghost" @click="openEdit(p)" title="改一句话 / 原文 / 为什么值得记">✏ 改</Button>
-            <Button size="sm" variant="ghost" @click="askReject([p.file], p.claim)" title="驳回：选 7 类原因，可补一句；文件不删">✗ 驳回</Button>
+            <Button size="sm" variant="primary" @click="passPending(p)" title="通过后这条才参与默认检索"><Check :size="14" aria-hidden="true" /> 通过</Button>
+            <Button size="sm" variant="ghost" @click="openEdit(p)" title="改一句话 / 原文 / 为什么值得记"><Pencil :size="14" aria-hidden="true" /> 改</Button>
+            <Button size="sm" variant="ghost" @click="askReject([p.file], p.claim)" title="驳回：选 7 类原因，可补一句；文件不删"><CircleX :size="14" aria-hidden="true" /> 驳回</Button>
           </div>
         </div>
 
@@ -858,6 +858,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check, CircleX, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-vue-next'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import ProjectMemoryPanel from '../components/ProjectMemoryPanel.vue'

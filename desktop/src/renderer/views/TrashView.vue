@@ -32,11 +32,11 @@
         </select>
         <Button class="trash-refresh" variant="ghost" size="tool" @click="loadTrash()" title="重新读取 task-data/.trash">刷新</Button>
         <Button variant="ghost" size="tool" title="按日期批量清理：彻底删除某个日期之前进回收站的所有条目（先预览再确认）"
-          @click="openTrashPurge">🗓 按日期清理</Button>
+          @click="openTrashPurge"><CalendarDays :size="14" aria-hidden="true" /> 按日期清理</Button>
         <Button class="batch-mode-btn" variant="ghost" size="tool" :class="{ active: trashBatchMode }" @click="toggleTrashBatchMode"
           title="开启批量选择，点击条目即勾选/取消">
-          <span v-if="!trashBatchMode">☑ 多选</span>
-          <span v-else>☑ <i style="color:#fff">{{ selectedTrashBatch.length || 0 }}</i></span>
+          <span v-if="!trashBatchMode"><ListChecks :size="14" aria-hidden="true" /> 多选</span>
+          <span v-else><ListChecks :size="16" aria-hidden="true" /> <i style="color:#fff">{{ selectedTrashBatch.length || 0 }}</i></span>
         </Button>
       </div>
       <div v-if="trashBatchMode" class="batch-bar">
@@ -83,10 +83,10 @@
             </div>
           </div>
           <div class="trash-actions" v-show="!trashBatchMode">
-            <Button class="trash-btn" variant="ghost" size="tool" @click="restoreTrashItem(it)" title="还原：终态回“归档”，其余回活跃区；同名冲突不覆盖，旧版改名保留">↩ 还原</Button>
+            <Button class="trash-btn" variant="ghost" size="tool" @click="restoreTrashItem(it)" title="还原：终态回“归档”，其余回活跃区；同名冲突不覆盖，旧版改名保留"><Undo2 :size="14" aria-hidden="true" /> 还原</Button>
             <!-- ⚠ 这里保留 `danger` 类、但用 ghost 变体：`.trash-btn.danger`（0,2,0）给的是**红字红框白底**，
                  换成 Button 的 danger 变体就是红底实心 —— 语义没变、观感差一大截。 -->
-            <Button class="trash-btn danger" variant="ghost" size="tool" @click="purgeTrashItem(it)" title="从磁盘彻底删除这一份，不可撤销">🗑 彻底删除</Button>
+            <Button class="trash-btn danger" variant="ghost" size="tool" @click="purgeTrashItem(it)" title="从磁盘彻底删除这一份，不可撤销"><Trash2 :size="14" aria-hidden="true" /> 彻底删除</Button>
           </div>
         </div>
       </div>
@@ -122,8 +122,8 @@
             </div>
           </div>
           <div class="trash-actions">
-            <Button class="trash-btn" variant="ghost" size="tool" @click="restoreMem(m.name)">↩ 还原</Button>
-            <Button class="trash-btn danger" variant="ghost" size="tool" @click="purgeMem(m.name)">🗑 彻底删除</Button>
+            <Button class="trash-btn" variant="ghost" size="tool" @click="restoreMem(m.name)"><Undo2 :size="14" aria-hidden="true" /> 还原</Button>
+            <Button class="trash-btn danger" variant="ghost" size="tool" @click="purgeMem(m.name)"><Trash2 :size="14" aria-hidden="true" /> 彻底删除</Button>
           </div>
         </div>
       </section>
@@ -180,8 +180,8 @@
           <div class="trash-preview-text markdown" v-html="renderBody(trashPreview.text)"></div>
         </div>
         <div class="trash-preview-actions">
-          <Button class="trash-btn" variant="ghost" size="tool" @click="restoreFromPreview()">↩ 还原这一份</Button>
-          <Button class="trash-btn danger" variant="ghost" size="tool" @click="purgeFromPreview()">🗑 彻底删除（不可撤销）</Button>
+          <Button class="trash-btn" variant="ghost" size="tool" @click="restoreFromPreview()"><Undo2 :size="14" aria-hidden="true" /> 还原这一份</Button>
+          <Button class="trash-btn danger" variant="ghost" size="tool" @click="purgeFromPreview()"><Trash2 :size="14" aria-hidden="true" /> 彻底删除（不可撤销）</Button>
           <Button class="trash-btn" variant="ghost" size="tool" @click="trashPreview = null">关闭</Button>
         </div>
       </div>
@@ -189,6 +189,7 @@
 </template>
 
 <script setup lang="ts">
+import { CalendarDays, ListChecks, Trash2, Undo2 } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import { computed, onMounted, ref, watch } from 'vue'
 // U1=A（2026-11-11 拍板）：手搓按钮收进 ui 基座（本刀迁 3 个类名：trash-refresh / trash-btn / batch-mode-btn）。

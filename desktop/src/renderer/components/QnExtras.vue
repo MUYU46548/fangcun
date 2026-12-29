@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Check, CircleX } from 'lucide-vue-next'
 /**
  * 问卷答题页的三个“额外页” + 锁定书 + 事后校验（2026-12-14 · 卡 22149a16 拆组件第三刀）
  *
@@ -130,8 +131,8 @@ function onDraft(id: string, ev: Event): void {
       <div v-if="audits[q.id] && audits[q.id].evidence" class="au-ev">证据：{{ audits[q.id].evidence }}</div>
       <div class="au-acts">
         <input class="au-in" :value="auditDraft[q.id] || ''" @input="onDraft(q.id, $event)" placeholder="一句证据（判“被推翻”必须写）" />
-        <Button variant="outline" size="sm" @click="emit('audit', q.id, 'ok')">✓ 仍成立</Button>
-        <Button variant="danger" size="sm" @click="emit('audit', q.id, 'refuted')">✗ 已被推翻</Button>
+        <Button variant="outline" size="sm" @click="emit('audit', q.id, 'ok')"><Check :size="14" aria-hidden="true" /> 仍成立</Button>
+        <Button variant="danger" size="sm" @click="emit('audit', q.id, 'refuted')"><CircleX :size="14" aria-hidden="true" /> 已被推翻</Button>
       </div>
     </div>
   </div>

@@ -771,7 +771,7 @@ const SHOT_PRIOR = {
     return !!b
   }
   ${THEME_SHOT ? `document.documentElement.dataset.theme = ${JSON.stringify(THEME_SHOT)}; await sleep(250)` : ''}
-  clickText(${JSON.stringify(page === '设置' ? '⚙' : page)}); await sleep(${page === '设置' ? 1000 : 600})
+  ${page === '设置' ? `(() => { const g = document.querySelector('button[aria-label="设置"]'); if (g) g.click() })()` : `clickText(${JSON.stringify(page)})`}; await sleep(${page === '设置' ? 1000 : 600})
   ${(extra === 'signhints' || extra === 'todoentry' || extra === 'signreview' || extra === 'cardsignapprove' || extra === 'cardsignsmap') ? `
   // 2026-12-26（卡 f92cc012）：签字样卡 —— 待审批 1 张 + 结构地图提案 1 张；
   // 默认夹具里已有待验收 2 张、阶段卡 P1“待裁决”1 张 → 四类签字都有数。
@@ -1451,7 +1451,7 @@ const SHOT_PRIOR = {
 ` : ''}
   ${extra === 'apui' ? `
   // 外观形态（2026-10-30 卡 004）：设置 → 通用 → 滚到“外观形态”
-  const gearA = all('#views button, #bar button').filter((b) => (b.textContent || '').trim() === '⚙')[0]
+  const gearA = all('button[aria-label="设置"]')[0]
   if (gearA) gearA.click()
   await sleep(700)
   const apRow = document.querySelector('#smodal .appearance-row')
@@ -1521,7 +1521,7 @@ const SHOT_PRIOR = {
   }
   ` : ''}
   ${extra === 'priceui' ? `
-  const gear2 = all('#views button, #bar button').filter((b) => (b.textContent || '').trim() === '⚙')[0]
+  const gear2 = all('button[aria-label="设置"]')[0]
   if (gear2) gear2.click()
   await sleep(700)
   const navA = all('#smodal .settings-nav-btn').filter((b) => (b.textContent || '').indexOf('Agent') >= 0)[0]
@@ -1532,7 +1532,7 @@ const SHOT_PRIOR = {
   await sleep(400)
 ` : ''}
   ${extra === 'llmui' ? `
-  const gear3 = all('#views button, #bar button').filter((b) => (b.textContent || '').trim() === '⚙')[0]
+  const gear3 = all('button[aria-label="设置"]')[0]
   if (gear3) gear3.click()
   await sleep(700)
   const navB = all('#smodal .settings-nav-btn').filter((b) => (b.textContent || '').indexOf('Agent') >= 0)[0]

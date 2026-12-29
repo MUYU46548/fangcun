@@ -27,14 +27,15 @@
           : '驳回：哪里不行、要改什么；通过：验收依据 / 遗留事项'"></textarea>
       <div class="acts">
         <Button variant="ghost" size="tool" @click="ctl.reviewModal = null">取消</Button>
-        <button class="danger" @click="ctl.rejectTask">↩ 驳回</button>
-        <button v-if="ctl.reviewModal.kind !== 'direct'" class="ok" @click="ctl.acceptTask">{{ ctl.reviewModal.kind === 'approval' ? '✅ 批准转正（→待办）' : '✅ 通过' }}</button>
+        <button class="danger" @click="ctl.rejectTask"><Undo2 :size="14" aria-hidden="true" /> 驳回</button>
+        <button v-if="ctl.reviewModal.kind !== 'direct'" class="ok" @click="ctl.acceptTask"><CircleCheck :size="14" aria-hidden="true" />{{ ctl.reviewModal.kind === 'approval' ? '批准转正为待办' : '通过' }}</button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { CircleCheck, Undo2 } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl

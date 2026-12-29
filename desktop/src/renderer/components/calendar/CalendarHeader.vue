@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronDown, ChevronLeft, Send } from 'lucide-vue-next'
 /**
  * 日历页 · 页头（2026-12-19 · 卡 日历页-ui-重做--同类产品参考与日历-6e59f45b）
  *
@@ -41,7 +42,7 @@ function pickMonth(m: number): void {
           class="px-1 text-[20px] font-bold leading-[1.25] text-[var(--ui-foreground)]"
           title="点击选择年月" @click="togglePicker">
           {{ ctl.year }} 年 {{ ctl.month }} 月
-          <span class="ml-1 text-[12px] font-normal leading-none text-[var(--ui-muted-foreground)]">▾</span>
+          <span class="ml-1 text-[12px] font-normal leading-none text-[var(--ui-muted-foreground)]"><ChevronDown :size="14" aria-hidden="true" /></span>
         </Button>
       </h1>
 
@@ -63,8 +64,8 @@ function pickMonth(m: number): void {
     </div>
 
     <div class="flex flex-wrap items-center justify-end gap-2">
-      <Button variant="ghost" size="tool" @click="ctl.move(-1)">◀ 上月</Button>
-      <Button variant="ghost" size="tool" @click="ctl.move(1)">下月 ▶</Button>
+      <Button variant="ghost" size="tool" @click="ctl.move(-1)"><ChevronLeft :size="14" aria-hidden="true" /> 上月</Button>
+      <Button variant="ghost" size="tool" @click="ctl.move(1)">下月 <Send :size="14" aria-hidden="true" /></Button>
       <Button variant="ghost" size="tool" @click="ctl.today()">回到本月</Button>
       <label class="cal-chk ml-0 inline-flex h-7 cursor-pointer select-none items-center gap-2 rounded-full border border-solid border-[color:var(--ui-border)] bg-[var(--ui-card)] px-3 text-[12px] font-[inherit] leading-none text-[var(--ui-foreground)]">
         <input type="checkbox" class="h-4 w-4 accent-[color:var(--ui-primary)]" :checked="ctl.showTodos" @change="ctl.toggleTodos()" />

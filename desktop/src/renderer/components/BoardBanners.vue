@@ -15,6 +15,7 @@
     “没有待验收卡时整条消失”—— 搬组件**不许**把这些行为搬丢。
 -->
 <script setup lang="ts">
+import { CircleCheck, Undo2 } from 'lucide-vue-next'
 import type { PendingReviewList } from '../../shared/rework'
 import { formatAge } from '../../shared/rework'
 import Button from './ui/Button.vue'
@@ -70,9 +71,9 @@ const age = (d: unknown) => formatAge(Number(d))
           <div class="review-sub">等验收 · {{ age(r.ageDays) }}</div>
         </div>
         <Button variant="success" title="通过验收（可写一句话验收结论）"
-          @click="emit('accept-card', r.id)">✅ 通过</Button>
+          @click="emit('accept-card', r.id)"><CircleCheck :size="14" aria-hidden="true" /> 通过</Button>
         <Button variant="danger" title="驳回：写清哪里不行；AI 会直接读这张卡返工，不用退回待办"
-          @click="emit('reject-card', r.id)">↩ 驳回</Button>
+          @click="emit('reject-card', r.id)"><Undo2 :size="14" aria-hidden="true" /> 驳回</Button>
       </div>
       <div class="review-foot">
         驳回后这张卡会回到“驳回”状态（看板里按状态能看到）。AI 下次取活会直接读它、优先返工；

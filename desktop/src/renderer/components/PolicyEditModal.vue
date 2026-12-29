@@ -31,7 +31,7 @@
     <div class="pf-mission-row">
       <label>使命（一句话：这项目是干嘛的）</label>
       <Button v-if="missionDraftBtnVisible" variant="ghost" size="sm" class="pf-mission-draft"
-        :title="missionDraftHint" @click="ctl.draftMissionNow()">📄 从 README 取一句</Button>
+        :title="missionDraftHint" @click="ctl.draftMissionNow()"><FileText :size="14" aria-hidden="true" /> 从 README 取一句</Button>
     </div>
     <textarea id="pf-mission" v-model="ctl.policyEdit_.mission" placeholder="例：本地优先的多 agent 任务调度台"></textarea>
     <!-- 草稿取回来之后把**原文**摆出来：让人一眼能核"它有没有被改写过" -->
@@ -54,7 +54,7 @@
     <textarea id="pf-structure" class="tall" v-model="ctl.policyEdit_.structureMap"
       placeholder="&gt; 最后核实：2026-09-28&#10;- 模块清单：…&#10;- 主数据流：数据从哪来 → 经过谁 → 落到哪 → 谁读它"></textarea>
     <div class="pf-map-tools">
-      <Button variant="ghost" size="tool" type="button" @click="ctl.stampStructureMap()" title="把“最后核实”那行改成今天 —— 你刚确认过内容仍然成立">✓ 标记今天已核实</Button>
+      <Button variant="ghost" size="tool" type="button" @click="ctl.stampStructureMap()" title="把“最后核实”那行改成今天 —— 你刚确认过内容仍然成立"><Check :size="14" aria-hidden="true" /> 标记今天已核实</Button>
       <span class="pf-map-tip">改动只写方针卡；派活时它会随任务书下发（不内联全文，只指路）</span>
     </div>
     <!-- 2026-11-25 暮雨：「方针里根本没有可以粘贴的地方，**没有项目事实这一段**。这本身又是一个缺陷。」
@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check, FileText } from 'lucide-vue-next'
 /**
  * 项目方针编辑（2026-11-02 · App.vue 后三刀第一刀「浮层」）
  * 只搬模板：状态与动作仍住 App.vue，经 ctl 转接；ctl.policyEdit_ 的 v-model 直接写回 reactive 代理。

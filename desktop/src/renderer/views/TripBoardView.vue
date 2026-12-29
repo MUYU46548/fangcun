@@ -15,12 +15,12 @@
       <span class="trip-ttl">在途一屏</span>
       <span class="trip-sub">{{ tripSubtitle }}</span>
       <span class="trip-grow"></span>
-      <Button class="trip-headbtn" variant="ghost" size="tool" @click="tripSettingsOpen = true">⚙ 显示设置</Button>
+      <Button class="trip-headbtn" variant="ghost" size="tool" @click="tripSettingsOpen = true"><Settings :size="14" aria-hidden="true" /> 显示设置</Button>
       <!-- 读取中要在**按钮上**也看得出来（2026-10-11 用户：“每次进都要卡一下，哪怕有个加载小提示”）：
            第二次进这一屏时旧数据还在屏上，光靠"空表才显示读取中"是不够的 —— 用户看到的是
            一张不会动的旧表，除了"卡了"什么也读不出来。 -->
       <Button class="trip-headbtn" variant="ghost" size="tool" :disabled="tripLoading" @click="loadTripBoard()">
-        {{ tripLoading ? '⟳ 读取中…' : '↻ 刷新' }}</Button>
+        <LoaderCircle v-if="tripLoading" :size="14" aria-hidden="true" /><RefreshCw v-else :size="14" aria-hidden="true" />{{ tripLoading ? '读取中…' : '刷新' }}</Button>
     </div>
 
     <!-- 还没数据 → 整屏“读取中”；已经有旧数据 → 保留旧表 + 顶上一条细刷新提示
@@ -69,7 +69,7 @@
               <b>{{ r.name }}</b>
               <span class="trip-pid">{{ r.id }}</span>
               <Button variant="bare" size="inline" class="proj-del" title="移除项目登记（只删登记，不动任务卡与文件）"
-                      @click.stop="removeProject(r)">🗑</Button>
+                      @click.stop="removeProject(r)"><Trash2 :size="16" aria-hidden="true" /></Button>
             </td>
 
             <!-- 终态：读各 repo 的 立项契约.md；没有就显式“未填”+ 两个按钮（不给假默认值）
@@ -86,7 +86,7 @@
                   文件已建 · {{ tripContractMissing(r).text }}
                 </span>
                 <Button class="trip-mini" variant="ghost" size="sm" :disabled="!r.contract.path" @click.stop="tripOpenContract(r)"
-                        title="用系统默认程序打开这个契约文件，直接改内容">📄 打开契约</Button>
+                        title="用系统默认程序打开这个契约文件，直接改内容"><FileText :size="14" aria-hidden="true" /> 打开契约</Button>
                 <!-- “让 AI 填”的可复制提示词（2026-10-10 用户要求：原话“之前说让 AI 填，
                      但是不知道怎么弄”）。上一版只在旁边写了句“也可以让 AI 填”——
                      没给**能粘贴的东西**，等于没说。这里给的是一段可直接贴进
@@ -97,11 +97,11 @@
               <template v-else>
                 <span class="trip-unset">未填</span>
                 <Button class="trip-mini" variant="ghost" size="sm" :disabled="!r.repo" @click.stop="tripInitContract(r)"
-                        title="方寸直接在这个项目文件夹里建好“立项契约.md”（文件已存在就不动它）">📝 建契约文件</Button>
+                        title="方寸直接在这个项目文件夹里建好“立项契约.md”（文件已存在就不动它）"><Pencil :size="14" aria-hidden="true" /> 建契约文件</Button>
                 <Button class="trip-mini" variant="ghost" size="sm" @click.stop="tripCopyContract(r)"
                         title="只复制文字，你自己挑地方粘贴">复制模板</Button>
                 <Button class="trip-mini" variant="ghost" size="sm" :disabled="!r.repo" @click.stop="tripOpenRepo(r)"
-                        title="打开该项目的文件夹">📁 打开项目文件夹</Button>
+                        title="打开该项目的文件夹"><FolderOpen :size="14" aria-hidden="true" /> 打开项目文件夹</Button>
                 <span class="trip-dim-sm">建好后打开它填内容（也可以让 AI 填）</span>
               </template>
             </td>
@@ -147,7 +147,7 @@
                         ? '你标过（已锁定）—— 点一下换下一档；右键恢复自动'
                         : '方寸按这个项目最近有没有提交算出来的默认值 —— 点一下可人工改成你的判断'"
                       @click.stop="tripCycleHealth(r)" @contextmenu.prevent="tripUnlockHealth(r)">
-                {{ tripHealthLabel(r.health.value) }}<span v-if="r.health.locked" class="trip-lock">🔒</span>
+                {{ tripHealthLabel(r.health.value) }}<span v-if="r.health.locked" class="trip-lock"><Lock :size="16" aria-hidden="true" /></span>
               </Button>
             </td>
 
@@ -170,7 +170,7 @@
 
     <!-- 管理入口：添加入口在四种摆法里必须都在（2026-10-05 用户：“项目页签里似乎没有添加和删除项目的入口”） -->
     <div class="trip-actions">
-      <Button class="trip-headbtn" variant="ghost" size="tool" @click="openNewProject">＋ 添加项目</Button>
+      <Button class="trip-headbtn" variant="ghost" size="tool" @click="openNewProject"><Plus :size="14" aria-hidden="true" /> 添加项目</Button>
       <span class="trip-dim-sm">新登记的项目按规则自动进这一屏；想固定，用右上“⚙ 显示设置”改成手动指定</span>
     </div>
 
@@ -250,6 +250,7 @@
 </template>
 
 <script setup lang="ts">
+import { FileText, FolderOpen, LoaderCircle, Lock, Pencil, Plus, RefreshCw, Settings, Trash2 } from 'lucide-vue-next'
 import { toRef } from 'vue'
 // U1=A（2026-11-11 拍板）：手搓按钮收进 ui 基座（本刀迁 10 个：头按钮 / 契约小按钮）。
 import Button from '../components/ui/Button.vue'

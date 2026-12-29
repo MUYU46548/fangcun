@@ -27,7 +27,7 @@
           <span class="te-time-wrap">
             <Input type="time" v-model="ctl.todoEdit_.dueTime" step="60" class="focus-visible:!ring-2 focus-visible:!ring-[color:var(--ui-primary)]" />
             <Button v-if="ctl.todoEdit_.dueTime" variant="bare" size="inline" class="te-time-clear !h-[30px] !w-6 !px-0"
-              title="清空时间（回到只按天判定）" @click="ctl.todoEdit_.dueTime = ''">✕</Button>
+              title="清空时间（回到只按天判定）" @click="ctl.todoEdit_.dueTime = ''"><X :size="16" aria-hidden="true" /></Button>
           </span>
         </div>
       </div>
@@ -41,6 +41,7 @@
 </template>
 
 <script setup lang="ts">
+import { X } from 'lucide-vue-next'
 /**
  * 待办编辑（2026-11-02 · App.vue 后三刀第一刀“浮层”；2026-12-19 基座重做）
  *

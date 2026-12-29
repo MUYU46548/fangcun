@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Archive, Calendar, CircleCheck, ClipboardCopy, ClipboardList, Pencil, Search, Trash2, Type } from 'lucide-vue-next'
 /**
  * 任务卡右键菜单（reka-ui `ContextMenu`）
  * 卡 task-20261011-004 第 ④ 步第二单 · 2026-10-14
@@ -69,8 +70,8 @@ const DANGER =
           {{ props.task.title || props.task.id }}
         </ContextMenuLabel>
 
-        <ContextMenuItem as="button" :class="ITEM" @select="pick('view')">🔍 查看详情</ContextMenuItem>
-        <ContextMenuItem as="button" :class="ITEM" @select="pick('edit')">✏️ 编辑</ContextMenuItem>
+        <ContextMenuItem as="button" :class="ITEM" @select="pick('view')"><Search :size="14" aria-hidden="true" /> 查看详情</ContextMenuItem>
+        <ContextMenuItem as="button" :class="ITEM" @select="pick('edit')"><Pencil :size="14" aria-hidden="true" /> 编辑</ContextMenuItem>
         <!-- 2026-10-17 暮雨第 8 条：“部分看板任务不能验收裁决……我手动拖到待验收一栏才能点”。
              真因就是这里的 `v-if="status === '待验收'"` —— 验收被绑成了"只有待验收的卡才有入口"。
              验收/驳回本来就该**任何卡都能做**（openReview 本身没有前置条件，主进程也照样落状态）：
@@ -83,11 +84,11 @@ const DANGER =
             : `当前状态“${props.task.status || '未填'}”—— 直接裁决会连同状态一起改掉`"
           @select="pick('review')"
         >
-          ✅ 验收裁决
+          <CircleCheck :size="14" aria-hidden="true" /> 验收裁决
         </ContextMenuItem>
-        <ContextMenuItem as="button" :class="ITEM" @select="pick('assignTime')">📅 指派时间</ContextMenuItem>
-        <ContextMenuItem as="button" :class="ITEM" @select="pick('copyId')">📋 复制 ID</ContextMenuItem>
-        <ContextMenuItem as="button" :class="ITEM" @select="pick('copyTitle')">🔤 复制标题</ContextMenuItem>
+        <ContextMenuItem as="button" :class="ITEM" @select="pick('assignTime')"><Calendar :size="14" aria-hidden="true" /> 指派时间</ContextMenuItem>
+        <ContextMenuItem as="button" :class="ITEM" @select="pick('copyId')"><ClipboardList :size="14" aria-hidden="true" /> 复制 ID</ContextMenuItem>
+        <ContextMenuItem as="button" :class="ITEM" @select="pick('copyTitle')"><Type :size="14" aria-hidden="true" /> 复制标题</ContextMenuItem>
         <!-- 弹药库（卡 031）：卡内容 + 六字段派工单 + 约束卡七条 + 验收四条 + 驳回纪律。
              纯文本拼接、零智能；**只复制，不派发** —— 派发永远留人手（9/20 判死 agent 派活）。 -->
         <ContextMenuItem
@@ -96,13 +97,13 @@ const DANGER =
           title="拼一份可直接粘给 agent 的派工单（六字段 + 约束卡七条 + 验收四条 + 驳回纪律）"
           @select="pick('copyDispatch')"
         >
-          📐 复制为派工单
+          <ClipboardCopy :size="14" aria-hidden="true" /> 复制为派工单
         </ContextMenuItem>
 
         <ContextMenuSeparator class="my-1 h-px bg-[var(--ui-border)]" />
 
-        <ContextMenuItem as="button" :class="ITEM" @select="pick('archive')">📦 归档</ContextMenuItem>
-        <ContextMenuItem as="button" :class="[ITEM, DANGER]" @select="pick('delete')">🗑 删除</ContextMenuItem>
+        <ContextMenuItem as="button" :class="ITEM" @select="pick('archive')"><Archive :size="14" aria-hidden="true" /> 归档</ContextMenuItem>
+        <ContextMenuItem as="button" :class="[ITEM, DANGER]" @select="pick('delete')"><Trash2 :size="14" aria-hidden="true" /> 删除</ContextMenuItem>
       </ContextMenuContent>
     </ContextMenuPortal>
   </ContextMenuRoot>

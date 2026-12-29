@@ -9,6 +9,7 @@
    ③ 取不到 git 的项目要单独列出 —— 那些是"没法判"，不是"没问题"。
 -->
 <script setup lang="ts">
+import { LoaderCircle, RefreshCw } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 // UI 基座 Button（2026-11-17 A1 批量迁移）
 import Button from '../components/ui/Button.vue'
@@ -85,7 +86,7 @@ function rowText(kind: string, r: any): { left: string; right: string } {
       <span class="mm-sub">{{ sub }}</span>
       <span class="mm-grow"></span>
       <Button variant="ghost" size="tool" :disabled="loading" @click="load">
-        {{ loading ? '⟳ 读取中…' : '↻ 刷新' }}</Button>
+        <LoaderCircle v-if="loading" :size="14" aria-hidden="true" /><RefreshCw v-else :size="14" aria-hidden="true" />{{ loading ? '读取中…' : '刷新' }}</Button>
     </div>
 
     <div class="mm-note">

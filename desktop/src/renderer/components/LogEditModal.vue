@@ -74,7 +74,7 @@
         <Button type="button" class="log-task-toggle" variant="ghost" size="sm"
           :title="logTaskPanelOpen ? '收起右侧面板' : '在右侧展开挑选面板（可按项目 / 状态 / 优先级 / 标签筛）'"
           @click.stop="logTaskPanelOpen = !logTaskPanelOpen">
-          {{ logTaskPanelOpen ? '收起面板' : '＋ 关联任务' }}
+          <Plus :size="14" aria-hidden="true" />{{ logTaskPanelOpen ? '收起面板' : '关联任务' }}
         </Button>
       </div>
       <input v-model="logTaskExtra" placeholder="额外关联 ID（多个用英文逗号 , 分隔，回车加入）" @change="addLogTaskExtra" />
@@ -122,7 +122,7 @@
               :title="logEdit_.id
                 ? '从本机选文件；文件会复制进数据目录（随日志一起备份），源文件不动'
                 : '还没保存也能先选：文件会在保存这条日志时一起挂上（源文件不动）'"
-              @click="attachPickOrAdd()">＋ 添加文件…</Button>
+              @click="attachPickOrAdd()"><Plus :size="14" aria-hidden="true" /> 添加文件…</Button>
           </span>
         </div>
         <!-- 新建态的待挂清单（还没落盘，所以真的"待"） -->
@@ -130,11 +130,11 @@
           <span class="attach-pending-lbl">待挂 {{ logPendingCount }} 个</span>
           <span class="attach-pending-item" v-for="(p, i) in logPendingPaths" :key="'pp' + i">
             📄 {{ pendingBaseName(p) }}
-            <button class="attach-x" title="不挂了" @click="logPendingPaths.splice(i, 1)">✕</button>
+            <button class="attach-x" title="不挂了" @click="logPendingPaths.splice(i, 1)"><X :size="16" aria-hidden="true" /></button>
           </span>
           <span class="attach-pending-item" v-for="(p, i) in logPendingData" :key="'pd' + i">
             🖼 {{ p.name }}
-            <button class="attach-x" title="不挂了" @click="logPendingData.splice(i, 1)">✕</button>
+            <button class="attach-x" title="不挂了" @click="logPendingData.splice(i, 1)"><X :size="16" aria-hidden="true" /></button>
           </span>
           <span class="attach-pending-tip">保存这条日志时会一起挂上</span>
         </div>
@@ -149,7 +149,7 @@
             <div class="attach-cap">
               <span class="attach-fn" :title="a">{{ attachName(a) }}</span>
               <button class="attach-x" title="解除关联（文件保留，不删）"
-                @click.stop="attachRemove(logEdit_.id, a)">✕</button>
+                @click.stop="attachRemove(logEdit_.id, a)"><X :size="16" aria-hidden="true" /></button>
             </div>
           </div>
         </div>
@@ -169,7 +169,7 @@
            不是新造一套撤销机制；恢复前会把当前版再备份一次，撤错了还能再恢复回来。 -->
       <div v-if="logEdit_.id" class="ver-sect">
         <Button class="ver-toggle" variant="ghost" size="sm" @click="toggleLogHistory">
-          🕘 历史版本<span v-if="logVersions.length"> · {{ logVersions.length }}</span>
+          <History :size="14" aria-hidden="true" /> 历史版本<span v-if="logVersions.length"> · {{ logVersions.length }}</span>
         </Button>
         <div v-if="logHistoryOpen" class="ver-panel">
           <div class="ver-head">
@@ -198,7 +198,7 @@
       <div class="acts">
         <Button variant="ghost" size="tool" @click="closeLogEditor">取消</Button>
         <Button variant="ghost" size="tool" v-if="logEdit_.id" title="只复制日志 ID —— 贴给 AI 用来定位这一条" @click="copyId(logEdit_.id)">⧉ ID</Button>
-        <Button variant="ghost" size="tool" v-if="logEdit_.id" title="复制成可直接粘给 agent 的提示词块" @click="copyLogAsPrompt(logEdit_.id)">📋 复制为提示词</Button>
+        <Button variant="ghost" size="tool" v-if="logEdit_.id" title="复制成可直接粘给 agent 的提示词块" @click="copyLogAsPrompt(logEdit_.id)"><ClipboardList :size="14" aria-hidden="true" /> 复制为提示词</Button>
         <button v-if="logEdit_.id && !logCompleting && !logArchiveMode" class="danger" title="彻底删除这条日志（不可撤销）" @click="destroyLogItem(logEdit_.id); closeLogNow()">彻底删除</button>
         <!-- 2026-10-17 用户报障：完成/归档弹窗此前唯一的确认按钮不保存表单字段——补“保存修改”：
              只存内容、不碰状态。改完其实不想完成/归档的人有路可走，不用在“确认完成”和“丢弃”里二选一。 -->
@@ -331,6 +331,7 @@
 </template>
 
 <script setup lang="ts">
+import { ClipboardList, History, Plus, X } from 'lucide-vue-next'
 import { toRef } from 'vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { formatDateTime } from '../../shared/time'

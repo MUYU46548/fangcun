@@ -5,7 +5,7 @@
         <div class="lp-ctrls">
           <Button variant="ghost" size="tool" @click="ctl.openAddApp">+ 添加应用</Button>
           <Button variant="ghost" size="tool" @click="ctl.openConfigPath">打开配置</Button>
-          <Button variant="ghost" size="tool" @click="ctl.refreshApps">⟳ 刷新</Button>
+          <Button variant="ghost" size="tool" @click="ctl.refreshApps"><LoaderCircle :size="14" aria-hidden="true" /> 刷新</Button>
         </div>
       </div>
       <!-- 2026-10-16 用户第 2 条：这里是**快捷入口**，不是服务管理。
@@ -45,9 +45,9 @@
             <div class="lp-actions">
               <!-- 2026-11-11（U1=A：手搓件换到基座）：三个卡片动作改用 ui/Button。
                    类名保留 —— e2e 与右键菜单按 `.lp-edit/.lp-open/.lp-del` 选元素，换组件不该改选择器。 -->
-              <Button class="lp-edit" variant="ghost" size="sm" title="编辑这条登记（名称 / 路径 / 参数 / 备注）" @click.stop="ctl.openEditApp(app)">✏️ 编辑</Button>
-              <Button class="lp-open" variant="ghost" size="sm" title="在资源管理器里打开它所在的文件夹" @click.stop="ctl.openAppFolder(app)">📁</Button>
-              <Button class="lp-del" variant="ghost" size="sm" title="只删掉这条登记，磁盘上的应用文件不受影响" @click.stop="ctl.askRemoveApp(app)">🗑</Button>
+              <Button class="lp-edit" variant="ghost" size="sm" title="编辑这条登记（名称 / 路径 / 参数 / 备注）" @click.stop="ctl.openEditApp(app)"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
+              <Button class="lp-open" variant="ghost" size="sm" title="在资源管理器里打开它所在的文件夹" @click.stop="ctl.openAppFolder(app)"><FolderOpen :size="16" aria-hidden="true" /></Button>
+              <Button class="lp-del" variant="ghost" size="sm" title="只删掉这条登记，磁盘上的应用文件不受影响" @click.stop="ctl.askRemoveApp(app)"><Trash2 :size="16" aria-hidden="true" /></Button>
             </div>
           </div>
         </AppCardMenu>
@@ -61,6 +61,7 @@
 </template>
 
 <script setup lang="ts">
+import { FolderOpen, LoaderCircle, Pencil, Trash2 } from 'lucide-vue-next'
 import AppCardMenu from '../components/AppCardMenu.vue'
 // U1=A（2026-11-11 拍板）：手搓按钮逐步换到 ui 基座；本页三个卡片动作是第一批
 import Button from '../components/ui/Button.vue'

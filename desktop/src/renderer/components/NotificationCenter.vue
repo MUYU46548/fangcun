@@ -22,10 +22,10 @@
                与方寸的 ghost/primary 不是同一个模子。现在全部换成 ui/Button：
                图标钮 = ghost + sm(24)、主按钮 = primary + sm；原来 `.nc-icon-btn` 的转动动画改挂 `.nc-ico-spin`。 -->
           <Button variant="ghost" size="sm" title="刷新" @click="ncRefresh">
-            <span class="nc-ico" :class="{ 'nc-ico-spin': ncLoading }">⟳</span>
+            <span class="nc-ico" :class="{ 'nc-ico-spin': ncLoading }"><LoaderCircle :size="16" aria-hidden="true" /></span>
           </Button>
-          <Button variant="primary" size="sm" :disabled="ncUnread === 0" @click="ncMarkAllRead">✓ 全部标为已读</Button>
-          <Button variant="ghost" size="sm" title="关闭" @click="closePanel">✕</Button>
+          <Button variant="primary" size="sm" :disabled="ncUnread === 0" @click="ncMarkAllRead"><Check :size="14" aria-hidden="true" /> 全部标为已读</Button>
+          <Button variant="ghost" size="sm" title="关闭" @click="closePanel"><X :size="16" aria-hidden="true" /></Button>
         </div>
       </header>
 
@@ -115,8 +115,8 @@
                  `keep` / `danger` 两个**语义修饰类**保留 —— `.nc-act.keep` / `.nc-act.danger:hover`
                  是 (0,2,0)，比基座的 utility 高，所以“✓ 成功色 / 🗑 悬停才红”这两条语义不会丢。
                  `.nc-act` 自己那条规则已裁成只剩颜色（尺寸/底/框交给基座）。 -->
-            <Button class="nc-act keep" variant="ghost" size="sm" :title="'标为已读'" @click.stop="ncToggleRead(n)">✓</Button>
-            <Button class="nc-act danger" variant="ghost" size="sm" title="删除通知" @click.stop="ncDelete(n)">🗑</Button>
+            <Button class="nc-act keep" variant="ghost" size="sm" :title="'标为已读'" @click.stop="ncToggleRead(n)"><Check :size="16" aria-hidden="true" /></Button>
+            <Button class="nc-act danger" variant="ghost" size="sm" title="删除通知" @click.stop="ncDelete(n)"><Trash2 :size="16" aria-hidden="true" /></Button>
           </div>
         </div>
         <div v-if="ncVisible.length === 0" class="nc-empty">
@@ -129,23 +129,24 @@
       <!-- P0-5：删过通知 = 静音 7 天，必须看得见、能恢复（此前 listMuted 全无入口） -->
       <div v-if="ncMuted.length" class="nc-muted">
         <span>被忽略 {{ ncMuted.length }} 条（7 天后自动恢复）</span>
-        <Button variant="ghost" size="sm" @click="ncUnmuteAll">全部恢复 →</Button>
+        <Button variant="ghost" size="sm" @click="ncUnmuteAll">全部恢复 <ArrowRight :size="14" aria-hidden="true" /></Button>
       </div>
       <div v-if="ncHidden.length" class="nc-muted">
         <span>已关 {{ ncHidden.length }} 类通知（{{ ncCounts.hidden }} 条不计入未读）</span>
-        <Button variant="ghost" size="sm" @click="ncSubOpen = true">管理订阅 →</Button>
+        <Button variant="ghost" size="sm" @click="ncSubOpen = true">管理订阅 <ArrowRight :size="14" aria-hidden="true" /></Button>
       </div>
       <footer class="nc-foot">
         <div class="stat">共 <b>{{ ncCounts.all }}</b> 条 · 未读 <b>{{ ncCounts.unread }}</b> 条</div>
         <!-- P0-4：扫描器状态 —— "停摆"与"扫不到"此前在界面上长得一模一样 -->
         <div class="nc-scan" :title="String(ncStatus?.lastScanAt || '')">{{ ncStatusText }}</div>
-        <Button variant="ghost" size="sm" @click="ncClearAll">清空历史 →</Button>
+        <Button variant="ghost" size="sm" @click="ncClearAll">清空历史 <ArrowRight :size="14" aria-hidden="true" /></Button>
       </footer>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { ArrowRight, Check, LoaderCircle, Trash2, X } from 'lucide-vue-next'
 import { toRef } from 'vue'
 // 2026-11-11（拍板 A）：通知中心整体改用 ui 基座 —— 它原来是从一个临时原型移植进来的，
 // 30×30 图标 / 深墨主按钮 / accent 文字链接都是那套原型的尺寸，与方寸的 ghost/primary 不是同一个模子。

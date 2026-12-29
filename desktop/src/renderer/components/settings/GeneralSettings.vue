@@ -2,6 +2,7 @@
   设置 · 通用（2026-10-30 App.vue 拆分第七刀）：版本与更新 / 外观主题 / 外观形态 / 念头上限 / 顶部工具栏。状态仍留在 App，经 provide("fc-settings") 共享。
 -->
 <script setup lang="ts">
+import { Check, LayoutGrid } from 'lucide-vue-next'
 import { computed, inject, onMounted, ref } from 'vue'
 import Button from '../ui/Button.vue'
 
@@ -253,7 +254,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
                   :class="{ on: theme === t.id }" :title="'切换到主题：' + t.name" @click="setTheme(t.id)">
                   <span class="sw-dot" :style="{ background: t.dot }"></span>
                   <span class="sw-name">{{ t.name }}</span>
-                  <span v-if="theme === t.id" class="sw-check">✓</span>
+                  <span v-if="theme === t.id" class="sw-check"><Check :size="14" aria-hidden="true" /></span>
                 </button>
               </div>
             </div>
@@ -264,7 +265,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
                   :class="{ on: theme === t.id }" :title="'切换到主题：' + t.name" @click="setTheme(t.id)">
                   <span class="sw-dot" :style="{ background: t.dot }"></span>
                   <span class="sw-name">{{ t.name }}</span>
-                  <span v-if="theme === t.id" class="sw-check">✓</span>
+                  <span v-if="theme === t.id" class="sw-check"><Check :size="14" aria-hidden="true" /></span>
                 </button>
               </div>
               <div v-else class="theme-group-empty">还没做 —— 方寸现在只有浅色主题。要加暗色，先把界面里的白底换成主题令牌（已记卡，属美化类，可后延）。</div>
@@ -316,7 +317,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
                 :variant="viewLayout.preset === p.id ? 'primary' : 'ghost'"
                 :title="p.desc" @click="applyViewPreset(p.id)">{{ p.label }}</Button>
               <Button size="tool" variant="ghost" title="打开拖拽画布：排序 + 显示/收起，能保存能取消"
-                @click="openViewLayout">▦ 自定义（拖拽）…</Button>
+                @click="openViewLayout"><LayoutGrid :size="14" aria-hidden="true" /> 自定义（拖拽）…</Button>
               <span class="views-cur">当前：{{ curLayoutName }}</span>
             </div>
             <div class="views-pick" role="group" aria-label="顶栏页签显示">
@@ -324,7 +325,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
                 class="views-chip font-[inherit]"
                 :class="{ off: viewLayout.hidden.includes(v.id) }"
                 :aria-pressed="!viewLayout.hidden.includes(v.id)"
-                :title="viewLayout.hidden.includes(v.id) ? '已收进「更多 ▾」——点一下放回顶栏' : '正在顶栏显示——点一下收进「更多 ▾」'"
+                :title="viewLayout.hidden.includes(v.id) ? '已收进“更多”——点一下放回顶栏' : '正在顶栏显示——点一下收进“更多”'"
                 @click="onViewVisibleToggle(v.id)">
                 <span class="vc-dot" aria-hidden="true"></span>{{ v.label }}
               </button>

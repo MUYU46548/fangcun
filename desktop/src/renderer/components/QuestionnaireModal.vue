@@ -25,8 +25,8 @@
           <span class="qn-sub">{{ pendingDecks.length }} 卷待答 · {{ doneDecks.length }} 卷已处理 · 说清“你想要什么”，不触发任何开发<template v-if="bank && bank.total"> · 题库 {{ bank.total }} 题（已答 {{ bank.answered }}<template v-if="bank.open">，待答 {{ bank.open }}</template>）</template></span>
           <span class="qn-grow"></span>
           <Button variant="ghost" size="tool" title="把出卷提示词复制给 agent —— 它按 qn_propose 出卷，出完就出现在这个列表里"
-            @click="copyAuthorPrompt">🧾 让 agent 出问卷</Button>
-          <Button variant="ghost" size="tool" @click="openDir">📂 问卷目录</Button>
+            @click="copyAuthorPrompt"><FileText :size="14" aria-hidden="true" /> 让 agent 出问卷</Button>
+          <Button variant="ghost" size="tool" @click="openDir"><Folder :size="14" aria-hidden="true" /> 问卷目录</Button>
           <Button variant="ghost" size="tool" @click="$emit('close')">关闭</Button>
         </div>
         <!-- 2026-12-14（卡 22149a16 拆组件第二刀）：列表页整块抽成 QnDeckList（只读 props + 事件回父） -->
@@ -50,7 +50,7 @@
       <!-- ── 答题 ─────────────────────────────────────────── -->
       <template v-else>
         <div class="qn-hd">
-          <Button class="qn-back" variant="ghost" size="tool" @click="backToList">← 全部问卷</Button>
+          <Button class="qn-back" variant="ghost" size="tool" @click="backToList"><ArrowLeft :size="14" aria-hidden="true" /> 全部问卷</Button>
           <span class="qn-ttl" :title="deck.parsed.title || deck.deck">{{ deck.parsed.title || deck.deck }}</span>
           <span class="qn-sub">已答 {{ answeredCount }} / {{ total }}<template v-if="bank && bank.total"> · 本项目题库 已答 {{ bank.answered }} / 待答 {{ bank.open }}</template><template v-if="conv"> · {{ conv.summary }}</template></span>
           <span class="qn-grow"></span>
@@ -63,7 +63,7 @@
                只给按钮：点了才花 token；没记录靶子 / 超过 14 天就**不显示**（不猜一个目标）。 -->
           <Button v-if="approved && !voidedAt && planLast" class="qn-continue-plan" variant="ghost" size="tool"
             :title="'上次规划的靶子：' + planLast.decision + ' —— 点它用同一靶子再开一单全项目规划（会开新会话，可能产生费用）'"
-            @click="continuePlan">↻ 继续上次规划</Button>
+            @click="continuePlan"><RefreshCw :size="14" aria-hidden="true" /> 继续上次规划</Button>
           <Button variant="ghost" size="tool" @click="$emit('close')">关闭</Button>
         </div>
         <div class="qn-bar"><i :style="{ width: (total ? answeredCount / total * 100 : 0) + '%' }"></i></div>
@@ -77,12 +77,12 @@
           <span class="qa-stat" data-qn-audit-stat>审计 {{ auditDone }}/{{ auditable.length }}<template v-if="auditRefuted"> · 推翻 {{ auditRefuted }}</template></span>
           <Button variant="ghost" size="tool" data-qn="audit"
             title="逐条判“仍成立 / 已被推翻”；判推翻必须写证据"
-            @click="extra = 'audit'">🔍 审计</Button>
+            @click="extra = 'audit'"><Search :size="14" aria-hidden="true" /> 审计</Button>
           <Button variant="ghost" size="tool" data-qn="lock" :disabled="lockBusy"
             title="把已锁定 / 未决 / 否决分开列成一页下游依据"
-            @click="doLock">{{ lockBusy ? '生成中…' : '🔒 需求锁定书' }}</Button>
-          <Button variant="ghost" size="tool" data-qn="export" @click="downloadMd">⬇ 导出答卷</Button>
-          <Button variant="ghost" size="tool" @click="startVoidDeckFromBar">⌫ 作废整卷</Button>
+            @click="doLock"><Lock :size="14" aria-hidden="true" />{{ lockBusy ? '生成中…' : '需求锁定书' }}</Button>
+          <Button variant="ghost" size="tool" data-qn="export" @click="downloadMd"><Download :size="14" aria-hidden="true" /> 导出答卷</Button>
+          <Button variant="ghost" size="tool" @click="startVoidDeckFromBar"><CircleX :size="14" aria-hidden="true" /> 作废整卷</Button>
         </div>
 
         <!-- 卷面质量闸（2026-11-07）：没写代价的选项 = 让人在黑暗里选。
@@ -149,37 +149,37 @@
         <!-- 底栏 -->
         <div class="qn-ft">
           <template v-if="extra">
-            <Button variant="ghost" size="tool" @click="extra = ''">← 返回题目</Button>
+            <Button variant="ghost" size="tool" @click="extra = ''"><ArrowLeft :size="14" aria-hidden="true" /> 返回题目</Button>
             <span class="qn-grow"></span>
             <span class="qn-ft-note">{{ extra === 'prompt' ? '复制后粘给 agent 就行' : '这不是题目 —— 不用答，看看就好' }}</span>
           </template>
           <template v-else-if="!summary">
             <Button variant="ghost" size="tool" @click="mark(curId, 'skip')">跳过</Button>
             <button class="danger" @click="mark(curId, 'reject')">否决</button>
-            <button class="ask" @click="startEdit(curId, 'askback')">❗ 反问…</button>
+            <button class="ask" @click="startEdit(curId, 'askback')"><CircleAlert :size="14" aria-hidden="true" /> 反问…</button>
             <Button variant="ghost" size="tool" @click="startEdit(curId, 'amend')">改一句…</Button>
             <Button variant="ghost" size="tool" @click="mark(curId, 'self')"
               title="这题以后不用再问方寸 —— 进题库黑名单，永不复问">你自判</Button>
-            <Button variant="ghost" size="tool" v-if="answers[curId] && answers[curId].kind !== 'void'" @click="startVoid(curId)">⌫ 作废…</Button>
+            <Button variant="ghost" size="tool" v-if="answers[curId] && answers[curId].kind !== 'void'" @click="startVoid(curId)"><CircleX :size="14" aria-hidden="true" /> 作废…</Button>
             <span class="qn-grow"></span>
-            <Button variant="ghost" size="tool" @click="prev" :disabled="idx === 0">← 上一题</Button>
-            <button class="pri" @click="next">{{ idx === total - 1 ? '答完了 · 看结果' : '下一题 →' }}</button>
+            <Button variant="ghost" size="tool" @click="prev" :disabled="idx === 0"><ArrowLeft :size="14" aria-hidden="true" /> 上一题</Button>
+            <button class="pri" @click="next">{{ idx === total - 1 ? '答完了 · 看结果' : '下一题' }}<ArrowRight v-if="idx !== total - 1" :size="14" aria-hidden="true" /></button>
           </template>
           <template v-else>
-            <Button variant="ghost" size="tool" @click="summary = false">← 回去改</Button>
+            <Button variant="ghost" size="tool" @click="summary = false"><ArrowLeft :size="14" aria-hidden="true" /> 回去改</Button>
             <Button variant="ghost" size="tool" @click="copyMd">⧉ 复制 md</Button>
-            <Button variant="ghost" size="tool" v-if="approved" @click="downloadMd">⬇ 导出</Button>
+            <Button variant="ghost" size="tool" v-if="approved" @click="downloadMd"><Download :size="14" aria-hidden="true" /> 导出</Button>
             <!-- 2026-12-01：已批准的一卷 → 一页「需求锁定书」（已锁定 / 未决 / 否决分开列） -->
             <Button variant="ghost" size="tool" v-if="approved && !voidedAt" data-qn="lock" :disabled="lockBusy"
               title="把已答的选择 + 验收线收成一页锁定书；反问 / 跳过会单列成「未决」，不许下游自行拍板"
-              @click="doLock">🔒 需求锁定书</Button>
+              @click="doLock"><Lock :size="14" aria-hidden="true" /> 需求锁定书</Button>
             <!-- 出口（2026-11-05）：有反问只能「重出题」；反问清零了才给「出施工单」。
                  为什么不给两个都显示：问题还没定时出的单必然是错的（问卷不是施工单）。 -->
             <button v-if="askCount" class="ask" :disabled="promptBusy" @click="openPrompt('rewrite')">
-              ❗ 打包成重出题（{{ askCount }}）
+              <CircleAlert :size="14" aria-hidden="true" /> 打包成重出题（{{ askCount }}）
             </button>
             <Button variant="ghost" size="tool" v-else :disabled="promptBusy" @click="openPrompt('build')">
-              📋 生成施工单提示词
+              <ClipboardList :size="14" aria-hidden="true" /> 生成施工单提示词
             </Button>
             <!-- 2026-11-28（问卷 S3=A）：旧「落成任务卡」会按题落一堆没有交付物的回执，
                  现在改成去决策页「开施工单」——交付物 + 机器判据 + AI 草稿。 -->
@@ -189,15 +189,15 @@
             <!-- P22 的「继续上次规划」放在页头（见 .qn-hd）：已批准的卷打开就能看见，
                  不用先点「看结果」——它要回答的是"这卷答完了，下一步干吗"。 -->
             <Button variant="ghost" size="tool" v-if="voidedAt" @click="doReopen">恢复这卷</Button>
-            <button v-else class="danger" @click="voidOpen = !voidOpen">⌫ 作废这卷</button>
+            <button v-else class="danger" @click="voidOpen = !voidOpen"><CircleX :size="14" aria-hidden="true" /> 作废这卷</button>
             <!-- 历史卷（2026-11-11）：已批准、没人再引用了才能收起。收起不影响裁决 ——
                  决策卡、验收线照旧生效，只是列表里不再占位。 -->
             <Button variant="ghost" size="tool" v-if="approved && !voidedAt && !archivedAt" @click="archiveOne(deck.deck)"
-              title="已批准 ≥30 天且没有任何卡引用时才可以收起">📦 移入历史卷</Button>
-            <Button variant="ghost" size="tool" v-if="archivedAt" @click="unarchiveOne(deck.deck)">↩ 放回列表</Button>
+              title="已批准 ≥30 天且没有任何卡引用时才可以收起"><Archive :size="14" aria-hidden="true" /> 移入历史卷</Button>
+            <Button variant="ghost" size="tool" v-if="archivedAt" @click="unarchiveOne(deck.deck)"><Undo2 :size="14" aria-hidden="true" /> 放回列表</Button>
             <span class="qn-grow"></span>
             <span v-if="approved" class="qn-ok" :title="'存下来的是 UTC（' + approved + '），这里按你所在时区显示'">已落库 · {{ localStamp(approved) }}</span>
-            <button v-if="!approved" class="pri" :disabled="busy" @click="approve">✓ 批准并落库</button>
+            <button v-if="!approved" class="pri" :disabled="busy" @click="approve"><Check :size="14" aria-hidden="true" /> 批准并落库</button>
             <button v-else class="pri" @click="$emit('close')">关闭</button>
           </template>
         </div>
@@ -213,6 +213,7 @@
 </template>
 
 <script setup lang="ts">
+import { Archive, ArrowLeft, ArrowRight, Check, CircleAlert, CircleX, ClipboardList, Download, FileText, Folder, Lock, RefreshCw, Search, Undo2 } from 'lucide-vue-next'
 // 2026-12-14（卡 22149a16 · 拆组件最后一刀）：组件只负责摆，状态与 IPC 逻辑全在
 // `composables/useQuestionnaire`。模板与拆之前逐字一致（标识符由 check-split-components 对账）。
 import Button from './ui/Button.vue'

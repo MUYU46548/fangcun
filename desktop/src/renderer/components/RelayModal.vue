@@ -85,18 +85,18 @@
             <span class="attach-paste-hint" title="在弹窗任意位置按 Ctrl+V 粘贴截图，直接变成这条日志的附件">Ctrl+V 粘图</span>
             <Button class="attach-add" variant="ghost" size="sm"
               title="从本机选文件；文件会复制进数据目录（随日志一起备份），源文件不动"
-              @click="ctl.attachPickOrAdd()">＋ 添加文件…</Button>
+              @click="ctl.attachPickOrAdd()"><Plus :size="14" aria-hidden="true" /> 添加文件…</Button>
           </span>
         </div>
         <div v-if="ctl.logPendingCount" class="attach-pending">
           <span class="attach-pending-lbl">待挂 {{ ctl.logPendingCount }} 个</span>
           <span class="attach-pending-item" v-for="(p, i) in ctl.logPendingPaths" :key="'rpp' + i">
             📄 {{ ctl.pendingBaseName(p) }}
-            <button class="attach-x" title="不挂了" @click="ctl.logPendingPaths.splice(i, 1)">✕</button>
+            <button class="attach-x" title="不挂了" @click="ctl.logPendingPaths.splice(i, 1)"><X :size="16" aria-hidden="true" /></button>
           </span>
           <span class="attach-pending-item" v-for="(p, i) in ctl.logPendingData" :key="'rpd' + i">
             🖼 {{ p.name }}
-            <button class="attach-x" title="不挂了" @click="ctl.logPendingData.splice(i, 1)">✕</button>
+            <button class="attach-x" title="不挂了" @click="ctl.logPendingData.splice(i, 1)"><X :size="16" aria-hidden="true" /></button>
           </span>
           <span class="attach-pending-tip">建这条日志时会一起挂上</span>
         </div>
@@ -163,6 +163,7 @@
 </template>
 
 <script setup lang="ts">
+import { Plus, X } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { toRef } from 'vue'

@@ -36,11 +36,11 @@
           </p>
         </div>
         <div class="sk-head-acts">
-          <Button variant="primary" size="tool" @click="importSkillViaPicker('file')" title="选一个 .zip 或 .md 技能包导入">📥 导入技能…</Button>
-          <Button variant="outline" size="tool" @click="importSkillViaPicker('folder')" title="选一个技能文件夹（内有 SKILL.md）导入">📁 导入文件夹…</Button>
+          <Button variant="primary" size="tool" @click="importSkillViaPicker('file')" title="选一个 .zip 或 .md 技能包导入"><Download :size="14" aria-hidden="true" /> 导入技能…</Button>
+          <Button variant="outline" size="tool" @click="importSkillViaPicker('folder')" title="选一个技能文件夹（内有 SKILL.md）导入"><FolderOpen :size="14" aria-hidden="true" /> 导入文件夹…</Button>
           <Button variant="outline" size="tool" @click="installAllDetected()"
-        title="把随包分发的技能复制到本机检测到的 agent（DSH / Hermes / 千问办公 / 商汤小浣熊）并逐个复核">⚡ 装到本机 agent</Button>
-          <Button variant="outline" size="tool" @click="openSkillsDir('resources')" title="打开随包分发的技能目录">📂 技能目录</Button>
+        title="把随包分发的技能复制到本机检测到的 agent（DSH / Hermes / 千问办公 / 商汤小浣熊）并逐个复核"><Zap :size="14" aria-hidden="true" /> 装到本机 agent</Button>
+          <Button variant="outline" size="tool" @click="openSkillsDir('resources')" title="打开随包分发的技能目录"><Folder :size="14" aria-hidden="true" /> 技能目录</Button>
           <Button variant="outline" size="tool" @click="loadSkills()">刷新</Button>
         </div>
       </header>
@@ -86,7 +86,7 @@
         </span>
         <Button variant="outline" size="tool" :disabled="skillsSyncBusy" @click="verifySkillsNow()"
           title="重新读一遍方寸自带的技能和已装副本，逐个核对是否一致 —— 不是只看“上次同步成功”那句话">
-          🧪 核对
+          <FlaskConical :size="14" aria-hidden="true" /> 核对
         </Button>
         <Button variant="outline" size="tool" :disabled="skillsSyncBusy" @click="syncSkillsNow()"
           title="不用重启、不用退托盘：现在就比对一遍并装掉差异（装完会再读盘复核）">
@@ -154,25 +154,25 @@
                       :title="c.channelTitle" data-client-channel>通道：{{ c.channelText }}</span>
                 <Button v-if="c.mode === 'installable' && (c.skillState === 'missing' || c.skillState === 'outdated')"
                         variant="primary" size="tool" @click="installSkillFor(c.id)">
-                  {{ c.skillState === 'outdated' ? '⬆ 更新技能' : '⚡ 装技能' }}
+                  <Upload v-if="c.skillState === 'outdated'" :size="14" aria-hidden="true" /><Zap v-else :size="14" aria-hidden="true" />{{ c.skillState === 'outdated' ? '更新技能' : '装技能' }}
                 </Button>
                 <Button v-if="c.channelAction === 'plugin'" variant="outline" size="tool"
-                        @click="goto && goto('plugins')" title="看 DSH 插件的版本、兼容与派单诊断">🔌 看插件诊断</Button>
+                        @click="goto && goto('plugins')" title="看 DSH 插件的版本、兼容与派单诊断"><Plug :size="14" aria-hidden="true" /> 看插件诊断</Button>
                 <template v-else>
                   <Button variant="primary" size="tool" @click="copyMcpSnippetFor(c.id)"
-                          title="生成按本机安装路径的配置段并复制">📋 复制配置段</Button>
+                          title="生成按本机安装路径的配置段并复制"><ClipboardList :size="14" aria-hidden="true" /> 复制配置段</Button>
                   <Button variant="outline" size="tool" @click="copyMcpSelfInstallFor(c.id)"
-                          title="生成一段贴给它的自装指令，由它自己找到配置并验证">🤖 让它自装</Button>
+                          title="生成一段贴给它的自装指令，由它自己找到配置并验证"><Bot :size="14" aria-hidden="true" /> 让它自装</Button>
                   <Button v-if="c.configPath" variant="outline" size="tool"
-                          @click="openMcpConfigFor(c.id)" title="打开对方的配置文件">📂 打开配置文件</Button>
+                          @click="openMcpConfigFor(c.id)" title="打开对方的配置文件"><Folder :size="14" aria-hidden="true" /> 打开配置文件</Button>
                   <Button v-if="c.id === 'hermes' && c.configPath && c.channelState === 'not-linked'"
                           variant="primary" size="tool" @click="linkHermesFor(c.id)"
-                          title="把 fangcun 那条写进 Hermes 的 mcp_servers（先备份，只加不删，写后自证）">⚡ 接入到 Hermes</Button>
+                          title="把 fangcun 那条写进 Hermes 的 mcp_servers（先备份，只加不删，写后自证）"><Zap :size="14" aria-hidden="true" /> 接入到 Hermes</Button>
                 </template>
                 <Button v-if="c.mode === 'manual'" variant="outline" size="tool"
-                        @click="openAgentTargetById(c.id)">▶ 打开 {{ c.name }}</Button>
+                        @click="openAgentTargetById(c.id)"><Play :size="14" aria-hidden="true" /> 打开 {{ c.name }}</Button>
                 <Button v-if="c.mode === 'manual' && skillsList.length" variant="outline" size="tool"
-                        @click="copyFirstSkillPrompt()" title="复制安装提示词（把技能装到它自己身上）">📋 安装提示词</Button>
+                        @click="copyFirstSkillPrompt()" title="复制安装提示词（把技能装到它自己身上）"><ClipboardList :size="14" aria-hidden="true" /> 安装提示词</Button>
               </div>
               <div class="agent-evidence" :title="c.evidence">{{ c.evidence }}</div>
               <div class="agent-howto">{{ c.howTo }}</div>
@@ -227,10 +227,10 @@
               </div>
               <div class="skill-path" :title="sk.absPath">{{ sk.absPath }}</div>
               <div class="skill-actions">
-                <Button variant="primary" size="tool" @click="copySkillPrompt(sk)">📋 复制安装提示词</Button>
-                <Button variant="outline" size="tool" @click="copySkillBody(sk)">📄 复制 SKILL.md 全文</Button>
+                <Button variant="primary" size="tool" @click="copySkillPrompt(sk)"><ClipboardList :size="14" aria-hidden="true" /> 复制安装提示词</Button>
+                <Button variant="outline" size="tool" @click="copySkillBody(sk)"><FileText :size="14" aria-hidden="true" /> 复制 SKILL.md 全文</Button>
                 <Button variant="outline" size="tool" @click="revealSkillPath(sk.absPath)"
-                  title="在资源管理器里亮出这个技能的 SKILL.md —— 装到只能手动导入的 agent 时用它">📂 显示 SKILL.md</Button>
+                  title="在资源管理器里亮出这个技能的 SKILL.md —— 装到只能手动导入的 agent 时用它"><Folder :size="14" aria-hidden="true" /> 显示 SKILL.md</Button>
               </div>
             </article>
           </div>
@@ -253,8 +253,8 @@
               <div class="skill-desc">{{ im.description || '(SKILL.md 里没写 description)' }}</div>
               <div class="skill-path" :title="im.dir">{{ im.dir }}</div>
               <div class="skill-actions">
-                <Button variant="outline" size="tool" @click="revealSkillPath(im.dir)" title="在资源管理器里亮出 SKILL.md（装到别的 agent 用）">📂 显示 SKILL.md</Button>
-                <Button variant="danger" size="tool" @click="removeImportedSkill(im)" title="只删这一个目录（带导入标记才允许删）">🗑 移除</Button>
+                <Button variant="outline" size="tool" @click="revealSkillPath(im.dir)" title="在资源管理器里亮出 SKILL.md（装到别的 agent 用）"><Folder :size="14" aria-hidden="true" /> 显示 SKILL.md</Button>
+                <Button variant="danger" size="tool" @click="removeImportedSkill(im)" title="只删这一个目录（带导入标记才允许删）"><Trash2 :size="14" aria-hidden="true" /> 移除</Button>
               </div>
             </article>
           </div>
@@ -265,6 +265,7 @@
 </template>
 
 <script setup lang="ts">
+import { Bot, ClipboardList, Download, FileText, FlaskConical, Folder, FolderOpen, Play, Plug, Trash2, Upload, Zap } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'

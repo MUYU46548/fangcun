@@ -6,6 +6,7 @@
   样式是全局的（styles/app.css），模板原样搬，class 一个没改。
 -->
 <script setup lang="ts">
+import { ClipboardList, Download, LoaderCircle, Plug, ScrollText, Search, Upload } from 'lucide-vue-next'
 import { useBackup } from '../../composables/useBackup'
 // UI 基座 Button（2026-11-17 A1 批量迁移）
 import Button from '../ui/Button.vue'
@@ -131,18 +132,18 @@ const {
                 <!-- 2026-09-26 用户第 1、2 条：不再要人选下拉（“必须逐字核对，很难受”），
                      点一下就导出**最新一份备份**；落盘**只有一个 zip**。 -->
                 <Button variant="ghost" size="tool" :disabled="bkBusy" @click="bkExportTo"
-                  title="把最新一份备份复制到所选目录 —— 只存成一个 zip 文件；一份备份都没有时才现打一份">📤 导出备份（一个 zip）</Button>
+                  title="把最新一份备份复制到所选目录 —— 只存成一个 zip 文件；一份备份都没有时才现打一份"><Upload :size="14" aria-hidden="true" /> 导出备份（一个 zip）</Button>
                 <!-- restic 脚本（2026-10-11 用户拍板走“方案 A”）：方寸只生成脚本 + 说明，
                      定时你自己挂 —— 零维护、零鉴权、**不经手你的仓库密码**。 -->
                 <Button variant="ghost" size="tool" :disabled="bkBusy" @click="bkCopyResticScript"
-                  title="生成一份 restic 增量备份脚本（复制到剪贴板）—— 自己挂计划任务即可；方寸不接管你的仓库密码">📜 restic 脚本</Button>
+                  title="生成一份 restic 增量备份脚本（复制到剪贴板）—— 自己挂计划任务即可；方寸不接管你的仓库密码"><ScrollText :size="14" aria-hidden="true" /> restic 脚本</Button>
               </div>
               <div class="bk-act-group">
                 <span class="bk-act-label">检查与恢复</span>
                 <Button variant="ghost" size="tool" :disabled="bkBusy" @click="bkVerifyPackage"
-                  title="挑一个备份包做 sha256 + 结构双重校验（从网盘下载回来的副本建议定期抽查）">🔍 校验备份包…</Button>
+                  title="挑一个备份包做 sha256 + 结构双重校验（从网盘下载回来的副本建议定期抽查）"><Search :size="14" aria-hidden="true" /> 校验备份包…</Button>
                 <Button variant="ghost" size="tool" :disabled="bkBusy" @click="bkRestoreFromFile"
-                  title="从磁盘上任一备份包恢复；恢复前会自动给当前数据打快照，校验不过不动现有数据">📥 从文件恢复…</Button>
+                  title="从磁盘上任一备份包恢复；恢复前会自动给当前数据打快照，校验不过不动现有数据"><Download :size="14" aria-hidden="true" /> 从文件恢复…</Button>
               </div>
             </div>
             <div v-if="bkMsg" :class="'llm-config-msg ' + bkMsgType">{{ bkMsg }}</div>
@@ -156,7 +157,7 @@ const {
                 <span :class="{ on: bkTab === 'remote' }" @click="bkSwitchTab('remote')">远端 ({{ bkRemote.length }})</span>
                 <!-- 刷新（2026-10-11 用户补充）：此前只有“切页签”才会重读列表，
                      别处刚备份完/轮换掉的文件在列表里还是旧的。 -->
-                <button class="ghost bk-mini bk-refresh" :disabled="bkBusy" title="重新读取备份列表" @click="bkRefreshList">⟳ 刷新</button>
+                <button class="ghost bk-mini bk-refresh" :disabled="bkBusy" title="重新读取备份列表" @click="bkRefreshList"><LoaderCircle :size="14" aria-hidden="true" /> 刷新</button>
               </div>
               <div class="bk-list">
                 <!-- 2026-09-25 第 5 条：列表按“最后更新”倒序（主进程排好），首行是“最新”。
@@ -220,9 +221,9 @@ const {
                 <option value="master">master</option>
               </select>
               <Button variant="ghost" size="tool" :disabled="gitBusy" @click="gitSaveConfig">保存</Button>
-              <Button variant="ghost" size="tool" :disabled="gitBusy" @click="gitTest">🔌 测试连接</Button>
+              <Button variant="ghost" size="tool" :disabled="gitBusy" @click="gitTest"><Plug :size="14" aria-hidden="true" /> 测试连接</Button>
               <Button variant="ghost" size="tool" :disabled="gitBusy" @click="gitPushNow"
-                title="把数据目录里 task-data / registry.yaml / policies / docs 的真实文件铺进仓库并提交 —— 推的是文件，不是压缩包">⬆ 同步到仓库</Button>
+                title="把数据目录里 task-data / registry.yaml / policies / docs 的真实文件铺进仓库并提交 —— 推的是文件，不是压缩包"><Upload :size="14" aria-hidden="true" /> 同步到仓库</Button>
               <Button variant="ghost" size="tool" v-if="gitHasToken" @click="gitForgetToken" title="清掉本机保存的令牌（不含仓库地址）">清除令牌</Button>
             </div>
             <div class="bk-dim">
@@ -308,7 +309,7 @@ const {
               </ul>
             </div>
   
-            <button class="ghost bk-log-toggle" @click="bkToggleLog">📋 {{ bkShowLog ? '收起日志' : '查看备份日志' }}</button>
+            <button class="ghost bk-log-toggle" @click="bkToggleLog"><ClipboardList :size="14" aria-hidden="true" /> {{ bkShowLog ? '收起日志' : '查看备份日志' }}</button>
             <pre v-if="bkShowLog" class="bk-log">{{ bkLogLines.length ? bkLogLines.join('\n') : '(暂无日志)' }}</pre>
           </div>
 </template>

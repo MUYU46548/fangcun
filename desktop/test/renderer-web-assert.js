@@ -751,8 +751,9 @@
       // ── 设置 → Agent → 模型单价（2026-10-25 卡 005 B 档）────────────────────
       // 这块的立场：**空表就是一律未折算**，方寸不预置任何默认价（暮雨 19:00 那次异议）。
       {
-        // 顶栏的 ⚙ 没有 title，按文字找（`:has()` 别用 —— 选择器一抛，整份断言就断了）
-        const gearBtn = $$('#views button, #bar button').find((b) => (b.textContent || '').trim() === '⚙')
+        // 2026-12-29（问卷 N3=A）：设置入口换成 lucide Settings 图标，按稳定属性 aria-label 找
+        // （`:has()` 别用 —— 选择器一抛，整份断言就断了）
+        const gearBtn = $$('button[aria-label="设置"]')[0]
         if (gearBtn) gearBtn.click()
         await sleep(700)
         const navAgent = $$('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('Agent') >= 0)
@@ -3981,7 +3982,7 @@
       !tp.err && tp.locks >= 1, JSON.stringify({ locks: tp.locks }))
     check('★ 选在途一屏也进真身 prefs（fc_pv_view=trip）',
       window.__fcTest.prefs().fc_pv_view === 'trip', JSON.stringify(window.__fcTest.prefs().fc_pv_view))
-    check('★ 设置入口在（⚙ 显示设置）—— 裁断权在人，不是写死的清单',
+    check('★ 设置入口在（显示设置）—— 裁断权在人，不是写死的清单',
       !tp.err && $$('#board.pv .tripboard button')
         .some((b) => (b.textContent || '').indexOf('显示设置') >= 0))
     // ── 四栏台账第四栏“欠着什么”（2026-10-22 · 03 任务三）──────────────
@@ -5494,7 +5495,8 @@
       'panel=' + !!panel() + ' opts=' + $$('#log-edit-modal .log-task-opt').length)
     check('  默认态说清“还没有关联任务”+ 给展开入口（不是空一片）',
       (($('#log-edit-modal .log-task-head') || {}).textContent || '').indexOf('还没有关联任务') >= 0
-      && !!chipsToggle() && (chipsToggle().textContent || '').indexOf('＋ 关联任务') >= 0)
+      && !!chipsToggle() && (chipsToggle().textContent || '').indexOf('关联任务') >= 0
+      && !!chipsToggle().querySelector('svg'))
     check('★ 点“＋ 关联任务”→ **右侧独立面板**出现（带搜索框），按钮变“收起面板”', await (async () => {
       const b = chipsToggle()
       if (!b) return false
@@ -6030,7 +6032,7 @@
       const rows = $$('.task-logs-list .task-log-item')
       const act = (r) => ((r.querySelector('.task-log-done') || {}).textContent || '').trim()
       const byTitle = (t) => rows.find(r => (r.textContent || '').indexOf(t) >= 0)
-      return act(byTitle('关联日志·待处理')) === '✓ 完成' && act(byTitle('关联日志·已完成')) === '↩ 撤销'
+      return act(byTitle('关联日志·待处理')) === '完成' && act(byTitle('关联日志·已完成')) === '撤销'
     })(), JSON.stringify($$('.task-logs-list .task-log-item').map(r => ((r.querySelector('.task-log-done') || {}).textContent || '').trim())))
     check('★ 点行内“↩ 撤销”→ 真调 logsReopen（原地回退，不用去日志页翻卡片）', await (async () => {
       const rows = $$('.task-logs-list .task-log-item')
@@ -8137,7 +8139,7 @@
     // ══ 设置页 · 侧边栏分类（2026-10-03 用户：设置项不要挤在一条长名单里）══════
     // 2026-10-12“看与做分两层”后，设置图标从 #bar 搬到了页签行右端 ——
     // 判据改成**全页找**（不绑定容器）：这条守的是“有设置入口”，不是“它在哪个容器里”。
-    const gear = $$('button').find((b) => (b.textContent || '').trim() === '⚙')
+    const gear = $$('button[aria-label="设置"]')[0]
     check('有设置入口（设置图标，现位于页签行右端）', !!gear)
     if (gear) gear.click()
     await sleep(400)
@@ -8885,7 +8887,7 @@
     }
 
     // ④ 设置 → 诊断页三块（selfCheck / skillsCheck / loadActivity）
-    clickText('⚙'); await sleep(900)
+    { const g = $$('button[aria-label="设置"]')[0]; if (g) g.click() } await sleep(900)
     const diagNav = $$('.settings-nav-btn').find((b) => (b.textContent || '').indexOf('诊断') >= 0)
     check('  设置页有“诊断”分类', !!diagNav)
     if (diagNav) {
@@ -9536,10 +9538,11 @@
       check('★ 决策页表单录入行仍是输入框档 34 / 10（与同行 4 个输入框同一高度）',
         okField(box(addBtn)) && okField(box($('[data-dec="add-input"]'))),
         JSON.stringify({ 记下: box(addBtn), 新增内容: box($('[data-dec="add-input"]')) }))
-      // 卡片内的动作按钮是密集档（24）—— 与老界面 --btn-h-sm 同档，不是"另一种按钮"
+      // 2026-12-29（问卷 N4=A 样板间）：行内动作升到工具行档 28 —— ui-loop 基线“可点元素 ≥28×28”；
+      //   旧的“密集档 24（--btn-h-sm）”口径作废。
       const editBtn = $('[data-dec="edit"]')
-      check('  卡片内动作按钮走密集档 24（与老界面 --btn-h-sm 同档）',
-        !editBtn || Math.round(editBtn.getBoundingClientRect().height) === 24,
+      check('  卡片内动作按钮走工具行档 28（可点 ≥28×28；问卷 N4=A 样板间）',
+        !editBtn || Math.round(editBtn.getBoundingClientRect().height) === 28,
         editBtn ? String(Math.round(editBtn.getBoundingClientRect().height)) : 'no edit btn')
     }
 
@@ -12324,7 +12327,7 @@
         !!cardEl && getComputedStyle(cardEl).boxShadow === 'none',
         cardEl ? getComputedStyle(cardEl).boxShadow : '(无卡)')
 
-      const gear = $$('#views button, #bar button').filter((b) => (b.textContent || '').trim() === '⚙')[0]
+      const gear = $$('button[aria-label="设置"]')[0]
       if (gear) gear.click()
       await sleep(700)
       const apBtns = $$('#smodal .appearance-btn')
@@ -12383,7 +12386,7 @@
       await openViewTab('待办'); await sleep(300)
       await openViewTab('看板'); await sleep(700)
 
-      const gearC = $$('#views button, #bar button').filter((b) => (b.textContent || '').trim() === '⚙')[0]
+      const gearC = $$('button[aria-label="设置"]')[0]
       if (gearC) gearC.click()
       await sleep(700)
       const dataNav = $$('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('数据') >= 0)
@@ -12428,7 +12431,7 @@
 
       // 出口二：看驳回卡 → 回看板按状态筛出“驳回”
       // 设置弹窗关掉再开，面板是重新挂载的（结果不跨会话留存）—— 再体检一次，模拟真实第二次使用
-      const gearD = $$('#views button, #bar button').filter((b) => (b.textContent || '').trim() === '⚙')[0]
+      const gearD = $$('button[aria-label="设置"]')[0]
       if (gearD) gearD.click()
       await sleep(600)
       const dataNav2 = $$('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('数据') >= 0)
@@ -12462,7 +12465,7 @@
       // 这一栏的意义在于“它必须在体检里、而不在通知里”：通知会替用户下结论，
       // 体检只是让他主动核一下。所以断言同时钉“在”和“能跳回看板”。
       {
-        const gearS = $$('#views button, #bar button').filter((b) => (b.textContent || '').trim() === '⚙')[0]
+        const gearS = $$('button[aria-label="设置"]')[0]
         if (gearS) gearS.click()
         await sleep(600)
         const dataNavS = $$('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('数据') >= 0)

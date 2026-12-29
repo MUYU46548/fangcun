@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ListChecks } from 'lucide-vue-next'
 /**
  * 待办页 · 标题与工具行（2026-12-19 · 待办页 UI 基座重做）
  *
@@ -47,8 +48,8 @@ const ctl = props.ctl
       </select>
       <Button class="batch-mode-btn" variant="ghost" size="tool" :class="{ active: ctl.todoBatchMode }" @click="ctl.toggleTodoBatchMode"
         title="开启批量选择，点击卡片即勾选/取消">
-        <span v-if="!ctl.todoBatchMode">☑ 多选</span>
-        <span v-else>☑ <i style="color:#fff">{{ ctl.selectedTodoBatch.length || 0 }}</i></span>
+        <span v-if="!ctl.todoBatchMode"><ListChecks :size="14" aria-hidden="true" /> 多选</span>
+        <span v-else><ListChecks :size="14" aria-hidden="true" /> <i style="color:#fff">{{ ctl.selectedTodoBatch.length || 0 }}</i></span>
       </Button>
     </div>
   </header>

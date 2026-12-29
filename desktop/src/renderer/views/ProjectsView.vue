@@ -9,10 +9,10 @@
            **但项目页从来没有一个按钮去打开它** —— 功能做完没接线，属于"看着有、其实没有"。
            删除入口原来只在每张项目卡右上角那个小 🗑 上，这里明写出来省得再找。 -->
       <div class="pv-tools">
-        <button class="pri" title="在 registry.yaml 里登记一个新项目" @click="ctl.openNewProject">＋ 新建项目</button>
+        <button class="pri" title="在 registry.yaml 里登记一个新项目" @click="ctl.openNewProject"><Plus :size="14" aria-hidden="true" /> 新建项目</button>
         <Button variant="ghost" size="tool" data-pv-open-law
           title="打开这个项目的项目约法：硬规范 + 立项契约 + 项目方针并排看，规划更新建议点采纳才记"
-          @click="ctl.openProjectLaw()">⛭ 项目约法</Button>
+          @click="ctl.openProjectLaw()"><Settings :size="14" aria-hidden="true" /> 项目约法</Button>
         <span class="pv-tools-hint">删除项目：每张卡右上角 🗑（只删登记，不动任务卡与文件）</span>
       </div>
       <!-- 第 7 条：项目章程缺口一眼可见 + 一键补骨架（原先只能逐个点开卡看） -->
@@ -30,12 +30,12 @@
             ? `还有 ${ctl.charterStats.mapMissing} 个项目没有结构地图 —— 点开看是哪些`
             : '结构地图：模块清单 + 每模块一句话职责 + 主数据流（点开查看/编辑）'"
           @click="ctl.openStructMap()">
-          🗺 结构地图
+          <Map :size="14" aria-hidden="true" /> 结构地图
           <b v-if="ctl.charterStats.mapMissing" class="cb-map-n">待填 {{ ctl.charterStats.mapMissing }}</b>
           <b v-else class="cb-map-n ok">{{ ctl.charterStats.mapReady }}/{{ ctl.charterStats.filled }}</b>
         </Button>
         <Button variant="ghost" size="tool" v-if="ctl.charterStats.missing" @click="ctl.fillMissingCharters()">
-          ＋ 补齐 {{ ctl.charterStats.missing }} 个章程骨架
+          <Plus :size="14" aria-hidden="true" /> 补齐 {{ ctl.charterStats.missing }} 个章程骨架
         </Button>
       </div>
       <!-- 跨项目建议（2026-10-11，C 组死通道接回）：主进程早就算好了（卡住/空闲项目一句话），
@@ -78,7 +78,7 @@
             <!-- 2026-11-12：迁到基座 `bare + inline`。`inline` 档**不写高度** ——
                  这一枚实测 18.5 高，硬套 24 档会把这一行撑高（卡里量过）。 -->
             <Button variant="bare" size="inline" class="proj-del" title="移除项目登记（只删登记，不动任务卡与文件）"
-                    @click.stop="ctl.removeProject(p)">🗑</Button>
+                    @click.stop="ctl.removeProject(p)"><Trash2 :size="16" aria-hidden="true" /></Button>
             <span class="thealth">{{ ctl.healthLabel(p.health) }}</span>
           </div>
           <div class="tstats">
@@ -102,9 +102,7 @@
           <!-- 方针入口挪到项目页签（用户 2026-09-25 第 3 条）：原先只藏在“设置”最底部，
                找不着；这里放在项目卡上，一眼可见，且不必先关设置。 -->
           <Button class="pv-policy" variant="ghost" size="sm" @click.stop="ctl.openPolicyEdit(p.id)">
-            {{ ctl.policyMap[p.id] ? '📋 方针已立 · 查看/编辑'
-               : ctl.policyExistsMap[p.id] ? '📝 方针待填 · 打开填写'
-               : '＋ 立项目方针' }}
+            <ClipboardList v-if="ctl.policyMap[p.id]" :size="14" aria-hidden="true" /><Pencil v-else-if="ctl.policyExistsMap[p.id]" :size="14" aria-hidden="true" /><Plus v-else :size="14" aria-hidden="true" />{{ ctl.policyMap[p.id] ? '方针已立 · 查看/编辑' : ctl.policyExistsMap[p.id] ? '方针待填 · 打开填写' : '立项目方针' }}
           </Button>
           <!-- 架构图（2026-10-29 暮雨第 2 条；2026-10-30 第 3 条再改）：
                以前是相邻两个几乎同名的按钮（“架构图”“自绘架构图”）—— 暮雨原话
@@ -114,9 +112,9 @@
                2026-11-29：左半没现成产物时**不再叫用户去用 archify** —— 直接改用方寸自绘。 -->
           <div class="pv-arch-group" role="group" aria-label="架构图">
             <button class="ghost pv-diagram" @click.stop="ctl.openProjectDiagram(p)"
-              title="打开这个项目仓库里已有的架构图 HTML（外部工具产出的也认）；没有就直接用右边的「✎ 绘制架构图」—— 方寸自己扫源码画，不需要第三方技能">架构图</button>
+              title="打开这个项目仓库里已有的架构图 HTML（外部工具产出的也认）；没有就直接用右边的“绘制架构图”—— 方寸自己扫源码画，不需要第三方技能">架构图</button>
             <button class="ghost pv-archself" @click.stop="ctl.openSelfArch(p)"
-              title="绘制架构图：方寸只读扫源码，节点 = 真实目录、连线 = 真实 import / IPC 计数；先过校验、你点头才允许导出">✎ 绘制架构图</button>
+              title="绘制架构图：方寸只读扫源码，节点 = 真实目录、连线 = 真实 import / IPC 计数；先过校验、你点头才允许导出"><PenLine :size="14" aria-hidden="true" /> 绘制架构图</button>
           </div>
         </div>
         <div class="tile tile-add" role="button" tabindex="0" @click="ctl.openNewProject" @keydown.enter.prevent="ctl.openNewProject" @keydown.space.prevent="ctl.openNewProject">
@@ -150,18 +148,18 @@
             最近：<b>{{ p.lastActivity ? ctl.relativeTime(p.lastActivity) : '无记录' }}</b>
             <template v-if="ctl.pvLatest[p.id]"> · {{ ctl.pvLatest[p.id]!.title || ctl.pvLatest[p.id]!.id }}</template>
             <br>
-            <span v-if="ctl.pvBlocked[p.id]" class="odyn-warn">⚠ {{ ctl.pvBlocked[p.id] }} 个阻塞源</span>
+            <span v-if="ctl.pvBlocked[p.id]" class="odyn-warn"><TriangleAlert :size="16" aria-hidden="true" /> {{ ctl.pvBlocked[p.id] }} 个阻塞源</span>
             <span :class="{ 'odyn-warn': !ctl.policyMap[p.id] }">方针：{{ ctl.policyMap[p.id] ? '已立' : ctl.policyExistsMap[p.id] ? '待填' : '未立' }}</span>
             ·
             <span :class="{ 'odyn-warn': !ctl.policyMapHasStructure[p.id] }">结构地图：{{ ctl.policyMapHasStructure[p.id] ? '有' : '没有' }}</span>
             <span v-if="p.health === 'stuck' || p.health === 'dormant'"> · 这个项目已经冷下来了</span>
           </div>
           <div class="oacts">
-            <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openPolicyEdit(p.id)">📋 {{ ctl.policyMap[p.id] ? '方针' : '立方针' }}</Button>
-            <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openStructMap()">🗺 结构地图</Button>
-            <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openProjectTasks(p)">📦 任务 {{ p.taskCount }}</Button>
+            <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openPolicyEdit(p.id)"><ClipboardList :size="16" aria-hidden="true" /> {{ ctl.policyMap[p.id] ? '方针' : '立方针' }}</Button>
+            <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openStructMap()"><Map :size="14" aria-hidden="true" /> 结构地图</Button>
+            <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openProjectTasks(p)"><Archive :size="14" aria-hidden="true" /> 任务 {{ p.taskCount }}</Button>
             <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.removeProject(p)"
-                    title="只从 registry.yaml 移除登记；任务卡与项目文件都不动">🗑 移除登记</Button>
+                    title="只从 registry.yaml 移除登记；任务卡与项目文件都不动"><Trash2 :size="14" aria-hidden="true" /> 移除登记</Button>
           </div>
         </div>
         <div class="ocard ocard-add" role="button" tabindex="0" @click="ctl.openNewProject" @keydown.enter.prevent="ctl.openNewProject" @keydown.space.prevent="ctl.openNewProject">
@@ -183,7 +181,7 @@
             <span class="ms-mini"><i :style="{ width: ctl.projectPercent(p.id) + '%' }"></i></span>
             <span class="ms-n">{{ p.activeTasks }}</span>
           </div>
-          <div class="ms-add" role="button" tabindex="0" @click="ctl.openNewProject" @keydown.enter.prevent="ctl.openNewProject" @keydown.space.prevent="ctl.openNewProject">＋ 添加项目</div>
+          <div class="ms-add" role="button" tabindex="0" @click="ctl.openNewProject" @keydown.enter.prevent="ctl.openNewProject" @keydown.space.prevent="ctl.openNewProject"><Plus :size="14" aria-hidden="true" /> 添加项目</div>
         </div>
         <!-- 项目监控台（卡 task-20261009-001）：环形进度 + KPI 大数字 + 阻塞入口 + git 活动。
              健康度=左缘 4px 色条（契约“异常才显示”：stuck/dormant 才有，active/idle 干净白卡）。 -->
@@ -231,7 +229,7 @@
             </div>
             <!-- 阻塞源入口（异常才显示）：点进阻塞页签看“卡在谁” -->
             <Button class="ms-blockers" variant="ghost" size="tool" v-if="ctl.pvBlocked[ctl.pvCurrent.id]"
-                    @click.stop="ctl.switchView('blockers')">⚠ {{ ctl.pvBlocked[ctl.pvCurrent.id] }} 个阻塞源 · 看卡在谁 →</Button>
+                    @click.stop="ctl.switchView('blockers')"><TriangleAlert :size="16" aria-hidden="true" /> {{ ctl.pvBlocked[ctl.pvCurrent.id] }} 个阻塞源 · 看卡在谁 <ArrowRight :size="14" aria-hidden="true" /></Button>
             <!-- 2026-12-11：项目记忆不在这里开子页签；只留一个入口，跳到记忆页的项目记忆子页签。 -->
             <Button class="ms-memory" variant="ghost" size="tool"
                     title="这个项目的项目记忆（是什么 / 到哪 / 产物 / 边界 / 下一步）"
@@ -284,7 +282,7 @@
                 <div class="msn-row" v-if="ctl.pvCurrent.roadmap"><span class="msn-k">路线图</span><span class="msn-v">{{ ctl.pvCurrent.roadmap }}</span></div>
                 <div class="msn-row" v-if="ctl.pvCurrent.note"><span class="msn-k">说明</span><span class="msn-v">{{ ctl.pvCurrent.note }}</span></div>
               </div>
-              <Button class="ms-editbtn" variant="ghost" size="tool" @click.stop="ctl.openNoteEdit(ctl.pvCurrent)">✎ 改状态 / 路线图 / 说明 / 路径</Button>
+              <Button class="ms-editbtn" variant="ghost" size="tool" @click.stop="ctl.openNoteEdit(ctl.pvCurrent)"><PenLine :size="14" aria-hidden="true" /> 改状态 / 路线图 / 说明 / 路径</Button>
             </template>
             <!-- 路线文档实况（2026-10-21 · W1-批次 2）：把仓库里的 README/ROADMAP **自动**读回来，
                  与上面那句**手写**说明并列摆着 —— 两边不一致本身就是信息（谁旧了），
@@ -350,13 +348,13 @@
               <span>📂 最近提交 <b>{{ ctl.msGitRow.lastCommit || '读不到' }}</b></span>
               <span>未提交 <b>{{ ctl.msGitRow.dirty === null || ctl.msGitRow.dirty === undefined ? '—' : ctl.msGitRow.dirty }}</b></span>
             </div>
-            <Button class="ms-gitbtn" variant="ghost" size="tool" v-else @click.stop="ctl.loadTripBoard()">⟳ 拉取提交信息</Button>
+            <Button class="ms-gitbtn" variant="ghost" size="tool" v-else @click.stop="ctl.loadTripBoard()"><LoaderCircle :size="14" aria-hidden="true" /> 拉取提交信息</Button>
             <!-- 最近执行日志流（2026-10-11 监控台 P0 之一）：只说"最近在干什么"，
                  不做筛选/分页 —— 要看全的点“看全部 →”，那边才是日志页的主场。 -->
             <div class="ms-feed">
               <div class="ms-feed-h">
                 <span>最近执行日志</span>
-                <Button class="ms-feed-go" variant="ghost" size="sm" @click.stop="ctl.openProjectLogs()">看全部 →</Button>
+                <Button class="ms-feed-go" variant="ghost" size="sm" @click.stop="ctl.openProjectLogs()">看全部 <ArrowRight :size="14" aria-hidden="true" /></Button>
               </div>
               <div class="ms-log" v-for="l in ctl.msLogs" :key="l.id">
                 <span class="ms-log-dot" :class="{ run: l.running }"></span>
@@ -370,7 +368,7 @@
             <button class="ghost ms-stalled" v-if="ctl.msStalled.length"
               @click.stop="ctl.openProjectTasks(ctl.pvCurrent)"
               :title="ctl.msStalled.map(s => s.title + '（' + s.hours + ' 小时没动静）').join('\n')">
-              ⚠ {{ ctl.msStalled.length }} 个任务“进行中”但超过 {{ ctl.STALLED_HOURS }} 小时没动静 · 看看 →
+              <TriangleAlert :size="16" aria-hidden="true" /> {{ ctl.msStalled.length }} 个任务“进行中”但超过 {{ ctl.STALLED_HOURS }} 小时没动静 · 看看 <ArrowRight :size="14" aria-hidden="true" />
             </button>
             <!-- 建议动作 + 可并行机会（2026-10-11，死通道 A 组收口）：
                  这两条通道早就在主进程算好了，界面此前从不调用（= 死通道）。接上它，
@@ -390,10 +388,10 @@
 
               <!-- 2026-12-11（H3=A）：旧“作战计划”整份归档，项目详情不再给“🗂 规划”入口；
                    2026-12-19：新规划只走顶部“规划”页的规划控制台。 -->
-              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openAiDoc(ctl.pvCurrent)">📄 文档拆卡</Button>
-              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openPolicyEdit(ctl.pvCurrent.id)">📋 {{ ctl.policyMap[ctl.pvCurrent.id] ? '方针' : '立方针' }}</Button>
-              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openStructMap()">🗺 结构地图</Button>
-              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openProjectTasks(ctl.pvCurrent)">📦 看任务</Button>
+              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openAiDoc(ctl.pvCurrent)"><FileText :size="14" aria-hidden="true" /> 文档拆卡</Button>
+              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openPolicyEdit(ctl.pvCurrent.id)"><ClipboardList :size="16" aria-hidden="true" /> {{ ctl.policyMap[ctl.pvCurrent.id] ? '方针' : '立方针' }}</Button>
+              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openStructMap()"><Map :size="14" aria-hidden="true" /> 结构地图</Button>
+              <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.openProjectTasks(ctl.pvCurrent)"><Archive :size="14" aria-hidden="true" /> 看任务</Button>
               <!-- 2026-12-23：项目页“问答”入口 —— 问这个项目做到哪了 / 还差什么；
                    后台 DSH agent 读真实产物，答案带证据贴回问题卡并标“新”。 -->
               <Button class="oact" data-project-qa variant="ghost" size="tool" @click.stop="ctl.openProjectQa(ctl.pvCurrent)">？ 问答</Button>
@@ -402,11 +400,11 @@
                    「上次做到哪 / 这次先做什么 / 有哪些规矩别犯」，且 <= 8KB。
                    放在这里是因为「开工」发生在项目页；它不是又一个报表，是给 agent 的第一步。 -->
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.copyBrief(ctl.pvCurrent)"
-                      title="四格简报：上次做到哪 / 计划推哪一格 / 谁在等你 / 规矩别犯 —— 直接粘给 agent，它不用再从 git log 拼上下文">🚀 开工简报</Button>
+                      title="四格简报：上次做到哪 / 计划推哪一格 / 谁在等你 / 规矩别犯 —— 直接粘给 agent，它不用再从 git log 拼上下文"><Rocket :size="14" aria-hidden="true" /> 开工简报</Button>
               <!-- agent 上下文包（2026-10-22 · b 版落地物）：把契约/方针/决策/未完成卡/最近日志
                    拼成一段可直接粘给 agent 的 Markdown。只读，不改任何东西。 -->
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.copyContextPack(ctl.pvCurrent)"
-                      title="复制一段现成的项目上下文，直接粘给本地 agent —— 它不用再从零翻你的仓库">📋 复制上下文包</Button>
+                      title="复制一段现成的项目上下文，直接粘给本地 agent —— 它不用再从零翻你的仓库"><ClipboardList :size="14" aria-hidden="true" /> 复制上下文包</Button>
               <!-- 发送给 DSH（2026-11-17 · 暮雨：「管子现在就做，它是其他一切的前提」）。
                    与「复制上下文包」的区别不是话术，是**它真的会发出去**：
                      ① 方寸把上下文包落成文件（`context:packFile`，只在数据根的 docs/ 下）
@@ -430,7 +428,7 @@
               <Button v-if="ctl.pvCurrent.repo" class="oact" variant="ghost" size="tool"
                       @click.stop="ctl.copyWithToast(ctl.pvCurrent.repo, '已复制工作目录')">⧉ 复制路径</Button>
               <Button class="oact" variant="ghost" size="tool" @click.stop="ctl.removeProject(ctl.pvCurrent)"
-                      title="只从 registry.yaml 移除登记；任务卡与项目文件都不动">🗑 移除登记</Button>
+                      title="只从 registry.yaml 移除登记；任务卡与项目文件都不动"><Trash2 :size="14" aria-hidden="true" /> 移除登记</Button>
             </div>
           </div>
         </div>
@@ -491,6 +489,7 @@
 </template>
 
 <script setup lang="ts">
+import { Archive, ArrowRight, ClipboardList, FileText, LoaderCircle, Map, PenLine, Pencil, Plus, Rocket, Settings, Trash2, TriangleAlert } from 'lucide-vue-next'
 import ProjectTierBoard from './ProjectTierBoard.vue'
 import MismatchView from './MismatchView.vue'
 // U1=A（2026-11-11 拍板）：手搓按钮收进 ui 基座。项目页这一批是「UI 批 4 第二刀」的主力（19 个）。

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowRight, Calendar, Pencil, Undo2 } from 'lucide-vue-next'
 /**
  * 待办页 · 一行（2026-12-19 · 待办页 UI 基座重做）
  *
@@ -65,7 +66,7 @@ const todo = toRef(props, 'todo')
           :title="'已转为日志 ' + todo.converted + '，收在页面底部的“已转出”区域'">⤴ 已转出</Badge>
         <Button v-if="todo.converted" variant="ghost" size="sm" class="todo-conv-undo"
           aria-label="撤销已转出标记"
-          title="撤销“已转出”标记，恢复到普通待办" @click.stop="ctl.undoConverted(todo)">↩ 撤销</Button>
+          title="撤销“已转出”标记，恢复到普通待办" @click.stop="ctl.undoConverted(todo)"><Undo2 :size="14" aria-hidden="true" /> 撤销</Button>
         <span v-if="todo.due || todo.dueTime" class="todo-due inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[12px]" :class="{ overdue: isOverdue(todo) }"
               :title="ctl.todoDueTitle(todo)">
           📅 {{ todo.due || '今天' }}<template v-if="todo.dueTime"> {{ todo.dueTime }}</template><template v-if="isOverdue(todo)"> · {{ ctl.overdueLabel(todo) }}</template>
@@ -74,11 +75,11 @@ const todo = toRef(props, 'todo')
     </div>
     <div class="todo-acts" v-show="!ctl.todoBatchMode">
       <Button variant="ghost" size="sm" class="todo-assign px-2" aria-label="指派到期日" title="指派到期日（会显示在日历上）"
-        @click.stop="ctl.openCalAssignTodo(todo.id)">📅</Button>
+        @click.stop="ctl.openCalAssignTodo(todo.id)"><Calendar :size="12" aria-hidden="true" /></Button>
       <Button variant="ghost" size="sm" class="todo-edit px-2" aria-label="编辑这条待办" title="编辑（已完成也能改）"
-        @click.stop="ctl.openTodoEditor(todo)">✏️</Button>
+        @click.stop="ctl.openTodoEditor(todo)"><Pencil :size="12" aria-hidden="true" /></Button>
       <Button variant="ghost" size="sm" class="todo-conv px-2" title="转成执行日志（会先确认；同一条待办只能转一次）"
-        @click.stop="ctl.askConvertTodo(todo)">→ 日志</Button>
+        @click.stop="ctl.askConvertTodo(todo)"><ArrowRight :size="14" aria-hidden="true" /> 日志</Button>
       <Button variant="ghost" size="sm"
         class="todo-del px-2 hover:border-[var(--danger-line)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
         aria-label="删除这条待办" title="删除这条待办（会先确认；删掉不进回收站）"

@@ -34,7 +34,7 @@
       <span class="help-sub">方寸怎么用 —— 每个页签干什么、怎么筛、怎么备份恢复、在哪签字</span>
       <span class="views-grow"></span>
       <Button variant="ghost" size="tool" @click="$emit('about')">关于方寸</Button>
-      <Button variant="ghost" size="tool" @click="$emit('home')">⌂ 回看板</Button>
+      <Button variant="ghost" size="tool" @click="$emit('home')"><Home :size="14" aria-hidden="true" /> 回看板</Button>
     </div>
 
     <div class="help-shell">
@@ -96,6 +96,7 @@
 </template>
 
 <script setup lang="ts">
+import { Home } from 'lucide-vue-next'
 /**
  * 纯渲染组件：**零文案**。改手册请改 `utils/userGuide.ts`，不要改这里。
  * 交互只有两件：「回看板」与「关于方寸」，都交给父组件（goHome 要清搜索与筛选，

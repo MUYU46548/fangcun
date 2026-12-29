@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FolderOpen, Pencil, Rocket, Trash2 } from 'lucide-vue-next'
 /**
  * 启动台卡片右键菜单（reka-ui `ContextMenu`）
  * 2026-10-17 暮雨：“不能右键卡片进行编辑和删除”—— 编辑原先藏在弹窗里、删除更藏在编辑弹窗里，
@@ -52,13 +53,13 @@ const DANGER =
           {{ props.app.name || props.app.id }}
         </ContextMenuLabel>
 
-        <ContextMenuItem as="button" :class="ITEM" @select="pick('launch')">🚀 启动</ContextMenuItem>
-        <ContextMenuItem as="button" :class="ITEM" @select="pick('edit')">✏️ 编辑登记</ContextMenuItem>
-        <ContextMenuItem as="button" :class="ITEM" @select="pick('folder')">📁 打开所在文件夹</ContextMenuItem>
+        <ContextMenuItem as="button" :class="ITEM" @select="pick('launch')"><Rocket :size="14" aria-hidden="true" /> 启动</ContextMenuItem>
+        <ContextMenuItem as="button" :class="ITEM" @select="pick('edit')"><Pencil :size="14" aria-hidden="true" /> 编辑登记</ContextMenuItem>
+        <ContextMenuItem as="button" :class="ITEM" @select="pick('folder')"><FolderOpen :size="14" aria-hidden="true" /> 打开所在文件夹</ContextMenuItem>
 
         <ContextMenuSeparator class="my-1 h-px bg-[var(--ui-border)]" />
 
-        <ContextMenuItem as="button" :class="[ITEM, DANGER]" @select="pick('delete')">🗑 删除这条登记</ContextMenuItem>
+        <ContextMenuItem as="button" :class="[ITEM, DANGER]" @select="pick('delete')"><Trash2 :size="14" aria-hidden="true" /> 删除这条登记</ContextMenuItem>
       </ContextMenuContent>
     </ContextMenuPortal>
   </ContextMenuRoot>

@@ -20,7 +20,7 @@
         <h3>推荐执行</h3>
         <p class="today-sub">这些是建议你接下来执行的，不是今天必须做完的；按「先解阻塞 → 等你批 → 进行中」排。</p>
       </div>
-      <Button variant="ghost" size="sm" @click="load()">⟳ 重读</Button>
+      <Button variant="ghost" size="sm" @click="load()"><LoaderCircle :size="14" aria-hidden="true" /> 重读</Button>
     </div>
 
     <!-- 读不到就明说（不是「没有卡」）—— 页面顶上也留一条，免得一句话被滚上去 -->
@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+import { LoaderCircle } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { buildToday, type TodayBrief, type TodayCard } from '../../shared/todayBrief'

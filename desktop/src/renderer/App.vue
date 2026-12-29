@@ -58,7 +58,7 @@
         <button class="ghost nav-back" :class="{ disabled: !canGoBack }"
           :disabled="!canGoBack"
           :title="backTitle"
-          @click="goBack">← 返回</button>
+          @click="goBack"><ArrowLeft :size="14" aria-hidden="true" /> 返回</button>
         <!-- 撤销（2026-11-28 暮雨：“全世界几百万软件都把撤销和主页、返回并排放”）：
              入口固定在这一组里，不再只靠左下角的小胶囊。没有可撤动作时置灰（和“返回”同一套语义）。
              ⚠ 2026-11-28 暮雨：数字角标太显眼，像通知，误点了一次 —— 去掉角标；
@@ -69,15 +69,15 @@
             ? ('撤销上一步（Ctrl+Z）：' + ((undoBar && undoBar.label) || '') + (redoCount ? '；右键重做' : ''))
             : (redoCount ? ('重做上一步撤销（Ctrl+Y / 右键）：' + ((redoBar && redoBar.label) || '')) : '撤销：现在没有可撤的动作')"
           @contextmenu.prevent="runRedo()"
-          @click="undoCount ? runUndo() : runRedo()">{{ undoCount ? '↩ 撤销' : (redoCount ? '↪ 重做' : '↩ 撤销') }}</button>
+          @click="undoCount ? runUndo() : runRedo()"><Undo2 v-if="undoCount || !redoCount" :size="14" aria-hidden="true" /><Redo2 v-else :size="14" aria-hidden="true" />{{ undoCount ? '撤销' : (redoCount ? '重做' : '撤销') }}</button>
         <span class="navgroup-sep"></span>
         <button class="ghost nav ico" title="首页：回到看板，并清掉搜索与筛选"
-          @click="goHome">⌂</button>
+          @click="goHome"><Home :size="16" aria-hidden="true" /></button>
         <button class="ghost nav ico" :title="'帮助手册：每个页签干什么、筛选语法、快捷键、备份恢复'"
           @click="goHelp">?</button>
         <!-- 全局搜索（2026-12-11）：四类一起搜。图标形态是几何必需（窄窗会横向溢出）。 -->
         <button class="ghost nav ico" title="全局搜索（Ctrl+K）：卡 / 日志 / 记忆 / 决策一起搜"
-          @click="openGlobalSearch()">🔍</button>
+          @click="openGlobalSearch()"><Search :size="16" aria-hidden="true" /></button>
         <!-- 问卷（2026-11-05）：暮雨“问卷从哪进” —— 放在导航组里，和 ⌂ / ? 同级。
              有没批准的卷就带角标，否则和平常按钮一样（不制造存在感焦虑）。 -->
         <button class="ghost nav qn-entry" :title="'问卷：agent 写好的问卷在这里答（点选 / 否决 / 反问），批准后才落决策卡'"
@@ -140,7 +140,7 @@
             <PopoverTrigger as-child>
               <button class="fbar-btn fbar-filter-btn" :class="{ on: fbarPanel === 'filter' }"
                 :title="'筛掉不看的：' + (activeFilterChips.length ? activeFilterChips.map(c => c.label).join(' · ') : '当前没有任何筛选')">
-                ＋ 筛选<span v-if="activeFilterChips.length" class="fbar-n">{{ activeFilterChips.length }}</span>
+                <Plus :size="14" aria-hidden="true" /> 筛选<span v-if="activeFilterChips.length" class="fbar-n">{{ activeFilterChips.length }}</span>
               </button>
             </PopoverTrigger>
             <PopoverPortal>
@@ -148,7 +148,7 @@
                 update-position-strategy="always">
                 <div class="fpop-h">
                   <b>筛选</b><span class="fpop-grow"></span>
-                  <button class="fpop-close" title="收起（Esc / 点外面也行）" @click="closeFbar()">✕</button>
+                  <button class="fpop-close" title="收起（Esc / 点外面也行）" @click="closeFbar()"><X :size="16" aria-hidden="true" /></button>
                 </div>
                 <div class="fpop-row">
                   <span class="fpop-row-label">项目</span>
@@ -206,7 +206,7 @@
             <PopoverTrigger as-child>
               <button class="fbar-btn fbar-group-btn" :class="{ on: fbarPanel === 'group' }"
                 :title="'怎么分组：' + optLabel(GROUP_OPTIONS, groupMode)">
-                ⌗ {{ optLabel(GROUP_OPTIONS, groupMode) }} <span class="fbar-caret">▾</span></button>
+                <Hash :size="14" aria-hidden="true" /> {{ optLabel(GROUP_OPTIONS, groupMode) }} <span class="fbar-caret"><ChevronDown :size="14" aria-hidden="true" /></span></button>
             </PopoverTrigger>
             <PopoverPortal>
               <PopoverContent class="fpop fpop-narrow" align="end" :side-offset="6" :collision-padding="8"
@@ -228,7 +228,7 @@
             <PopoverTrigger as-child>
               <button class="fbar-btn fbar-sort-btn" :class="{ on: fbarPanel === 'sort' }"
                 :title="'怎么排：' + optLabel(SORT_OPTIONS, sortMode)">
-                ⇅ {{ optLabel(SORT_OPTIONS, sortMode) }} <span class="fbar-caret">▾</span></button>
+                <ArrowUpDown :size="14" aria-hidden="true" /> {{ optLabel(SORT_OPTIONS, sortMode) }} <span class="fbar-caret"><ChevronDown :size="14" aria-hidden="true" /></span></button>
             </PopoverTrigger>
             <PopoverPortal>
               <PopoverContent class="fpop fpop-narrow" align="end" :side-offset="6" :collision-padding="8"
@@ -247,7 +247,7 @@
           <span class="fbar-chips-label">生效中</span>
           <span v-for="c in activeFilterChips" :key="'fc-' + c.key" class="fbar-chip">
             {{ c.label }}
-            <button class="fbar-x" :title="'撤掉这个筛选：' + c.label" @click="clearFilterChip(c.key)">✕</button>
+            <button class="fbar-x" :title="'撤掉这个筛选：' + c.label" @click="clearFilterChip(c.key)"><X :size="16" aria-hidden="true" /></button>
           </span>
           <button class="ghost fbar-clear" @click="clearAllFilters()">清除全部</button>
         </div>
@@ -292,7 +292,7 @@
             :title="curViewInMore
               ? '你现在在“' + curViewLabel + '”—— 它是被收起的页签；点这里换别的'
               : '还有 ' + moreViews.length + ' 个页签收在这里：' + moreViews.map(v => v.label).join(' / ')">
-            {{ curViewInMore ? curViewLabel : '更多' }}<span class="more-caret">▾</span>
+            {{ curViewInMore ? curViewLabel : '更多' }}<span class="more-caret"><ChevronDown :size="16" aria-hidden="true" /></span>
           </button>
         </PopoverTrigger>
         <PopoverPortal>
@@ -305,12 +305,12 @@
             update-position-strategy="always">
             <button v-for="v in moreViews" :key="'mv-' + v.id" class="more-opt"
               :class="{ on: curView === v.id }" @click="pickMoreView(v.id)">
-              <span class="more-tick">{{ curView === v.id ? '✓' : '' }}</span>
+              <span class="more-tick"><Check v-if="curView === v.id" :size="14" aria-hidden="true" /></span>
               <span class="more-txt">{{ v.label }}</span>
             </button>
             <div class="more-sep"></div>
             <button class="more-opt more-set" @click="openViewsSetting">
-              <span class="more-tick">▦</span>
+              <span class="more-tick"><LayoutGrid :size="16" aria-hidden="true" /></span>
               <span class="more-txt">顶栏工作区…</span>
             </button>
           </PopoverContent>
@@ -322,12 +322,12 @@
              但方寸没有任何保存功能，只有本地备份和 git 同步。” 不再用 💾（软盘 = 全世界的保存符），
              直接写“备份”两个字；状态点/转圈照旧。 -->
         <button class="ghost backup-btn" :class="bkDotClass" :title="bkTooltip" @click="showBackup">
-          <span v-if="bkBusy" class="bk-spin">⟳</span>
+          <span v-if="bkBusy" class="bk-spin"><LoaderCircle :size="16" aria-hidden="true" /></span>
           <span v-else class="bk-txt">备份</span>
           <span v-if="bkAlert" class="bk-alert-dot"></span>
         </button>
         <button v-if="ncReady" class="ghost nc-bell" title="通知中心" @click.stop="ncToggle">
-          <span>🔔</span>
+          <span><Bell :size="16" aria-hidden="true" /></span>
           <!-- 2026-12-09：未读数不再挂在铃铛上（用户：「防止通知和待我处理双重干扰」）。
                数已经进「待我处理」那一行，点它一样能到通知中心 —— 同一个数字只说一次。 -->
         </button>
@@ -348,7 +348,7 @@
               <button v-for="d in archInbox" :key="d.nonce || d.file" class="aip-row" :data-aip-row="d.nonce || d.file"
                 @click="archInboxOpen = false; adoptArchDraft(d)">
                 <span class="aip-title">{{ d.title || d.nonce }}</span>
-                <span class="aip-go">收 →</span>
+                <span class="aip-go">收 <ArrowRight :size="14" aria-hidden="true" /></span>
               </button>
             </PopoverContent>
           </PopoverPortal>
@@ -373,7 +373,7 @@
                   :data-todo-row="row.id" @click="goTodo(row.id)">
                   <span class="todo-n">{{ row.n }}</span>
                   <span class="todo-t">{{ row.label }}</span>
-                  <span class="todo-go">去签字 →</span>
+                  <span class="todo-go">去签字 <ArrowRight :size="14" aria-hidden="true" /></span>
                 </button>
               </template>
               <template v-if="todoHandleRows.length">
@@ -382,28 +382,28 @@
                   @click="goTodo(row.id)">
                   <span class="todo-n">{{ row.n }}</span>
                   <span class="todo-t">{{ row.label }}</span>
-                  <span class="todo-go">处理 →</span>
+                  <span class="todo-go">处理 <ArrowRight :size="14" aria-hidden="true" /></span>
                 </button>
               </template>
             </PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
-        <Button variant="ghost" size="tool" title="诊断日志（应用日志文件尾部 + 打开目录）" @click="toggleAppLogPanel">📋</Button>
+        <Button variant="ghost" size="tool" title="诊断日志（应用日志文件尾部 + 打开目录）" @click="toggleAppLogPanel"><ClipboardList :size="16" aria-hidden="true" /></Button>
         <!-- 2026-10-25：页签行已经满了（10 个页签 + 新建/备份/通知/日志/多选/⚙/刷新），
              这三个低频操作打包成一组 ——
              换行时**整组一起下去**，不会出现“刷新”孤零零掉到第三行开头那种样子。 -->
         <span class="views-ops">
         <!-- 任务多选同样只在看板/归档有意义（批量改状态/归档作用于看板列） -->
         <button v-if="isBoardView" class="ghost batch-mode-btn" :class="{ active: batchMode }" @click="toggleBatchMode">
-          <span v-if="!batchMode">☑ 任务多选</span>
-          <span v-else>☑ <i style="color:#fff">{{ selectedBatch.length || 0 }}</i></span>
+          <span v-if="!batchMode"><ListChecks :size="14" aria-hidden="true" /> 任务多选</span>
+          <span v-else><ListChecks :size="16" aria-hidden="true" /> <i style="color:#fff">{{ selectedBatch.length || 0 }}</i></span>
         </button>
         <!-- ⚠ 2026-11-18 实测（截图目检）：**不要**再往这一行右侧加一枚独立按钮。
              第一稿加过「▦ 日常」，结果这一行已经排满 10 个页签 + 新建/备份/通知/日志/多选/⚙/刷新，
              它被挤到视口外（截图里根本看不见）—— 又是"加了个入口等于没加"。
              入口留在「更多 ▾」里（那条菜单永远可见），设置页也有一个。
              ↑ 教训记在这里，别再手滑把 ⚙ 也一起注释掉（本轮已犯过一次，39 条断言全红）。 -->
-        <Button variant="ghost" size="tool" title="设置" aria-label="设置" @click="showSettings">⚙</Button>
+        <Button variant="ghost" size="tool" title="设置" aria-label="设置" @click="showSettings"><Settings :size="16" aria-hidden="true" /></Button>
         <!-- 重读全部数据（2026-10-25 暮雨：“顶栏加一个真的『重读全部数据』，而且要明确写"刷新"，
              不然用户会以为是第二个同步按钮”）。
              ⚠ 三条硬要求：
@@ -412,9 +412,9 @@
                ③ 外部改动（agent 经 MCP 写卡、手改 md）只有点这里才会反映到界面 —— 这是它存在的唯一理由。
              位置刻意放最右：页签行本来就在临界点，放中间会把“☑ 任务多选”和 ⚙ 拆成孤儿。 -->
         <button class="ghost refresh-all" :class="{ busy: refreshBusy }" :disabled="refreshBusy"
-          :title="'重读全部数据：任务 / 项目 / 日志 / 待办 / 想法 / 方针 / 阻塞链 / 通知\n（这不是同步 —— 同步是左上那个 ⟳，它只拉方寸自己的 git 仓库）'"
+          :title="'重读全部数据：任务 / 项目 / 日志 / 待办 / 想法 / 方针 / 阻塞链 / 通知\n（这不是同步 —— 同步是左上那个 ，它只拉方寸自己的 git 仓库）'"
           @click="refreshAllData">
-          <span class="ico-glyph" :class="{ spinning: refreshBusy }">⟳</span>
+          <span class="ico-glyph" :class="{ spinning: refreshBusy }"><LoaderCircle :size="16" aria-hidden="true" /></span>
           <span class="refresh-all-txt">{{ refreshBusy ? '刷新中' : '刷新' }}</span>
         </button>
         </span>
@@ -457,7 +457,7 @@
         <button class="ghost" @click="batchSetStatus('完成')">完成</button>
         <button class="ghost" @click="batchSetStatus('驳回')">驳回</button>
         <button class="ghost" @click="executeBatchArchive">归档</button>
-        <button class="ghost" @click="openBatchPostpone">📅 改期</button>
+        <button class="ghost" @click="openBatchPostpone"><Calendar :size="14" aria-hidden="true" /> 改期</button>
         <button class="danger" title="批量删除（会二次确认，进入 trash 可人工找回）" @click="executeBatchDelete">删除</button>
       </div>
 
@@ -704,34 +704,34 @@
         <!-- 编辑（2026-10-11 用户：“直接右键日志居然不能编辑”）——
              任务卡菜单与待办菜单都有编辑，**只有日志漏了**，而它恰恰是最高频的动作。
              放最前面（原本第一项是“复制全文”）。 -->
-        <button @click="ctxOtherRun(editLogFromMenu)">✏️ 编辑</button>
-        <button @click="ctxOtherRun(copyLogFull)">📄 复制全文</button>
-        <button @click="ctxOtherRun(copyLogMeta)">🏷 复制带元信息（日期 + 项目）</button>
-        <button @click="ctxOtherRun(copyAndDispatchLog)">📤 复制并标记已派</button>
+        <button @click="ctxOtherRun(editLogFromMenu)"><Pencil :size="14" aria-hidden="true" /> 编辑</button>
+        <button @click="ctxOtherRun(copyLogFull)"><FileText :size="14" aria-hidden="true" /> 复制全文</button>
+        <button @click="ctxOtherRun(copyLogMeta)"><Tag :size="14" aria-hidden="true" /> 复制带元信息（日期 + 项目）</button>
+        <button @click="ctxOtherRun(copyAndDispatchLog)"><Upload :size="14" aria-hidden="true" /> 复制并标记已派</button>
         <div class="ctx-sep"></div>
         <!-- “进行中”是手动开关（2026-09-28）：右键里也放一份，不进编辑页就能打/撤 -->
-        <button @click="ctxOtherRun(toggleLogRunning)">{{ ctxOther.item.running ? '⏸ 撤销“进行中”' : '▶ 标为“进行中”' }}</button>
-        <button @click="ctxOtherRun(toggleLogPin)">{{ ctxOther.item.pinned ? '📌 取消置顶' : '📌 置顶' }}</button>
-        <button @click="ctxOtherRun(changeLogProject)">🏷 改项目归属…</button>
+        <button @click="ctxOtherRun(toggleLogRunning)"><Pause v-if="ctxOther.item.running" :size="14" aria-hidden="true" /><Play v-else :size="14" aria-hidden="true" />{{ ctxOther.item.running ? '撤销“进行中”' : '标为“进行中”' }}</button>
+        <button @click="ctxOtherRun(toggleLogPin)"><Pin :size="14" aria-hidden="true" />{{ ctxOther.item.pinned ? '取消置顶' : '置顶' }}</button>
+        <button @click="ctxOtherRun(changeLogProject)"><Tag :size="14" aria-hidden="true" /> 改项目归属…</button>
         <!-- 归档从右键里撤掉（2026-10-11）：加“编辑”后菜单到了 9 项，**超了当初定的“单项 ≤7”**。
              归档只是一个状态变更，日志卡本身就有入口，右键这份是重复的；
              复制类那两项各有各的场景，不该动。 —— 保持 7 项 + 破坏性动作单列。 -->
         <div class="ctx-sep"></div>
-        <button class="danger" @click="ctxOtherRun(runDestroyLog)">🗑 彻底删除（二次确认）</button>
+        <button class="danger" @click="ctxOtherRun(runDestroyLog)"><Trash2 :size="14" aria-hidden="true" /> 彻底删除（二次确认）</button>
       </template>
       <!-- 看板分区空白右键（2026-10-17 暮雨第 3 条）：只有“新建”一项 ——
            列级要不出别的动作（改状态/删除都是卡片级的事），一层的菜单不凑数。 -->
       <template v-else-if="ctxOther.kind === 'column'">
         <div class="ctx-title">{{ ctxOther.item.status }}</div>
-        <button @click="ctxOtherRun(newTaskInColumn)">➕ 在此列新建任务</button>
+        <button @click="ctxOtherRun(newTaskInColumn)"><Plus :size="14" aria-hidden="true" /> 在此列新建任务</button>
       </template>
       <template v-else>
         <div class="ctx-title">{{ ctxOther.item.title || '(无标题)' }}</div>
-        <button @click="ctxOtherRun(toggleTodoPin)">{{ ctxOther.item.pinned ? '📌 取消置顶' : '📌 置顶' }}</button>
-        <button @click="ctxOtherRun(copyTodoText)">📄 复制内容</button>
-        <button @click="ctxOtherRun(editTodoFromMenu)">✏️ 编辑</button>
+        <button @click="ctxOtherRun(toggleTodoPin)"><Pin :size="14" aria-hidden="true" />{{ ctxOther.item.pinned ? '取消置顶' : '置顶' }}</button>
+        <button @click="ctxOtherRun(copyTodoText)"><FileText :size="14" aria-hidden="true" /> 复制内容</button>
+        <button @click="ctxOtherRun(editTodoFromMenu)"><Pencil :size="14" aria-hidden="true" /> 编辑</button>
         <div class="ctx-sep"></div>
-        <button class="danger" @click="ctxOtherRun(deleteTodoFromMenu)">🗑 删除待办</button>
+        <button class="danger" @click="ctxOtherRun(deleteTodoFromMenu)"><Trash2 :size="14" aria-hidden="true" /> 删除待办</button>
       </template>
     </div>
 
@@ -910,9 +910,9 @@
       <button v-if="undoCount > 1" class="ub-count" title="查看全部可撤动作（可以一次退回好几步）"
         @click="undoHistOpen = !undoHistOpen">共 {{ undoCount }} 步</button>
       <span class="ub-key" title="键盘快捷键：Ctrl+Z（焦点在输入框里也照样撤这一步数据动作）">Ctrl+Z</span>
-      <button class="ub-btn" title="撤回上一步（同 Ctrl+Z）" @click="runUndo">↩ 撤销</button>
-      <button v-if="redoCount" class="ub-btn" title="重做上一步撤销（同 Ctrl+Y / 右键撤销按钮）" @click="runRedo">↪ 重做</button>
-      <button class="ub-x" title="不再提示这些可撤动作（不会替你撤回）" @click="dismissUndo">✕</button>
+      <button class="ub-btn" title="撤回上一步（同 Ctrl+Z）" @click="runUndo"><Undo2 :size="14" aria-hidden="true" /> 撤销</button>
+      <button v-if="redoCount" class="ub-btn" title="重做上一步撤销（同 Ctrl+Y / 右键撤销按钮）" @click="runRedo"><Redo2 :size="14" aria-hidden="true" /> 重做</button>
+      <button class="ub-x" title="不再提示这些可撤动作（不会替你撤回）" @click="dismissUndo"><X :size="16" aria-hidden="true" /></button>
     </div>
     <!-- 收起后的极小入口：撤销入口已固定在顶栏（← 返回 旁边），这里不再保留左下角小胶囊；
          条子收起后 Ctrl+Z 与顶栏「↩ 撤销」照旧可用（2026-11-28）。 -->
@@ -955,6 +955,7 @@
 </template>
 
 <script setup lang="ts">
+import { ArrowLeft, ArrowRight, ArrowUpDown, Bell, Calendar, Check, ChevronDown, ClipboardList, FileText, Hash, Home, LayoutGrid, ListChecks, LoaderCircle, Pause, Pencil, Pin, Play, Plus, Redo2, Search, Settings, Tag, Trash2, Undo2, Upload, X } from 'lucide-vue-next'
 import { askConfirm } from './appConfirm'
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick, provide } from 'vue'
 // parseCalDate 必须留着：openCalAssignTodo（在 App.vue，它开的是本文件的弹窗）用它把待办 due 转成日期。

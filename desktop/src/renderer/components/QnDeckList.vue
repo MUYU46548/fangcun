@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Archive, BookOpen, ChevronDown, ChevronUp, CircleX, ListChecks, Square, SquareCheck } from 'lucide-vue-next'
 /**
  * 问卷列表页（2026-12-14 · 卡 22149a16 拆组件第二刀）
  *
@@ -146,15 +147,15 @@ function onProject(ev: Event): void {
            “这条结论是从哪卷来的”“哪条答了却还没落地”—— 得有个地方能一眼查。 -->
       <div class="qn-hint">
         <Button variant="ghost" size="tool" :disabled="bankBusy" @click="emit('toggle-bank')">
-          📚 {{ showBank ? '收起题库' : '题库（哪条结论来自哪卷）' }}
+          <BookOpen :size="14" aria-hidden="true" /> {{ showBank ? '收起题库' : '题库（哪条结论来自哪卷）' }}
         </Button>
-        <Button variant="ghost" size="tool" @click="emit('toggle-batch')">{{ batchMode ? '退出多选' : '☑ 多选卷' }}</Button>
+        <Button variant="ghost" size="tool" @click="emit('toggle-batch')"><ListChecks :size="14" aria-hidden="true" />{{ batchMode ? '退出多选' : '多选卷' }}</Button>
         <span class="qn-search-tip" v-if="bankMsg">{{ bankMsg }}</span>
       </div>
       <div v-if="batchMode" class="qn-hint">
         <span class="qn-search-tip">已选 {{ batchSel.length }} 卷</span>
-        <Button variant="ghost" size="tool" :disabled="batchBusy || !batchSel.length" @click="emit('run-batch', 'archive')">📦 归档所选卷</Button>
-        <Button variant="ghost" size="tool" :disabled="batchBusy || !batchSel.length" @click="emit('run-batch', 'void')">⌫ 作废所选卷…</Button>
+        <Button variant="ghost" size="tool" :disabled="batchBusy || !batchSel.length" @click="emit('run-batch', 'archive')"><Archive :size="14" aria-hidden="true" /> 归档所选卷</Button>
+        <Button variant="ghost" size="tool" :disabled="batchBusy || !batchSel.length" @click="emit('run-batch', 'void')"><CircleX :size="14" aria-hidden="true" /> 作废所选卷…</Button>
         <span class="qn-search-tip" v-if="batchMsg">{{ batchMsg }}</span>
       </div>
       <div v-if="showBank" class="qn-bank">
@@ -190,7 +191,7 @@ function onProject(ev: Event): void {
            两个条件都在数据层判；这里只说清“为什么不能” —— 藏起来不等于删掉。 -->
       <div v-if="archivable.length" class="qn-hint">
         <Button variant="ghost" size="tool" :disabled="archiveBusy" @click="emit('archive-all-candidates')">
-          📦 把 {{ archivable.length }} 卷已批准 ≥30 天、无卡引用的卷移入历史卷
+          <Archive :size="14" aria-hidden="true" /> 把 {{ archivable.length }} 卷已批准 ≥30 天、无卡引用的卷移入历史卷
         </Button>
         <span class="qn-search-tip" v-if="archiveMsg">{{ archiveMsg }}</span>
       </div>
@@ -212,7 +213,7 @@ function onProject(ev: Event): void {
           <button v-for="d in sec.rows" :key="d.deck" class="qn-deck"
             :class="{ picked: batchMode && batchSel.includes(d.deck) }"
             @click="batchMode ? emit('toggle-batch-sel', d.deck) : emit('open-deck', d.deck)">
-            <span v-if="batchMode" class="qd-check">{{ batchSel.includes(d.deck) ? '☑' : '☐' }}</span>
+            <span v-if="batchMode" class="qd-check"><SquareCheck v-if="batchSel.includes(d.deck)" :size="14" aria-hidden="true" /><Square v-else :size="14" aria-hidden="true" /></span>
             <span class="qd-main">
               <b>{{ d.title || d.deck }}</b>
               <span class="qd-badge" v-if="d.project">{{ projectLabel(d.project) }}</span>
@@ -231,7 +232,7 @@ function onProject(ev: Event): void {
       </template>
       <div v-if="archivedDecks.length" class="qn-hint">
         <Button variant="ghost" size="tool" @click="emit('toggle-archived')">
-          {{ showArchived ? '▴ 收起历史卷' : '▾ 历史卷' }}（{{ archivedDecks.length }} 卷 · 不进列表，但仍参与裁决）
+          <ChevronUp v-if="showArchived" :size="14" aria-hidden="true" /><ChevronDown v-else :size="14" aria-hidden="true" />{{ showArchived ? '收起历史卷' : '历史卷' }}（{{ archivedDecks.length }} 卷 · 不进列表，但仍参与裁决）
         </Button>
       </div>
       <div v-if="showArchived && archivedDecks.length" class="qn-decks" data-qn-section="archived">

@@ -15,7 +15,7 @@
       <span class="cp-title">竞品</span>
       <span class="cp-sub">按项目登记 · 方寸只出采集单，采集由 agent 做</span>
       <Button class="cp-refresh" variant="ghost" size="tool" :disabled="busy" @click="reload">
-        {{ busy ? '读…' : '⟳ 重新读' }}
+        <LoaderCircle v-if="!busy" :size="14" aria-hidden="true" />{{ busy ? '读…' : '重新读' }}
       </Button>
     </div>
 
@@ -61,7 +61,7 @@
           :disabled="writing === r.projectId"
           :title="'生成一份采集任务单，交给 agent 去采'"
           @click="writeTask(r)">
-          {{ writing === r.projectId ? '生成中…' : '📋 生成采集任务单' }}
+          <ClipboardList :size="14" aria-hidden="true" />{{ writing === r.projectId ? '生成中…' : '生成采集任务单' }}
         </Button>
       </div>
 
@@ -107,6 +107,7 @@
 </template>
 
 <script setup lang="ts">
+import { ClipboardList, LoaderCircle } from 'lucide-vue-next'
 /**
  * 纯展示组件：数据全从主进程来（`competitorOverview` / `competitorReadReport`）。
  * 这一页**不重算任何口径** —— 与 `LayerProfileView` 同一条规矩。

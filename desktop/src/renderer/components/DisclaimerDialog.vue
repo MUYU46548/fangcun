@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
 /**
  * 免责与知情声明弹窗（2026-10-16，暮雨第 1 条）—— 做法照抄另一款自有产品的
  * `NovelForge/console/src/DisclaimerDialog.vue`（那是暮雨点的参照物：
@@ -181,13 +182,13 @@ function fmtTime(iso: string): string {
             未滚到条款底部前无法勾选 · 不同意则退出软件（不强迫使用） ·
             <button type="button"
                     class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[11.5px] text-[var(--ui-primary)] underline"
-                    @click="detailView = true">查看完整声明 →</button>
+                    @click="detailView = true">查看完整声明 <ArrowRight :size="14" aria-hidden="true" /></button>
             · 声明更新后会在下次启动时再次弹出
           </div>
         </template>
         <template v-else>
           <div class="mt-3.5 flex">
-            <Button variant="outline" size="sm" @click="detailView = false">← 返回确认页</Button>
+            <Button variant="outline" size="sm" @click="detailView = false"><ArrowLeft :size="14" aria-hidden="true" /> 返回确认页</Button>
           </div>
         </template>
       </template>

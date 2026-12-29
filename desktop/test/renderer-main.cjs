@@ -346,7 +346,7 @@ async function dispatchOffSection() {
     String(logBtn))
 
   // ③ 设置页：四项可见，默认不勾；保存真走通道
-  await js(`(() => { const b = [...document.querySelectorAll('button')].find(x => (x.textContent || '').trim() === '⚙'); if (b) b.click(); return !!b })()`)
+  await js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === '设置'); if (b) b.click(); return !!b })()`)
   const modal = await waitFor(`!!document.querySelector('#smodal')`, 4000, '设置弹窗')
   check('★ 默认关 · 设置弹窗能打开', modal)
   await js(`(() => { const b = [...document.querySelectorAll('.settings-nav-btn')].find(x => (x.textContent || '').indexOf('通用') >= 0); if (b) b.click(); return !!b })()`)
@@ -1315,7 +1315,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   // ── 15. 导出备份（2026-09-26 用户第 1、2 条：一次点击、只落一个 zip）────────
   const gear = await js(`
     (() => {
-      const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '⚙')
+      const b = [...document.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === '设置')
       if (!b) return { err: '没找到设置按钮' }
       b.click()
       return { clicked: true }
@@ -1987,7 +1987,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   // 17e-4. 移除：只删带导入标记的那条
   await js(`window.__fcTest.reset()`)
   await js(`(() => { window.confirm = () => true; return true })()`)
-  await js(`window.__skBtnIn('.skill-card.imported', '🗑 移除')`)
+  await js(`window.__skBtnIn('.skill-card.imported', '移除')`)
   check('★ 点“🗑 移除”走到 skillsRemove',
     await waitFor(`window.__fcTest.callCount('skillsRemove') >= 1`, 5000, 'skillsRemove'))
   check('  传的是技能 name（不是猜的 id/目录）',
@@ -2215,7 +2215,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
       const el = document.getElementById(id); return !el || getComputedStyle(el).display === 'none' })`)) === true)
 
   // 同时开两个：先设置（DOM 更靠后 = 更上层），再待办编辑
-  await js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === '⚙'); if (b) b.click(); return !!b })()`)
+  await js(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.getAttribute('aria-label') === '设置'); if (b) b.click(); return !!b })()`)
   await waitFor(`!!document.querySelector('#soverlay')`, 4000, '设置弹窗开')
   await js(CLICK_BY_TEXT('新建待办'))
   await waitFor(`!!document.querySelector('#todo-edit-modal')`, 4000, '弹窗再开')
@@ -2964,7 +2964,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
         const ft = document.querySelector('#qn-modal .qn-ft')
         if (!ft) return 'noft'
         const bs = [...ft.querySelectorAll('button')]
-        if (bs.some(x => (x.textContent || '').trim() === '← 回去改')) return 'summary'
+        if (bs.some(x => (x.textContent || '').trim() === '回去改')) return 'summary'
         const pri = bs.find(x => String(x.className || '').indexOf('pri') >= 0)
         if (pri) { const t = (pri.textContent || '').trim(); pri.click(); return 'click:' + t }
         return 'nopri:' + bs.map(x => (x.textContent || '').trim()).join('|').slice(0, 140)
@@ -3088,7 +3088,7 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
     await js(`(() => { const b = [...document.querySelectorAll('.pagehead button.vsb')].find(x => (x.textContent || '').indexOf('项目墙') >= 0); if (b) b.click(); return !!b })()`)
     await sleep(500)
     const openedSmap = await js(`(() => {
-      const b = [...document.querySelectorAll('button')].find(x => (x.textContent || '').indexOf('🗺 结构地图') >= 0)
+      const b = [...document.querySelectorAll('button')].find(x => (x.textContent || '').indexOf('结构地图') >= 0)
       if (!b) return false
       b.click(); return true
     })()`)

@@ -18,8 +18,8 @@
       <span class="tier-sub">把项目胶囊拖进不同档位即改档 —— 松手就保存，没有保存按钮</span>
       <span class="tier-grow"></span>
       <span class="tier-count">{{ assignedCount }} / {{ projects.length }} 已分档</span>
-      <Button class="tier-btn" variant="ghost" size="tool" :disabled="busy" @click="load">{{ busy ? '读取中…' : '⟳ 刷新' }}</Button>
-      <Button class="tier-btn" variant="ghost" size="tool" @click="addTier">＋ 加一档</Button>
+      <Button class="tier-btn" variant="ghost" size="tool" :disabled="busy" @click="load"><LoaderCircle v-if="!busy" :size="14" aria-hidden="true" />{{ busy ? '读取中…' : '刷新' }}</Button>
+      <Button class="tier-btn" variant="ghost" size="tool" @click="addTier"><Plus :size="14" aria-hidden="true" /> 加一档</Button>
     </div>
 
     <div v-if="error" class="skills-error">{{ error }}</div>
@@ -44,7 +44,7 @@
             @blur="commitRename(t)"
           />
           <span v-else class="tier-label-txt" role="button" tabindex="0" title="点一下改名" @click="startRename(t)" @keydown.enter.prevent="startRename(t)" @keydown.space.prevent="startRename(t)">{{ t.label }}</span>
-          <button class="tier-del" title="删掉这一档（档里的项目回到“未分档”）" @click.stop="removeTier(t)">✕</button>
+          <button class="tier-del" title="删掉这一档（档里的项目回到“未分档”）" @click.stop="removeTier(t)"><X :size="16" aria-hidden="true" /></button>
         </div>
         <div class="tier-items">
           <span
@@ -93,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import { LoaderCircle, Plus, X } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import Button from '../components/ui/Button.vue'
 import { computed, onMounted, ref } from 'vue'

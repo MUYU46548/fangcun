@@ -14,7 +14,7 @@
       <span class="lp-title">层厚度</span>
       <span class="lp-sub">只读扫盘 · 只数文本行 · 不猜架构</span>
       <Button class="lp-refresh" variant="ghost" size="tool" :disabled="busy" @click="reload(true)">
-        {{ busy ? '扫描中…' : '⟳ 重新扫' }}
+        <LoaderCircle v-if="!busy" :size="14" aria-hidden="true" />{{ busy ? '扫描中…' : '重新扫' }}
       </Button>
       <span class="lp-at" v-if="readAt">{{ cached ? '今天读过' : '刚读' }}</span>
     </div>
@@ -177,6 +177,7 @@
 </template>
 
 <script setup lang="ts">
+import { LoaderCircle } from 'lucide-vue-next'
 /**
  * 层厚度页（2026-11-16）
  *

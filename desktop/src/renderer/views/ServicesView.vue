@@ -19,7 +19,7 @@
       <span v-if="!servicesLoading" class="services-stats">
         登记 {{ servicesRows.length }} · 监听中 {{ servicesListening }}
       </span>
-      <button class="skills-btn" @click="copyServicesSnapshot()" title="把当前清单复制成纯文本 —— 方便直接贴给任意 agent（DSH / Hermes / WorkBuddy）分析">📋 复制快照</button>
+      <button class="skills-btn" @click="copyServicesSnapshot()" title="把当前清单复制成纯文本 —— 方便直接贴给任意 agent（DSH / Hermes / WorkBuddy）分析"><ClipboardList :size="14" aria-hidden="true" /> 复制快照</button>
       <button class="skills-btn" @click="loadServices()">刷新</button>
     </div>
     <div class="services-notebar">
@@ -66,8 +66,8 @@
             </div>
             <div class="svc-actions">
               <button class="skills-btn" @click="openService(s)" :disabled="!s.listening"
-                      :title="s.listening ? '在浏览器打开 http://127.0.0.1:' + s.port : '现在没人监听，打开会报错'">🌐 打开地址</button>
-              <button class="skills-btn danger" @click="removeService(s)">🗑 取消登记</button>
+                      :title="s.listening ? '在浏览器打开 http://127.0.0.1:' + s.port : '现在没人监听，打开会报错'"><Globe :size="14" aria-hidden="true" /> 打开地址</button>
+              <button class="skills-btn danger" @click="removeService(s)"><Trash2 :size="14" aria-hidden="true" /> 取消登记</button>
             </div>
           </div>
         </div>
@@ -92,7 +92,7 @@
             </div>
           </div>
           <div class="svc-actions">
-            <button class="skills-btn" @click="adoptService(u)">＋ 登记</button>
+            <button class="skills-btn" @click="adoptService(u)"><Plus :size="14" aria-hidden="true" /> 登记</button>
           </div>
         </div>
       </div>
@@ -101,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+import { ClipboardList, Globe, Plus, Trash2 } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import { onMounted, ref } from 'vue'
 

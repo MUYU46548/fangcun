@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronRight, CircleAlert, CircleX, Play } from 'lucide-vue-next'
 /**
  * 一道题的内容（2026-12-14 · 卡 22149a16 拆组件第五刀）
  *
@@ -73,7 +74,7 @@ const emit = defineEmits<{
 
     <div v-if="q.look" class="qn-look">
       <button class="look-hd" @click="emit('toggle-look', q.id)">
-        <span class="arw" :class="{ open: lookOpen[q.id] }">▶</span>
+        <span class="arw" :class="{ open: lookOpen[q.id] }"><Play :size="16" aria-hidden="true" /></span>
         看一眼 · 不用懂名词，点开照着眼就行
       </button>
       <div v-if="lookOpen[q.id]" class="look-bd">{{ q.look }}</div>
@@ -128,19 +129,19 @@ const emit = defineEmits<{
     <div v-if="mode === 'all'" class="qn-acts">
       <Button variant="ghost" size="tool" @click="emit('mark', q.id, 'skip')">跳过</Button>
       <button class="danger" @click="emit('mark', q.id, 'reject')">否决</button>
-      <button class="ask" @click="emit('start-edit', q.id, 'askback')">❗ 反问…</button>
+      <button class="ask" @click="emit('start-edit', q.id, 'askback')"><CircleAlert :size="14" aria-hidden="true" /> 反问…</button>
       <Button variant="ghost" size="tool" @click="emit('start-edit', q.id, 'amend')">改一句…</Button>
       <Button variant="ghost" size="tool" @click="emit('mark', q.id, 'self')"
         title="这题以后不用再问方寸 —— 进题库黑名单，永不复问">你自判</Button>
-      <Button variant="ghost" size="tool" v-if="answers[q.id] && answers[q.id].kind !== 'void'" @click="emit('start-void', q.id)">⌫ 作废…</Button>
+      <Button variant="ghost" size="tool" v-if="answers[q.id] && answers[q.id].kind !== 'void'" @click="emit('start-void', q.id)"><CircleX :size="14" aria-hidden="true" /> 作废…</Button>
     </div>
 
     <QnEditBox v-if="editing && editing.id === q.id" :kind="editing.kind" :seed="editText" :rows="mode === 'all' ? 2 : 3"
       @input="(t: string) => emit('edit-input', t)" @confirm="emit('edit-confirm')" @cancel="emit('edit-cancel')" />
 
     <div class="qn-meta">
-      <Button class="meta-t" variant="ghost" size="sm" @click="emit('toggle-meta', q.id + '-src')">▸ 出处{{ metaOpen[q.id + '-src'] ? '：' + q.src : '' }}</Button>
-      <Button class="meta-t" variant="ghost" size="sm" @click="emit('toggle-meta', q.id + '-line')">▸ 验收线{{ metaOpen[q.id + '-line'] ? '：' + q.line : '' }}</Button>
+      <Button class="meta-t" variant="ghost" size="sm" @click="emit('toggle-meta', q.id + '-src')"><ChevronRight :size="14" aria-hidden="true" /> 出处{{ metaOpen[q.id + '-src'] ? '：' + q.src : '' }}</Button>
+      <Button class="meta-t" variant="ghost" size="sm" @click="emit('toggle-meta', q.id + '-line')"><ChevronRight :size="14" aria-hidden="true" /> 验收线{{ metaOpen[q.id + '-line'] ? '：' + q.line : '' }}</Button>
     </div>
   </div>
 </template>

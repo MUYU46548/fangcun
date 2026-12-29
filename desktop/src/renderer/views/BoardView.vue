@@ -99,7 +99,7 @@
             />
             <!-- 状态徽章同列视图的规矩：分区已经说明了状态就不重复占宽 -->
             <span v-if="groupMode !== 'status'" class="st" :class="'st-' + statusClass(t.status)">{{ t.status }}</span>
-            <span v-if="t.archived" class="src-badge" title="归档任务">📦</span>
+            <span v-if="t.archived" class="src-badge" title="归档任务"><Archive :size="16" aria-hidden="true" /></span>
             <Badge v-if="isFrozenTask(t)" variant="neutral" class="src-badge"
               title="已冻结（标签 冻结）：保留原卡；不派单、不计可执行未结；去掉标签即解冻">冻结</Badge>
             <span class="card-meta">
@@ -294,7 +294,7 @@
             <!-- 状态徽章只在“不按状态分组”时才出现：按状态分组时列位置已经说明了状态，
                  多一个文字徽章只是重复占宽（紧凑卡上宽度很贵）。 -->
             <span v-if="groupMode !== 'status'" class="st" :class="'st-' + statusClass(t.status)">{{ t.status }}</span>
-            <span v-if="t.archived" class="src-badge" title="归档任务">📦</span>
+            <span v-if="t.archived" class="src-badge" title="归档任务"><Archive :size="16" aria-hidden="true" /></span>
             <Badge v-if="isFrozenTask(t)" variant="neutral" class="src-badge"
               title="已冻结（标签 冻结）：保留原卡；不派单、不计可执行未结；去掉标签即解冻">冻结</Badge>
             <!-- 右侧 meta：**所属项目 + 日期常驻可见**（2026-09-28 用户反馈“希望看见所属项目和日期”）。
@@ -315,7 +315,7 @@
                “驳回”等于白做。现在独立字段 + 卡面一行，退回返工也不消失。 -->
           <div v-if="rejectReasonOf(t) || t.reject_at" class="card-reject"
             :title="(rejectReasonOf(t) || '当时没写理由') + (t.reject_at ? '\n驳回于 ' + formatDateTime(t.reject_at) : '')">
-            <span class="cr-lbl">{{ t.status === '驳回' ? '↩ 驳回理由' : '↩ 上次驳回' }}</span>
+            <span class="cr-lbl"><Undo2 :size="14" aria-hidden="true" />{{ t.status === '驳回' ? '驳回理由' : '上次驳回' }}</span>
             <span class="cr-txt">{{ rejectReasonOf(t) || '没写理由' }}</span>
           </div>
           <!-- 2026-10-30（暮雨第 3 条）：“待验收”的卡在列表里**没有任何可点的出口**，
@@ -324,9 +324,9 @@
                区别只是打开后焦点落在哪 —— 不再需要先猜"点哪里"。 -->
           <div v-if="t.status === '待验收'" class="card-verdict" @click.stop @mousedown.stop>
             <Button variant="success" size="sm" class="ok" title="通过验收（可填验收结论，会写进结果记录）"
-              @click.stop="openReview(t, 'accept')">✅ 通过</Button>
+              @click.stop="openReview(t, 'accept')"><CircleCheck :size="14" aria-hidden="true" /> 通过</Button>
             <Button variant="danger" size="sm" class="danger" title="驳回（必须填理由，会写进结果记录）"
-              @click.stop="openReview(t, 'reject')">↩ 驳回</Button>
+              @click.stop="openReview(t, 'reject')"><Undo2 :size="14" aria-hidden="true" /> 驳回</Button>
           </div>
         </Card>
       <div v-if="!col.tasks.length" v-show="!groupCollapsed(col.key)" class="emptyhint">拖拽卡片到此处</div>
@@ -336,6 +336,7 @@
 </template>
 
 <script setup lang="ts">
+import { Archive, CircleCheck, Undo2 } from 'lucide-vue-next'
 import { onMounted, ref, toRef, watch } from 'vue'
 import TaskCardMenu from '../components/TaskCardMenu.vue'
 import BlockerBadge from '../components/BlockerBadge.vue'

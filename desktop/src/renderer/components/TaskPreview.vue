@@ -101,7 +101,7 @@
         <template v-else>
           <div class="reject-text">{{ rejectReasonOf(previewTask) || '（当时没写理由）' }}</div>
           <Button class="reject-edit-btn" variant="ghost" size="sm" title="改这条驳回理由（不影响状态）"
-            @click="startRejectEdit">✏️ 改理由</Button>
+            @click="startRejectEdit"><Pencil :size="14" aria-hidden="true" /> 改理由</Button>
         </template>
       </div>
       <!-- 开工拷问（2026-11-28）：agent 侧已硬拦；人侧也要能一眼看到“这张卡答了没”。
@@ -122,7 +122,7 @@
         <span class="iq-round-text">{{ iqRoundText }}</span>
         <Button class="iq-round-deep" variant="ghost" size="tool"
           :title="'点开才会新建一个单独的 DSH 拷问会话（二次意见）；不点不会发提示词、不会花钱'"
-          @click="startDeepInterrogation(previewTask)">🔎 深入拷问</Button>
+          @click="startDeepInterrogation(previewTask)"><Search :size="14" aria-hidden="true" /> 深入拷问</Button>
       </div>
       <div class="body" v-if="previewTask.body">
         <label>正文</label>
@@ -187,7 +187,7 @@
               class="task-log-done" variant="ghost" size="tool"
               title="一键标记完成（默认保留 7 天）—— 完成后这里会变成“撤销”"
               @click.stop="quickCompleteLog(log)"
-            >✓ 完成</Button>
+            ><Check :size="14" aria-hidden="true" /> 完成</Button>
             <!-- 2026-10-21 暮雨第 1 条：这里原来只有“✓ 完成”，一旦点错（无二次确认），
                  该行就**只剩一个状态角标**，撤销得跑去日志页翻分区找那条卡 ——
                  这就是"撤销按钮在（但不在我眼前）"。误操作的正解是原地回退。 -->
@@ -196,7 +196,7 @@
               class="task-log-done" variant="ghost" size="tool"
               title="撤销完成 / 归档，退回“待处理”（只改状态，不删文件）"
               @click.stop="reopenLogItem(log.id)"
-            >↩ 撤销</Button>
+            ><Undo2 :size="14" aria-hidden="true" /> 撤销</Button>
           </div>
           <div v-if="!taskLogs.length" class="hint">该任务暂无关联日志</div>
         </div>
@@ -245,7 +245,7 @@
             class="danger"
             title="驳回这张完成卡：写清哪里不行；AI 会直接读这张卡返工（不用退回待办）"
             @click="openDirectReject(previewTask)"
-          >↩ 驳回</button>
+          ><Undo2 :size="14" aria-hidden="true" /> 驳回</button>
           <!-- 终态的“删除”不放这里：它与“操作”组里那个删除按钮重复（用户 2026-09-25 第 5 条）。
                底部“操作”组的删除对任何状态都在，单一入口，不重复。
                2026-10-06 用户报“驳回任务只能还原和归档，为了省事点了归档”——
@@ -276,17 +276,17 @@
                 ? '审批裁决：批准转正为“待办”/ 驳回（驳回必须填理由，会写进结果记录）'
                 : '正式验收裁决：通过 / 驳回（驳回必须填理由，会写进结果记录）'"
               @click="openReview(previewTask)"
-            >{{ previewTask.status === '待审批' ? '⚖ 审批裁决' : '✅ 验收裁决' }}</button>
+            ><Scale v-if="previewTask.status === '待审批'" :size="14" aria-hidden="true" /><CircleCheck v-else :size="14" aria-hidden="true" />{{ previewTask.status === '待审批' ? '审批裁决' : '验收裁决' }}</button>
             <button
               class="ok"
               title="直接标记完成（跳过验收，适用于挂死/废弃任务）"
               @click="forceCloseTask(previewTask, '完成')"
-            >✓ 完成</button>
+            ><Check :size="14" aria-hidden="true" /> 完成</button>
             <button
               class="danger"
               title="直接驳回（不要求先到待验收；理由可选，会留在卡上）"
               @click="openDirectReject(previewTask)"
-            >✕ 驳回</button>
+            ><X :size="14" aria-hidden="true" /> 驳回</button>
           </template>
           <button
             v-if="smapProposal.ok"
@@ -295,27 +295,27 @@
               ? '把这张卡里的结构地图写入项目方针卡：写前备份、写后读回，只替换「## 结构地图」一节'
               : '签字并应用：先把这张卡标为完成（= 你的签字），再把结构地图写入项目方针卡（写前备份、写后读回）'"
             @click="signAndApplySmap(previewTask)"
-          >{{ previewTask.status === '完成' ? '🗺 应用结构地图' : '🗺 签字并应用结构地图' }}</button>
+          ><Map :size="14" aria-hidden="true" />{{ previewTask.status === '完成' ? '应用结构地图' : '签字并应用结构地图' }}</button>
           <button
             class="warning"
             title="移入归档视图（文件移到 task-data/archive/）。任何状态都可以归档"
             @click="archiveTask(previewTask)"
-          >📦 归档</button>
+          ><Archive :size="14" aria-hidden="true" /> 归档</button>
         </div>
         <div class="acts-group">
           <span class="acts-label">操作</span>
-          <button class="ok" title="编辑任务的全部字段" @click="openEdit(previewTask)">✏️ 编辑</button>
-          <Button variant="ghost" size="tool" title="指派开始/截止时间（时间段会显示在日历上）" @click="openCalAssignTask(previewTask)">📅 指派时间</Button>
-          <Button variant="ghost" size="tool" title="复制任务 ID" @click="copyId(previewTask.id)">📋 ID</Button>
-          <Button variant="ghost" size="tool" title="在文件管理器中定位这个任务的 markdown 文件" @click="openTaskFile(previewTask)">📄 文件</Button>
-          <Button variant="ghost" size="tool" title="复制一份任务" @click="copyTaskClick(previewTask.id)">📑 副本</Button>
+          <button class="ok" title="编辑任务的全部字段" @click="openEdit(previewTask)"><Pencil :size="14" aria-hidden="true" /> 编辑</button>
+          <Button variant="ghost" size="tool" title="指派开始/截止时间（时间段会显示在日历上）" @click="openCalAssignTask(previewTask)"><Calendar :size="14" aria-hidden="true" /> 指派时间</Button>
+          <Button variant="ghost" size="tool" title="复制任务 ID" @click="copyId(previewTask.id)"><ClipboardList :size="14" aria-hidden="true" /> ID</Button>
+          <Button variant="ghost" size="tool" title="在文件管理器中定位这个任务的 markdown 文件" @click="openTaskFile(previewTask)"><FileText :size="14" aria-hidden="true" /> 文件</Button>
+          <Button variant="ghost" size="tool" title="复制一份任务" @click="copyTaskClick(previewTask.id)"><Copy :size="14" aria-hidden="true" /> 副本</Button>
           <!-- 2026-11-15 暮雨：「设计类卡的复制为派工单在哪里？」——
                它原来**只在右键菜单里**，而右键菜单没有任何视觉提示，等于藏起来了。
                放到详情弹窗「操作」行：打开一张卡就能看见（这是人找动作时最先看的地方）。
                卡上没有 `澄清: <卷>` 时点了会 toast 说明为什么不行 —— 那是设计，不是坏。 -->
           <Button variant="ghost" size="tool" title="拼一份可直接粘给 agent 的派工单（六字段 + 约束卡 + 验收四条；设计类卡另带前端施工纪律 R1–R5）"
-            @click="copyTaskAsDispatch(previewTask)">📐 派工单</Button>
-          <button class="danger" title="删除任务（会进入 trash，可人工找回）" @click="deleteTask(previewTask.id)">🗑 删除</button>
+            @click="copyTaskAsDispatch(previewTask)"><ClipboardCopy :size="14" aria-hidden="true" /> 派工单</Button>
+          <button class="danger" title="删除任务（会进入 trash，可人工找回）" @click="deleteTask(previewTask.id)"><Trash2 :size="14" aria-hidden="true" /> 删除</button>
         </div>
       </div>
     </div>
@@ -323,6 +323,7 @@
 </template>
 
 <script setup lang="ts">
+import { Archive, Calendar, Check, CircleCheck, ClipboardCopy, ClipboardList, Copy, FileText, Map, Pencil, Scale, Search, Trash2, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, toRef, watch } from 'vue'
 import { statusClass } from '../../shared/status'
 import { projectLabel } from '../composables/useProjectNames'

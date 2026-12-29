@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link, Pin, Search } from 'lucide-vue-next'
 /**
  * 问卷答题左栏（2026-12-14 · 卡 22149a16 拆组件第一刀）
  *
@@ -75,15 +76,15 @@ function stateClass(id: string): string {
     </button>
     <button v-if="parkedCount" class="qn-rail-x" :class="{ on: extra === 'parked' }"
       @click="emit('extra', 'parked')">
-      📌 预埋 {{ parkedCount }} 项<span class="rx-n">现在答不了</span>
+      <Pin :size="14" aria-hidden="true" /> 预埋 {{ parkedCount }} 项<span class="rx-n">现在答不了</span>
     </button>
     <button v-if="lookCount" class="qn-rail-x" :class="{ on: extra === 'look' }"
       @click="emit('extra', 'look')">
-      🔗 入口总表 {{ lookCount }} 条<span class="rx-n">照着看</span>
+      <Link :size="14" aria-hidden="true" /> 入口总表 {{ lookCount }} 条<span class="rx-n">照着看</span>
     </button>
     <button v-if="auditableCount" class="qn-rail-x" :class="{ on: extra === 'audit' }"
       @click="emit('extra', 'audit')">
-      🔍 待校验 {{ auditableCount }} 条<span class="rx-n">已校验 {{ auditDone }}</span>
+      <Search :size="14" aria-hidden="true" /> 待校验 {{ auditableCount }} 条<span class="rx-n">已校验 {{ auditDone }}</span>
     </button>
   </div>
 </template>
