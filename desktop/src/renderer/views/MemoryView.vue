@@ -5,7 +5,7 @@
       <div v-if="!memoryEnabled" class="mem-off">
         <b>记忆已关闭</b>
         <span>agent 不会自动读记忆，开工也不会带；数据还在，随时可以开。</span>
-        <Button size="sm" variant="primary" @click="enableMemory">开启记忆</Button>
+        <Button size="tool" variant="primary" @click="enableMemory">开启记忆</Button>
       </div>
 
       <div class="mem-head">
@@ -21,13 +21,13 @@
       <!-- 2026-12-11：记忆页两个子页签。项目记忆不进项目页（那边子页签已经太多），
            项目页只留一个跳转入口；这里才是它的家。 -->
       <div class="mem-tabs" role="tablist" aria-label="记忆分类">
-        <Button size="sm" :variant="memTab === 'claims' ? 'primary' : 'ghost'"
+        <Button class="mem-tab" size="tool" variant="bare" :class="{ on: memTab === 'claims' }"
           @click="switchTab('claims')">记忆条目</Button>
-        <Button size="sm" :variant="memTab === 'pending' ? 'primary' : 'ghost'"
+        <Button class="mem-tab" size="tool" variant="bare" :class="{ on: memTab === 'pending' }"
           @click="switchTab('pending')">待审批<template v-if="pendingCount"> {{ pendingCount }}</template></Button>
-        <Button size="sm" :variant="memTab === 'cleanup' ? 'primary' : 'ghost'"
+        <Button class="mem-tab" size="tool" variant="bare" :class="{ on: memTab === 'cleanup' }"
           @click="switchTab('cleanup')">存量清理</Button>
-        <Button size="sm" :variant="memTab === 'projects' ? 'primary' : 'ghost'"
+        <Button class="mem-tab" size="tool" variant="bare" :class="{ on: memTab === 'projects' }"
           @click="switchTab('projects')">项目记忆<template v-if="projectCount"> {{ projectCount }}</template></Button>
       </div>
 
@@ -48,17 +48,17 @@
       </div>
 
       <div class="mem-status-chips">
-        <Button size="sm" :variant="statusChip === '有效' ? 'primary' : 'ghost'" @click="setStatusChip('有效')">
+        <Button class="mem-status-chip" size="tool" variant="ghost" :class="{ on: statusChip === '有效' }" @click="setStatusChip('有效')">
           有效 {{ overview ? overview.effective : 0 }}
         </Button>
-        <Button size="sm" :variant="statusChip === '待审批' ? 'primary' : 'ghost'" @click="setStatusChip('待审批')">
+        <Button class="mem-status-chip" size="tool" variant="ghost" :class="{ on: statusChip === '待审批' }" @click="setStatusChip('待审批')">
           待审批 {{ overview ? overview.pending : 0 }}
         </Button>
-        <Button size="sm" :variant="statusChip === '已撤销' ? 'primary' : 'ghost'" @click="setStatusChip('已撤销')"
+        <Button class="mem-status-chip" size="tool" variant="ghost" :class="{ on: statusChip === '已撤销' }" @click="setStatusChip('已撤销')"
           title="被你驳回的提案都在这里（数据里叫「已撤销」，文件不删，可恢复）">
           已驳回 {{ overview ? overview.revoked : 0 }}
         </Button>
-        <Button size="sm" :variant="statusChip === '全部' ? 'primary' : 'ghost'" @click="setStatusChip('全部')">
+        <Button class="mem-status-chip" size="tool" variant="ghost" :class="{ on: statusChip === '全部' }" @click="setStatusChip('全部')">
           全部 {{ overview ? overview.total : 0 }}
         </Button>
       </div>
@@ -67,22 +67,22 @@
            从状态胶囊行挪进「筛选」面板，且必须二次确认；不再一点就批量移走。 -->
       <div v-if="trashAsk" class="mem-trash-warn">
         <span>确认把这一页的 <b>{{ revokeRows.length }}</b> 条已驳回记忆移入回收站？回收站不参与检索 / 注入，随时能还原。</span>
-        <Button size="sm" variant="ghost" @click="trashAsk = false">取消</Button>
-        <Button size="sm" variant="danger" @click="trashAllRevoked">确认移入</Button>
+        <Button size="tool" variant="ghost" @click="trashAsk = false">取消</Button>
+        <Button size="tool" variant="danger" @click="trashAllRevoked">确认移入</Button>
       </div>
       <!-- 2026-11-30（11-29 第 4 条）：单条移入回收站也要二次确认 —— 记忆不是待办，
            删了必须能找回；「取消」一个字节都不动。 -->
       <div v-if="trashOneAsk" class="mem-trash-warn">
         <span>确认把这一条移入回收站？<b>{{ trashOneAsk.claim || trashOneAsk.file }}</b> —— 回收站不参与检索 / 注入，随时能还原。</span>
-        <Button size="sm" variant="ghost" @click="trashOneAsk = null">取消</Button>
-        <Button size="sm" variant="danger" @click="trashOne">确认移入</Button>
+        <Button size="tool" variant="ghost" @click="trashOneAsk = null">取消</Button>
+        <Button size="tool" variant="danger" @click="trashOne">确认移入</Button>
       </div>
       <!-- 2026-12-01（用户第 2 条）：勾选后能**批量**丢回收站，不用一条一条点。
            口径与单条入口完全一致：只动「已驳回」（状态=已撤销），有效 / 待审批一条不碰。 -->
       <div v-if="trashSelAsk" class="mem-trash-warn">
         <span>确认把选中的 <b>{{ selectedRevokedRows.length }}</b> 条已驳回记忆移入回收站？只动「已驳回」，其他状态一条不动；回收站不参与检索 / 注入，随时能还原。</span>
-        <Button size="sm" variant="ghost" @click="trashSelAsk = false">取消</Button>
-        <Button size="sm" variant="danger" @click="trashSelected">确认移入</Button>
+        <Button size="tool" variant="ghost" @click="trashSelAsk = false">取消</Button>
+        <Button size="tool" variant="danger" @click="trashSelected">确认移入</Button>
       </div>
 
       <div v-show="moreOpen" class="mem-more-panel">
@@ -127,11 +127,11 @@
       <div v-if="crossHint" class="mem-notice">
         <template v-if="includeCrossProject">
           已含「跨项目」的 {{ crossHint.count }} 条（开工简报会带它们）。
-          <Button size="sm" variant="ghost" @click="toggleCrossProject()">只看本项目</Button>
+          <Button size="tool" variant="ghost" @click="toggleCrossProject()">只看本项目</Button>
         </template>
         <template v-else>
           另有「跨项目」的 {{ crossHint.count }} 条对{{ crossHint.name }}也算数（开工简报会带它们）。
-          <Button size="sm" variant="ghost" @click="toggleCrossProject()">一起显示</Button>
+          <Button size="tool" variant="ghost" @click="toggleCrossProject()">一起显示</Button>
         </template>
       </div>
 
@@ -139,8 +139,8 @@
       <div v-if="createdBar" class="mem-created">
         <b>刚记下</b>
         <span class="mem-created-claim">{{ createdBar.claim }}</span>
-        <Button size="sm" variant="ghost" @click="open(createdBar.file)">详情</Button>
-        <Button size="sm" variant="ghost" @click="createdBar = null">关闭</Button>
+        <Button size="tool" variant="ghost" @click="open(createdBar.file)">详情</Button>
+        <Button size="tool" variant="ghost" @click="createdBar = null">关闭</Button>
       </div>
       <div v-if="moreCount" class="mem-more">还有 {{ moreCount }} 条没列出来（按当前排序/预算截断，不是没有）</div>
 
@@ -354,20 +354,20 @@
           <span v-if="r.legacy" class="mem-legacy">旧格式</span>
         </div>
         <div class="mem-i-acts">
-          <Button size="sm" variant="ghost" @click="open(r.file, r)" title="看这一条的一句话、原文，以及编辑 / 撤销 / 移入回收站">详情</Button>
-          <Button size="sm" variant="ghost" @click="openEdit(r)" title="改这句话 / 原文 / 参数"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
+          <Button size="tool" variant="ghost" @click="open(r.file, r)" title="看这一条的一句话、原文，以及编辑 / 撤销 / 移入回收站">详情</Button>
+          <Button size="tool" variant="ghost" @click="openEdit(r)" title="改这句话 / 原文 / 参数"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
           <template v-if="r.status === '待审批'">
-            <Button size="sm" variant="primary" @click="setStatus(r, '有效')"
+            <Button size="tool" variant="primary" @click="setStatus(r, '有效')"
               title="通过后这条才参与默认检索"><Check :size="14" aria-hidden="true" /> 通过</Button>
-            <Button size="sm" variant="ghost" @click="setStatus(r, '已撤销')"
+            <Button size="tool" variant="ghost" @click="setStatus(r, '已撤销')"
               title="驳回：文件不删，标为已撤销（撤销≠删除）"><CircleX :size="14" aria-hidden="true" /> 驳回</Button>
           </template>
-          <Button v-else-if="r.status !== '已撤销'" size="sm" variant="ghost" @click="setStatus(r, '已撤销')"
+          <Button v-else-if="r.status !== '已撤销'" size="tool" variant="ghost" @click="setStatus(r, '已撤销')"
             title="标记为已撤销：文件不删，只是不再算数（撤销后可恢复）">∅ 撤销这条</Button>
           <template v-else>
-            <Button size="sm" variant="ghost" @click="setStatus(r, '有效')"
+            <Button size="tool" variant="ghost" @click="setStatus(r, '有效')"
               title="恢复成有效（撤销≠删除，所以能恢复）"><RotateCcw :size="14" aria-hidden="true" /> 恢复有效</Button>
-            <Button size="sm" variant="ghost" class="mem-trash-one" @click="askTrashOne(r)"
+            <Button size="tool" variant="ghost" class="mem-trash-one" @click="askTrashOne(r)"
               title="把这一条移入回收站（不参与检索 / 注入，随时能还原）"><Trash2 :size="14" aria-hidden="true" /> 移入回收站</Button>
           </template>
         </div>
@@ -383,7 +383,7 @@
         <div class="mem-preview-h">
           <b>记忆详情</b>
           <span class="mem-preview-claim">{{ openedClaim }}</span>
-          <Button size="sm" variant="ghost" @click="closePreview">关闭</Button>
+          <Button size="tool" variant="ghost" @click="closePreview">关闭</Button>
         </div>
         <div v-if="openedRow" class="mem-detail-meta">
           <span class="mem-badge" :class="'is-' + badgeKey(openedRow.type)">{{ openedRow.type || '—' }}</span>
@@ -414,7 +414,7 @@
             <span class="mem-watch-claim">{{ w.claim }}</span>
             <code>{{ w.id }}</code>
             <span class="mem-watch-pct">重合 {{ Math.round((w.overlap || 0) * 100) }}%</span>
-            <Button size="sm" variant="ghost" @click="openWatched(w)">看旧条</Button>
+            <Button size="tool" variant="ghost" @click="openWatched(w)">看旧条</Button>
           </div>
         </div>
         <div v-if="openedClaim" class="mem-detail-claim">{{ openedClaim }}</div>
@@ -616,7 +616,7 @@
           <b>逐条审阅</b>
           <span>{{ walkIdx + 1 }} / {{ walkItems.length }}</span>
           <span class="mem-walk-keys">Y 通过 · N 驳回 · <ArrowRight :size="12" aria-hidden="true" /> 跳过 · Esc 退出</span>
-          <Button size="sm" variant="ghost" @click="closeWalk">退出</Button>
+          <Button size="tool" variant="ghost" @click="closeWalk">退出</Button>
         </div>
         <template v-if="walkCurrent">
           <div class="mem-walk-claim">{{ walkCurrent.claim }}</div>
@@ -750,9 +750,9 @@
           <div v-else class="mem-inbox-why bad"><b>为什么值得记</b> 缺（不记会怎样；补上后才算安全项）</div>
           <pre class="mem-inbox-ev">{{ p.evidence || '（原文为空）' }}</pre>
           <div class="mem-inbox-acts">
-            <Button size="sm" variant="primary" @click="passPending(p)" title="通过后这条才参与默认检索"><Check :size="14" aria-hidden="true" /> 通过</Button>
-            <Button size="sm" variant="ghost" @click="openEdit(p)" title="改一句话 / 原文 / 为什么值得记"><Pencil :size="14" aria-hidden="true" /> 改</Button>
-            <Button size="sm" variant="ghost" @click="askReject([p.file], p.claim)" title="驳回：选 7 类原因，可补一句；文件不删"><CircleX :size="14" aria-hidden="true" /> 驳回</Button>
+            <Button size="tool" variant="primary" @click="passPending(p)" title="通过后这条才参与默认检索"><Check :size="14" aria-hidden="true" /> 通过</Button>
+            <Button size="tool" variant="ghost" @click="openEdit(p)" title="改一句话 / 原文 / 为什么值得记"><Pencil :size="14" aria-hidden="true" /> 改</Button>
+            <Button size="tool" variant="ghost" @click="askReject([p.file], p.claim)" title="驳回：选 7 类原因，可补一句；文件不删"><CircleX :size="14" aria-hidden="true" /> 驳回</Button>
           </div>
         </div>
 
@@ -777,8 +777,8 @@
               </div>
             </div>
             <div class="mem-review-acts">
-              <Button size="sm" variant="primary" @click="renewDue(d)" title="续期：写复核日，重新计时">续期</Button>
-              <Button size="sm" variant="ghost" @click="rejectDue(d)" title="驳回：标已撤销并记原因，不删文件">驳回</Button>
+              <Button size="tool" variant="primary" @click="renewDue(d)" title="续期：写复核日，重新计时">续期</Button>
+              <Button size="tool" variant="ghost" @click="rejectDue(d)" title="驳回：标已撤销并记原因，不删文件">驳回</Button>
             </div>
           </div>
         </div>
@@ -798,7 +798,7 @@
         <div v-if="cleanup && cleanup.appliedBatches && cleanup.appliedBatches.length" class="mem-clean-batches">
           <div v-for="b in cleanup.appliedBatches" :key="b.batchId" class="mem-clean-batch">
             <span>已执行：{{ cleanupGroupLabel(b.group) }} · {{ b.count }} 条{{ b.merged ? '（合并 ' + b.merged + ' 条）' : '' }} · {{ fmtTime(b.at) }}</span>
-            <Button size="sm" variant="ghost" :disabled="cleanupBusy" @click="undoCleanup(b.batchId)">回退此批</Button>
+            <Button size="tool" variant="ghost" :disabled="cleanupBusy" @click="undoCleanup(b.batchId)">回退此批</Button>
           </div>
         </div>
         <div v-if="cleanup && !cleanupGroupOrder.length" class="mem-empty">读不到存量分组（不是“没有记忆”）。</div>
@@ -2390,12 +2390,36 @@ watch(() => props.focusProjectNonce, () => {
 
 <style scoped>
 /* 记忆页子页签（2026-12-11）：项目记忆是第二个子页签，项目页只留入口。 */
+/* 2026-12-30（UI 收尾第五批 · 记忆页样板迁移）：分类子页签改抄决策页 Tabs ——
+   浅灰容器 + 选中项白底强调字；原来选中项是整颗实心紫，一屏里会和状态筛、主按钮抢主色。 */
 .mem-tabs {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
   margin: 0 0 12px;
+  background: var(--tint-3);
+  border: 1px solid var(--border);
+  border-radius: var(--btn-r);
 }
+.mem-tab {
+  height: var(--btn-h);
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+.mem-tab:hover { background: var(--card); color: var(--ink); }
+.mem-tab.on { background: var(--card); color: var(--accent); box-shadow: var(--el-1); }
+/* 2026-12-30（样板迁移）：状态筛选胶囊改决策页“施工状态”那排 —— 选中只染浅底 + 强调边框，
+   不再是实心紫；4 个都是筛选项，不是主操作。 */
+.mem-status-chips { gap: 8px; margin-top: 12px; }
+.mem-status-chip:hover { border-color: var(--accent); }
+.mem-status-chip.on { border-color: var(--accent); background: var(--tint); color: var(--accent); }
 .mem-pane { display: flex; flex-direction: column; gap: 12px; }
 .mem-pending-pane, .mem-cleanup-pane { min-width: 0; }
 .mem-pane-head {

@@ -5465,22 +5465,24 @@ button[data-cost]::after {
 #board.memory-view { display: block; }
 .memory-view { padding: 18px 22px 40px; }
 .mem-wrap { width: 100%; max-width: 1080px; margin: 0 auto; }
-.mem-head { margin-bottom: 14px; }
-.mem-lead { font-size: 20px; font-weight: 650; color: var(--ink); letter-spacing: .01em; }
-.mem-lead-sub { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.7; }
+.mem-head { margin-bottom: 12px; }
+.mem-lead { font-size: 20px; font-weight: 700; color: var(--ink); letter-spacing: .01em; }
+.mem-lead-sub { margin-top: 8px; font-size: 14px; color: var(--muted); line-height: 1.7; }
 
+/* 2026-12-30（UI 收尾第五批 · 记忆页样板迁移）：检索行改决策页“记下”那排 ——
+   白卡面 + 12/16 内距 + 12 圆角，输入框收成 28 高（与旁边按钮同高）。原来是 tint-3 底的小盒子。 */
 .mem-search {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  margin-top: 12px; padding: 10px 12px;
-  border: 1px solid var(--line-2); border-radius: 10px; background: var(--tint-3);
+  margin-top: 12px; padding: 12px 16px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card);
 }
 .mem-q {
   flex: 1 1 260px; min-width: 180px; max-width: 420px;
-  padding: 6px 10px; font-size: 14px;
-  border: 1px solid var(--line-2); border-radius: 8px;
+  height: var(--btn-h); padding: 0 12px; font-size: 14px;
+  border: 1px solid var(--border); border-radius: var(--btn-r);
   background: var(--card); color: var(--ink);
 }
-.mem-q:focus { outline: none; border-color: var(--brand, var(--info)); }
+.mem-q:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .mem-sel {
   padding: 6px 8px; font-size: 14px;
   border: 1px solid var(--line-2); border-radius: 8px;
@@ -5522,8 +5524,8 @@ button[data-cost]::after {
 .mem-trash-one { color: var(--warn-text) !important; border-color: var(--warning) !important; }
 
 .mem-stat {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin-top: 12px; font-size: 12px; color: var(--muted);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 12px; font-size: 12px; line-height: 1.5; color: var(--muted);
 }
 .mem-stat b { color: var(--ink); font-weight: 650; }
 .mem-sep { opacity: .5; }
@@ -5638,8 +5640,8 @@ button[data-cost]::after {
 }
 
 .mem-item {
-  margin-top: 12px; padding: 13px 15px;
-  border: 1px solid var(--line-2); border-radius: 10px;
+  margin-top: 12px; padding: 12px 16px;
+  border: 1px solid var(--line-2); border-radius: 14px;
   background: var(--card);
 }
 .mem-i-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -5662,8 +5664,8 @@ button[data-cost]::after {
 .mem-impact.imp-low { background: var(--tint-3); color: var(--muted); }
 
 .mem-i-sub {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
-  margin-top: 7px; font-size: 12px; color: var(--muted);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 8px; font-size: 12px; color: var(--muted);
 }
 .mem-when { font-variant-numeric: tabular-nums; }
 .mem-proj { padding: 1px 6px; border-radius: 5px; background: var(--tint-3); border: 1px solid var(--line-2); }
@@ -5725,7 +5727,7 @@ button[data-cost]::after {
 .mem-import { max-width: 760px; }
 .mem-pin-chk { margin-top: 2px; align-self: flex-start; }
 .mem-sum { margin-top: 8px; font-size: 14px; line-height: 1.75; color: var(--ink); opacity: .88; }
-.mem-i-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 9px; }
+.mem-i-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .mem-file { font-size: 12px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; opacity: .8; }
 .mem-body {
   margin-top: 10px; padding: 12px 14px; max-height: 420px; overflow: auto;
