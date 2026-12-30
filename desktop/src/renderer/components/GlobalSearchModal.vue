@@ -2,7 +2,7 @@
   <div
     v-if="open"
     class="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh]"
-    style="background: rgba(20, 18, 30, 0.48)"
+    style="background: var(--mask-bg)"
     @click.self="close"
   >
     <div

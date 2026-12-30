@@ -6877,7 +6877,9 @@
       const cs = window.getComputedStyle(tItem)
       check('★★ 悬停时选中态仍在（不被 .trash-item:hover 盖掉）',
         tItem.classList.contains('selected') &&
-        cs.borderTopColor !== 'rgb(217, 210, 234)' && (cs.boxShadow || '').indexOf('rgba(100, 80, 200') >= 0,
+        cs.borderTopColor !== 'rgb(217, 210, 234)' &&
+        // 2026-12-30：光环绕令牌化后计算值从 rgba(...) 变成 color(srgb ... / 0.2)，只钉“2px 光环还在”。
+        (cs.boxShadow || '').indexOf('0px 0px 0px 2px') >= 0 && cs.boxShadow !== 'none',
         `sel=${tItem.classList.contains('selected')} border=${cs.borderTopColor} shadow=${cs.boxShadow}`)
       // 不在这里“复原取消选中”—— 手动复原会把选中态打成 1 项，下面“批量还原”断言
       // 期望 2 项全选。此刻恰好回到全选态（2 项），直接交给后续断言。

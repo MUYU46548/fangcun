@@ -280,7 +280,7 @@ const {
 </script>
 
 <style scoped>
-.qn { position: fixed; inset: 0; background: rgba(60, 65, 80, .42); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 60; }
+.qn { position: fixed; inset: 0; background: var(--mask-bg); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 60; }
 .qn-dlg { width: min(920px, 100%); max-height: min(90vh, 800px); background: var(--card); border: 1px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; }
   .qn-hd { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); flex-wrap: nowrap; }
   /* 2026-12-14（方案 B）：页头不许换行 —— 一换行“关闭”就掉到第二行，把弹窗顶成两层。

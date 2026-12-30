@@ -199,9 +199,9 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
               <span v-if="updateState.checked" class="hint">{{ updateState.msg }}</span>
             </div>
             <div class="sect-btns">
-              <button class="ghost font-[inherit]" :disabled="updateState.busy" @click="checkUpdate">
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="updateState.busy" @click="checkUpdate">
                 {{ updateState.busy ? '检查中…' : '检查更新' }}
-              </button>
+              </Button>
               <button v-if="updateState.available" class="pri font-[inherit]" :disabled="updateState.busy" @click="downloadUpdate">
                 下载 v{{ updateState.version }}
               </button>

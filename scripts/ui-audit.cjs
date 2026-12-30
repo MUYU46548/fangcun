@@ -14,7 +14,8 @@
  *
  * 输出：docs/界面体检-<日期>.md（人读）+ 控制台摘要。
  * 用法：node scripts/ui-audit.cjs [--md docs/xxx.md] [--check]
- *   --check：只当闸用 —— 字号超档 / 低于 12px 就退出码 1（配 CI 或收工自检）。
+ *   --check：只当闸用 —— 字号超档 / 低于 12px / 写死颜色（hex + rgb/rgba，不含令牌定义行）
+ *            就退出码 1（配 CI 或收工自检）。
  */
 const fs = require('fs')
 const path = require('path')
@@ -37,6 +38,11 @@ function walk(dir, out = []) {
 }
 
 function read(p) { try { return fs.readFileSync(p, 'utf-8') } catch { return '' } }
+
+/** 2026-12-30：先剥 CSS 注释（保留换行让行号不漂），避免注释里的示例色值被算成写死颜色 */
+function stripCssComments(s) {
+  return String(s || '').replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+}
 
 /** 只取 .vue 里的 <style> 块（模板里的内联 style 另算）
  *  ⚠ 2026-12-03：原来的正则是 `<style[^>]*>`，它会把**注释里出现的 `<style>` 字样**
@@ -61,7 +67,7 @@ function main() {
   for (const p of files) {
     const raw = read(p)
     const isVue = p.endsWith('.vue')
-    const css = isVue ? styleOfVue(raw) : raw
+    const css = stripCssComments(isVue ? styleOfVue(raw) : raw)
     if (!css) continue
     // 行号按原文件算（vue 里 style 块的行号有偏移，这里只用于"哪一块"，不追求精确行列）
     css.split('\n').forEach((line, i) => {
@@ -88,12 +94,12 @@ function main() {
   const hardColors = []
   for (const p of files) {
     const raw = read(p)
-    const css = p.endsWith('.vue') ? styleOfVue(raw) : raw
+    const css = stripCssComments(p.endsWith('.vue') ? styleOfVue(raw) : raw)
     if (!css) continue
     for (const line of css.split('\n')) {
       if (tokenLine.test(line)) continue
-      const m = line.match(/#[0-9a-fA-F]{3,8}\b/g)
-      if (m) for (const h of m) hardColors.push({ file: rel(p), hex: h.toLowerCase() })
+      for (const h of (line.match(/#[0-9a-fA-F]{3,8}\b/g) || [])) hardColors.push({ file: rel(p), hex: h.toLowerCase() })
+      for (const h of (line.match(/rgba?\([^)]*\)/g) || [])) hardColors.push({ file: rel(p), hex: h.replace(/\s+/g, '').toLowerCase() })
     }
   }
   const hardByFile = new Map()
@@ -165,11 +171,12 @@ function main() {
   console.log(`报告：${mdPath}`)
   if (process.argv.includes('--check')) {
     const bad = offScale.length + belowFloor.length
-    if (bad) {
-      console.error(`FAIL  字号不合规：超档 ${offScale.length} 个、低于 12px ${belowFloor.length} 个`)
+    const badColor = hardColors.length
+    if (bad || badColor) {
+      console.error(`FAIL  界面体检不合规：字号 超档 ${offScale.length} 个、低于 12px ${belowFloor.length} 个；写死颜色 ${badColor} 处（hex / rgb / rgba，不含令牌定义行）`)
       process.exit(1)
     }
-    console.log('OK  字号 5 档 / 超档 0 / 低于 12px 0')
+    console.log(`OK  字号 5 档 / 超档 0 / 低于 12px 0 / 写死颜色 0（hex + rgb/rgba）`)
   }
 }
 

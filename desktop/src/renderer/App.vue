@@ -1453,8 +1453,8 @@ const THEME_LIST = [
 /**
  * 暗色主题清单（2026-11-22 · 用户：「界面三件主题亮暗两排方寸也可以做啊」）
  *
- * ⚠ 现在**一条都没有**：方寸六套全是浅色。这里先把分组结构留好，界面按它分两排；
- * 暗色排如实写"还没做"，不摆一排空圈。
+ * 2026-12-30 复核：现行是 **6 套浅色 + 6 套深色**（THEME_LIST / DARK_THEME_IDS 六项），
+ * 界面按这一份清单分两排；是不是深色只认 data-mode，不再复制六套 id。
  *
  * 以后再加暗色主题，**四处必须同时改**：
  *   ① `THEME_LIST` 登记 id/name/dot；② `styles/app.css` 加 `:root[data-theme='x']` 令牌块；
@@ -1832,8 +1832,8 @@ const PV_VIEW_KEY = 'fc_pv_view'
 // 2026-10-10 加第三摆法“信息卡墙”（cards，卡 20261010-003）：
 // 用户原话“现有两个视图都走了窄化横条路线，少了点掌控感”+“需要能显示看板任务ID”。
 // 形态是用户从小样里点的候选 A（信息卡墙），不是我们替他定的。
-type BoardView = 'cols' | 'list' | 'cards'
-const boardView = ref<BoardView>(readUiPref<BoardView>(BOARD_VIEW_KEY, 'cols'))
+type BoardViewMode = 'cols' | 'list' | 'cards'
+const boardView = ref<BoardViewMode>(readUiPref<BoardViewMode>(BOARD_VIEW_KEY, 'cols'))
 
 // 信息卡墙的两个派生值（2026-10-10，卡 20261010-003）。
 // ⚠ 派生逻辑本体在 `shared/boardCards.ts`（纯函数，`dist/shared/boardCards.js` 可被 node 直接

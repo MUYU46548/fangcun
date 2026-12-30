@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { inject, reactive, ref, watch } from 'vue'
 import { Bot, CircleDollarSign, Lock, MoonStar } from 'lucide-vue-next'
+import Button from '../ui/Button.vue'
 import DshAgentSettings from './DshAgentSettings.vue'
 
 const props = defineProps<{ active: boolean }>()
@@ -113,8 +114,8 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
         老记录只有字符数，会单列成“未计 token”的次数，不折算、不估算。
       </div>
       <div class="sect-btns">
-        <button class="ghost font-[inherit]" @click="loadUsageStats(30)">看近 30 天</button>
-        <button class="ghost font-[inherit]" @click="loadUsageStats(0)">看全部</button>
+        <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="loadUsageStats(30)">看近 30 天</Button>
+        <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="loadUsageStats(0)">看全部</Button>
       </div>
       <div v-if="usageStats_" class="usage-box">
         <div class="usage-line">
@@ -183,7 +184,7 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
       </label>
       <div class="hint" v-if="writeMsg" :style="writeMsgBad ? 'color:#b91c1c' : ''">{{ writeMsg }}</div>
       <div class="sect-btns">
-        <button class="ghost font-[inherit]" :disabled="writeBusy" @click="loadWrites">刷新最近写入</button>
+        <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="writeBusy" @click="loadWrites">刷新最近写入</Button>
       </div>
       <div class="hint">
         最近 {{ writeRows.length }} 次由 agent 发起的写入（含被拒的尝试）。留痕只记关键字段，正文折成长度。
@@ -217,14 +218,14 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
       </div>
       <div class="agent-presets-add">
         <input class="font-[inherit]" v-model="newAgentName" placeholder="新 Agent 名称（如 opencode）" @keydown.enter="addAgentPreset" />
-        <button class="ghost font-[inherit]" @click="addAgentPreset">添加</button>
+        <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="addAgentPreset">添加</Button>
       </div>
     </div>
 </template>
 
 <style scoped>
 .mcp-writes { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
-.mcp-writes th { text-align: left; font-weight: 600; opacity: .7; padding: 3px 6px; border-bottom: 1px solid rgba(127,127,127,.3); }
-.mcp-writes td { padding: 3px 6px; border-bottom: 1px solid rgba(127,127,127,.14); vertical-align: top; }
+.mcp-writes th { text-align: left; font-weight: 600; opacity: .7; padding: 3px 6px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
+.mcp-writes td { padding: 3px 6px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); vertical-align: top; }
 .mcp-writes tr.bad td { color:var(--danger-text); }
 </style>

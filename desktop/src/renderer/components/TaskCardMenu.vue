@@ -62,7 +62,7 @@ const DANGER =
     </ContextMenuTrigger>
     <ContextMenuPortal>
       <ContextMenuContent
-        class="ctx-menu z-[61] min-w-[196px] rounded-[10px] border border-[var(--ui-border)] bg-[var(--ui-popover)] p-1 shadow-[0_10px_30px_rgba(30,30,60,0.18)] outline-none"
+        class="ctx-menu z-[61] min-w-[196px] rounded-[10px] border border-[var(--ui-border)] bg-[var(--ui-popover)] p-1 shadow-[0_10px_30px_var(--pop-shadow)] outline-none"
       >
         <ContextMenuLabel
           class="block max-w-[260px] truncate px-2.5 pb-1 pt-1.5 text-[11px] font-semibold text-[var(--ui-muted-foreground)]"

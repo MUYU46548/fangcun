@@ -5,8 +5,10 @@
  * 为什么有这条：深色模式做不成的唯一原因是**写死的颜色**（浅色 `#fff` 在深色下就是白斑）。
  * 《记忆圣所》当年几十个版本修不好，就是靠一处处试，而不是靠一条规则挡在入口。
  *
- * 现在只钉一条硬规则（其余先只报数，等迁移到位再升级）：
- *   **渲染层不许再写 `background: #fff`** —— 一律用 `var(--card)`。
+ * 硬规则（2026-12-30 扩展）：
+ *   ① **渲染层不许再写 `background: #fff`** —— 一律用 `var(--card)`；
+ *   ② **渲染层不许再写未令牌化的 `rgb()/rgba()` 字面量**（令牌定义行不算）——
+ *      2026-12-30 把 63 处 rgba 换成语义令牌 / `color-mix(in srgb, var(--x) N%, transparent)`。
  * 反例自证：临时注入一条 `background:#fff`，本守卫必须变红。
  *
  * 用法：node scripts/test/check-ui-tokens.cjs
@@ -47,6 +49,20 @@ function bareWhiteBg(text) {
   return out
 }
 
+/** 找出未令牌化的 rgb()/rgba() 字面量（去掉注释与 `--xxx:` 令牌定义行；同名函数可被单测） */
+function bareRgb(text) {
+  const stripped = String(text || '')
+    .replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+  const out = []
+  stripped.split('\n').forEach((line, i) => {
+    if (/^\s*--[a-z0-9-]+\s*:/.test(line)) return
+    const t = line.trim()
+    if (t.startsWith('//') || t.startsWith('*')) return
+    if (/rgba?\(\s*[0-9]/.test(line)) out.push(`L${i + 1}: ${line.trim().slice(0, 120)}`)
+  })
+  return out
+}
+
 function main() {
   console.log('=== 一、浅色写死的背景 ===')
   const offenders = []
@@ -60,12 +76,26 @@ function main() {
     offenders.length === 0,
     offenders.map((o) => `${o.file} ×${o.hits.length}（${o.hits[0]}）`).join('；'))
 
+  const rgbOffenders = []
+  for (const p of walk(RENDERER)) {
+    const hits = bareRgb(read(p))
+    if (hits.length) rgbOffenders.push({ file: path.relative(ROOT, p).replace(/\\/g, '/'), hits })
+  }
+  check('★★ 渲染层没有未令牌化的 rgb()/rgba() 字面量（令牌定义行不算）',
+    rgbOffenders.length === 0,
+    rgbOffenders.map((o) => `${o.file} ×${o.hits.length}（${o.hits[0]}）`).join('；'))
+
   console.log('\n=== 二、反例自证（注入一条必须变红）===')
   {
     const probe = '.x { background:#fff; }'
     check('★ 反例：裸 #fff 会被抓到（守卫不是空转）', bareWhiteBg(probe).length === 1)
     check('★ 反例：var(--card) 不算违规', bareWhiteBg('.x { background: var(--card); }').length === 0)
     check('★ 反例：令牌定义行不算违规', bareWhiteBg('  --card: #ffffff;').length === 0)
+    check('★ 反例：裸 rgba 会被抓到', bareRgb('.x { box-shadow: 0 0 0 2px rgba(0,0,0,.2); }').length === 1)
+    check('★ 反例：color-mix(var(--ink) …) 不算违规',
+      bareRgb('.x { background: color-mix(in srgb, var(--ink) 4%, transparent); }').length === 0)
+    check('★ 反例：令牌定义行不算 rgba 违规',
+      bareRgb('  --mask-bg: rgba(0,0,0,.55);').length === 0)
   }
 
   console.log('\n=== 三、报数（不判红，只看趋势）===')

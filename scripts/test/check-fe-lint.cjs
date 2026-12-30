@@ -72,10 +72,15 @@ function main() {
     '')
   check('★ 规则是 warn 不是 error（A1a 阶段不许设门槛）',
     !/no-restricted-syntax':\s*\[\s*'error'/.test(src) && /'warn'/.test(src), '')
-  check('★ 配置没挂进 build / 没有 lint script 拦提交（A1a 只出账）',
+  // 2026-12-30：卡 1230 闸门接线加了手动 npm run lint（只出账，不拦 build / 不设 --max-warnings 0）。
+  // 口径仍是 A1a：build 不许自动跑 lint；手动 script 存在时只能是 eslint src/renderer 的账。
+  check('★ 配置没挂进 build；lint script 只作手动出账（A1b 前不拦提交）',
     (() => {
       const pkg = JSON.parse(fs.readFileSync(path.join(DESKTOP, 'package.json'), 'utf8'))
-      return !/lint/.test(pkg.scripts.build || '') && !Object.keys(pkg.scripts).some((k) => /^lint$/.test(k))
+      const build = String(pkg.scripts.build || '')
+      if (/lint/.test(build)) return false
+      if (!pkg.scripts.lint) return true
+      return /eslint\s+src\/renderer/.test(String(pkg.scripts.lint)) && !/--max-warnings\s+0/.test(String(pkg.scripts.lint))
     })(), '')
 
   // ── 真跑：parse 错误必须为 0 ──

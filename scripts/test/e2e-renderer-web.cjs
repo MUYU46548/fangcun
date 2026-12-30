@@ -623,6 +623,11 @@ function main() {
       ['设置', '', 'settings-memory', 'memset'],
       // 2026-12-25（问卷 S1 A）：设置·通用·日志 —— 筹划派单自动生成日志（默认开，可关）
       ['设置', '', 'settings-shape-log', 'shapelogset'],
+      // 2026-12-30（卡 1230 裸 button 首批）：设置内三个 tab 的迁移按钮要有真图可看 ——
+      // 默认 settings 截图停在“通用”，拍不到 Agent / 诊断 / 备份里的按钮。
+      ['设置', '', 'settings-usage', 'settingsusage'],
+      ['设置', '', 'settings-diag', 'settingsdiag'],
+      ['设置', '', 'settings-backup', 'settingsbackup'],
       // 2026-10-25：新建日志弹窗的附件区（暮雨第 4 / 7 条）—— 要点：按钮不再置灰、
       // 有“Ctrl+V 粘图”提示、粘一张图后出现“待挂 1 个”的虚线胶囊。
       ['日志', '', 'log-new-attach', 'lognew'],
@@ -770,7 +775,7 @@ const SHOT_PRIOR = {
     if (b) b.click()
     return !!b
   }
-  ${THEME_SHOT ? `document.documentElement.dataset.theme = ${JSON.stringify(THEME_SHOT)}; await sleep(250)` : ''}
+  ${THEME_SHOT ? `document.documentElement.dataset.theme = ${JSON.stringify(THEME_SHOT)}; await sleep(250);` : ''}
   ${page === '设置' ? `(() => { const g = document.querySelector('button[aria-label="设置"]'); if (g) g.click() })()` : `clickText(${JSON.stringify(page)})`}; await sleep(${page === '设置' ? 1000 : 600})
   ${(extra === 'signhints' || extra === 'todoentry' || extra === 'signreview' || extra === 'cardsignapprove' || extra === 'cardsignsmap') ? `
   // 2026-12-26（卡 f92cc012）：签字样卡 —— 待审批 1 张 + 结构地图提案 1 张；
@@ -1541,6 +1546,33 @@ const SHOT_PRIOR = {
   const sect = document.querySelector('#smodal .llm-status')
   if (sect) sect.scrollIntoView({ block: 'start' })
   await sleep(300)
+` : ''}
+  ${extra === 'settingsusage' ? `
+  // 2026-12-30：设置 → Agent → AI 用量（看近 30 天 / 看全部两个基座按钮）
+  const navU = all('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('Agent') >= 0)
+  if (navU) navU.click()
+  await sleep(600)
+  const usageH = all('#smodal h4').find((h) => (h.textContent || '').indexOf('AI 用量') >= 0)
+  if (usageH) usageH.scrollIntoView({ block: 'start' })
+  await sleep(400)
+` : ''}
+  ${extra === 'settingsdiag' ? `
+  // 2026-12-30：设置 → 诊断 → 诊断日志（打开日志目录 / 复制路径 / 查看最近 200 行 / 清理两枚）
+  const navD = all('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('诊断') >= 0)
+  if (navD) navD.click()
+  await sleep(600)
+  const logH = all('#smodal h4').find((h) => (h.textContent || '').indexOf('诊断日志') >= 0)
+  if (logH) logH.scrollIntoView({ block: 'start' })
+  await sleep(400)
+` : ''}
+  ${extra === 'settingsbackup' ? `
+  // 2026-12-30：设置 → 备份与恢复 → 存放目录（浏览… / 打开两个基座按钮）
+  const navBk = all('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('备份与恢复') >= 0)
+  if (navBk) navBk.click()
+  await sleep(600)
+  const grid = document.querySelector('#smodal .bk-grid')
+  if (grid) grid.scrollIntoView({ block: 'start' })
+  await sleep(400)
 ` : ''}
   ${extra === 'askbudget' ? `
   // 2026-11-21：token 预算 —— 先补两根“今天/昨天”的用量让柱形有内容，再填 200 保存
@@ -2342,7 +2374,10 @@ const SHOT_PRIOR = {
       })
     }
     var done = () => {
-      try { fs.unlinkSync(harnessPath) } catch { /* 忽略 */ }
+      // 2026-12-30：调试可选 FC_KEEP_HARNESS=1 留下 harness（默认仍删，不扰动正常跑）。
+      if (process.env.FC_KEEP_HARNESS !== '1') {
+        try { fs.unlinkSync(harnessPath) } catch { /* 忽略 */ }
+      }
       console.log('截图目录：' + outDir)
       process.exit(process.exitCode || 0)
     }

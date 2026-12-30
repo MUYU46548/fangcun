@@ -18,6 +18,8 @@
     "dev:electron:nogpu": "cross-env FC_ELECTRON_ARGS=--no-sandbox node ../scripts/dev-electron-watch.cjs",
     "dev:nogpu": "concurrently -k -n RENDERER,MAIN,ELECTRON -c magenta,cyan,yellow \"npm:dev:renderer\" \"npm:dev:main\" \"npm:dev:electron:nogpu\"",
     "build": "node ../scripts/sync-public-tools.cjs && vite build && tsc -p tsconfig.main.json && tsc -p tsconfig.cli.json",
+    "verify:ui": "node ../scripts/test/verify-ui.cjs",
+    "lint": "eslint src/renderer",
     "electron:build": "npm run build && electron-builder"
   },
   "keywords": [

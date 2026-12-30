@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { inject, onMounted, ref } from 'vue'
 import { CircleCheck, CircleX, Compass, Scale } from 'lucide-vue-next'
+import Button from '../ui/Button.vue'
 
 defineProps<{ active: boolean }>()
 
@@ -46,25 +47,25 @@ const {
               </tr>
             </table>
             <div class="sect-btns">
-              <button class="ghost font-[inherit]" @click="loadMode">重新检测</button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="loadMode">重新检测</Button>
             </div>
           </div>
           <div class="sect" v-show="active">
             <h4><Scale :size="16" aria-hidden="true" /> 免责与知情声明</h4>
             <div class="hint">方寸怎么用、你的数据在哪、AI 功能会不会花钱、备份能不能指望 —— 都在这份里说清楚。首次使用前的强制确认也是它；改过条款后下次启动会再弹一次。</div>
             <div class="sect-btns">
-              <button class="ghost font-[inherit]" @click="openDisclaimer('view')">查看完整声明</button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="openDisclaimer('view')">查看完整声明</Button>
             </div>
           </div>
           <div class="sect" v-show="active">
             <h4>诊断日志</h4>
             <div class="hint logpath">{{ appLogFile || '（未取到日志路径）' }}</div>
             <div class="sect-btns">
-              <button class="ghost font-[inherit]" @click="openAppLogDir">打开日志目录</button>
-              <button class="ghost font-[inherit]" @click="copyAppLogPath">复制路径</button>
-              <button class="ghost font-[inherit]" @click="showAppLogFromSettings">查看最近 200 行</button>
-              <button class="ghost font-[inherit]" title="删掉 7 天前的日志文件（不动今天的）" @click="purgeLogs(7)">清理 7 天前</button>
-              <button class="ghost font-[inherit]" title="清空全部日志（当天那份也会被清空，之后照常记录）" @click="purgeLogs(0)">清空全部</button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="openAppLogDir">打开日志目录</Button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="copyAppLogPath">复制路径</Button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="showAppLogFromSettings">查看最近 200 行</Button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" title="删掉 7 天前的日志文件（不动今天的）" @click="purgeLogs(7)">清理 7 天前</Button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" title="清空全部日志（当天那份也会被清空，之后照常记录）" @click="purgeLogs(0)">清空全部</Button>
             </div>
             <!-- 2026-10-17 暮雨第 5 条：原文案写着“报问题时把最后几十行发我即可”——
                  “发我”是谁？用户看不懂代码、也不该被要求发日志。改成人话：你不用读、也不用发。 -->
@@ -83,7 +84,7 @@ const {
             <h4>数据自检</h4>
             <div class="hint">查 task-data 在不在、registry.yaml 能不能解析、任务能不能读出来。动手前先跑一次，比出事后猜省事。</div>
             <div class="sect-btns">
-              <button class="ghost font-[inherit]" :disabled="diagBusy" @click="runSelfCheck">运行自检</button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="diagBusy" @click="runSelfCheck">运行自检</Button>
             </div>
             <div v-if="diagSelf" class="diag-result" :class="diagSelf.ok ? 'ok' : 'bad'">
               <CircleCheck v-if="diagSelf.ok" :size="14" aria-hidden="true" /> <CircleX v-else :size="14" aria-hidden="true" />
@@ -95,7 +96,7 @@ const {
             <h4>技能副本检查</h4>
             <div class="hint">逐个比对“方寸自带的技能”与“已经装到各 agent 目录里的副本”—— 副本被改坏或落后时会在这里报出来。</div>
             <div class="sect-btns">
-              <button class="ghost font-[inherit]" :disabled="diagBusy" @click="checkSkillsCopies">检查技能副本</button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="diagBusy" @click="checkSkillsCopies">检查技能副本</Button>
             </div>
             <div v-if="diagSkills" class="diag-skills">
               <div class="diag-skills-head">
@@ -116,7 +117,7 @@ const {
             <h4>最近活动</h4>
             <div class="hint">谁在什么时候改了什么（<code>task-data/.activity.log</code>）。排查“这张卡怎么突然变了”时先看这里。</div>
             <div class="sect-btns">
-              <button class="ghost font-[inherit]" @click="loadDiagActivity">刷新活动日志</button>
+              <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="loadDiagActivity">刷新活动日志</Button>
             </div>
             <div class="diag-act">
               <div v-for="(a, i) in diagActivity" :key="i" class="diag-act-row">
@@ -133,7 +134,7 @@ const {
 
 <style scoped>
 .mode-sig { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
-.mode-sig td { padding: 3px 6px; border-bottom: 1px solid rgba(127,127,127,.14); vertical-align: top; }
+.mode-sig td { padding: 3px 6px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); vertical-align: top; }
 .mode-sig .k { white-space: nowrap; opacity: .7; }
 .mode-sig .v { word-break: break-all; }
 .mode-sig .n { opacity: .7; }

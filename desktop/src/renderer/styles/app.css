@@ -85,6 +85,11 @@
   --views-bg: rgba(255,255,255,.5);
   --glass-30: rgba(255,255,255,.30);
   --glass-22: rgba(255,255,255,.22);
+  /* 2026-12-30（卡 1230 闸门接线）：遮罩 / 弹层阴影统一走令牌；
+     深色由六套 :root[data-theme='…'] 块各换一份值（与 --bar-bg 同一套机制）。 */
+  --mask-bg: rgba(60,65,80,.38);
+  --pop-shadow: rgba(30,30,60,.18);
+  --modal-shadow: rgba(0,0,0,.28);
 
 
 }
@@ -637,7 +642,7 @@ button:active:not(:disabled) { transform: translateY(1px) scale(.98); }
 .pagehead {
   position: relative; z-index: 2;
   display: flex; align-items: center; gap: 12px;
-  padding: 7px 16px; background: rgba(255,255,255,0.35);
+  padding: 7px 16px; background: color-mix(in srgb, var(--card) 35%, transparent);
   border-bottom: 1px solid var(--border);
 }
 .viewsw {
@@ -783,7 +788,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .pvcard.tone-low { border-left-color: var(--line-2); }
 .pvcard.stale { opacity: .72; }
 .pvcard.overdue { border-color: var(--danger-line); }
-.pvcard.selected { border-color: var(--accent); background: var(--tint); box-shadow: 0 0 0 2px rgba(100,80,200,0.2); }
+.pvcard.selected { border-color: var(--accent); background: var(--tint); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent); }
 .pvcard.dragging { opacity: .45; }
 
 .pwc-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
@@ -851,7 +856,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
   min-width: 260px; padding: 8px; flex: 1;
 }
 .col.empty { border-style: dashed; opacity: 0.62; background: var(--info-soft); }
-.col.dragover { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(112,95,171,0.18); background: var(--tint); }
+.col.dragover { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent); background: var(--tint); }
 /* 分组折叠（2026-09-25）：点标题折叠/展开；折叠后这列只占一行，长单子立刻变短 */
 .col h3 { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
 /* 分区头整组勾选（2026-10-25 第 11 条）：多选模式下才出现，推到分区头最右端。
@@ -1059,7 +1064,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .batch-chk:checked { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* 批量模式：卡片本身是开关，给手一个明确的落点（不用去瞄那个小方框） */
 #app:has(.batch-bar) #board .card { cursor: pointer; }
-#app:has(.batch-bar) #board .card:hover { box-shadow: 0 0 0 2px rgba(155,143,196,0.28); }
+#app:has(.batch-bar) #board .card:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent); }
 
 /* Overlay */
 /* 全屏遮罩：**禁止 backdrop-filter**（2026-09-25 第 3 条）。
@@ -1073,7 +1078,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
    （用户累计触发十几次）。`mousedown.self` 只在**按下那一刻**光标就在遮罩上才触发，
    拖选时按下点永远在文本框里 → 不触发。
    ⚠ 静态守卫 `e2e-renderer-web.cjs` 里有断言钉住这条，别改回去。 */
-.overlay { position: fixed; inset: 0; background: rgba(60,65,80,0.38); display: flex; align-items: center; justify-content: center; z-index: 60; transform: translateZ(0); }
+.overlay { position: fixed; inset: 0; background: var(--mask-bg); display: flex; align-items: center; justify-content: center; z-index: 60; transform: translateZ(0); }
 /* 弹层滚到底后不再把滚动串给页面（Web Interface Guidelines：overscroll-behavior: contain）。
    只加在**可滚面板**上，遮罩本身不滚。 */
 #modal, #rmodal, #smodal, .mem-edit, .vl-box { overscroll-behavior: contain; }
@@ -1469,7 +1474,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .proj-del:hover { color: var(--danger-text); background: var(--danger-soft); }
 .trip-foot code { background: var(--tint, var(--info-soft)); border-radius: 4px; padding: 0 4px; }
 /* 设置面板（裁断入口） */
-.trip-modal-mask { position: fixed; inset: 0; background: rgba(40,40,60,.35); z-index: 60; display: flex; align-items: center; justify-content: center; }
+.trip-modal-mask { position: fixed; inset: 0; background: var(--mask-bg); z-index: 60; display: flex; align-items: center; justify-content: center; }
 .trip-modal { background: var(--card); border-radius: 14px; box-shadow: var(--el-3); width: min(860px, 92vw); max-height: 86vh; display: flex; flex-direction: column; }
 .trip-modal-h { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .trip-modal-b { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 16px; overflow: auto; }
@@ -2076,7 +2081,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
   font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; }
 #smodal .theme-swatch:hover { border-color: var(--accent); background: var(--tint); }
 #smodal .theme-swatch.on { border-color: var(--accent); background: var(--tint); box-shadow: 0 0 0 2px var(--accent-soft); }
-#smodal .theme-swatch .sw-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.14); flex: none; }
+#smodal .theme-swatch .sw-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); flex: none; }
 #smodal .theme-swatch .sw-check { color: var(--accent); }
 /* 主题按明暗分排（2026-11-22）：两排各带文字标题；暗色排没内容时给一句实情，不摆空圈。 */
 #smodal .theme-group + .theme-group { margin-top: 16px; }
@@ -2097,7 +2102,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 #smodal .appearance-btn .ap-preview { width: 30px; height: 22px; display: flex; align-items: center; justify-content: center;
   border-radius: 6px; background: var(--bg); border: 1px solid var(--line-2); }
 #smodal .appearance-btn .ap-card { width: 18px; height: 12px; border-radius: 3px; background: var(--card); border: 1px solid var(--border); display: block; }
-#smodal .appearance-btn.ap-shadow .ap-card { filter: drop-shadow(0 2px 4px rgba(40,40,70,.35)); }
+#smodal .appearance-btn.ap-shadow .ap-card { filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--ink) 35%, transparent)); }
 #smodal .appearance-btn.ap-flat .ap-card { filter: none; }
 #smodal .appearance-btn .ap-name { font-size: 14px; }
 #smodal .appearance-btn .ap-hint { font-size: 12px; font-weight: 400; color: var(--muted); }
@@ -2269,7 +2274,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
   display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--border);
   border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.sp-bucket:hover, .sp-bucket.dragover { background: var(--tint); border-color: var(--accent); box-shadow: 0 0 0 2px rgba(155,143,196,0.22); }
+.sp-bucket:hover, .sp-bucket.dragover { background: var(--tint); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
 .sp-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 
 /* Launchpad */
@@ -2468,7 +2473,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
    暮雨：「单独弄个小画布，打开自定义模式让玩家自己拖，可以保存可以取消。」
    版式：上下两个投放区（顶栏 / 更多），块是 .vl-item。z-index 70 —— 高于 .overlay(60)、
    低于通知与 toast(9999)，所以拖的时候不会被顶栏压住，也不会盖掉提示条。 */
-.vl-shell { position: fixed; inset: 0; background: rgba(60,65,80,0.42); z-index: 70;
+.vl-shell { position: fixed; inset: 0; background: var(--mask-bg); z-index: 70;
   display: flex; align-items: center; justify-content: center; padding: 24px; }
 .vl-box { background: var(--card); border-radius: 12px; box-shadow: var(--el-3);
   /* 2026-12-07：760 → 860。上限提到 13、默认 12 之后，「顶栏（会显示在外面）」那一区
@@ -2529,7 +2534,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .batch-actions button.danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
 .batch-actions button.danger:hover { background: var(--danger-soft); }
 
-.batch-mode-btn.active { background: var(--accent) !important; color: var(--on-solid) !important; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.3); }
+.batch-mode-btn.active { background: var(--accent) !important; color: var(--on-solid) !important; box-shadow: inset 0 0 0 2px var(--glass-30); }
 /* 2026-12-30（用户截图：看板“任务多选”/日志页“多选”文字偏低）：
    按钮里 icon + 文字包了一层 span（v-if 两个分支），span 默认是行内排版 ——
    svg 与中文按基线排，文字看起来比图标低。让 span 自身居中成 inline-flex，
@@ -2538,14 +2543,14 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 /* ── 多选：待办/回收站选中态（2026-09-30 用户补充）——与看板卡/日志卡同一套视觉 ── */
 .todo-item.selected, .trash-item.selected {
   border-color: var(--accent); background: var(--tint);
-  box-shadow: 0 0 0 2px rgba(100, 80, 200, 0.2);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 /* 2026-09-30 卡 task-20260930-005：选中态必须压过 hover ——
    `.trash-item:hover` 在文件更下方且同特异性，悬停会把选中的边框/底色盖掉，
    用户“看不清到底是否选中”。selected:hover 显式钉住。 */
 .trash-item.selected:hover {
   border-color: var(--accent); background: var(--tint);
-  box-shadow: 0 0 0 2px rgba(100, 80, 200, 0.28);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 /* 显式勾选框：批量模式下每行行首一个，选中填实 + 白勾 —— 反馈不再只靠底色 */
 .trash-batch-chk {
@@ -3176,7 +3181,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .aq-btn:disabled { opacity: .4; cursor: default; }
 /* 该状态全部在选时点亮：一眼看出选了哪几组（同邮箱里"该筛选下的都勾上了"） */
 .aq-btn.on { background: var(--accent); color: var(--on-solid); border-color: var(--accent); }
-.aq-btn.on .aq-n { color: var(--on-solid); background: rgba(255, 255, 255, .25); }
+.aq-btn.on .aq-n { color: var(--on-solid); background: color-mix(in srgb, var(--on-solid) 25%, transparent); }
 .aq-n {
   font-style: normal; font-size: 12px; font-weight: 700; color: var(--accent);
   background: var(--tint); border-radius: 6px; padding: 1px 5px; min-width: 16px; text-align: center;
@@ -3644,7 +3649,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 button[data-cost] {
   position: relative;
   border-color: var(--warning) !important;
-  box-shadow: inset 0 0 0 1px var(--warning), 0 0 0 3px rgba(152, 107, 32, 0.12) !important;
+  box-shadow: inset 0 0 0 1px var(--warning), 0 0 0 3px color-mix(in srgb, var(--warning) 12%, transparent) !important;
 }
 button[data-cost]::after {
   content: '¥';
@@ -3742,7 +3747,7 @@ button[data-cost]::after {
 .blk-picked { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; min-height: 22px; align-items: center; }
 .blk-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 4px 2px 8px; background: var(--accent-soft); color: var(--accent); border-radius: 999px; }
 .blk-x { background: none; border: 0; cursor: pointer; color: inherit; font-size: 14px; line-height: 1; padding: 0 3px; border-radius: 50%; }
-.blk-x:hover { background: rgba(0,0,0,.08); }
+.blk-x:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .blk-empty { font-size: 12px; color: var(--muted); }
 /* 2026-10-31：阻塞挑选器从 300 项原生 select 改成“搜索 + 结果列表” */
 .blk-search { width: 100%; box-sizing: border-box; padding: 6px 9px; border: 1px solid var(--border);
@@ -3800,7 +3805,7 @@ button[data-cost]::after {
 .caldow { font-size: 12px; color: var(--muted); text-align: center; font-weight: 700; padding: 3px 0; }
 .calcell { background: var(--card); border: 1px solid var(--border); border-radius: 10px; min-height: 92px; padding: 5px 6px; overflow: hidden; display: flex; flex-direction: column; gap: 3px; transition: border-color .15s, background .15s; }
 .calcell.blank { background: transparent; border: 0; }
-.calcell.today { border-color: var(--accent); background: var(--tint-2); box-shadow: 0 0 0 2px rgba(155,143,196,.22); }
+.calcell.today { border-color: var(--accent); background: var(--tint-2); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
 .calcell.past { background: var(--danger-soft); }
 .calcell.past .dnum { color: var(--muted); }
 .calcell.dragover { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--tint); }
@@ -3880,7 +3885,7 @@ button[data-cost]::after {
   font-size: 12px; font-weight: 700; white-space: nowrap;
   box-shadow: var(--el-3);
 }
-.drop-hint.global { background: rgba(107,113,128,.97); }
+.drop-hint.global { background: var(--muted); }
 .todo-project { font-size: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--border); padding: 1px 6px; border-radius: 8px; white-space: nowrap; }
 /* 卡 004：由日志转来的待办 —— 来源徽章（与日志侧 .log-from 成对，prev 范式） */
 .todo-from { font-size: 12px; color: var(--accent); background: var(--tint); border: 1px solid var(--accent-soft);
@@ -4680,7 +4685,7 @@ button[data-cost]::after {
 
 .nc-wrap {
   position: fixed; inset: 0; z-index: 70;
-  background: rgba(30,30,40,.38);
+  background: var(--mask-bg);
   transform: translateZ(0); /* 同上：全屏面不做实时模糊，否则失焦时合成器不重绘 */
   display: flex; align-items: flex-start; justify-content: flex-end;
   padding: 60px 24px 24px;
@@ -4712,7 +4717,7 @@ button[data-cost]::after {
 @keyframes nc-spin { to { transform: rotate(360deg) } }
 
 .nc-filters { display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--border); }
-.nc-seg { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(0,0,0,.05); }
+.nc-seg { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .nc-seg button {
   border: 0; background: transparent; font-family: inherit; font-size: 14px; font-weight: 500;
   color: var(--muted); cursor: pointer; padding: 4px 12px; border-radius: 7px;
@@ -4748,7 +4753,7 @@ button[data-cost]::after {
 }
 .nc-agent-toggle:hover { color: var(--ink); }
 .nc-agent-toggle.on { color: var(--accent); border-color: var(--accent); }
-.nc-sub-panel { padding: 10px 18px 12px; border-bottom: 1px solid var(--border); background: rgba(0,0,0,.02); }
+.nc-sub-panel { padding: 10px 18px 12px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--ink) 2%, transparent); }
 .nc-sub-head { font-size: 14px; font-weight: 600; color: var(--ink); display: flex; align-items: baseline; gap: 8px; }
 .nc-sub-head span { font-size: 12px; font-weight: 400; color: var(--muted); }
 .nc-sub-sep { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 12px; color: var(--muted); }
@@ -4758,7 +4763,7 @@ button[data-cost]::after {
   gap: 2px 14px; margin: 8px 0 6px; max-height: 208px; overflow-y: auto;
 }
 .nc-sub-item { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink); cursor: pointer; padding: 2px 4px; border-radius: 5px; }
-.nc-sub-item:hover { background: rgba(0,0,0,.04); }
+.nc-sub-item:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .nc-sub-item.off .lbl { color: var(--muted); text-decoration: line-through; }
 .nc-sub-item .n { margin-left: auto; font-size: 12px; color: var(--muted); }
 .nc-sub-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); }
@@ -4767,18 +4772,18 @@ button[data-cost]::after {
 .nc-item {
   position: relative; display: grid; grid-template-columns: auto 1fr auto;
   gap: 12px; padding: 12px 18px 12px 22px;
-  border-bottom: 1px solid rgba(0,0,0,.04); cursor: pointer; overflow: hidden;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 4%, transparent); cursor: pointer; overflow: hidden;
   transition: background .18s;
   animation: nc-item-in .4s cubic-bezier(.16,1,.3,1) both;
 }
 @keyframes nc-item-in { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
-.nc-item:hover { background: rgba(0,0,0,.028); }
-.nc-item.unread { background: rgba(155,143,196,.06); }
-.nc-item.unread:hover { background: rgba(155,143,196,.11); }
+.nc-item:hover { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.nc-item.unread { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.nc-item.unread:hover { background: color-mix(in srgb, var(--accent) 11%, transparent); }
 .nc-item.unread::before {
   content: ''; position: absolute; left: 10px; top: 20px;
   width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
-  box-shadow: 0 0 0 3.5px rgba(155,143,196,.15);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 .nc-av {
   width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; color: var(--on-solid);
@@ -4797,20 +4802,20 @@ button[data-cost]::after {
 .nc-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-top: 1px; }
 .nc-meta { display: flex; align-items: center; gap: 7px; }
 .nc-tag { font-size: 12px; font-weight: 600; padding: 1.5px 6.5px; border-radius: 5px; white-space: nowrap; }
-.nc-t-system { color: var(--accent); background: rgba(155,143,196,.15); }
-.nc-t-calendar { color: var(--danger-text); background: rgba(255,45,85,.12); }
-.nc-t-task { color: var(--ok-text); background: rgba(52,199,89,.15); }
-.nc-t-approve { color: var(--warn-text); background: rgba(255,149,0,.15); }
-.nc-t-security { color: var(--danger-text); background: rgba(255,59,48,.12); }
-.nc-t-storage { color: var(--warn-text); background: rgba(255,204,0,.2); }
+.nc-t-system { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.nc-t-calendar { color: var(--danger-text); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.nc-t-task { color: var(--ok-text); background: color-mix(in srgb, var(--success) 15%, transparent); }
+.nc-t-approve { color: var(--warn-text); background: color-mix(in srgb, var(--warning) 15%, transparent); }
+.nc-t-security { color: var(--danger-text); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.nc-t-storage { color: var(--warn-text); background: color-mix(in srgb, var(--warning) 20%, transparent); }
 .nc-prio {
   font-size: 12px; font-weight: 700; letter-spacing: .05em;
   color: var(--on-solid); background: var(--danger); padding: 1.5px 5.5px; border-radius: 5px;
 }
 .nc-prio.warn { background: var(--warning); }
 /* 级别只做“左边一条色”，不改行高/内边距（避免列表跳动） */
-.nc-item.nc-lv-warning { box-shadow: inset 2px 0 0 rgba(255,149,0,.65); }
-.nc-item.nc-lv-error { box-shadow: inset 2px 0 0 rgba(255,59,48,.8); }
+.nc-item.nc-lv-warning { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--warning) 65%, transparent); }
+.nc-item.nc-lv-error { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--danger) 80%, transparent); }
 .nc-row1 { display: flex; align-items: baseline; gap: 9px; }
 .nc-title {
   font-size: 14px; font-weight: 600; line-height: 1.4; min-width: 0;
@@ -4845,13 +4850,13 @@ button[data-cost]::after {
    是 (0,2,0)，比基座的 utility 高，所以这两条语义不会被覆盖掉。 */
 .nc-act { transition: color .16s, background .16s; }
 .nc-act:hover { color: var(--ink); }
-.nc-act.danger:hover { background: rgba(255,59,48,.12); color: var(--danger-text); }
+.nc-act.danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger-text); }
 .nc-act.keep { color: var(--success); }
 
 .nc-empty { padding: 56px 24px; text-align: center; }
 .nc-empty-ic {
   width: 52px; height: 52px; border-radius: 14px; margin: 0 auto 12px;
-  background: rgba(0,0,0,.04); color: var(--muted);
+  background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--muted);
   display: flex; align-items: center; justify-content: center; font-size: 24px;
 }
 .nc-empty h3 { font-size: 14px; font-weight: 600; margin-bottom: 5px; }
@@ -4860,7 +4865,7 @@ button[data-cost]::after {
 .nc-foot {
   padding: 10px 18px; border-top: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  background: rgba(255,255,255,.4);
+  background: color-mix(in srgb, var(--card) 40%, transparent);
 }
 .nc-foot .stat { font-size: 12px; color: var(--muted); }
 .nc-foot .stat b { color: var(--ink); font-weight: 600; }
@@ -5033,7 +5038,7 @@ button[data-cost]::after {
 .arch-svg svg { display: block; width: 100%; height: auto; }
 .arch-error {
   font-size: 14px; line-height: 1.6; color: var(--danger);
-  background: rgba(180, 65, 65, 0.07); border: 1px solid rgba(180, 65, 65, 0.3);
+  background: color-mix(in srgb, var(--danger) 7%, transparent); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   border-radius: 8px; padding: 8px 10px; word-break: break-all;
 }
 
@@ -5085,10 +5090,10 @@ button[data-cost]::after {
   gap: 4px; padding: 6px 8px; font-size: 14px; font-weight: 700; color: var(--ink); position: relative; }
 .tier-label-txt { cursor: pointer; }
 .tier-label-txt:hover { text-decoration: underline dotted; }
-.tier-label-input { width: 100%; border: 1px solid rgba(0,0,0,.2); border-radius: 6px;
+.tier-label-input { width: 100%; border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); border-radius: 6px;
   padding: 2px 4px; font-size: 12px; font-family: inherit; text-align: center; }
 .tier-del { position: absolute; top: 2px; right: 3px; border: 0; background: transparent;
-  color: rgba(0,0,0,.32); cursor: pointer; font-size: 12px; font-family: inherit; padding: 0 2px; }
+  color: color-mix(in srgb, var(--ink) 32%, transparent); cursor: pointer; font-size: 12px; font-family: inherit; padding: 0 2px; }
 .tier-del:hover { color: var(--danger-text); }
 .tier-label-pool { background: var(--tint); color: var(--muted); }
 .tier-items { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
@@ -5264,7 +5269,7 @@ button[data-cost]::after {
    而遮罩不是 drop 目标 → 导入没触发，看着像"拖进去没反应"）。 */
 .skills-dropmask {
   position: fixed; inset: 0; z-index: 60; pointer-events: none;
-  background: rgba(120, 96, 190, .10);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   border: 3px dashed var(--accent); border-radius: 14px;
   display: flex; align-items: center; justify-content: center;
 }
@@ -5278,8 +5283,8 @@ button[data-cost]::after {
 .skill-card.imported { border-left: 3px solid var(--accent); }
 .skill-badge {
   font-size: 12px; padding: 1px 7px; border-radius: 999px;
-  background: rgba(120, 96, 190, .12); color: var(--accent);
-  border: 1px solid rgba(120, 96, 190, .3);
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .skill-desc {
   font-size: 14px; color: var(--ink); opacity: .85; line-height: 1.65; margin: 0;
@@ -5710,7 +5715,7 @@ button[data-cost]::after {
    ⚠ 与读取同一批 .mem-* 前缀，但类名各自新起（.mem-edit*）——
       断言常按 class 数"这一页有几块"，套旧类会让既有断言凭空变红（MEMORY 第 2 条）。 */
 .mem-empty-act { margin-top: 10px; }
-.mem-edit-mask { position: fixed; inset: 0; background: rgba(60,65,80,0.42); z-index: 70;
+.mem-edit-mask { position: fixed; inset: 0; background: var(--mask-bg); z-index: 70;
   display: flex; align-items: flex-start; justify-content: center; padding: 40px 20px; overflow: auto; }
 .mem-edit { width: min(720px, 96vw); background: var(--card); border-radius: 12px;
   box-shadow: var(--el-3); padding: 18px 20px 14px;
@@ -5871,6 +5876,9 @@ button[data-cost]::after {
   --badge-ink: #d8d3ee;
   --bar-bg: rgba(23,24,28,.92);
   --views-bg: rgba(16,17,20,.55);
+  --mask-bg: rgba(0,0,0,.55);
+  --pop-shadow: rgba(0,0,0,.55);
+  --modal-shadow: rgba(0,0,0,.65);
   --success: #8fd39a;
   --ok-text: #a5d9ae;
   --success-soft: #1c2a1c;
@@ -5915,6 +5923,9 @@ button[data-cost]::after {
   --badge-ink: #d8d3ee;
   --bar-bg: rgba(29,21,25,.92);
   --views-bg: rgba(21,15,18,.55);
+  --mask-bg: rgba(0,0,0,.55);
+  --pop-shadow: rgba(0,0,0,.55);
+  --modal-shadow: rgba(0,0,0,.65);
   --success: #8fd39a;
   --ok-text: #a5d9ae;
   --success-soft: #1c2a1c;
@@ -5959,6 +5970,9 @@ button[data-cost]::after {
   --badge-ink: #d8d3ee;
   --bar-bg: rgba(21,26,34,.92);
   --views-bg: rgba(14,18,24,.55);
+  --mask-bg: rgba(0,0,0,.55);
+  --pop-shadow: rgba(0,0,0,.55);
+  --modal-shadow: rgba(0,0,0,.65);
   --success: #8fd39a;
   --ok-text: #a5d9ae;
   --success-soft: #1c2a1c;
@@ -6003,6 +6017,9 @@ button[data-cost]::after {
   --badge-ink: #d8d3ee;
   --bar-bg: rgba(21,29,24,.92);
   --views-bg: rgba(14,20,17,.55);
+  --mask-bg: rgba(0,0,0,.55);
+  --pop-shadow: rgba(0,0,0,.55);
+  --modal-shadow: rgba(0,0,0,.65);
   --success: #8fd39a;
   --ok-text: #a5d9ae;
   --success-soft: #1c2a1c;
@@ -6047,6 +6064,9 @@ button[data-cost]::after {
   --badge-ink: #d8d3ee;
   --bar-bg: rgba(28,23,17,.92);
   --views-bg: rgba(20,17,12,.55);
+  --mask-bg: rgba(0,0,0,.55);
+  --pop-shadow: rgba(0,0,0,.55);
+  --modal-shadow: rgba(0,0,0,.65);
   --success: #8fd39a;
   --ok-text: #a5d9ae;
   --success-soft: #1c2a1c;
@@ -6091,6 +6111,9 @@ button[data-cost]::after {
   --badge-ink: #d8d3ee;
   --bar-bg: rgba(23,24,27,.92);
   --views-bg: rgba(16,17,19,.55);
+  --mask-bg: rgba(0,0,0,.55);
+  --pop-shadow: rgba(0,0,0,.55);
+  --modal-shadow: rgba(0,0,0,.65);
   --success: #8fd39a;
   --ok-text: #a5d9ae;
   --success-soft: #1c2a1c;

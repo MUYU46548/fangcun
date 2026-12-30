@@ -307,7 +307,7 @@ onMounted(reload)
 
 .cp-modal-mask {
   position: fixed; inset: 0; z-index: 80;
-  background: rgba(0, 0, 0, 0.32);
+  background: var(--mask-bg);
   display: flex; align-items: center; justify-content: center;
 }
 .cp-modal {

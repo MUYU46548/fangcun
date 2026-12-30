@@ -95,8 +95,8 @@ const {
               <label>存放目录</label>
               <div class="bk-inline">
                 <input v-model="bkForm.localDir" class="bk-path font-[inherit]" placeholder="留空 = 数据目录下的 backups/" />
-                <button class="ghost bk-mini" @click="bkPickDir">浏览…</button>
-                <button class="ghost bk-mini" @click="bkOpenDir">打开</button>
+                <Button variant="ghost" size="tool" class="ghost bk-mini" @click="bkPickDir">浏览…</Button>
+                <Button variant="ghost" size="tool" class="ghost bk-mini" @click="bkOpenDir">打开</Button>
               </div>
             </div>
   
@@ -157,7 +157,7 @@ const {
                 <span :class="{ on: bkTab === 'remote' }" @click="bkSwitchTab('remote')">远端 ({{ bkRemote.length }})</span>
                 <!-- 刷新（2026-10-11 用户补充）：此前只有“切页签”才会重读列表，
                      别处刚备份完/轮换掉的文件在列表里还是旧的。 -->
-                <button class="ghost bk-mini bk-refresh" :disabled="bkBusy" title="重新读取备份列表" @click="bkRefreshList"><LoaderCircle :size="14" aria-hidden="true" /> 刷新</button>
+                <Button variant="ghost" size="tool" class="ghost bk-mini bk-refresh" :disabled="bkBusy" title="重新读取备份列表" @click="bkRefreshList"><LoaderCircle :size="14" aria-hidden="true" /> 刷新</Button>
               </div>
               <div class="bk-list">
                 <!-- 2026-09-25 第 5 条：列表按“最后更新”倒序（主进程排好），首行是“最新”。
@@ -177,7 +177,7 @@ const {
                     </span>
                   </div>
                   <span v-if="bkInspected === b.name" class="bk-inspecting">已展开</span>
-                  <button class="ghost bk-restore" :disabled="bkBusy" @click.stop="bkRestore(b)">恢复</button>
+                  <Button variant="ghost" size="tool" class="ghost bk-restore" :disabled="bkBusy" @click.stop="bkRestore(b)">恢复</Button>
                 </div>
                 <div v-if="!bkCurrentList.length" class="hint">暂无备份{{ bkTab === 'remote' ? '（需先配置并测试 WebDAV）' : '' }}</div>
               </div>
@@ -197,7 +197,7 @@ const {
               <ul v-if="bkVerifyResult.errors && bkVerifyResult.errors.length" class="bk-verify-errs">
                 <li v-for="(e, i) in bkVerifyResult.errors.slice(0, 8)" :key="i">{{ e }}</li>
               </ul>
-              <button class="ghost bk-mini" @click="bkVerifyResult = null">关闭</button>
+              <Button variant="ghost" size="tool" class="ghost bk-mini" @click="bkVerifyResult = null">关闭</Button>
             </div>
   
             <!-- `bk-sect-hint` 这个类名是给 DOM 顺序断言用的锚点（瘦身必须在它下面、Git 通道必须在它下面）：
@@ -241,7 +241,7 @@ const {
                 <b>备份瘦身</b>
                 <span class="bk-slim-hint" v-if="bkSize">当前备份范围 {{ bkSize.files }} 个文件 · {{ bkMB(bkSize.totalBytes) }}；按下面的设置实际入包约 {{ bkMB(bkSize.keptBytes) }}</span>
                 <span class="bk-slim-hint" v-else>统计中…</span>
-                <button class="ghost bk-mini" @click="bkLoadSizeReport">重算</button>
+                <Button variant="ghost" size="tool" class="ghost bk-mini" @click="bkLoadSizeReport">重算</Button>
               </div>
               <label class="bk-cb">
                 <input class="font-[inherit]" type="checkbox" v-model="bkForm.excludeLogAttachments" @change="bkSaveSlim" />
@@ -289,7 +289,7 @@ const {
                   <input class="font-[inherit]" type="checkbox" v-model="bkForm.encryptRemember" @change="bkSaveEncrypt" />
                   用系统密钥库记住（自动备份才跑得起来）
                 </label>
-                <button class="ghost bk-mini" @click="bkSaveEncrypt">保存口令</button>
+                <Button variant="ghost" size="tool" class="ghost bk-mini" @click="bkSaveEncrypt">保存口令</Button>
               </div>
               <div class="bk-dim bk-enc-warn" v-if="bkForm.encryptEnabled">
                 <TriangleAlert :size="14" aria-hidden="true" /> 记住口令 = 方寸自己能解开（自动备份才能跑）。它防的是“网盘/别人拿到文件”，
@@ -310,7 +310,7 @@ const {
               </ul>
             </div>
   
-            <button class="ghost bk-log-toggle" @click="bkToggleLog"><ClipboardList :size="14" aria-hidden="true" /> {{ bkShowLog ? '收起日志' : '查看备份日志' }}</button>
+            <Button variant="ghost" size="tool" class="ghost bk-log-toggle" @click="bkToggleLog"><ClipboardList :size="14" aria-hidden="true" /> {{ bkShowLog ? '收起日志' : '查看备份日志' }}</Button>
             <pre v-if="bkShowLog" class="bk-log">{{ bkLogLines.length ? bkLogLines.join('\n') : '(暂无日志)' }}</pre>
           </div>
 </template>

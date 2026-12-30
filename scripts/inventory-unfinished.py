@@ -502,6 +502,7 @@ GUARD_NAMES = (
     "check-ui-copy", "check-ui-freeze", "check-ui-base", "check-themes",
     "check-button-styles", "check-button-heights", "check-ipc-parity",
     "check-template-bindings", "check-skills", "check-composable-exports",
+    "check-ui-icons", "check-ui-gates", "check-ui-tokens",
 )
 
 

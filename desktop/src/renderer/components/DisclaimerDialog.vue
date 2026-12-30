@@ -145,11 +145,11 @@ function fmtTime(iso: string): string {
 <template>
   <div v-if="open"
        :class="forced
-         ? 'fixed inset-0 z-[90] flex items-center justify-center bg-[rgba(30,32,44,.62)] p-6'
+         ? 'fixed inset-0 z-[90] flex items-center justify-center bg-[var(--mask-bg)] p-6'
          : 'overlay'"
        @mousedown.self="onMaskDown">
     <div ref="dlgEl" role="dialog" aria-modal="true" aria-label="免责与知情声明"
-         class="flex max-h-[88vh] w-[min(690px,94vw)] flex-col rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-card)] p-5 shadow-[0_24px_64px_rgba(0,0,0,.28)]">
+         class="flex max-h-[88vh] w-[min(690px,94vw)] flex-col rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-card)] p-5 shadow-[0_24px_64px_var(--modal-shadow)]">
       <div class="mb-1.5 flex flex-wrap items-baseline gap-2.5">
         <h3 class="m-0 text-[17px] font-bold text-[var(--ui-foreground)]">
           {{ forced ? (detailView ? '免责与知情声明 · 完整版' : '使用前请确认 · 免责与知情声明') : '免责与知情声明 · 完整版' }}
