@@ -3995,16 +3995,24 @@ button[data-cost]::after {
 #board.logs-view {
   flex: 1; display: flex; flex-direction: column; padding: 0;
   align-items: stretch; overflow-y: auto;
+  /* 2026-12-30（UI 收尾第四批）：按决策页样板把内容收进 1120 居中 ——
+     原来列表铺满 1440 宽，卡面一行十几颗按钮拉得很散；窄一点才像“一列条目”。
+     吸顶条宽度 == .logs-view 内容宽（e2e 钉着），容器收窄时它跟着收，背景仍是 --bg。 */
+  max-width: 1120px; width: 100%; margin: 0 auto;
 }
 /* 工具栏吸顶（2026-10-10 用户第 3 条）：新建日志 / 多选 / 筛选 / 批量栏钉在列表顶部。
    flex:none 防止在 flex 列容器里被压缩；背景必须不透明（--bg）才能盖住穿过的卡片。
    左右 padding 由它自己带（容器已归零）→ 背景**满宽**，吸顶时不再露出两侧的边。 */
-.logs-sticky { position: sticky; top: 0; z-index: 6; flex: none; background: var(--bg); padding: 14px 14px 2px; }
-.logs-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-.logs-header-left { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.logs-header h3 { font-size: 16px; font-weight: 700; }
-.logs-count-note { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.logs-ctrls { display: flex; gap: 8px; align-items: center; }
+.logs-sticky { position: sticky; top: 0; z-index: 6; flex: none; background: var(--bg); padding: 16px 16px 4px; }
+.logs-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.logs-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* 2026-12-30（UI 收尾第四批 · 按决策页样板）：页标题 20px + 计数胶囊，与决策页“决策 + 3 条”同口径。 */
+.logs-header h3 { font-size: 20px; font-weight: 700; line-height: 1.25; }
+.logs-count-note { font-size: 12px; color: var(--muted); white-space: nowrap;
+  background: var(--tint-3); border: 1px solid var(--border); border-radius: 999px; padding: 4px 8px; }
+.logs-ctrls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* 2026-12-30：工具栏第二行（搜索 / 筛选 / 视图 / 导入 / 清理），与标题行隔 12。 */
+.logs-toolbar { margin-bottom: 12px; }
 /* 每日推进面（0.6.0 P2“今天推哪一格”）—— 日志页顶部一条带，三行恒定。
    为什么放在 sticky 容器里：它是"今天该干什么"的入口，滚动列表时也得看得见。
    颜色全部走主题令牌（check-themes 六套主题逐套量对比度），不写死色值。 */
@@ -4049,11 +4057,11 @@ button[data-cost]::after {
 .log-dispatch-pending { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px;
   border-radius: 999px; font-size: 12px; line-height: 18px;
   color: var(--warning); border: 1px solid var(--warning); background: transparent; }
-.log-search { width: 240px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--card); color: var(--ink); outline: none; font-family: inherit; }
-.log-search::placeholder { color: var(--muted); font-size: 12px; }
-.log-filter { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--card); color: var(--ink); outline: none; font-family: inherit; }
+.log-search { width: 240px; height: var(--btn-h); padding: 0 12px; border: 1px solid var(--border); border-radius: var(--btn-r); font-size: 14px; background: var(--card); color: var(--ink); outline: none; font-family: inherit; }
+.log-search::placeholder { color: var(--muted); font-size: 14px; }
+.log-filter { height: var(--btn-h); padding: 0 12px; border: 1px solid var(--border); border-radius: var(--btn-r); font-size: 14px; background: var(--card); color: var(--ink); outline: none; font-family: inherit; }
 /* 左右/下内边距从 #board.logs-view 挪到这里（2026-10-11）：容器归零后吸顶条才能满宽 */
-.logs-list { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 14px; }
+.logs-list { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 16px; }
 /* 日志卡（2026-09-28 用户第 4/5 条）：
    状态**不再靠"左边一条竖线"区分** —— 用户原话“竖条好几条，越看越头痛”。
    待处理/已完成/已归档三种状态改用徽章颜色 + 极淡的卡底差异表达；
@@ -4063,7 +4071,8 @@ button[data-cost]::after {
    切到粉/蓝/绿/橙/灰主题时只有品牌色变了，这些面还停在默认紫。
    现在**只读主题令牌**：装饰面走 --tint/--tint-2/--tint-3/--line-2/--accent，
    状态语义走 --success/--warning/--danger；守卫 check-themes 会检查这一段没有十六进制色。 */
-.log-card { padding: 10px 14px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--el-1); transition: background 0.15s, box-shadow 0.15s; cursor: pointer; }
+/* 2026-12-30（样板迁移）：卡内距 12/16、圆角 14、卡距 12 —— 对齐决策页的条目容器尺度。 */
+.log-card { padding: 12px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--el-1); transition: background 0.15s, box-shadow 0.15s; cursor: pointer; }
 .log-card:hover { background: var(--tint-2); box-shadow: var(--el-2); }
 .log-card.completed { background: var(--tint-3); }
 .log-card.archived { background: var(--tint-3); opacity: .82; }
@@ -4089,8 +4098,8 @@ button[data-cost]::after {
   color: var(--accent); background: var(--tint); border: 1px solid var(--accent-soft); cursor: pointer; white-space: nowrap; }
 .log-shape-badge:hover { border-color: var(--accent); }
 .log-card-date { font-size: 12px; color: var(--muted); }
-.log-card-body { font-size: 12px; color: var(--muted); margin-bottom: 6px; line-height: 1.4; }
-.log-card-meta { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; gap: 10px; font-size: 12px; color: var(--muted); }
+.log-card-body { font-size: 14px; color: var(--muted); margin-bottom: 8px; line-height: 1.55; }
+.log-card-meta { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; gap: 8px; font-size: 12px; color: var(--muted); }
 .log-project { font-size: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--border); padding: 1px 6px; border-radius: 8px; white-space: nowrap; }
 .log-task { color: var(--accent); }
 .log-completed { color: var(--ok-text); }
@@ -4112,7 +4121,19 @@ button[data-cost]::after {
 .log-id { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 12px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: copy; border-bottom: 1px dotted var(--border); user-select: none; }
 .log-id:hover { color: var(--accent); border-bottom-color: var(--accent); }
 .log-card.selected { border-color: var(--accent); background: var(--tint); box-shadow: 0 0 0 2px var(--accent-soft); }
-.log-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; justify-content: flex-end; }
+.log-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: flex-end; }
+/* 2026-12-30（样板迁移 · 动作分组）：左簇=编辑/复制/发送给 DSH/绑定附属/转待办，
+   右簇=状态/完成/归档/彻底删除。用 auto 外边距在状态开关前做分隔（不新增节点，断言依赖的 DOM 不变）。 */
+.log-card-actions .log-run-btn,
+.log-card-actions .relay-btn { margin-left: auto; }
+/* 已完成卡同时有“从这里继续 + 进行中/撤销”：只让第一个（接力）吃掉自动边距，否则两个 auto 把中段撑开。 */
+.log-card-actions .relay-btn ~ .log-run-btn { margin-left: 0; }
+/* 2026-12-30（样板迁移 · 破坏性动作降噪）：回收站已定“彻底删除=红字白底描边”，日志页同口径
+   （原先是 :where(button.danger) 的实心暗红，是整页最响的元素）。 */
+.log-card-actions button.danger,
+.batch-bar button.danger { background: var(--card); color: var(--danger); border: 1px solid var(--danger-line); background-image: none; }
+.log-card-actions button.danger:hover,
+.batch-bar button.danger:hover { background: var(--danger-soft); border-color: var(--danger); filter: none; }
 
 /* 主日志 / 附属日志（2026-10-30 暮雨第 4 条；第 2 条二次返工）：
    关系要一眼看得出来 —— 主日志带链标；**附属收进主日志下面的框**，不再散落到各个分区。
@@ -4135,8 +4156,8 @@ button[data-cost]::after {
 .log-group-box-head .lg-box-count { font-size: 12px; color: var(--muted); }
 .log-group-box-head .lg-box-stat { font-size: 12px; color: var(--muted); }
 .log-group-box-head .lg-box-grow { flex: 1 1 auto; }
-.log-group-box-head .lg-bind { color: var(--accent); border-color: var(--accent-soft); background: var(--card); }
-.log-group-box-head .lg-done { color: var(--success); border-color: var(--success); background: var(--card); }
+.log-group-box-head .lg-bind { color: var(--ink); border-color: var(--border); background: var(--card); }
+.log-group-box-head .lg-done { color: var(--ink); border-color: var(--border); background: var(--card); }
 .log-group-box-head .lg-prompt { color: var(--accent); border-color: var(--accent-soft); background: var(--card); }
 .log-group-box-head button { padding: 2px 8px; font-size: 12px; border-radius: 6px; line-height: 1.6; }
 .lg-box-hint { font-size: 12px; color: var(--muted); line-height: 1.6; padding: 4px 9px 5px;
@@ -4173,7 +4194,7 @@ button[data-cost]::after {
    两者叠在一起才是完整标识：颜色说"这是动作"，金色说"这会花钱"）。 */
 .log-card-actions .log-dsh-btn { font-weight: 600; color: var(--accent); border-color: var(--accent-soft); }
 .log-card-actions .log-dsh-btn:hover { border-color: var(--accent); }
-.log-card-actions .log-bind-btn { color: var(--accent); border-color: var(--accent-soft); background: var(--card); }
+.log-card-actions .log-bind-btn { color: var(--ink); border-color: var(--border); background: var(--card); }
 .log-card-actions .log-group-run.on { background: var(--tint-3); border-color: var(--warning); color: var(--warn-text); }
 .log-card-actions .log-group-done { color: var(--ok-text); border-color: var(--success); }
 .log-card-actions .log-group-prompt { color: var(--accent); border-color: var(--accent-soft); }
@@ -4403,7 +4424,7 @@ button[data-cost]::after {
 
 /* 日志页“按状态分区”的分区头（2026-09-28 用户第 2/5 条）——
    取代旧的单个“已归档”分隔条：状态从此由分区表达，而不是由一个下拉去筛。 */
-.log-group-sep { margin: 10px 0 2px; display: flex; align-items: center; gap: 10px; }
+.log-group-sep { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; }
 .log-group-sep:first-child { margin-top: 0; }
 .log-group-sep::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .log-group-toggle {
@@ -4432,16 +4453,18 @@ button[data-cost]::after {
 
 /* ── 日志接力（2026-09-29 第 3 条方案二）：分段开关 / 链头 / 竖轨 / 链标签 / 接力对话框 ── */
 /* 分区｜按链 分段开关（默认分区；颜色全部走主题令牌，六套主题同源） */
-.log-view-seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; background: var(--tint-3); border: 1px solid var(--border); border-radius: 999px; }
+/* 2026-12-30（样板迁移）：分段开关改抄决策页 Tabs —— 容器浅灰底 + 选中项白底强调字，
+   不再是整颗实心紫（一屏只留“新建日志”一个实心主操作）。
+   外框高度收到 --btn-h（28），与同一排按钮/下拉齐平；内钮 24（--btn-h-sm）。 */
+.log-view-seg { display: inline-flex; align-items: center; gap: 4px; height: var(--btn-h); padding: 0 4px; background: var(--tint-3); border: 1px solid var(--border); border-radius: var(--btn-r); }
 .log-view-seg .lvs {
-  font: inherit; font-size: 12px; font-weight: 600; color: var(--muted);
-  background: transparent; border: none; border-radius: 999px; padding: 3px 11px; cursor: pointer;
-  transition: background 0.12s, color 0.12s, transform 0.08s;
+  height: var(--btn-h-sm); font: inherit; font-size: 12px; font-weight: 600; color: var(--muted);
+  background: transparent; border: none; border-radius: 6px; padding: 0 12px; cursor: pointer;
+  transition: background 0.12s, color 0.12s;
 }
-.log-view-seg .lvs:hover { background: var(--tint-2); color: var(--ink); }
-.log-view-seg .lvs:active { transform: translateY(1px) scale(0.98); }
-.log-view-seg .lvs.on { background: var(--accent); color: var(--card); }
-.log-view-seg .lvs.on:hover { background: var(--accent); color: var(--card); }
+.log-view-seg .lvs:hover { background: var(--card); color: var(--ink); }
+.log-view-seg .lvs.on { background: var(--card); color: var(--accent); box-shadow: var(--el-1); }
+.log-view-seg .lvs.on:hover { background: var(--card); color: var(--accent); }
 
 /* section 包裹层：分区/单条 = display:contents（对布局透明）；链 = 竖轨 */
 .log-section { display: contents; }

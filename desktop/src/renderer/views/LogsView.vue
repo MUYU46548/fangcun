@@ -39,70 +39,76 @@
         </span>
       </div>
       <div class="logs-ctrls">
-        <input
-          v-model="logSearchInput"
-          placeholder="搜索日志..."
-          class="log-search"
-          @keydown.enter="executeLogSearch"
-        />
-        <!-- 状态筛选下拉已被**分区**取代（2026-09-28 用户第 5 条）：
-             状态是一个"要同时看三样"的东西，用单选下拉只会把画面切碎。
-             现在只在下面按 进行中/待处理/已完成/已归档 分区。 -->
-        <select v-model="logProjectFilter" class="log-filter" @change="loadLogs">
-          <option value="">全部项目</option>
-          <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name || p.id }}</option>
-        </select>
-        <!-- 排序（2026-10-01 用户第 2 条：日志/待办/看板的排序筛选要灵活）。
-             日志此前**只能**按创建倒序，连正序都翻不过来 —— 与待办/看板对齐成一个下拉。 -->
-        <select v-model="logSort" class="log-filter" title="排序方式">
-          <option value="created_desc">最新创建在前</option>
-          <option value="created_asc">最早创建在前</option>
-          <option value="date_desc">按归属日期（新到旧）</option>
-          <option value="title_asc">按标题排序</option>
-          <!-- 卡 001（2026-10-08 拍板=新增日志优先级字段）：高→中→低→未标，同级按创建倒序 -->
-          <option value="prio_desc">按优先级（高到低）</option>
-        </select>
-        <!-- 低频筛选收进抽屉（2026-09-28 用户第 5 条）：Agent / 日期范围此前与搜索框
-             并排摊开，6 个控件挤一条线。抽屉里有值时按钮上带角标，避免"筛了却忘了"。 -->
-        <Button class="log-more-btn" variant="ghost" size="tool" :class="{ on: logMoreFilterOpen }"
-          title="更多筛选：按 Agent、按日期范围" @click="toggleLogMoreFilter">
-          <Settings :size="14" aria-hidden="true" /> 更多筛选<span v-if="logMoreFilterCount" class="more-badge">{{ logMoreFilterCount }}</span>
-        </Button>
-        <template v-if="logMoreFilterOpen">
-          <select v-model="logAgentFilter" class="log-filter" @change="loadLogs">
-            <option value="">全部 Agent</option>
-            <option v-for="a in agentPresets" :key="a" :value="a">{{ a }}</option>
-          </select>
-          <input v-model="logDateFrom" type="date" class="log-filter" title="起始日期（含）" @change="loadLogs" />
-          <span class="log-filter-sep"><ArrowRight :size="14" aria-hidden="true" /></span>
-          <input v-model="logDateTo" type="date" class="log-filter" title="截止日期（含）" @change="loadLogs" />
-          <Button variant="ghost" size="tool" title="清空 Agent 与日期筛选" @click="clearLogMoreFilters">清空</Button>
-        </template>
         <!-- 2026-09-23：日志批量操作入口（用户第1条） -->
         <Button class="batch-mode-btn" variant="ghost" size="tool" :class="{ active: logBatchMode }" @click="toggleLogBatchMode" title="开启批量选择，点击卡片即勾选/取消">
           <span v-if="!logBatchMode"><ListChecks :size="14" aria-hidden="true" /> 多选</span>
           <span v-else><ListChecks :size="16" aria-hidden="true" /> <i style="color:#fff">{{ selectedLogBatch.length || 0 }}</i></span>
         </Button>
         <Button variant="primary" size="tool" @click="openNewLog">+ 新建日志</Button>
-        <!-- 分区｜按链 分段开关（2026-09-29 第 3 条方案二）：
-             默认仍是“分区”—— 加视图不改旧的；“按链”把接力链串成一条竖轨。 -->
-        <div class="log-view-seg" title="分区：按状态分块（默认）；按链：把接力链（续自）串成一条竖轨">
-          <button class="lvs" :class="{ on: logsViewMode === 'groups' }" @click="setLogsViewMode('groups')">分区</button>
-          <button class="lvs" :class="{ on: logsViewMode === 'chain' }" @click="setLogsViewMode('chain')">按链</button>
-        </div>
-        <Button variant="ghost" size="tool" title="把外部 txt / md / log 导入成日志（也可直接把文件拖进来）" @click="importLogFile"><Upload :size="14" aria-hidden="true" /> 导入文件</Button>
-        <!-- “清理超期”到底做什么：把 status=completed 且 retain_until 已过的日志
-             批量改成 archived（**只改状态，不删文件**，logs.ts:cleanupLogs）。
-             此前只有这四个字，用户不知道它有什么用（第 3 条）。 -->
-        <Button variant="ghost" size="tool"
-          title="把“已完成”且保留期已过的日志批量标为“已归档”（只改状态，不删除文件）。保留期在点“完成”时填写"
-          @click="executeLogCleanup">清理超期</Button>
-        <!-- 按日期批量清理“已归档”日志（2026-10-13 暮雨第 2 条）：
-             与“清理超期”的区别要一眼看清 —— 那个只改状态，这个真删（软删到回收站）。 -->
-        <Button variant="ghost" size="tool"
-          title="按日期批量清理“已归档”日志：移进回收站（可恢复），可先预览命中条数"
-          @click="openLogPurge">清理归档…</Button>
       </div>
+    </div>
+    <!-- 2026-12-30（UI 收尾第四批 · 日志页按决策页样板迁移）：
+         工具栏原来把搜索/筛选/视图/导入/清理和主操作全塞一行（10 个控件）；
+         现在分两层——上面标题行只留“多选 / 新建日志”，这一行放搜索 / 筛选 / 视图 / 清理。
+         按钮文字与 class 一个没改：大量 e2e 按文字找按钮，改了就是假红。 -->
+    <div class="logs-ctrls logs-toolbar">
+      <input
+        v-model="logSearchInput"
+        placeholder="搜索日志..."
+        class="log-search"
+        @keydown.enter="executeLogSearch"
+      />
+      <!-- 状态筛选下拉已被**分区**取代（2026-09-28 用户第 5 条）：
+           状态是一个"要同时看三样"的东西，用单选下拉只会把画面切碎。
+           现在只在下面按 进行中/待处理/已完成/已归档 分区。 -->
+      <select v-model="logProjectFilter" class="log-filter" @change="loadLogs">
+        <option value="">全部项目</option>
+        <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name || p.id }}</option>
+      </select>
+      <!-- 排序（2026-10-01 用户第 2 条：日志/待办/看板的排序筛选要灵活）。
+           日志此前**只能**按创建倒序，连正序都翻不过来 —— 与待办/看板对齐成一个下拉。 -->
+      <select v-model="logSort" class="log-filter" title="排序方式">
+        <option value="created_desc">最新创建在前</option>
+        <option value="created_asc">最早创建在前</option>
+        <option value="date_desc">按归属日期（新到旧）</option>
+        <option value="title_asc">按标题排序</option>
+        <!-- 卡 001（2026-10-08 拍板=新增日志优先级字段）：高→中→低→未标，同级按创建倒序 -->
+        <option value="prio_desc">按优先级（高到低）</option>
+      </select>
+      <!-- 低频筛选收进抽屉（2026-09-28 用户第 5 条）：Agent / 日期范围此前与搜索框
+           并排摊开，6 个控件挤一条线。抽屉里有值时按钮上带角标，避免"筛了却忘了"。 -->
+      <Button class="log-more-btn" variant="ghost" size="tool" :class="{ on: logMoreFilterOpen }"
+        title="更多筛选：按 Agent、按日期范围" @click="toggleLogMoreFilter">
+        <Settings :size="14" aria-hidden="true" /> 更多筛选<span v-if="logMoreFilterCount" class="more-badge">{{ logMoreFilterCount }}</span>
+      </Button>
+      <template v-if="logMoreFilterOpen">
+        <select v-model="logAgentFilter" class="log-filter" @change="loadLogs">
+          <option value="">全部 Agent</option>
+          <option v-for="a in agentPresets" :key="a" :value="a">{{ a }}</option>
+        </select>
+        <input v-model="logDateFrom" type="date" class="log-filter" title="起始日期（含）" @change="loadLogs" />
+        <span class="log-filter-sep"><ArrowRight :size="14" aria-hidden="true" /></span>
+        <input v-model="logDateTo" type="date" class="log-filter" title="截止日期（含）" @change="loadLogs" />
+        <Button variant="ghost" size="tool" title="清空 Agent 与日期筛选" @click="clearLogMoreFilters">清空</Button>
+      </template>
+      <!-- 分区｜按链 分段开关（2026-09-29 第 3 条方案二）：
+           默认仍是“分区”—— 加视图不改旧的；“按链”把接力链串成一条竖轨。 -->
+      <div class="log-view-seg" title="分区：按状态分块（默认）；按链：把接力链（续自）串成一条竖轨">
+        <Button class="lvs" variant="bare" size="tool" :class="{ on: logsViewMode === 'groups' }" @click="setLogsViewMode('groups')">分区</Button>
+        <Button class="lvs" variant="bare" size="tool" :class="{ on: logsViewMode === 'chain' }" @click="setLogsViewMode('chain')">按链</Button>
+      </div>
+      <Button variant="ghost" size="tool" title="把外部 txt / md / log 导入成日志（也可直接把文件拖进来）" @click="importLogFile"><Upload :size="14" aria-hidden="true" /> 导入文件</Button>
+      <!-- “清理超期”到底做什么：把 status=completed 且 retain_until 已过的日志
+           批量改成 archived（**只改状态，不删文件**，logs.ts:cleanupLogs）。
+           此前只有这四个字，用户不知道它有什么用（第 3 条）。 -->
+      <Button variant="ghost" size="tool"
+        title="把“已完成”且保留期已过的日志批量标为“已归档”（只改状态，不删除文件）。保留期在点“完成”时填写"
+        @click="executeLogCleanup">清理超期</Button>
+      <!-- 按日期批量清理“已归档”日志（2026-10-13 暮雨第 2 条）：
+           与“清理超期”的区别要一眼看清 —— 那个只改状态，这个真删（软删到回收站）。 -->
+      <Button variant="ghost" size="tool"
+        title="按日期批量清理“已归档”日志：移进回收站（可恢复），可先预览命中条数"
+        @click="openLogPurge">清理归档…</Button>
     </div>
     <!-- 2026-12-27（用户：“天天挂着那个烦人又没用的作战计划”）：日志页原来的每日推进面
          （今天推 P0 + 去作战计划）已撤掉；筹划入口改在日志卡的“筹划”徽章上，见下方 logShapeOf。 -->
@@ -162,7 +168,7 @@
            现在主日志卡上直接“⧉ 开工单”，带的就是落盘的附属关系。 -->
       <Button variant="ghost" size="tool" title="批量标为已完成（不需要先标“进行中”）" @click="executeBatchLogComplete">批量完成</Button>
       <Button variant="ghost" size="tool" title="批量收进“已归档”分区（只改状态，不删文件）" @click="executeBatchLogArchive">批量归档</Button>
-      <button class="danger" title="批量彻底删除（会二次确认，不可撤销）" @click="executeBatchLogDestroy">批量彻底删除</button>
+      <Button class="danger" variant="ghost" size="tool" title="批量彻底删除（会二次确认，不可撤销）" @click="executeBatchLogDestroy">批量彻底删除</Button>
       <Button variant="ghost" size="tool" title="退出多选模式并清空选择" @click="selectedLogBatch = []; logBatchMode = false">取消</Button>
     </div>
     </div>
@@ -388,7 +394,7 @@
             title="撤销完成 / 撤销归档，退回“待处理”（只改状态，不删文件）"
             @click="reopenLogItem(log.id)"><Undo2 :size="14" aria-hidden="true" /> 撤销</Button>
           <Button variant="ghost" size="tool" v-if="log.status !== 'archived'" title="收进“已归档”分区" @click="archiveLogItem(log.id)">归档</Button>
-          <button class="danger" title="彻底删除这条日志（会二次确认，不可撤销）" @click="destroyLogItem(log.id)">彻底删除</button>
+          <Button class="danger" variant="ghost" size="tool" title="彻底删除这条日志（会二次确认，不可撤销）" @click="destroyLogItem(log.id)">彻底删除</Button>
         </div>
       </div>
         </div>
