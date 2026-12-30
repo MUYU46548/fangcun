@@ -514,6 +514,8 @@ function main() {
       ['规划', '筹划', 'planning-shape-talking', 'shapetalking'],
       ['规划', '筹划', 'planning-shape-signed', 'shapesigned'],
       ['规划', '筹划', 'planning-shape-link', 'shapelink'],
+      // 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收确认里先跑四类判据的结果态
+      ['规划', '筹划', 'accept-checks', 'shapeacceptchecks'],
       // 2026-12-26（1225 日志续作）：筹划记录多了必乱 —— 侧栏筛选 / 查找 / 排序（搜索“导出”后的命中态）
       ['规划', '筹划', 'planning-shape-filter', 'shapefilter'],
       // 2026-12-25（问卷 1225-筹划日志与验收联动）：筹划已派单 —— 关联日志（接力链）+ 继续派 DSH 开工 + 验收这份筹划
@@ -894,6 +896,15 @@ const SHOT_PRIOR = {
     const signS = document.querySelector('[data-shape-sign]')
     if (signS) { signS.click(); await sleep(500) }
   }
+  ` : ''}
+  ${extra === 'shapeacceptchecks' ? `
+  // 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收确认里“先跑判据”→ 2 条判据结果（桩返回通过）
+  const recAcc = document.querySelector('[data-shape-record="sh-20261222-demo"]')
+  if (recAcc) { recAcc.click(); await sleep(600) }
+  const accBtn2 = document.querySelector('[data-shape-accept]')
+  if (accBtn2) { accBtn2.click(); await sleep(500) }
+  const runAcc2 = document.querySelector('[data-shape-acceptance-run]')
+  if (runAcc2) { runAcc2.click(); await sleep(700) }
   ` : ''}
   ${extra === 'plananswer' ? `
   // 规划页页内答题完成态：先切到“问卷”页签（默认停在“计划”，不再整页像问卷）；

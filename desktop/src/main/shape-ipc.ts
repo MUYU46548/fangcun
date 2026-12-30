@@ -4,6 +4,7 @@
  */
 import { guardedHandle } from './guarded-ipc'
 import { logsForShape } from './services/logs'
+import { checkShapeAcceptance } from './shape-acceptance'
 import {
   acceptShapeRecord,
   adoptShapeLog,
@@ -55,6 +56,9 @@ export function registerShapeIpcHandlers(): void {
     return { ok: true, logs: logsForShape(shapeId) }
   })
   guardedHandle('shape:export', (_event: any, id: string) => exportShapeMarkdown(String(id || '')))
+  /** 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收前点“先跑判据”才真跑（显式动作，只读不写） */
+  guardedHandle('shape:checkAcceptance', (_event: any, input?: any) =>
+    checkShapeAcceptance(input && typeof input === 'object' ? input : {}))
   guardedHandle('shape:workPrompt', (_event: any, id: string, opts?: any) => {
     const o = opts && typeof opts === 'object' ? opts : {}
     return shapeWorkPrompt(String(id || ''), { includeFull: o.includeFull === true, relay: o.relay !== false })

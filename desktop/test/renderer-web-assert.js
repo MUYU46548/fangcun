@@ -13835,6 +13835,23 @@
         check('★★ 验收前弹确认，逐条列出未完成关联日志可勾选（1227 S2=C）',
           !!acceptClose && /验收前确认/.test(String(acceptClose.textContent || '')) && acceptIds.length >= 2,
           JSON.stringify({ ids: acceptIds, text: acceptClose ? String(acceptClose.textContent || '').slice(0, 140) : '(没有确认弹窗)' }))
+        // 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收确认里能先跑机检判据
+        const accChecksBox = acceptClose ? acceptClose.querySelector('[data-shape-acceptance-checks]') : null
+        check('★★ 验收确认里有“机检判据”区（发现 2 条 + 先跑判据）',
+          !!accChecksBox && /发现 2 条/.test(String(accChecksBox.textContent || ''))
+            && !!(acceptClose && acceptClose.querySelector('[data-shape-acceptance-run]')),
+          accChecksBox ? String(accChecksBox.textContent || '').slice(0, 160) : '(没有判据区)')
+        const accRunBtn = acceptClose ? acceptClose.querySelector('[data-shape-acceptance-run]') : null
+        if (accRunBtn) accRunBtn.click()
+        check('★★ 点“先跑判据”→ 真调 shapeCheckAcceptance，显示 2 / 2 与逐条结果',
+          await waitFor(() => {
+            const sum = acceptClose ? acceptClose.querySelector('[data-shape-acceptance-summary]') : null
+            const rows = acceptClose ? Array.from(acceptClose.querySelectorAll('[data-shape-acceptance-result]')) : []
+            return window.__fcTest.callCount('shapeCheckAcceptance') > 0
+              && !!sum && /2 \/ 2/.test(String(sum.textContent || ''))
+              && rows.length === 2 && rows.every((x) => x.getAttribute('data-shape-acceptance-result') === 'pass')
+          }, 4000, 'shape acceptance checks'),
+          acceptClose ? String((acceptClose.querySelector('[data-shape-acceptance-checks]') || {}).textContent || '').slice(0, 200) : '')
         const keepActiveId = acceptIds[acceptIds.length - 1] || ''
         if (acceptPicks.length) {
           // 取消勾选最后一条：它应保持原状，证明不是“全量自动完成”
@@ -13887,6 +13904,33 @@
             && calls.some((c) => c.name === 'clipboardWriteText' && String(c.args && c.args[0] || '').indexOf('按筹划开工') >= 0)
         }, 4000, 'shapeWorkPrompt + clipboard'), '')
       if (relayFullCb) { relayFullCb.click(); await sleep(120) }
+
+      // 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：无机检判据时明说“只能靠人”，不出“先跑判据”
+      {
+        const proseShapes = window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
+          ? Object.assign({}, s, { doc: Object.assign({}, s.doc, { acceptance: '只靠人看：打开页面无报错，能说出当前卡在哪。' }) })
+          : s)
+        window.__fcTest.setShapes(proseShapes)
+        const rowsA = $$('[data-shape-record]')
+        if (rowsA[1]) { rowsA[1].click(); await sleep(300) }
+        if (rowsA[0]) { rowsA[0].click(); await sleep(500) }
+        const ab2 = $('[data-shape-accept]')
+        if (ab2) ab2.click()
+        const dlg2 = await waitFor(() => $('[data-shape-close-modal]'), 3000, 'shape accept no-criteria modal')
+          ? $('[data-shape-close-modal]') : null
+        const box2 = dlg2 ? dlg2.querySelector('[data-shape-acceptance-checks]') : null
+        check('★★ 没有机检判据时明说“验收只能靠人”（不假绿，不出“先跑判据”）',
+          !!box2 && /没有机检判据/.test(String(box2.textContent || ''))
+            && !(dlg2 && dlg2.querySelector('[data-shape-acceptance-run]')),
+          box2 ? String(box2.textContent || '').slice(0, 120) : '(没有判据区)')
+        const cancel2 = dlg2 ? dlg2.querySelector('[data-shape-close-cancel]') : null
+        if (cancel2) cancel2.click()
+        await sleep(200)
+        window.__fcTest.setShapes(origShapes)
+        const rowsB = $$('[data-shape-record]')
+        if (rowsB[1]) { rowsB[1].click(); await sleep(250) }
+        if (rowsB[0]) { rowsB[0].click(); await sleep(300) }
+      }
 
       // 切到还在聊的那条：不摆文档 / 表格；对话在 DSH 里
       const shapeRows = $$('[data-shape-record]')

@@ -355,6 +355,11 @@
               <h5>{{ sec.title }}</h5>
               <p v-if="sec.body">{{ sec.body }}</p>
               <p v-else class="sh-muted">这节还没写。</p>
+              <!-- 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收标准里有没有四类机检判据，一眼说明。 -->
+              <p v-if="sec.title === '验收标准'" class="sh-ac-hint" data-shape-acceptance-hint>
+                <template v-if="detailAcceptanceCriteria.length">机检判据 {{ detailAcceptanceCriteria.length }} 条 —— 点“验收这份筹划”时可先跑判据。</template>
+                <template v-else>没有机检判据 —— 验收只能靠人（不假绿）。</template>
+              </p>
             </article>
           </section>
 
@@ -480,6 +485,38 @@
             </label>
           </div>
           <p v-else class="sh-muted" data-shape-close-empty>没有需要一起收口的关联日志。</p>
+          <!-- 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：只认四类机检判据（cmd/str/num/file）。
+               0 条 → 明说“只能靠人”；≥1 条 → 点“先跑判据”才真跑（显式动作），N/M + 逐条结果。 -->
+          <div v-if="closeMode === 'accept'" class="sh-acceptance-checks" data-shape-acceptance-checks>
+            <div class="sh-ac-head">
+              <b>机检判据</b>
+              <span v-if="!closeAcceptanceCriteria.length" class="sh-muted" data-shape-acceptance-none>
+                这份筹划没有机检判据，验收只能靠人（不假绿）。
+              </span>
+              <span v-else data-shape-acceptance-count>发现 {{ closeAcceptanceCriteria.length }} 条（cmd / str / num / file）</span>
+            </div>
+            <template v-if="closeAcceptanceCriteria.length">
+              <div class="sh-ac-run-row">
+                <Button variant="outline" size="tool" data-shape-acceptance-run
+                  :disabled="closeCheckBusy" @click="runCloseAcceptanceChecks">
+                  {{ closeCheckBusy ? '正在跑判据…' : '先跑判据' }}
+                </Button>
+                <span v-if="closeCheckSummary" class="sh-ac-summary" data-shape-acceptance-summary>{{ closeCheckSummary }}</span>
+                <span v-if="closeCheckError" class="sh-ac-err" data-shape-acceptance-error>{{ closeCheckError }}</span>
+              </div>
+              <ul v-if="closeCheckResults.length" class="sh-ac-list" data-shape-acceptance-results>
+                <li v-for="(x, i) in closeCheckResults" :key="'shac' + i" class="sh-ac-item"
+                  :class="'is-' + x.state" :data-shape-acceptance-result="x.state">
+                  <span class="sh-ac-state">{{ checkStateLabel(x.state) }}</span>
+                  <span class="sh-ac-detail">{{ x.detail }}</span>
+                  <code class="sh-ac-raw">{{ x.raw }}</code>
+                </li>
+              </ul>
+              <p v-else class="sh-muted" data-shape-acceptance-tip>
+                点“先跑判据”才会真跑这 {{ closeAcceptanceCriteria.length }} 条；判据没全过也可以由你决定好坏。
+              </p>
+            </template>
+          </div>
           <div class="acts">
             <Button variant="ghost" size="tool" class="ghost" :disabled="closeBusy" data-shape-close-cancel @click="closeCloseDialog">取消</Button>
             <button type="button" class="pri" :disabled="closeBusy" data-shape-close-ok @click="confirmClose">{{ closeOkText }}</button>
@@ -572,6 +609,7 @@ import { formatDateTime } from '../../shared/time'
 import {
   SHAPE_DOC_SECTIONS,
   SHAPE_STATUSES,
+  shapeAcceptanceCriteria,
   shapeBriefForWork,
   shapeStatusLabel,
   type ShapeRecord,
@@ -626,6 +664,11 @@ const closeRec = ref<ShapeRecord | null>(null)
 const closeLogs = ref<any[]>([])
 const closePick = ref<Record<string, boolean>>({})
 const closeBusy = ref(false)
+/** 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收确认里的机检判据结果（点“先跑判据”才有） */
+const closeCheckBusy = ref(false)
+const closeCheckResults = ref<any[]>([])
+const closeCheckSummary = ref('')
+const closeCheckError = ref('')
 /** 2026-12-27：接力时是否附上一轮全文（默认关；默认只带上一轮“下一步”≤500 字） */
 const relayFull = ref(false)
 /** 2026-12-27：在跑老链接管（选一条当前尾节点盖本筹划徽章） */
@@ -833,6 +876,55 @@ const closeOkText = computed(() => {
   if (closeMode.value === 'sign') return n ? `签收并完成 ${n} 条日志` : '签收这份筹划'
   return n ? `验收通过并完成 ${n} 条日志` : '验收通过'
 })
+/** 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：从验收标准抽四类判据（只解析，不跑）。 */
+const detailAcceptanceCriteria = computed(() => shapeAcceptanceCriteria(detail.value?.doc?.acceptance))
+const closeAcceptanceCriteria = computed(() => shapeAcceptanceCriteria(closeRec.value?.doc?.acceptance))
+
+function resetCloseChecks(): void {
+  closeCheckBusy.value = false
+  closeCheckResults.value = []
+  closeCheckSummary.value = ''
+  closeCheckError.value = ''
+}
+
+function checkStateLabel(s: unknown): string {
+  if (s === 'pass') return '通过'
+  if (s === 'fail') return '未过'
+  return '判不了'
+}
+
+/** 显式动作才跑判据：复用主进程 runCriteria（不新建执行器），只读、不替人验收。 */
+async function runCloseAcceptanceChecks(): Promise<void> {
+  const rec = closeRec.value
+  if (!rec || closeCheckBusy.value) return
+  closeCheckBusy.value = true
+  closeCheckError.value = ''
+  try {
+    const fn = api()?.shapeCheckAcceptance
+    if (typeof fn !== 'function') {
+      closeCheckError.value = '这个版本的方寸还没有判据通道 —— 请更新后再试'
+      return
+    }
+    const r: any = await fn({ id: rec.id })
+    if (!r || r.ok === false) {
+      closeCheckError.value = String(r?.error || '跑判据失败')
+      return
+    }
+    const results = Array.isArray(r.results) ? r.results : []
+    const total = Number.isFinite(Number(r.total)) ? Number(r.total) : results.length
+    const passed = Number.isFinite(Number(r.passed)) ? Number(r.passed) : results.filter((x: any) => x.state === 'pass').length
+    const failed = Number.isFinite(Number(r.failed)) ? Number(r.failed) : results.filter((x: any) => x.state === 'fail').length
+    const unknown = Number.isFinite(Number(r.unknown)) ? Number(r.unknown) : results.filter((x: any) => x.state === 'unknown').length
+    closeCheckResults.value = results
+    closeCheckSummary.value = total
+      ? `判据 ${passed} / ${total} 通过${failed ? `，${failed} 条未过` : ''}${unknown ? `，${unknown} 条判不了` : ''}`
+      : '没有可跑的机检判据'
+  } catch (e: any) {
+    closeCheckError.value = '跑判据失败：' + String((e && e.message) || e)
+  } finally {
+    closeCheckBusy.value = false
+  }
+}
 
 function openCloseDialog(mode: 'sign' | 'accept', rec: ShapeRecord, logs: any[]): void {
   closeMode.value = mode
@@ -840,6 +932,7 @@ function openCloseDialog(mode: 'sign' | 'accept', rec: ShapeRecord, logs: any[])
   closeLogs.value = logs.slice()
   closePick.value = Object.fromEntries(logs.map((l) => [String(l.id), true]))
   closeBusy.value = false
+  resetCloseChecks()
 }
 
 function closeCloseDialog(): void {
@@ -848,6 +941,7 @@ function closeCloseDialog(): void {
   closeRec.value = null
   closeLogs.value = []
   closePick.value = {}
+  resetCloseChecks()
 }
 
 function linkedLogStatusText(l: any): string {
@@ -2639,5 +2733,102 @@ onUnmounted(() => {
   .sh-item {
     min-width: 240px;
   }
+}
+
+/* 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收确认里的机检判据块（只读结果，不替人验收） */
+.sh-acceptance-checks {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--tint-3);
+}
+.sh-ac-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+}
+.sh-ac-head b {
+  color: var(--ink);
+  font-size: 14px;
+}
+.sh-ac-run-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.sh-ac-summary {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.sh-ac-err {
+  color: var(--danger-text);
+  font-size: 12px;
+}
+.sh-ac-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sh-ac-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-card);
+  font-size: 12px;
+}
+.sh-ac-state {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  font-weight: 700;
+}
+.sh-ac-item.is-pass .sh-ac-state {
+  color: var(--ok-text);
+  background: var(--success-soft);
+  border-color: var(--success-line);
+}
+.sh-ac-item.is-fail .sh-ac-state {
+  color: var(--danger-text);
+  background: var(--danger-soft);
+  border-color: var(--danger-line);
+}
+.sh-ac-item.is-unknown .sh-ac-state {
+  color: var(--warn-text);
+  background: var(--warning-soft);
+  border-color: var(--warning-line);
+}
+.sh-ac-detail {
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--ink);
+  line-height: 1.55;
+}
+.sh-ac-raw {
+  flex: 1 1 100%;
+  min-width: 0;
+  color: var(--muted);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+.sh-ac-hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>

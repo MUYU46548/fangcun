@@ -33,6 +33,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-shape-'))
 const SECRET_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-shape-secret-'))
 process.env.FC_DISPATCH_SECRET_PATH = path.join(SECRET_TMP, 'dispatch-secret')
 
+;(async () => {
 try {
   fs.mkdirSync(path.join(TMP, 'task-data'), { recursive: true })
   fs.mkdirSync(path.join(TMP, 'repo'), { recursive: true })
@@ -604,6 +605,62 @@ try {
         wpNoRelay.ok === true && !String(wpNoRelay.text || '').includes('上一轮接力'))
     }
   }
+
+  // ── 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：doc.acceptance 里的四类判据 ─────────
+  {
+    const shared = require(path.join(REPO, 'desktop', 'dist', 'shared', 'shapePlanning.js'))
+    const accept = require(path.join(DIST, 'shape-acceptance.js'))
+    fs.writeFileSync(path.join(TMP, 'repo', 'ok.txt'), 'MARK-42\nline2\n', 'utf8')
+    const accLines = [
+      '- file: ok.txt 存在',
+      "- str: ok.txt 含 'MARK-42'",
+      '- num: ok.txt 行数 >= 1',
+      '- file: nope.txt 存在',
+      '- cmd: node -v',
+      '- num: ok.txt 行数 >= abc',
+    ]
+    const parsed = shared.shapeAcceptanceCriteria('机检：\n' + accLines.join('\n') + '\n人检：给用户看一眼。')
+    check('★★ shapeAcceptanceCriteria 只抽四类判据行（列表前缀剥掉；散文不当判据）',
+      parsed.length === 6 && parsed[0] === 'file: ok.txt 存在' && parsed[2] === 'num: ok.txt 行数 >= 1'
+        && !parsed.some((x) => x.indexOf('人检') >= 0),
+      JSON.stringify(parsed))
+    check('★ 没有前缀的散文（“机检：打开页面无报错”）→ 0 条（纯人检，不假绿）',
+      shared.shapeAcceptanceCriteria('机检：打开页面无报错；三个工程都能显示。人检：给用户看一眼。').length === 0)
+    check('★ 判据去重保序',
+      shared.shapeAcceptanceCriteria('- file: a.txt 存在\nfile: a.txt 存在\nnum: a.txt 行数 >= 1').join('|')
+        === 'file: a.txt 存在|num: a.txt 行数 >= 1')
+
+    const created = shape.createShapeRecord({ idea: '验收加机检样例', project: 'newproj' })
+    const accFile = path.join(TMP, 'task-data', '筹划', created.record.id + '.json')
+    const accRaw = JSON.parse(fs.readFileSync(accFile, 'utf8'))
+    accRaw.status = 'signed'
+    accRaw.doc = { what: '样例', problem: '', usage: '', principles: '', tech: '', rules: '', acceptance: '机检：\n' + accLines.join('\n') + '\n人检：看一眼。' }
+    fs.writeFileSync(accFile, JSON.stringify(accRaw, null, 2) + '\n', 'utf8')
+    const ran = await accept.checkShapeAcceptance({ id: created.record.id })
+    check('★★ checkShapeAcceptance 真跑四类判据：4 过 / 1 未过 / 1 判不了（unknown 不算通过）',
+      ran.ok === true && ran.hasCriteria === true && ran.criteria.length === 6
+        && ran.total === 6 && ran.passed === 4 && ran.failed === 1 && ran.unknown === 1
+        && ran.repo === path.join(TMP, 'repo'),
+      JSON.stringify({ total: ran.total, passed: ran.passed, failed: ran.failed, unknown: ran.unknown, repo: ran.repo, states: (ran.results || []).map((x) => x.state) }))
+
+    const noCrit = shape.createShapeRecord({ idea: '没有机检判据的样例' })
+    const noFile = path.join(TMP, 'task-data', '筹划', noCrit.record.id + '.json')
+    const noRaw = JSON.parse(fs.readFileSync(noFile, 'utf8'))
+    noRaw.status = 'signed'
+    noRaw.doc = { what: '样例', problem: '', usage: '', principles: '', tech: '', rules: '', acceptance: '机检：打开页面无报错，人看一眼。' }
+    fs.writeFileSync(noFile, JSON.stringify(noRaw, null, 2) + '\n', 'utf8')
+    const ranNone = await accept.checkShapeAcceptance({ id: noCrit.record.id })
+    check('★ 没有四类判据 → hasCriteria=false、0 结果（不假绿）',
+      ranNone.ok === true && ranNone.hasCriteria === false && ranNone.total === 0 && ranNone.results.length === 0,
+      JSON.stringify({ hasCriteria: ranNone.hasCriteria, total: ranNone.total }))
+    const badId = await accept.checkShapeAcceptance({ id: 'sh-nope' })
+    check('反例：读不到的筹划 id → ok:false（不假装跑过）', badId.ok === false, JSON.stringify(badId).slice(0, 120))
+    check('★ 相对路径根：显式 repo > 项目登记的仓库 > 数据目录',
+      accept.resolveShapeRepo('newproj') === path.join(TMP, 'repo')
+        && accept.resolveShapeRepo('newproj', path.join(TMP, 'other')) === path.join(TMP, 'other')
+        && accept.resolveShapeRepo('') === TMP,
+      JSON.stringify({ byProject: accept.resolveShapeRepo('newproj'), explicit: accept.resolveShapeRepo('newproj', path.join(TMP, 'other')), none: accept.resolveShapeRepo('') }))
+  }
 } catch (e) {
   fail++
   failures.push('脚本自身异常：' + (e && e.stack ? e.stack : e))
@@ -615,3 +672,7 @@ try { fs.rmSync(SECRET_TMP, { recursive: true, force: true }) } catch { /* ignor
 console.log(`\n通过 ${pass} / 失败 ${fail}`)
 if (failures.length) console.log(failures.join('\n'))
 process.exit(fail ? 1 : 0)
+})().catch((e) => {
+  console.log('FAIL  脚本自身异常：' + (e && e.stack ? e.stack : e))
+  process.exit(1)
+})

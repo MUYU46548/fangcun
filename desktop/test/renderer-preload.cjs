@@ -81,7 +81,7 @@ const SHAPE_DEMO_PROJECT = {
     principles: '进度以人工确认的事实为准；卡点要能一眼看见；不替用户做排期决定。',
     tech: '先做成一份本地网页，双击就能开；不装依赖、不连服务器。以后要协作再换壳。',
     rules: '打开即看，不登录。进度更新由人点；系统只显示，不自动改状态。空数据就写“还没有工程”。',
-    acceptance: '机检：打开页面无报错，三个工程的数据都能显示。人检：给用户看一眼，能说出当前卡在哪。',
+    acceptance: '机检：\n- file: README.md 存在\n- str: README.md 含 \'方寸\'\n人检：给用户看一眼，能说出当前卡在哪。',
   },
   brief: '目标与交付物：一屏看工程进度与卡点，交付一个本地网页。\n硬边界：不排班、不算成本、不自动改状态。\n已定技术约束：本地网页、不装依赖、不连服务器。',
   sheet: {
@@ -5080,6 +5080,37 @@ contextBridge.exposeInMainWorld('tegula', {
     delete row.acceptedFrom
     row.updatedAt = new Date().toISOString()
     return { ok: true, record: shapeCopy(row) }
+  },
+  // 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：界面点“先跑判据”真调这条（桩不真起进程）
+  shapeCheckAcceptance: (input) => {
+    const rid = String((input && input.id) || '')
+    rec('shapeCheckAcceptance', [rid, input && input.repo])
+    const row = (store.shapes || []).find((x) => x.id === rid)
+    if (!row) return { ok: false, error: '读不到这条筹划' }
+    const acc = String((row.doc && row.doc.acceptance) || '')
+    const criteria = acc.split(/\r?\n/)
+      .map((s) => s.replace(/^\s*[-*+]\s+/, '').trim())
+      .filter((s) => /^(cmd|str|num|file)\s*[:：]/i.test(s))
+    if (!criteria.length) {
+      return { ok: true, id: rid, criteria: [], hasCriteria: false, results: [], total: 0, passed: 0, failed: 0, unknown: 0, repo: 'C:/mock-repo' }
+    }
+    const results = criteria.map((line) => {
+      const kind = line.split(/[:：]/)[0].trim().toLowerCase()
+      const state = /\bFAIL\b/.test(line) ? 'fail' : (/\bUNKNOWN\b/.test(line) ? 'unknown' : 'pass')
+      return {
+        ok: state === 'pass', state, kind,
+        detail: '（桩）' + (state === 'pass' ? '通过' : state === 'fail' ? '未过' : '判不了'),
+        evidence: {}, raw: line,
+      }
+    })
+    return {
+      ok: true, id: rid, criteria, hasCriteria: true, results,
+      total: results.length,
+      passed: results.filter((x) => x.state === 'pass').length,
+      failed: results.filter((x) => x.state === 'fail').length,
+      unknown: results.filter((x) => x.state === 'unknown').length,
+      repo: 'C:/mock-repo',
+    }
   },
   shapeLogs: (id) => {
     const rid = String(id || '')

@@ -11,6 +11,7 @@
  *   `<数据根>/task-data/筹划/<id>.json`
  * 主进程写状态（签收 / 挂项目 / 已派单），插件写对话（回合 / 选项 / 被否 / 出稿）。
  */
+import { normalizeCheckLine } from './checkSpec'
 
 export const SHAPE_VERSION = 1
 
@@ -311,4 +312,27 @@ export function buildShapeWorkPrompt(rec: ShapeRecord, opts: ShapeWorkPromptOpti
     }
   }
   return lines.join('\n').trimEnd() + '\n'
+}
+
+/**
+ * 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：从筹划说明的“验收标准”里抽出四类机检判据行。
+ *
+ * 口径：
+ *   · 只认带四类前缀的行：`cmd:` / `str:` / `num:` / `file:`（允许列表前缀 `-` / `*` / `+`）；
+ *   · 原文一条不改地交回，由 `main/checks/runner#runCriteria` 真跑（不在这里执行、不新建执行器）；
+ *   · 普通散文（“机检：打开页面无报错”这种没前缀的句子）不当判据 —— 0 条 = 纯人检，不假绿；
+ *   · 去重保序，去空行。
+ */
+export function shapeAcceptanceCriteria(acceptance: unknown): string[] {
+  const text = String(acceptance ?? '')
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of text.split(/\r?\n/)) {
+    const line = normalizeCheckLine(raw)
+    if (!/^(cmd|str|num|file)\s*[:：]/i.test(line)) continue
+    if (seen.has(line)) continue
+    seen.add(line)
+    out.push(line)
+  }
+  return out
 }

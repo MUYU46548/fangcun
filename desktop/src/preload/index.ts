@@ -528,6 +528,9 @@ registryUpdatePaths: (id: string, patch: any) => ipcRenderer.invoke('registry:up
   shapeAccept: (id: string) => ipcRenderer.invoke('shape:accept', id),
   shapeReject: (id: string) => ipcRenderer.invoke('shape:reject', id),
   shapeReopenAccept: (id: string) => ipcRenderer.invoke('shape:reopenAccept', id),
+  /** 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：跑这份筹划验收标准里的四类机检判据（显式动作，只读） */
+  shapeCheckAcceptance: (input: { id: string; repo?: string; timeoutMs?: number }) =>
+    ipcRenderer.invoke('shape:checkAcceptance', input),
   shapeAdoptLog: (id: string, logId: string) => ipcRenderer.invoke('shape:adoptLog', id, logId),
   shapeLogs: (id: string) => ipcRenderer.invoke('shape:logs', id),
   shapeExport: (id: string) => ipcRenderer.invoke('shape:export', id),
