@@ -55,33 +55,33 @@
              没有历史时整个不在 DOM 里，用户报“返回按钮没了”就是这个（不是被挤走）。
              现在常驻 + 无历史时 disabled 置灰：位置稳定、还能看出"现在退不了"。 -->
       <span class="navgroup">
-        <button class="ghost nav-back" :class="{ disabled: !canGoBack }"
+        <Button variant="ghost" size="tool" class="ghost nav-back" :class="{ disabled: !canGoBack }"
           :disabled="!canGoBack"
           :title="backTitle"
-          @click="goBack"><ArrowLeft :size="14" aria-hidden="true" /> 返回</button>
+          @click="goBack"><ArrowLeft :size="14" aria-hidden="true" /> 返回</Button>
         <!-- 撤销（2026-11-28 暮雨：“全世界几百万软件都把撤销和主页、返回并排放”）：
              入口固定在这一组里，不再只靠左下角的小胶囊。没有可撤动作时置灰（和“返回”同一套语义）。
              ⚠ 2026-11-28 暮雨：数字角标太显眼，像通知，误点了一次 —— 去掉角标；
                右键 = 撤销“撤销上一步”（重做）；没有可撤时左键也会变成重做。 -->
-        <button class="ghost nav-back undo-top" :class="{ disabled: !undoCount && !redoCount }"
+        <Button variant="ghost" size="tool" class="ghost nav-back undo-top" :class="{ disabled: !undoCount && !redoCount }"
           :disabled="!undoCount && !redoCount"
           :title="undoCount
             ? ('撤销上一步（Ctrl+Z）：' + ((undoBar && undoBar.label) || '') + (redoCount ? '；右键重做' : ''))
             : (redoCount ? ('重做上一步撤销（Ctrl+Y / 右键）：' + ((redoBar && redoBar.label) || '')) : '撤销：现在没有可撤的动作')"
           @contextmenu.prevent="runRedo()"
-          @click="undoCount ? runUndo() : runRedo()"><Undo2 v-if="undoCount || !redoCount" :size="14" aria-hidden="true" /><Redo2 v-else :size="14" aria-hidden="true" />{{ undoCount ? '撤销' : (redoCount ? '重做' : '撤销') }}</button>
+          @click="undoCount ? runUndo() : runRedo()"><Undo2 v-if="undoCount || !redoCount" :size="14" aria-hidden="true" /><Redo2 v-else :size="14" aria-hidden="true" />{{ undoCount ? '撤销' : (redoCount ? '重做' : '撤销') }}</Button>
         <span class="navgroup-sep"></span>
-        <button class="ghost nav ico" title="首页：回到看板，并清掉搜索与筛选"
-          @click="goHome"><Home :size="16" aria-hidden="true" /></button>
-        <button class="ghost nav ico" :title="'帮助手册：每个页签干什么、筛选语法、快捷键、备份恢复'"
-          @click="goHelp">?</button>
+        <Button variant="ghost" size="tool" class="ghost nav ico" title="首页：回到看板，并清掉搜索与筛选"
+          @click="goHome"><Home :size="16" aria-hidden="true" /></Button>
+        <Button variant="ghost" size="tool" class="ghost nav ico" :title="'帮助手册：每个页签干什么、筛选语法、快捷键、备份恢复'"
+          @click="goHelp">?</Button>
         <!-- 全局搜索（2026-12-11）：四类一起搜。图标形态是几何必需（窄窗会横向溢出）。 -->
-        <button class="ghost nav ico" title="全局搜索（Ctrl+K）：卡 / 日志 / 记忆 / 决策一起搜"
-          @click="openGlobalSearch()"><Search :size="16" aria-hidden="true" /></button>
+        <Button variant="ghost" size="tool" class="ghost nav ico" title="全局搜索（Ctrl+K）：卡 / 日志 / 记忆 / 决策一起搜"
+          @click="openGlobalSearch()"><Search :size="16" aria-hidden="true" /></Button>
         <!-- 问卷（2026-11-05）：暮雨“问卷从哪进” —— 放在导航组里，和 ⌂ / ? 同级。
              有没批准的卷就带角标，否则和平常按钮一样（不制造存在感焦虑）。 -->
-        <button class="ghost nav qn-entry" :title="'问卷：agent 写好的问卷在这里答（点选 / 否决 / 反问），批准后才落决策卡'"
-          @click="qnOpen = true">问卷<span v-if="qnPending" class="qn-badge">{{ qnPending }}</span></button>
+        <Button variant="ghost" size="tool" class="ghost nav qn-entry" :title="'问卷：agent 写好的问卷在这里答（点选 / 否决 / 反问），批准后才落决策卡'"
+          @click="qnOpen = true">问卷<span v-if="qnPending" class="qn-badge">{{ qnPending }}</span></Button>
         <!-- 2026-10-16 用户第 9 条：“同步的时候整个方块都在旋转”——
              真因是动画加在 button 本身（.ico.syncing），边框与底色跟着一起转。
              现在图标单独包一层 span，只有图标转，按钮本体不动。 -->
@@ -89,7 +89,7 @@
              `推送 3s` → `已同步`（3 秒后回图标）。阶段由主进程真报到哪一步算哪一步，
              秒数是本地真实计时；**不编百分比**（git 不给字节进度，编一个就是假成功）。
              2026-12-30：同步中的字符 ⟳ 太抽象 —— 改 lucide 图标，忙态 LoaderCircle 正经转圈。 -->
-        <button class="ghost nav ico sync-btn" :class="syncBtnClass"
+        <Button variant="ghost" size="tool" class="ghost nav ico sync-btn" :class="syncBtnClass"
           :disabled="syncBusy"
           :title="syncTooltip"
           @click="runSync">
@@ -100,7 +100,7 @@
             <RefreshCw v-else :size="16" aria-hidden="true" />
           </span>
           <span v-if="syncCapsule" class="sync-cap-txt">{{ syncCapsule }}</span>
-        </button>
+        </Button>
       </span>
       <span v-if="parseErrors.length" class="parse-warn" :title="parseErrors.join('\n')" @click="showParseErrors">
         <TriangleAlert :size="14" aria-hidden="true" /> {{ parseErrors.length }} 个文件无法解析
@@ -136,9 +136,9 @@
                ⚠ 2026-11-05 第 7 条：**挪到“＋ 筛选”左边**。原话：“筛选和右边按钮放在一起更顺手，
                  中间被折叠挡着记忆和理解成本无形中增加了” —— 折叠是“看”的辅助（把长单子压短），
                  筛选/分组/排序是同一组“看什么的参数”，这三个必须连在一起。 -->
-          <button class="ghost" id="btn-fold-all"
+          <Button variant="ghost" size="tool" class="ghost" id="btn-fold-all"
             :title="allGroupsCollapsed ? '展开全部：还原所有分组的卡片' : '折叠全部：只看分组名和数量，长单子立刻变短'"
-            @click="toggleAllCollapsed()">{{ allGroupsCollapsed ? '⊞ 展开' : '⊟ 折叠' }}</button>
+            @click="toggleAllCollapsed()">{{ allGroupsCollapsed ? '⊞ 展开' : '⊟ 折叠' }}</Button>
 
           <!-- ⚠ 下面五个入口各自包一个 `PopoverRoot`：reka-ui 负责**打开/关闭/定位/无障碍**，
                我们只负责"里面长什么样"。上一版手搓的遮罩 + getBoundingClientRect 定位已删。 -->
@@ -327,16 +327,16 @@
         <!-- 2026-11-28 暮雨：“带保存图标的『备份』按钮太容易误导 —— 10000 人里 9999 个会觉得它是保存；
              但方寸没有任何保存功能，只有本地备份和 git 同步。” 不再用 💾（软盘 = 全世界的保存符），
              直接写“备份”两个字；状态点/转圈照旧。 -->
-        <button class="ghost backup-btn" :class="bkDotClass" :title="bkTooltip" @click="showBackup">
+        <Button variant="ghost" size="tool" class="ghost backup-btn" :class="bkDotClass" :title="bkTooltip" @click="showBackup">
           <span v-if="bkBusy" class="bk-spin"><LoaderCircle :size="16" aria-hidden="true" /></span>
           <span v-else class="bk-txt">备份</span>
           <span v-if="bkAlert" class="bk-alert-dot"></span>
-        </button>
-        <button v-if="ncReady" class="ghost nc-bell" title="通知中心" @click.stop="ncToggle">
+        </Button>
+        <Button v-if="ncReady" variant="ghost" size="tool" class="ghost nc-bell" title="通知中心" @click.stop="ncToggle">
           <span><Bell :size="16" aria-hidden="true" /></span>
           <!-- 2026-12-09：未读数不再挂在铃铛上（用户：「防止通知和待我处理双重干扰」）。
                数已经进「待我处理」那一行，点它一样能到通知中心 —— 同一个数字只说一次。 -->
-        </button>
+        </Button>
         <!-- 架构图草稿收件箱（2026-12-06 · 用户：「天天提示我有 DSH 草稿还没收，根本没做收件箱入口」）：
              原来只有**打开架构图面板**时顶部才浮一条「收这张草稿」，还只能收第一张。
              现在顶栏常驻一枚「草稿 N」：点开是全部待收草稿的清单，逐张收；
@@ -400,10 +400,10 @@
              换行时**整组一起下去**，不会出现“刷新”孤零零掉到第三行开头那种样子。 -->
         <span class="views-ops">
         <!-- 任务多选同样只在看板/归档有意义（批量改状态/归档作用于看板列） -->
-        <button v-if="isBoardView" class="ghost batch-mode-btn" :class="{ active: batchMode }" @click="toggleBatchMode">
+        <Button v-if="isBoardView" variant="ghost" size="tool" class="ghost batch-mode-btn" :class="{ active: batchMode }" @click="toggleBatchMode">
           <span v-if="!batchMode"><ListChecks :size="14" aria-hidden="true" /> 任务多选</span>
           <span v-else><ListChecks :size="16" aria-hidden="true" /> <i style="color:#fff">{{ selectedBatch.length || 0 }}</i></span>
-        </button>
+        </Button>
         <!-- ⚠ 2026-11-18 实测（截图目检）：**不要**再往这一行右侧加一枚独立按钮。
              第一稿加过「▦ 日常」，结果这一行已经排满 10 个页签 + 新建/备份/通知/日志/多选/⚙/刷新，
              它被挤到视口外（截图里根本看不见）—— 又是"加了个入口等于没加"。
@@ -417,12 +417,12 @@
                ② 转的是**字符**不是按钮本体（check-button-styles ④ 守着）；
                ③ 外部改动（agent 经 MCP 写卡、手改 md）只有点这里才会反映到界面 —— 这是它存在的唯一理由。
              位置刻意放最右：页签行本来就在临界点，放中间会把“☑ 任务多选”和 ⚙ 拆成孤儿。 -->
-        <button class="ghost refresh-all" :class="{ busy: refreshBusy }" :disabled="refreshBusy"
+        <Button variant="ghost" size="tool" class="ghost refresh-all" :class="{ busy: refreshBusy }" :disabled="refreshBusy"
           :title="'重读全部数据：任务 / 项目 / 日志 / 待办 / 想法 / 方针 / 阻塞链 / 通知\n（这不是同步 —— 同步是左上那个 ，它只拉方寸自己的 git 仓库）'"
           @click="refreshAllData">
           <span class="ico-glyph" :class="{ spinning: refreshBusy }"><LoaderCircle :size="16" aria-hidden="true" /></span>
           <span class="refresh-all-txt">{{ refreshBusy ? '刷新中' : '刷新' }}</span>
-        </button>
+        </Button>
         </span>
     </nav>
 

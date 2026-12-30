@@ -345,6 +345,15 @@
       check('★★ 顶栏有“首页 / 帮助 / 同步”三个入口（2026-10-12 暮雨第 4 条）',
         !!homeBtn && !!helpBtn && !!syncBtn,
         `home=${!!homeBtn} help=${!!helpBtn} sync=${!!syncBtn}`)
+      // 2026-12-30（UI 全收尾 · 裸 button 第五批）：顶栏 12 个纯 ghost 按钮迁基座 Button。
+      // 判据：它们都带 data-variant="ghost"，且原类钩子（.nav-back / .ico / .qn-entry / .backup-btn / .refresh-all …）仍在。
+      {
+        const topGhost = $$('#bar .navgroup button.ghost, #bar .ctrls button.ghost, #btn-fold-all, #views > button.ghost, #views .views-ops button.ghost')
+        const migrated = topGhost.filter((b) => b.getAttribute('data-variant') === 'ghost' && b.classList.contains('ghost'))
+        check('★★ 顶栏/页签行纯 ghost 按钮已迁基座 Button（保留 .ghost 与 nav-back/ico/qn-entry/backup/refresh-all 等钩子）',
+          topGhost.length >= 11 && migrated.length === topGhost.length,
+          'ghost=' + topGhost.length + ' migrated=' + migrated.length)
+      }
 
     // ── 待我处理（2026-12-03 · 暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」
     //    「决策待批…永远不会通知我去看，我根本不知道里面已经攒了三条」）──────────

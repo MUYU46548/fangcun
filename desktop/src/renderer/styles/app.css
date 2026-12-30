@@ -2395,7 +2395,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
    筛选栏一宽，`.ctrls` 就整体换到下一行，而 space-between 会把“返回”**甩到第一行最右端** ——
    它没消失，但离开了原位，用户就是"找不到"。
    `flex: none` 让它不许被压缩；`.fbar` 改 `flex: 0 1 auto` + `nowrap` 让整条不再撑出第二行。 */
-.nav-back { margin-left: 0; padding: 0 10px; height: var(--btn-h); display: inline-flex; align-items: center; font-size: 12px; flex: none; }
+#bar .nav-back { margin-left: 0; padding: 0 10px; height: var(--btn-h); display: inline-flex; align-items: center; gap: 4px; font-size: 12px; flex: none; }
 /* ⚠⚠ 左侧按钮组（2026-10-12 暮雨：“放顶栏左侧，参考 Edge”）——
    里面全是 `flex: none`（不许折行），整组也是 `flex: none`，否则窄窗下会被压缩变形。
    它 + `.title` + `.ctrls` 三者必须能在**同一行**放下（有几何断言钉住）。
@@ -2411,7 +2411,7 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 /* 顶栏撤销（2026-11-28）：与「返回」并排 —— 这是全世界软件的通用位置。
    没有可撤/可重做时 disabled 置灰；**不再带数字角标**（暮雨：太显眼，像通知，误点）。
    有可撤时左键撤销；右键 = 重做（撤销“撤销上一步”）。 */
-#bar .navgroup .undo-top { gap: 5px; }
+#bar .navgroup .undo-top { gap: 9px; }
 #bar .navgroup .ico { padding: 0 8px; min-width: 28px; height: var(--btn-h);
   display: inline-flex; align-items: center; justify-content: center; }
 #bar .nav-back.disabled, #bar .nav-back:disabled {
@@ -3381,7 +3381,8 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .wizard-footer-right { margin-left: auto; }
 
 /* ── 备份 v2 ─────────────────────────────────────────────────────── */
-.backup-btn { position: relative; padding: 0 9px; }
+.backup-btn { position: relative; }
+#views > .backup-btn { padding: 0 9px; }
 .backup-btn .bk-txt { font-size: 12px; }
 .backup-btn.bk-bad { border-color: var(--danger-line); background: var(--danger-soft); }
 .backup-btn.bk-ok { border-color: var(--success); }
@@ -5269,6 +5270,7 @@ button[data-cost]::after {
 
 /* 问卷入口（2026-11-05）：和 ⌂ / ? 同一组，所以字体跟随 .nav；角标只在有待答时出现 */
 .qn-entry { font-size: 12px; font-weight: 600; }
+#bar .navgroup .qn-entry { gap: 0; }
 .qn-entry .qn-badge {
   display: inline-block; margin-left: 4px; min-width: 15px; height: 15px; line-height: 15px;
   padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--on-solid);
