@@ -265,11 +265,11 @@ export function checkDispatch(
 export function dispatchGateText(gate: DispatchGate): string {
   switch (gate.reason) {
     case 'disabled':
-      return 'DSH 派单未启用 —— 到 设置 → Agent → DSH 派单 打开，否则任何入口都开不出会话'
+      return 'DSH 派单未启用 —— 到 设置 › Agent › DSH 派单 打开，否则任何入口都开不出会话'
     case 'cooldown':
       return `冷却中：还要 ${Math.max(1, Math.ceil(gate.leftMs / 1000))} 秒才能再派（同一项目防连点）`
     case 'daily-cap':
-      return `今天已派出 ${gate.today}/${gate.dailyCap} 单 —— 到 设置 → Agent → DSH 派单 调高日上限，或明天再派`
+      return `今天已派出 ${gate.today}/${gate.dailyCap} 单 —— 到 设置 › Agent › DSH 派单 调高日上限，或明天再派`
     case 'concurrency':
       return `在途派单会话已满（上限 ${gate.concurrency}）—— 等手上的会话结束再派`
     default:

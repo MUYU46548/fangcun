@@ -88,7 +88,7 @@
 
       <div class="roadmap-content">
         <div v-if="!roadmapData.projects || !roadmapData.projects.length" class="empty-state">
-          <div class="empty-icon">🗺️</div>
+          <div class="empty-icon"><Map :size="24" aria-hidden="true" /></div>
           <div class="empty-text">还没有排过批次的任务</div>
           <div class="empty-sub">给任务卡填上“批次”（如 P0 核心 / 2026-Q3），它们就会按批聚到这里。</div>
         </div>
@@ -127,7 +127,7 @@
           <!-- 2026-10-31 第二轮：没排批次的卡不再伪装成一个“未分类”阶段，
                而是摊在这儿说清欠账有多少、怎么归位。 -->
           <div class="rp-unbatched" v-if="proj.unbatched">
-            ⚠ <b>{{ proj.unbatched }}</b> 张卡没排批次 —— 它们不属于任何阶段，也不会出现在上面。
+            <TriangleAlert :size="14" aria-hidden="true" /> <b>{{ proj.unbatched }}</b> 张卡没排批次 —— 它们不属于任何阶段，也不会出现在上面。
             <span class="rp-unbatched-hint">在任务里填“批次”（如 P0 核心 / 2026-Q3）就会归位；同一个名字 = 同一批。</span>
           </div>
 
@@ -163,7 +163,7 @@
 </template>
 
 <script setup lang="ts">
-import { LoaderCircle, Play } from 'lucide-vue-next'
+import { LoaderCircle, Map, Play, TriangleAlert } from 'lucide-vue-next'
 import Button from '../components/ui/Button.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { statusClass } from '../../shared/status'

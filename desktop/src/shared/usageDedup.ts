@@ -152,7 +152,7 @@ export function dedupeExternalUsage<T extends UsageRecordLike>(records: T[]): De
         completion_tokens: Math.max(0, delta.completion),
         total_tokens: Math.max(0, delta.total),
         ...(typeof r.cache_read_tokens === 'number' ? { cache_read_tokens: Math.max(0, delta.cache) } : {}),
-        note: note ? `${note} · 去重: 累计→增量` : '去重: 累计→增量',
+  note: note ? `${note} · 去重: 累计转增量` : '去重: 累计转增量',
       } as T
       rewritten++
       prev = cur
@@ -160,7 +160,7 @@ export function dedupeExternalUsage<T extends UsageRecordLike>(records: T[]): De
   }
 
   const parts: string[] = []
-  if (rewritten) parts.push(`累计→增量 ${rewritten} 条 / ${bySession.size} 个会话`)
+  if (rewritten) parts.push(`累计转增量 ${rewritten} 条 / ${bySession.size} 个会话`)
   if (ambiguous) parts.push(`${ambiguous} 个会话语义未声明（turn 间 token 非单调），原样计入 —— 总量可能重复计数`)
   if (noSession) parts.push(`${noSession} 条旧上报按增量原样计入`)
   if (regressions) parts.push(`${regressions} 次回退按 0 算`)

@@ -13,7 +13,7 @@
       <div v-if="!ctl.planDetail && !ctl.planCreating">
         <div class="hint" v-if="ctl.planListBusy">读取中…</div>
         <div class="hint" v-else-if="!ctl.planList.length">
-          这个项目还没有规划——点下面“＋ 新建规划”：目标、里程碑、要决定的决策点一次写清，
+          这个项目还没有规划——点下面“+ 新建规划”：目标、里程碑、要决定的决策点一次写清，
           决策点逐个选定后规划自动转“进行中”。
         </div>
         <div class="plan-row" v-for="t in ctl.planList" :key="t.fm.id" :data-plan-id="t.fm.id">
@@ -35,7 +35,7 @@
         <div class="plan-dp" v-for="dp in ctl.planDetail.plan.decisions" :key="dp.id" :data-dp-id="dp.id">
           <div class="plan-dp-q">{{ dp.question }}</div>
           <div class="hint" v-if="dp.status !== 'pending'">
-            ✓ 已选：<b>{{ dp.chosen }}</b>（{{ ctl.planWhen(dp.decidedAt) }}）——再点其他选项=改选，留痕覆盖
+            <Check :size="14" aria-hidden="true" /> 已选：<b>{{ dp.chosen }}</b>（{{ ctl.planWhen(dp.decidedAt) }}）——再点其他选项=改选，留痕覆盖
           </div>
           <div class="plan-dp-opts">
             <button v-for="op in dp.options" :key="op" class="ghost"
@@ -77,7 +77,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowLeft, ArrowRight, Plus } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Check, Plus } from 'lucide-vue-next'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
 /** 拆分守卫反查锚点 */

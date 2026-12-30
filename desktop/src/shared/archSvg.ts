@@ -295,8 +295,8 @@ export function renderArchSvg(graph: ArchGraph, opts: { active?: string } = {}):
     : mode === 'game'
       ? '上排 = 核心循环步骤 · 下排 = 系统条目'
       : mode === 'dataflow'
-        ? '从上到下 = 界面 → IPC 通道 → 主进程 → 存储'
-        : (isFileView ? '从上到下 = 入口 → 代码 → 外部库' : '从上到下 = 从界面到内核')
+        ? '从上到下 = 界面 › IPC 通道 › 主进程 › 存储'
+        : (isFileView ? '从上到下 = 入口 › 代码 › 外部库' : '从上到下 = 从界面到内核')
   out.push(`<g class="archd-legend"><text x="${lay.width - GUTTER}" y="${ly - 3}" text-anchor="end">${bottomText}</text></g>`)
   out.push('</svg>')
   return out.join('\n')

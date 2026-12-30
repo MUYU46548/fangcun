@@ -265,7 +265,7 @@ export function useAsk(deps: AskDeps) {
       const md = askDshMessage()
       const r: any = await tegula.dispatchMessageDsh(pid, 'work', md)
       if (!r || r.ok === false) {
-        if (r?.disabled) showToast('派单总闸还没开：设置 → 派单 打开后才能发给 DSH', 'error')
+        if (r?.disabled) showToast('派单总闸还没开：设置 › 派单 打开后才能发给 DSH', 'error')
         else if (r?.cooling) showToast(`冷却中：还要等 ${Math.ceil(Number(r.leftMs || 0) / 1000)} 秒`, 'error')
         else showToast('没发出去：' + (r?.error || '未知原因'), 'error')
         return

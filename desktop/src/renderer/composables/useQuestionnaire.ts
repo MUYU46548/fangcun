@@ -500,8 +500,8 @@ export function useQuestionnaire(opts: QnHostOptions) {
     if (!a) return ''
     if (a.kind === 'skip') return '已跳过 —— 下次进项目还会问'
     if (a.kind === 'reject') return '已否决 —— 这题不该问，不再出现'
-    if (a.kind === 'askback') return '❗ 已反问：' + (a.text || '')
-    if (a.kind === 'void') return '⌫ 已作废：' + (a.text || '') + '（当时答过，现在不作数）'
+    if (a.kind === 'askback') return '已反问：' + (a.text || '')
+    if (a.kind === 'void') return '已作废：' + (a.text || '') + '（当时答过，现在不作数）'
     if (a.kind === 'self') return '你自判 —— 这题以后不再问方寸'
     if (a.kind === 'amend') return '已记录你的说法：' + (a.text || '')
     return '已选：' + a.k
@@ -742,7 +742,7 @@ export function useQuestionnaire(opts: QnHostOptions) {
       lines.push(`- **${q.id}** —— ${a.k}. ${o ? o.t : ''}`)
       if (q.line) lines.push(`  - 验收线：${q.line.replace(/\s*\n\s*/g, ' ')}`)
       const au = audits.value[q.id]
-      if (au && au.verdict === 'refuted') lines.push(`  - ⚠ 事后校验：**已被推翻**（${au.at.slice(0, 10)}）${au.evidence ? '：' + au.evidence : ''}`)
+      if (au && au.verdict === 'refuted') lines.push(`  - 事后校验：**已被推翻**（${au.at.slice(0, 10)}）${au.evidence ? '：' + au.evidence : ''}`)
       else if (au && au.verdict === 'ok') lines.push(`  - 事后校验：仍成立（${au.at.slice(0, 10)}）${au.evidence ? '：' + au.evidence : ''}`)
     })
     if (asks.length) {

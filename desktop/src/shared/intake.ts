@@ -196,7 +196,7 @@ export function checkDeliverable(
   const ok = passed === rows.length && rows.length > 0
   const redFlags = rows
     .filter((r) => r.state !== 'pass')
-    .map((r, i) => `${i + 1}. “${r.raw}”→ ${r.detail}（${r.state === 'unknown' ? '未判定' : '不过'}）`)
+    .map((r, i) => `${i + 1}. “${r.raw}”：${r.detail}（${r.state === 'unknown' ? '未判定' : '不过'}）`)
 
   const summary = ok
     ? `收卡机检：${passed}/${rows.length} 全过`
@@ -229,7 +229,7 @@ export function renderIntakeSection(report: IntakeReport, meta: { at: string; ag
   }
   if (report.redFlags.length) {
     L.push('')
-    L.push('### ⚠ 红标（这几条没过）')
+    L.push('### 注意：红标（这几条没过）')
     L.push('')
     for (const f of report.redFlags) L.push(`- ${f}`)
   }

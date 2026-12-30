@@ -18,7 +18,7 @@
       <div class="hint">
         方寸只写一份派单，在 DSH 里开一个会话；由 DSH 用你自己配的模型拆卡。
         DSH 最多拆 <b>20 张</b>“待审批”卡（琥珀色状态）——你过目改卡、点头后才进待办。
-        ⚠ 会开 DSH 会话，可能产生真实费用。
+        <TriangleAlert :size="14" aria-hidden="true" /> 会开 DSH 会话，可能产生真实费用。
       </div>
       <div class="acts">
         <Button variant="ghost" size="tool" :disabled="ctl.aiDocBusy" @click="ctl.closeAiDoc()">取消</Button>
@@ -34,6 +34,7 @@
 </template>
 
 <script setup lang="ts">
+import { TriangleAlert } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl

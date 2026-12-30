@@ -94,7 +94,7 @@
           :title="ncTargetOf(n) || '标为已读'"
           @click="ncClickItem(n)">
           <div class="nc-av" :class="'nc-av-' + (NC_TYPE_META[n.type]?.icon || 'system')">
-            {{ NC_TYPE_META[n.type]?.glyph || '•' }}
+            <component :is="AV_ICON[NC_TYPE_META[n.type]?.icon || 'system'] || Bell" :size="16" aria-hidden="true" />
           </div>
           <div class="nc-body">
             <div class="nc-meta">
@@ -109,7 +109,7 @@
             <div v-if="n.body" class="nc-content">{{ n.body }}</div>
           </div>
           <!-- 2026-10-01 用户第 1 条：能跳的行给个明确信号，别让人点了以为是死按钮 -->
-          <span v-if="ncTargetOf(n)" class="nc-go" aria-hidden="true">→</span>
+          <span v-if="ncTargetOf(n)" class="nc-go" aria-hidden="true"><ArrowRight :size="14" aria-hidden="true" /></span>
           <div class="nc-acts">
             <!-- 同上（拍板 A）：行尾两枚也换成基座 ghost + sm。
                  `keep` / `danger` 两个**语义修饰类**保留 —— `.nc-act.keep` / `.nc-act.danger:hover`
@@ -120,7 +120,7 @@
           </div>
         </div>
         <div v-if="ncVisible.length === 0" class="nc-empty">
-          <div class="nc-empty-ic">🔔</div>
+          <div class="nc-empty-ic"><Bell :size="20" aria-hidden="true" /></div>
           <h3>{{ ncFilter === 'unread' ? '没有未读通知' : '暂无通知' }}</h3>
           <p>只提醒“你能动手”的事：等你拍板（待验收）、待办到期、任务逾期、没人接手、阻塞链断裂、解析失败、备份失败</p>
         </div>
@@ -146,7 +146,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowRight, Check, LoaderCircle, Trash2, X } from 'lucide-vue-next'
+import { ArrowRight, Bell, CalendarDays, Check, CircleCheck, ClipboardList, HardDrive, LoaderCircle, ShieldAlert, Trash2, X } from 'lucide-vue-next'
 import { toRef } from 'vue'
 // 2026-11-11（拍板 A）：通知中心整体改用 ui 基座 —— 它原来是从一个临时原型移植进来的，
 // 30×30 图标 / 深墨主按钮 / accent 文字链接都是那套原型的尺寸，与方寸的 ghost/primary 不是同一个模子。
@@ -157,6 +157,8 @@ const ctl = props.ctl
 
 // ── 状态 / 派生 ─────────────────────────────────────────────────────────
 const NC_TYPE_META = toRef(ctl, 'NC_TYPE_META')
+/** 2026-12-30：通知头像图标按类型分类映射（原先 NC_TYPE_META.glyph 是 emoji 字符） */
+const AV_ICON: Record<string, any> = { calendar: CalendarDays, task: ClipboardList, approve: CircleCheck, security: ShieldAlert, storage: HardDrive }
 const ncUnread = toRef(ctl, 'ncUnread')
 const ncHeadSub = toRef(ctl, 'ncHeadSub')
 const ncLoading = toRef(ctl, 'ncLoading')

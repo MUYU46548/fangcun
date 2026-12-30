@@ -16,9 +16,9 @@
     <div v-if="loadError" class="bl-error">读不到：{{ loadError }}（读不到，不等于“没有”，别当成 0）</div>
 
     <section class="bl-layer" data-bl-layer="waiting">
-      <div class="bl-layer-head">在等谁 <em>一条一个关系：谁在等谁 → 下一张可推的卡（点卡名就打开它）</em></div>
+      <div class="bl-layer-head">在等谁 <em>一条一个关系：谁在等谁，下一张可推的卡（点卡名就打开它）</em></div>
       <p class="bl-explain" data-bl-explain>
-        <b>这是什么：</b>AI 新建任务卡时答的“在等谁”会自动落在这里（等任务卡 → 卡的阻塞字段；等项目 / 外部 / 人 → 等待旗）；
+        <b>这是什么：</b>AI 新建任务卡时答的“在等谁”会自动落在这里（等任务卡走卡的阻塞字段；等项目 / 外部 / 人走等待旗）；
         人也可以手工挂旗补录。它<b>不改卡的状态</b>；点“此项无效”判定这一条为无效阻塞并留痕。
       </p>
       <!-- 2026-12-29：人不用等停摆卡也能在这里记一条“在等谁”（项目或卡都行；等人/等外部/等项目/等规划）。 -->
@@ -41,7 +41,7 @@
       </form>
       <p v-if="actionError" class="bl-error" role="alert" data-bl-action-error>{{ actionError }}</p>
       <div v-if="!mainRows.length" class="bl-empty" data-bl-empty>
-        现在没有在等谁。AI 新建卡时必须答一次“在等谁”；卡住了也可以去下面“其它 → 停摆”挂一面旗。
+        现在没有在等谁。AI 新建卡时必须答一次“在等谁”；卡住了也可以去下面“其它 › 停摆”挂一面旗。
       </div>
       <article v-for="r in mainRows" :key="r.id" class="bl-wait"
         :data-bl-flag="r.kind === 'flag' ? r.id : null"
@@ -131,10 +131,10 @@
               <span class="st" :class="'st-' + statusClass(src.status)">{{ src.status }}</span>
               <Button class="chain-go" variant="ghost" size="tool" @click="emit('open-task', src.id)">打开卡片 <ArrowRight :size="14" aria-hidden="true" /></Button>
             </div>
-            <div class="chain-arrow">↓ 阻塞了 {{ (src.blockedTasks || []).length }} 个任务</div>
+            <div class="chain-arrow"><ArrowDown :size="14" aria-hidden="true" /> 阻塞了 {{ (src.blockedTasks || []).length }} 个任务</div>
             <div class="chain-blockers">
               <div v-for="t in src.blockedTasks" :key="t.id" class="chain-blocker">
-                <span class="cb-status">◌</span>
+                <span class="cb-status"><CircleDashed :size="14" aria-hidden="true" /></span>
                 <span class="cb-id">{{ t.id }}</span>
                 <span class="cb-title">{{ t.title }}</span>
                 <span class="st small" :class="'st-' + statusClass(t.status)">{{ t.status }}</span>
@@ -146,7 +146,7 @@
     </details>
 
     <div v-if="!mainRows.length && !chains.length && !overview.stale.total" class="empty-state">
-      <div class="empty-icon">✓</div>
+      <div class="empty-icon"><CircleCheck :size="24" aria-hidden="true" /></div>
       <div class="empty-text">没有人在等谁，也没有停摆</div>
       <div class="empty-sub">在等谁是关系；停摆是 7 天没动。两件事分开看。</div>
     </div>
@@ -154,7 +154,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowRight, Flag, Send } from 'lucide-vue-next'
+import { ArrowDown, ArrowRight, CircleCheck, CircleDashed, Flag, Send } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { statusClass } from '../../shared/status'

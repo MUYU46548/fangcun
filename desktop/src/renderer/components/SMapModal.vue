@@ -6,7 +6,7 @@
 -->
 <template>
   <div id="smap-overlay" class="overlay" v-if="ctl.smapOpen" @mousedown.self="ctl.smapOpen = false">
-    <div id="smap-modal">        <h3>🗺 结构地图 <span class="smap-sub">模块清单 + 每模块一句话职责 + 主数据流</span></h3>
+    <div id="smap-modal">        <h3><Map :size="16" aria-hidden="true" /> 结构地图 <span class="smap-sub">模块清单 + 每模块一句话职责 + 主数据流</span></h3>
       <p class="smap-hint">
         <b>结构地图专供 agent 施工参考。</b>
         它进 MCP 的 <code>project_charter</code>：agent 先知道“谁连谁、数据从哪到哪”，才不用满仓库瞎找。
@@ -32,7 +32,7 @@
             </div>
             <!-- 2026-11-08：结构大改也会让地图失效（新增/删掉模块目录）—— 理由直接写在这里，
                  否则行上只写“最后核实 · X 月 X 日”，看不出它为什么已经不能信了。 -->
-            <div v-if="row.staleReason" class="smap-meta smap-drift" :title="row.staleReason">⚠ {{ row.staleReason }}</div>
+            <div v-if="row.staleReason" class="smap-meta smap-drift" :title="row.staleReason"><TriangleAlert :size="14" aria-hidden="true" /> {{ row.staleReason }}</div>
           </div>
           <Button class="smap-open" variant="ghost" size="tool" @click="ctl.openPolicyFromSmap(row.id)">
             {{ row.has && row.verified ? '查看 / 编辑' : row.hasPolicy ? '去填' : '先立方针卡' }}
@@ -48,7 +48,7 @@
 </template>
 
 <script setup lang="ts">
-import { Hourglass } from 'lucide-vue-next'
+import { Hourglass, Map, TriangleAlert } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl

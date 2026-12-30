@@ -255,7 +255,7 @@ function switchMode(m: ArchMode): void {
       </div>
       <span class="archd-text" :title="graph.text">{{ sourceLabel }} · {{ graph.nodes.length }} 个组件 · {{ graph.edges.length }} 条连线 · {{ statusText }}</span>
       <span v-if="version && version > 1" class="archd-ver" :title="'被驳回后重画到第 ' + version + ' 版'">第 {{ version }} 版</span>
-      <span v-if="approved" class="archd-ok">✅ 已通过</span>
+      <span v-if="approved" class="archd-ok"><CircleCheck :size="14" aria-hidden="true" /> 已通过</span>
       <span class="archd-grow"></span>
       <!-- 上次生成结果（关窗/切页回来也查得到"上次怎么了"）——
            11-03 驳回原话："点关闭是否有影响？" 现在答案是：结果落盘，重开就看得到。 -->
@@ -381,7 +381,11 @@ function switchMode(m: ArchMode): void {
             校验 <span class="archd-side-n">{{ review.passCount }}/{{ review.total }} 项合格<template v-if="review.errors"> · {{ review.errors }} 项硬伤</template> · {{ review.score }} 分</span>
           </div>
           <div class="archd-gate" v-for="g in gates" :key="g.id" :class="{ bad: !g.pass && g.severity === 'error', warn: !g.pass && g.severity === 'warn' }">
-            <span class="ag-i">{{ g.pass ? '✓' : (g.severity === 'error' ? '✕' : '!') }}</span>
+            <span class="ag-i">
+              <CircleCheck v-if="g.pass" :size="14" aria-hidden="true" />
+              <X v-else-if="g.severity === 'error'" :size="14" aria-hidden="true" />
+              <span v-else>!</span>
+            </span>
             <span class="ag-b">
               <b>{{ g.name }}</b>
               <span class="ag-d">{{ g.detail }}</span>

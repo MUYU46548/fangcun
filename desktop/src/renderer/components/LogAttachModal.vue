@@ -8,7 +8,7 @@
 <template>
   <div v-if="ctl.logAttachTarget" class="overlay" @mousedown.self="ctl.logAttachTarget = null">
     <div id="log-attach-modal">
-      <h3>🔗 绑定附属日志</h3>
+      <h3><Link :size="16" aria-hidden="true" /> 绑定附属日志</h3>
       <div class="la-main">
         <span class="la-lbl">主日志</span>
         <b>{{ ctl.logAttachTarget.title || ctl.logAttachTarget.id }}</b>
@@ -45,7 +45,7 @@
           <option value="__none__">未标</option>
         </select>
         <input v-model="ctl.logAttachDateFrom" type="date" class="la-sel la-date" title="起始日期（含）" />
-        <span class="la-sep">→</span>
+        <span class="la-sep"><ArrowRight :size="14" aria-hidden="true" /></span>
         <input v-model="ctl.logAttachDateTo" type="date" class="la-sel la-date" title="截止日期（含）" />
         <button class="ghost" title="清空全部筛选条件" @click="ctl.clearLogAttachFilters">清空筛选</button>
         <label class="la-toggle" title="已被别的组占用的日志不能重复绑定；打开这里可以看清它们为什么不出现">
@@ -77,7 +77,7 @@
             <span class="la-title">{{ row.log.title || row.log.id }}</span>
             <span class="la-sub">
               <span>{{ projectLabel(row.log.project) || '未归属' }}</span>
-              <span v-if="row.log.agentName">🤖 {{ row.log.agentName }}</span>
+              <span v-if="row.log.agentName"><Bot :size="14" aria-hidden="true" /> {{ row.log.agentName }}</span>
               <span>{{ ctl.formatDate(row.log.created) }}</span>
               <span class="la-id">{{ row.log.id }}</span>
             </span>
@@ -102,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import { ArrowRight, Bot, Link } from 'lucide-vue-next'
 import { projectLabel } from '../composables/useProjectNames'
 
 const props = defineProps<{ ctl: any }>()

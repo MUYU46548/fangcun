@@ -88,7 +88,7 @@
               （插件自己直连，不用在 cordis.patch.yml 里写 command / args / env）
             </div>
             <div v-if="dshStatus.legacy" class="agent-howto">
-              ⚠ patch 第 {{ dshStatus.legacy.line }} 行还有一条旧的手工桥：{{ dshStatus.legacy.plugin }}，
+              <TriangleAlert :size="14" aria-hidden="true" /> patch 第 {{ dshStatus.legacy.line }} 行还有一条旧的手工桥：{{ dshStatus.legacy.plugin }}，
               command 指向 {{ dshStatus.legacy.command }} ——
               {{ dshStatus.legacy.commandExists ? '文件存在' : '文件不存在（这条其实连不上）' }}{{ dshStatus.legacy.isDevPath ? '，且是开发目录' : '' }}。
               插件已自带接入，这条可以删掉（方寸不代改 DSH 配置）。
@@ -127,10 +127,15 @@
           </div>
           <div class="plg-checks" v-if="dshStatus.checks && dshStatus.checks.length" data-dsh-checks>
             <div v-for="c in dshStatus.checks" :key="c.key" class="plg-check" :class="'plg-check-' + c.status">
-              <span class="plg-check-badge">{{ checkBadge(c.status) }}</span>
+              <span class="plg-check-badge">
+                <CircleCheck v-if="c.status === 'ok'" :size="14" aria-hidden="true" />
+                <TriangleAlert v-else-if="c.status === 'warn'" :size="14" aria-hidden="true" />
+                <CircleX v-else-if="c.status === 'bad'" :size="14" aria-hidden="true" />
+                <CircleHelp v-else :size="14" aria-hidden="true" />
+              </span>
               <span class="plg-check-label">{{ c.label }}</span>
               <span class="plg-check-detail">{{ c.detail }}</span>
-              <span v-if="c.action" class="plg-check-action">→ {{ c.action }}</span>
+              <span v-if="c.action" class="plg-check-action"><ArrowRight :size="14" aria-hidden="true" /> {{ c.action }}</span>
             </div>
           </div>
           <div class="agent-howto" v-if="dshStatus.dispatch">
@@ -146,7 +151,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClipboardList, Folder, KeyRound } from 'lucide-vue-next'
+import { ArrowRight, CircleCheck, CircleHelp, CircleX, ClipboardList, Folder, KeyRound, TriangleAlert } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 
@@ -238,9 +243,6 @@ const dshDispatchText = computed(() => {
   if (d.last) return '成功 · ' + String(d.last.at || '').slice(5, 16).replace('T', ' ')
   return '还没有'
 })
-function checkBadge(s: DshCheckUi['status']): string {
-  return ({ ok: '✓', warn: '!', bad: '✗', unknown: '?' } as Record<DshCheckUi['status'], string>)[s]
-}
 
 /** 主动修复 ①：生成方寸自己的派单密钥（只写方寸 userData，不碰 DSH） */
 async function fixSecret(): Promise<void> {

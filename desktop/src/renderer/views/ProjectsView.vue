@@ -13,7 +13,7 @@
         <Button variant="ghost" size="tool" data-pv-open-law
           title="打开这个项目的项目约法：硬规范 + 立项契约 + 项目方针并排看，规划更新建议点采纳才记"
           @click="ctl.openProjectLaw()"><Settings :size="14" aria-hidden="true" /> 项目约法</Button>
-        <span class="pv-tools-hint">删除项目：每张卡右上角 🗑（只删登记，不动任务卡与文件）</span>
+        <span class="pv-tools-hint">删除项目：每张卡右上角 <Trash2 :size="14" aria-hidden="true" />（只删登记，不动任务卡与文件）</span>
       </div>
       <!-- 第 7 条：项目章程缺口一眼可见 + 一键补骨架（原先只能逐个点开卡看） -->
       <div class="charter-bar">
@@ -95,7 +95,7 @@
               <div class="l">{{ ctl.projectProgress[p.id] ? ctl.projectProgress[p.id].percent + '%' : '—' }} 完成</div>
             </div>
             <div class="ts">
-              <div class="n warn" v-if="p.health === 'stuck'">⚠</div>
+              <div class="n warn" v-if="p.health === 'stuck'"><TriangleAlert :size="16" aria-hidden="true" /></div>
               <div class="l">{{ p.lastActivity ? ctl.relativeTime(p.lastActivity) : '无记录' }}</div>
             </div>
           </div>
@@ -197,7 +197,7 @@
                  拉不动就照实说"待同步"，本地数据一个字不动。 -->
             <!-- 常驻一行：正常是灰字"已是最新"，异常才变色（2026-10-21：看不见就等于不存在） -->
             <div class="ms-sync" :class="'ms-sync-' + ctl.selfSyncLine.tone" v-if="ctl.selfSyncLine">
-              <template v-if="ctl.selfSyncLine.tone === 'warn'">⚠ </template>{{ ctl.selfSyncLine.text }}
+              <template v-if="ctl.selfSyncLine.tone === 'warn'"><TriangleAlert :size="14" aria-hidden="true" /> </template>{{ ctl.selfSyncLine.text }}
             </div>
             <div class="ms-metrics">
               <!-- 0 卡时不画假环：环换成空态占位（0/0 没有“完成度”可言），旁边图例给“还没有任务卡” -->
@@ -345,7 +345,7 @@
             <!-- git 活动：在途一屏的数据已在内存才显示；没拉过给手动入口（不默认付 git 扫描的钱，
                  与 loadViewData“只在切到那一摆法时才拉”的既有纪律一致） -->
             <div class="ms-git" v-if="ctl.msGitRow">
-              <span>📂 最近提交 <b>{{ ctl.msGitRow.lastCommit || '读不到' }}</b></span>
+              <span><FolderOpen :size="14" aria-hidden="true" /> 最近提交 <b>{{ ctl.msGitRow.lastCommit || '读不到' }}</b></span>
               <span>未提交 <b>{{ ctl.msGitRow.dirty === null || ctl.msGitRow.dirty === undefined ? '—' : ctl.msGitRow.dirty }}</b></span>
             </div>
             <Button class="ms-gitbtn" variant="ghost" size="tool" v-else @click.stop="ctl.loadTripBoard()"><LoaderCircle :size="14" aria-hidden="true" /> 拉取提交信息</Button>
@@ -432,7 +432,7 @@
             </div>
           </div>
         </div>
-        <div class="ms-detail empty" v-else>还没有项目 —— 点左下角“＋ 添加项目”登记第一个。</div>
+        <div class="ms-detail empty" v-else>还没有项目 —— 点左下角“+ 添加项目”登记第一个。</div>
       </div>
 
       <!-- ══ ⑤ 梯度榜（2026-10-25 暮雨）：项目页的第 5 种摆法 —— 手动拖档的 Tier List。
@@ -489,7 +489,7 @@
 </template>
 
 <script setup lang="ts">
-import { Archive, ArrowRight, ClipboardList, FileText, LoaderCircle, Map, PenLine, Pencil, Plus, Rocket, Settings, Trash2, TriangleAlert } from 'lucide-vue-next'
+import { Archive, ArrowRight, ClipboardList, FileText, FolderOpen, LoaderCircle, Map, PenLine, Pencil, Plus, Rocket, Settings, Trash2, TriangleAlert } from 'lucide-vue-next'
 import ProjectTierBoard from './ProjectTierBoard.vue'
 import MismatchView from './MismatchView.vue'
 // U1=A（2026-11-11 拍板）：手搓按钮收进 ui 基座。项目页这一批是「UI 批 4 第二刀」的主力（19 个）。

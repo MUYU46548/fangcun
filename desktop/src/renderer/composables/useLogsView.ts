@@ -190,7 +190,7 @@ export function useLogsView() {
           key: 'chain:' + root,
           label: '', hint: '', logs: members,
           chain: {
-            name: members.length === 2 ? `${head.title} → ${tail.title}` : `${head.title} → … → ${tail.title}`,
+            name: members.length === 2 ? `${head.title} › ${tail.title}` : `${head.title} › … › ${tail.title}`,
             count: members.length,
             since: formatDate(head.created),
             recent: formatDate(tail.created),
@@ -302,8 +302,8 @@ export function useLogsView() {
 
   /** 主日志卡上那个运行开关的文案：有组就是“全组”，没组才是单条 */
   function logRunningLabel(log: any): string {
-    if (logHasGroup(log)) return logGroupAllRunning(log) ? '⏸ 全组撤销' : '▶ 全组进行中'
-    return log?.running ? '⏸ 撤销进行中' : '▶ 标为进行中'
+    if (logHasGroup(log)) return logGroupAllRunning(log) ? '全组撤销' : '全组进行中'
+    return log?.running ? '撤销进行中' : '标为进行中'
   }
 
   /**

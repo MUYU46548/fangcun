@@ -22,7 +22,7 @@
   ⚠ 零网络：只走 window.tegula 上的 rice 系列通道（本地文件 IPC）。
 -->
 <script setup lang="ts">
-import { ArrowLeft, LoaderCircle, PenLine, RefreshCw } from 'lucide-vue-next'
+import { ArrowLeft, CircleCheck, CircleX, LoaderCircle, PenLine, RefreshCw, TriangleAlert } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import Button from '../components/ui/Button.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -601,7 +601,7 @@ function kickoffText(it: RiceItem): string {
 
 async function copyKickoff(it: RiceItem): Promise<void> {
   const r = await copyText(kickoffText(it))
-  tip(r.ok ? '已复制开工交接单（先问清楚 → 写规格 → 拆成能验收的工单 → 先写测试再实现 + 两路复查）' : `复制失败：${r.error || '未知原因'}`)
+  tip(r.ok ? '已复制开工交接单（先问清楚、写规格、拆成能验收的工单、先写测试再实现 + 两路复查）' : `复制失败：${r.error || '未知原因'}`)
 }
 </script>
 
@@ -806,7 +806,7 @@ async function copyKickoff(it: RiceItem): Promise<void> {
                 </div>
                 <div class="rice-detail-idle-grid">
                   <span><b>每周用几次</b>　估出来的使用次数，不是统计</span>
-                  <span><b>省多少事</b>　3 极大 → 0.25 极小</span>
+                  <span><b>省多少事</b>　3 极大 / 0.25 极小</span>
                   <span><b>把握多大</b>　只由证据决定，最高 95%</span>
                   <span><b>要做几天</b>　进公式；花多少钱只作参考</span>
                 </div>
@@ -932,11 +932,12 @@ async function copyKickoff(it: RiceItem): Promise<void> {
             <div class="rice-why-h">为什么做，为什么砍<span class="rice-why-sub">{{ why.text }}</span></div>
             <div class="rice-why-cols" v-if="why.keep.length || why.cut.length">
               <div class="rice-why-col">
-                <div class="rice-why-t">✓ 做（{{ why.keep.length }}）</div>
+                <div class="rice-why-t"><CircleCheck :size="14" aria-hidden="true" /> 做（{{ why.keep.length }}）</div>
                 <div class="rice-why-row" v-for="r in why.keep" :key="'k' + r.eid">
                   <b>{{ r.title }}</b>
                   <span class="rice-why-reason" :class="{ missing: !r.hasWhy }">
-                    {{ r.hasWhy ? r.why : '⚠ 决定时没写理由 —— 说不清为什么，就不算决定' }}
+                    <template v-if="r.hasWhy">{{ r.why }}</template>
+                    <template v-else><TriangleAlert :size="14" aria-hidden="true" /> 决定时没写理由 —— 说不清为什么，就不算决定</template>
                   </span>
                   <span class="rice-why-ev" v-if="r.evidence">证据：{{ r.evidence }}</span>
                   <!-- 缺理由的当场就能补：点名之后必须给出口，否则那句“不算决定”只是骂人 -->
@@ -954,11 +955,12 @@ async function copyKickoff(it: RiceItem): Promise<void> {
                 <div class="rice-why-none" v-if="!why.keep.length">还没有决定要做的</div>
               </div>
               <div class="rice-why-col">
-                <div class="rice-why-t cut">✕ 砍（{{ why.cut.length }}）</div>
+                <div class="rice-why-t cut"><CircleX :size="14" aria-hidden="true" /> 砍（{{ why.cut.length }}）</div>
                 <div class="rice-why-row" v-for="r in why.cut" :key="'c' + r.eid">
                   <b>{{ r.title }}</b>
                   <span class="rice-why-reason" :class="{ missing: !r.hasWhy }">
-                    {{ r.hasWhy ? r.why : '⚠ 砍了却没写理由 —— 下次它还会以“听起来很酷”的样子回来' }}
+                    <template v-if="r.hasWhy">{{ r.why }}</template>
+                    <template v-else><TriangleAlert :size="14" aria-hidden="true" /> 砍了却没写理由 —— 下次它还会以“听起来很酷”的样子回来</template>
                   </span>
                   <span class="rice-why-ev" v-if="r.evidence">证据：{{ r.evidence }}</span>
                   <div class="rice-why-act" v-if="!r.hasWhy">

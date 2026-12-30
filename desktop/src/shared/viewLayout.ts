@@ -94,7 +94,7 @@ export const PRESETS: ViewPreset[] = [
   {
     id: 'focus',
     label: '专注',
-    desc: '只留干活那条线：卡 → 日志 → 项目，加一个每天第一眼看的东西。适合被任务压住的时候',
+  desc: '只留干活那条线：卡 › 日志 › 项目，加一个每天第一眼看的东西。适合被任务压住的时候',
     visible: ['active', 'logs', 'projects', 'todos', 'memory', 'blockers', 'ideas'],
   },
   {

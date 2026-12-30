@@ -17,7 +17,7 @@
         <ol class="sh-steps" aria-label="怎么用">
           <li><b>1</b><span>说一句话</span></li>
           <li><b>2</b><span>在 DSH 里挑和否</span></li>
-          <li><b>3</b><span>说“行了” → 签收 → 派单</span></li>
+          <li><b>3</b><span>说“行了” <ArrowRight :size="12" aria-hidden="true" /> 签收 <ArrowRight :size="12" aria-hidden="true" /> 派单</span></li>
         </ol>
       </div>
       <div class="sh-composer">
@@ -296,7 +296,7 @@
               >接管在跑日志…</Button>
             </div>
             <p v-if="!linkedLogs.length" class="sh-muted" data-shape-logs-empty>
-              还没有关联日志 —— 设置 → 通用 → 日志里的“筹划派单自动生成日志”可能关掉了，或这一单来自旧版本。
+              还没有关联日志 —— 设置 › 通用 › 日志里的“筹划派单自动生成日志”可能关掉了，或这一单来自旧版本。
             </p>
             <ul v-else class="sh-logs-list">
               <li v-for="l in linkedLogs" :key="l.id" class="sh-log-row" :data-shape-log="l.id">
@@ -533,7 +533,7 @@
                 <span class="sh-link-row-name">{{ l.title || '(无标题)' }}</span>
                 <span class="sh-link-row-id">{{ adoptLogStatusText(l) }}</span>
               </span>
-              <span class="sh-link-row-repo">{{ l.id }} · {{ l.project || '未挂项目' }} · {{ when(l.created) }}</span>
+              <span class="sh-link-row-repo">{{ l.id }} · {{ l.project ? projectLabel(l.project) : '未挂项目' }} · {{ when(l.created) }}</span>
             </button>
           </div>
           <p v-if="!adoptLoading && !adoptError && !adoptCandidates.length" class="sh-link-empty" data-shape-adopt-empty>
@@ -557,6 +557,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ArrowRight } from 'lucide-vue-next'
 import Button from '../components/ui/Button.vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { askConfirm } from '../appConfirm'

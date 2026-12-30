@@ -6,8 +6,8 @@
 -->
 <template>
   <div v-if="ctl.convAsk_" class="overlay" @mousedown.self="ctl.convAsk_ = null">
-    <div id="conv-modal" role="dialog" aria-modal="true" :aria-label="ctl.convAsk_.kind === 'log2todo' ? '日志 → 待办' : '待办 → 日志'">
-      <h3>{{ ctl.convAsk_.kind === 'log2todo' ? '日志 → 待办' : '待办 → 日志' }}</h3>
+    <div id="conv-modal" role="dialog" aria-modal="true" :aria-label="ctl.convAsk_.kind === 'log2todo' ? '日志转为待办' : '待办转为日志'">
+      <h3>{{ ctl.convAsk_.kind === 'log2todo' ? '日志转为待办' : '待办转为日志' }}</h3>
       <div class="conv-src">源：{{ ctl.convAsk_.kind === 'log2todo' ? '日志' : '待办' }}“{{ ctl.convAsk_.src.title || ctl.convAsk_.src.id }}”</div>
       <div class="hint">会新建一条{{ ctl.convAsk_.kind === 'log2todo'
         ? '待办：标题取日志“下一步”的第一条（没有时改用日志标题），正文和下一步一起带过去，项目与优先级沿用源日志。同一条日志限转一次。'

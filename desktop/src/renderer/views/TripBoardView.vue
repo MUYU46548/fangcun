@@ -32,7 +32,7 @@
         <div class="trip-err-hint">
           如果上面那句里有“no handler registered”这类话，说明方寸的后台还是旧代码 ——
           界面会自动更新，后台只在启动时读一次。<b>请完全退出方寸再打开</b>
-          （关掉窗口不算退出，它常驻托盘：右键托盘图标 → 退出）。
+          （关掉窗口不算退出，它常驻托盘：右键托盘图标，选退出）。
         </div>
       </template>
       <template v-else>
@@ -171,7 +171,7 @@
     <!-- 管理入口：添加入口在四种摆法里必须都在（2026-10-05 用户：“项目页签里似乎没有添加和删除项目的入口”） -->
     <div class="trip-actions">
       <Button class="trip-headbtn" variant="ghost" size="tool" @click="openNewProject"><Plus :size="14" aria-hidden="true" /> 添加项目</Button>
-      <span class="trip-dim-sm">新登记的项目按规则自动进这一屏；想固定，用右上“⚙ 显示设置”改成手动指定</span>
+      <span class="trip-dim-sm">新登记的项目按规则自动进这一屏；想固定，用右上“显示设置”改成手动指定</span>
     </div>
 
     <p class="trip-hidden" v-if="tripHidden.length">
@@ -179,14 +179,14 @@
         另有 {{ tripHiddenNotPicked.length }} 个已登记项目没进这一屏
         （{{ tripHiddenNotPicked.map(h => h.name).join('、') }}）——
         你选的是“手动指定”，但没有勾它们，所以它们不显示。
-        点“⚙ 显示设置”把它们勾上就行（勾选会自动切成手动）。
+        点“显示设置”把它们勾上就行（勾选会自动切成手动）。
       </template>
       <template v-if="tripHiddenNoActivity.length">
         <template v-if="tripHiddenNotPicked.length"><br></template>
         另有 {{ tripHiddenNoActivity.length }} 个已登记项目没进这一屏
         （{{ tripHiddenNoActivity.map(h => h.name).join('、') }}）——
         它们没有未完结任务，30 天内也没有提交。
-        想看到它们：点“⚙ 显示设置”把“哪些项目算在途”放宽，或改成“手动指定”自己勾。
+        想看到它们：点“显示设置”把“哪些项目算在途”放宽，或改成“手动指定”自己勾。
       </template>
     </p>
 

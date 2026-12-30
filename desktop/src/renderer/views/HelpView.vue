@@ -77,8 +77,8 @@
               <kbd>{{ pair[0] }}</kbd><span>{{ pair[1] }}</span>
             </div>
           </div>
-          <p v-else-if="b.t === 'warn'" class="h-warn">⚠ {{ b.v }}</p>
-          <p v-else-if="b.t === 'tip'" class="h-tip">💡 {{ b.v }}</p>
+          <p v-else-if="b.t === 'warn'" class="h-warn"><TriangleAlert :size="14" aria-hidden="true" /> {{ b.v }}</p>
+          <p v-else-if="b.t === 'tip'" class="h-tip"><Lightbulb :size="14" aria-hidden="true" /> {{ b.v }}</p>
         </template>
         <p v-if="cur.cite" class="h-cite">维护者注：{{ cur.cite }}</p>
       </article>
@@ -96,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { Home } from 'lucide-vue-next'
+import { Home, Lightbulb, TriangleAlert } from 'lucide-vue-next'
 /**
  * 纯渲染组件：**零文案**。改手册请改 `utils/userGuide.ts`，不要改这里。
  * 交互只有两件：「回看板」与「关于方寸」，都交给父组件（goHome 要清搜索与筛选，

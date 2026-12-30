@@ -53,11 +53,11 @@
 
       <div v-if="trashLoading" class="empty-state"><div class="empty-text">读取中…</div></div>
       <div v-else-if="!trashItems.length" class="empty-state">
-        <div class="empty-icon">🗑</div>
+        <div class="empty-icon"><Trash2 :size="24" aria-hidden="true" /></div>
         <div class="empty-text">回收站是空的 — 没有已删除的任务</div>
       </div>
       <div v-else-if="!filteredTrash.length" class="empty-state">
-        <div class="empty-icon">🔍</div>
+        <div class="empty-icon"><Search :size="24" aria-hidden="true" /></div>
         <div class="empty-text">没有匹配“{{ trashQuery }}”的条目</div>
         <Button class="trash-btn" variant="ghost" size="tool" @click="trashQuery = ''">清空搜索</Button>
       </div>
@@ -68,7 +68,7 @@
           <!-- 2026-09-30 用户第 5 条（卡 task-20260930-005）：显式勾选框 —— 此前选中只有
                边框/底色变化，且 hover 会盖掉它，用户“看不清到底是否选中”。 -->
           <span v-if="trashBatchMode" class="trash-batch-chk"
-            :class="{ on: selectedTrashBatch.includes(it.name) }">✓</span>
+            :class="{ on: selectedTrashBatch.includes(it.name) }"><Check :size="14" aria-hidden="true" /></span>
           <div class="trash-main"
             :title="trashBatchMode ? '点击勾选/取消勾选' : '点击看正文（只读预览）'">
             <div class="trash-line1">
@@ -189,7 +189,7 @@
 </template>
 
 <script setup lang="ts">
-import { CalendarDays, ListChecks, Trash2, Undo2 } from 'lucide-vue-next'
+import { CalendarDays, Check, ListChecks, Search, Trash2, Undo2 } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import { computed, onMounted, ref, watch } from 'vue'
 // U1=A（2026-11-11 拍板）：手搓按钮收进 ui 基座（本刀迁 3 个类名：trash-refresh / trash-btn / batch-mode-btn）。

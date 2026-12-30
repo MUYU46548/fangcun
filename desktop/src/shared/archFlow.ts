@@ -103,7 +103,7 @@ export function buildFlowGraph(facts: ArchScanFacts): ArchGraph {
   } else if (!chains.length) {
     missing.push({
       what: '能对上的调用链',
-      why: '没扫到「renderer 调桥方法 → preload 映射到 IPC 通道 → 主进程注册该通道」三者齐全的链路；纯静态项目（如游戏）本来就没有请求链',
+  why: '没扫到“renderer 调桥方法 › preload 映射到 IPC 通道 › 主进程注册该通道”三者齐全的链路；纯静态项目（如游戏）本来就没有请求链',
     })
   }
 
@@ -128,7 +128,7 @@ export function buildFlowGraph(facts: ArchScanFacts): ArchGraph {
         files: c.uses,
         samples: [
           ...c.useSamples.slice(0, 2),
-          `${c.bridge.path}:${c.bridge.line} · 桥方法 ${c.method} → ${c.channel}`,
+  `${c.bridge.path}:${c.bridge.line} · 桥方法 ${c.method} › ${c.channel}`,
         ],
         note: `桥方法 ${c.method} · 调用 ${c.uses} 次 · handler ${c.handlers.length} 处`,
         row: 1,
@@ -191,7 +191,7 @@ export function buildFlowGraph(facts: ArchScanFacts): ArchGraph {
     } else {
       missing.push({ what: '存储读写', why: '没扫到 readFileSync / writeFileSync 这类读写，所以主进程下面没有存储那一块' })
     }
-    evidence.push(`桥方法映射：${(f.bridges || []).length} 条（preload 的 方法 → IPC 通道）`)
+  evidence.push(`桥方法映射：${(f.bridges || []).length} 条（preload 的 方法 › IPC 通道）`)
     evidence.push(`界面调用：${(f.uses || []).reduce((n, u) => n + (Number(u.count) || 0), 0)} 处 / ${(f.uses || []).length} 个文件（只统计能映射到通道的方法）`)
     evidence.push(`IPC 通道：能对上 handler 的 ${totalChains} 个，图上只画调用最多的 ${chains.length} 个`)
     evidence.push(`handler 注册：${(f.handlers || []).length} 处`)
@@ -217,7 +217,7 @@ export function buildFlowGraph(facts: ArchScanFacts): ArchGraph {
   return {
     title: `${target} · 运行时数据流（IPC）`,
     subtitle: chains.length
-      ? '调用方 → IPC 通道 → handler → 存储；每一段都带 文件:行，断点逐条写在“缺什么”'
+  ? '调用方 › IPC 通道 › handler › 存储；每一段都带 文件:行，断点逐条写在“缺什么”'
       : '没有能对上的运行期调用链 —— 缺什么已逐条列出',
     nodes,
     edges,

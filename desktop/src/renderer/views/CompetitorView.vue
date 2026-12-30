@@ -45,7 +45,7 @@
       <div class="cp-empty-h">这个功能现在还是空的</div>
       <div class="cp-empty-p">
         竞品要按项目登记进 <code>registry.yaml</code>。登记之后这一页才会长出内容：
-        竞品列表 → 生成采集任务单 → 等 agent 回填 → 结果显示在下面。
+        竞品列表、生成采集任务单、等 agent 回填、结果显示在下面。
       </div>
     </div>
 

@@ -266,13 +266,13 @@
               </div>
             </div>
           </div>
-          <div class="po-note">issue → position → argument 三层；issue 可嵌套。只读，不做图。</div>
+          <div class="po-note">issue、position、argument 三层；issue 可嵌套。只读，不做图。</div>
         </Card>
       </div>
 
       <Card class="po-card po-wide" data-planning-organ-covered>
         <div class="po-card-h">其他入口由别页承接</div>
-        <div class="po-note">任务表 → 看板；动态 → 日志页；问卷内联答题 → 问卷页；项目资料资产 → 项目页。规划页不重复造这四块。</div>
+        <div class="po-note">任务表归看板；动态归日志页；问卷内联答题归问卷页；项目资料资产归项目页。规划页不重复造这四块。</div>
       </Card>
     </template>
   </section>
@@ -585,7 +585,7 @@ async function applyTemplate(t: ProjectTemplate): Promise<void> {
       templateMsg.value = String(r?.error || '套用失败')
       emit('notify', templateMsg.value, 'error')
     } else {
-      templateMsg.value = `已套用“${t.name}” → ${r.relPath || ''}`
+      templateMsg.value = `已套用“${t.name}”到 ${r.relPath || ''}`
       emit('notify', templateMsg.value, 'success')
     }
     await load()

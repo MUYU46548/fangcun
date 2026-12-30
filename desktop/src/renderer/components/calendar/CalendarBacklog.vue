@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight } from 'lucide-vue-next'
+import { ArrowRight, Search } from 'lucide-vue-next'
 /**
  * 日历页 · 未排期底栏（2026-12-19 · 卡 日历页-ui-重做--同类产品参考与日历-6e59f45b）
  *
@@ -42,7 +42,7 @@ function jumpMonth(g: any): void {
       <Button v-if="ctl.otherMonths.length" variant="ghost" size="tool" @click="otherOpen = !otherOpen">其它月份 <b>{{ ctl.otherTotal }}</b> 个</Button>
       <span class="flex-1"></span>
       <label class="relative flex min-w-[240px] flex-[0_1_320px] items-center">
-        <span class="pointer-events-none absolute left-3 text-[13px] text-[var(--ui-muted-foreground)]">⌕</span>
+        <span class="pointer-events-none absolute left-3 text-[13px] text-[var(--ui-muted-foreground)]"><Search :size="14" aria-hidden="true" /></span>
         <Input ref="searchInput" v-model="ctl.unschedQuery" class="cal-unsched-q h-9 min-w-0 max-w-none flex-1 rounded-lg pl-9 pr-3 text-[13px]"
           placeholder="搜未排期，拖到日期格上…" aria-label="搜索未排期任务" spellcheck="false" />
       </label>

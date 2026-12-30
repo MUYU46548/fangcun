@@ -168,7 +168,7 @@ export function shiftRange(
 export function rangeLabel(start?: unknown, deadline?: unknown): string {
   const s = start ? String(start).trim() : ''
   const d = deadline ? String(deadline).trim() : ''
-  if (s && d) return `${s} → ${d}`
+  if (s && d) return `${s} 至 ${d}`
   if (d) return `${d}（截止）`
   if (s) return `${s}（开始）`
   return '未指派'
@@ -437,4 +437,3 @@ export function buildWeekPlan(
     text: parts.join(' · '),
   }
 }
-

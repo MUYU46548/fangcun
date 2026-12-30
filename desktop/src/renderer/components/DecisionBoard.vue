@@ -529,10 +529,10 @@ async function setStatus(d: Decision, status: string) {
     const prev = d.状态
     const r: any = await window.tegula.decisionSetStatus(d.id, status)
     if (r?.ok) {
-      emit('notify', r.message || `${d.id} → ${status}`, 'info')
+      emit('notify', r.message || `${d.id} 改为 ${status}`, 'info')
       // 三态下拉选错是常见误操作（尤其"已撤销"和"已合并"挨着）→ 当场给撤销（2026-10-21 · 1B 修正版）。
       // ⚠ 撤的是"改回原状态"，不是"删掉这条决策"——两件事别混。
-      offerUndo(`${d.id} → ${status}（原：${prev || '未填'}）`, async () => {
+      offerUndo(`${d.id} 改为 ${status}（原：${prev || '未填'}）`, async () => {
         const back: any = await window.tegula.decisionSetStatus(d.id, prev)
         if (!back || back.ok === false) throw new Error(back?.error || '这条决策已被改动，改不回去了')
         await refresh()

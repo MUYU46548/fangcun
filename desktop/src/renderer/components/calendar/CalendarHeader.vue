@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, ChevronLeft, Send } from 'lucide-vue-next'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 /**
  * 日历页 · 页头（2026-12-19 · 卡 日历页-ui-重做--同类产品参考与日历-6e59f45b）
  *
@@ -65,7 +65,7 @@ function pickMonth(m: number): void {
 
     <div class="flex flex-wrap items-center justify-end gap-2">
       <Button variant="ghost" size="tool" @click="ctl.move(-1)"><ChevronLeft :size="14" aria-hidden="true" /> 上月</Button>
-      <Button variant="ghost" size="tool" @click="ctl.move(1)">下月 <Send :size="14" aria-hidden="true" /></Button>
+      <Button variant="ghost" size="tool" @click="ctl.move(1)">下月 <ChevronRight :size="14" aria-hidden="true" /></Button>
       <Button variant="ghost" size="tool" @click="ctl.today()">回到本月</Button>
       <label class="cal-chk ml-0 inline-flex h-7 cursor-pointer select-none items-center gap-2 rounded-full border border-solid border-[color:var(--ui-border)] bg-[var(--ui-card)] px-3 text-[12px] font-[inherit] leading-none text-[var(--ui-foreground)]">
         <input type="checkbox" class="h-4 w-4 accent-[color:var(--ui-primary)]" :checked="ctl.showTodos" @change="ctl.toggleTodos()" />

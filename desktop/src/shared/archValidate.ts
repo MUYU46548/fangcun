@@ -247,7 +247,7 @@ export function repairArchGraph(graph: ArchGraph, round = 1): { graph: ArchGraph
     const keep = new Set(keepImport.map((e) => `${e.kind}:${e.from}->${e.to}`))
     const before = edges.length
     edges = edges.filter((e) => e.kind !== 'import' || keep.has(`${e.kind}:${e.from}->${e.to}`))
-    repairs.push(`连线 ${before} → ${edges.length}：删掉计数最低的 import（IPC / 桥全部保留）`)
+  repairs.push(`连线 ${before} 变为 ${edges.length}：删掉计数最低的 import（IPC / 桥全部保留）`)
   }
 
   if (nodes.length > maxNodes) {
@@ -274,7 +274,7 @@ export function repairArchGraph(graph: ArchGraph, round = 1): { graph: ArchGraph
       const before = nodes.length
       nodes = nodes.filter((n) => !drop.has(n.id))
       edges = edges.filter((e) => !drop.has(e.from) && !drop.has(e.to))
-      repairs.push(`节点 ${before} → ${nodes.length}：删掉 ${drop.size} 个碎块（${Array.from(drop).slice(0, 4).join('、')}）`)
+  repairs.push(`节点 ${before} 变为 ${nodes.length}：删掉 ${drop.size} 个碎块（${Array.from(drop).slice(0, 4).join('、')}）`)
     }
   }
 

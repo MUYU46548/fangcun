@@ -328,8 +328,8 @@ async function dispatchOffSection() {
   check('★★ 默认关 · 项目页两个派单按钮都写明「未启用 DSH 派单」（不是点了没反应）',
     list.length >= 2, String(btns))
   check('★★ 默认关 · 两个按钮真的 disabled', list.length >= 2 && list.every((x) => x.disabled === true), String(btns))
-  check('★ 默认关 · title 指向「设置 → Agent → DSH 派单」',
-    list.length >= 2 && list.every((x) => /设置 → Agent → DSH 派单/.test(x.title)), String(btns))
+  check('★ 默认关 · title 指向“设置 › Agent › DSH 派单”',
+    list.length >= 2 && list.every((x) => /设置 › Agent › DSH 派单/.test(x.title)), String(btns))
   const calls0 = await js(`window.__fcTest.callCount('dispatchDsh')`)
   check('★★ 默认关 · 点按钮也发不出派单（通道调用数 0）', calls0 === 0, 'calls=' + calls0)
 
@@ -342,7 +342,7 @@ async function dispatchOffSection() {
   })())`)
   const lb = JSON.parse(String(logBtn))
   check('★★ 默认关 · 日志页「发送给 DSH」同样禁用并写明原因',
-    !!lb && lb.disabled === true && /未启用 DSH 派单/.test(lb.text) && /设置 → Agent → DSH 派单/.test(lb.title),
+    !!lb && lb.disabled === true && /未启用 DSH 派单/.test(lb.text) && /设置 › Agent › DSH 派单/.test(lb.title),
     String(logBtn))
 
   // ③ 设置页：四项可见，默认不勾；保存真走通道

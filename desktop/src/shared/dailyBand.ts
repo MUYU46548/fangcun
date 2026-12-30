@@ -211,7 +211,7 @@ export function buildDailyBand(plans: DailyPlanInput[], results?: DailyCheckResu
     if (reworkCount > 0) {
       const lines = [
         `有 ${reworkCount} 张阶段卡“未完成”等你返工`,
-        '到“项目页 → 作战计划”看打回理由，改完重新“通过（冻结）”再推',
+  '到“项目页 › 作战计划”看打回理由，改完重新“通过（冻结）”再推',
         '本仓当前没有已冻结的格子可推',
       ]
       return {
@@ -225,7 +225,7 @@ export function buildDailyBand(plans: DailyPlanInput[], results?: DailyCheckResu
     if (totalCount > 0 && doneCount === totalCount) {
       const lines = [
         '这份作战计划的所有阶段都已完成',
-        '没有要推的格子 —— 要加新阶段就去“项目页 → 作战计划”',
+  '没有要推的格子 —— 要加新阶段就去“项目页 › 作战计划”',
         '本仓当前没有未完成的阶段',
       ]
       return {
@@ -239,12 +239,12 @@ export function buildDailyBand(plans: DailyPlanInput[], results?: DailyCheckResu
       const lines = pendingCount
         ? [
             `有 ${pendingCount} 张阶段卡等你裁决`,
-            '到“项目页 → 作战计划”点“通过”冻结 —— 没冻结的格子推不动',
+  '到“项目页 › 作战计划”点“通过”冻结 —— 没冻结的格子推不动',
             '冻结之后，这里每天告诉你推哪一格、这一格要过哪些判据',
           ]
         : [
             '本仓还没有冻结的作战计划',
-            '到“项目页 → 作战计划”点“通过”冻结一张阶段卡',
+  '到“项目页 › 作战计划”点“通过”冻结一张阶段卡',
             '冻结之后，这里每天告诉你推哪一格、这一格要过哪些判据',
           ]
       return {
@@ -283,12 +283,12 @@ export function buildDailyBand(plans: DailyPlanInput[], results?: DailyCheckResu
     ? `判据 ${criteria.length} 条 · ${execText}`
     : '还没有判据 —— 没判据不能验收'
   const action = !criteria.length
-    ? '去「项目页 → 作战计划」补判据'
+  ? '去“项目页 › 作战计划”补判据'
     : rec === false
-      ? '改完后去「项目页 → 作战计划」跑判据'
+  ? '改完后去“项目页 › 作战计划”跑判据'
       : rec === true
-        ? '去「项目页 → 作战计划」推进这一格'
-        : '去「项目页 → 作战计划」点「⚙ 跑判据」'
+  ? '去“项目页 › 作战计划”推进这一格'
+  : '去“项目页 › 作战计划”点“跑判据”'
   const stageTitle = String(stage.title ?? '').trim() || '(无标题)'
   const lines = [
     `今天推 ${stage.id} · ${stageTitle}`,

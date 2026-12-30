@@ -32,7 +32,7 @@
       <Button v-if="ctl.todoStats.hidden" class="todos-clear" variant="ghost" size="sm" @click="ctl.clearTodoFilters()">清除筛选</Button>
     </div>
     <div v-if="ctl.todoHealthIssue" class="todos-health">
-      ⚠ 上次读取待办数据失败，坏文件已隔离保留（{{ ctl.todoHealthIssue.quarantined || ctl.todoHealthIssue.file }}）——
+      <TriangleAlert :size="14" aria-hidden="true" /> 上次读取待办数据失败，坏文件已隔离保留（{{ ctl.todoHealthIssue.quarantined || ctl.todoHealthIssue.file }}）——
       原文件没有被覆盖，可以人工救回。错误：{{ ctl.todoHealthIssue.error }}
     </div>
     <div class="todos-note">您可以在此添加临时便签，仅供个人备忘使用。需要暂存或传递提示词的，请走“日志”页签。</div>
@@ -70,6 +70,7 @@
 
 <script setup lang="ts">
 import Button from '../components/ui/Button.vue'
+import { TriangleAlert } from 'lucide-vue-next'
 import EmptyState from '../components/ui/EmptyState.vue'
 import TodoBatchBar from '../components/todo/TodoBatchBar.vue'
 import TodoHeader from '../components/todo/TodoHeader.vue'

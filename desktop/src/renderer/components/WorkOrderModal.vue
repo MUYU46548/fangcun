@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, X } from 'lucide-vue-next'
+import { Check, Plus, X } from 'lucide-vue-next'
 /**
  * 开施工单弹窗（2026-11-28 · 问卷 S1–S5 全 A / Q1 B+C）
  *
@@ -283,16 +283,15 @@ async function submit(): Promise<void> {
             这张卡没有「开工拷问」也能建，但执行方进不了「进行中」——那是执行前的一步，不塞进开单表单。
           </div>
           <div class="mt-2 text-[11.5px] leading-[1.55] text-[var(--ui-muted-foreground)]">
-            开单后决策状态：{{ WORK_STATE_LABELS[(decisions[0]?.work?.state || 'none') as WorkState] }} → 施工中
+            开单后决策状态：{{ WORK_STATE_LABELS[(decisions[0]?.work?.state || 'none') as WorkState] }} 转为施工中
           </div>
         </aside>
       </div>
 
       <div class="flex flex-wrap items-center gap-2 border-t border-[var(--ui-border)] px-6 py-3">
         <span v-if="error" class="text-[12px] font-semibold text-[var(--ui-destructive)]">{{ error }}</span>
-        <span v-else class="text-[12px]" :class="canSubmit ? 'font-semibold text-[var(--ok-text)]' : 'text-[var(--ui-muted-foreground)]'">
-          {{ canSubmit ? '✓ 可开单：交付物已写（判据可空，执行方开工前补）' : '还差：' + valid }}
-        </span>
+        <span v-else-if="canSubmit" class="text-[12px] font-semibold text-[var(--ok-text)]"><Check :size="14" aria-hidden="true" /> 可开单：交付物已写（判据可空，执行方开工前补）</span>
+        <span v-else class="text-[12px] text-[var(--ui-muted-foreground)]">还差：{{ valid }}</span>
         <span class="flex-1"></span>
         <Button variant="ghost" size="md" :disabled="busy" @click="emit('close')">取消</Button>
         <Button variant="primary" size="md" data-dec="open-submit" data-wo="submit" :disabled="busy || !canSubmit" @click="submit">

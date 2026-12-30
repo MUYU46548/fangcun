@@ -14,7 +14,7 @@
         <div class="settings-nav-title">设置</div>
         <button v-for="t in ctl.settingsTabs" :key="t.id" class="settings-nav-btn"
                 :class="{ on: ctl.settingsTab === t.id }" @click="ctl.selectSettingsTab(t.id)">
-          <span class="sn-ico">{{ t.icon }}</span><span class="sn-name">{{ t.name }}</span>
+          <span class="sn-ico"><component :is="TAB_ICON[t.id]" :size="16" aria-hidden="true" /></span><span class="sn-name">{{ t.name }}</span>
         </button>
       </nav>
       <div class="settings-body">
@@ -97,6 +97,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import { Activity, Bot, FolderOpen, Package, Settings, ShieldCheck } from 'lucide-vue-next'
 import GeneralSettings from './settings/GeneralSettings.vue'
 // UI 基座 Button（2026-11-17 A1 批量迁移）
 import Button from './ui/Button.vue'
@@ -108,6 +109,8 @@ import DataHygienePanel from './DataHygienePanel.vue'
 
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
+/** 设置分类图标（2026-12-30：原先是 emoji 字符，按 id 映射到 lucide —— 不放进 reactive 的 ctl 里） */
+const TAB_ICON: Record<string, any> = { general: Settings, data: FolderOpen, agent: Bot, projects: Package, backup: ShieldCheck, diag: Activity }
 /** 拆分守卫反查锚点 */
 const settingsCtl = ctl
 

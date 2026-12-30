@@ -96,7 +96,7 @@ export function useLogMaintenance(deps: Deps) {
     if (!await askConfirm(
       `彻底删除这 ${ids.length} 条日志？\n\n`
       + shown.join('\n')
-      + `\n\n⚠ 文件会被永久删除，不进回收站，也不能撤销。`,
+      + `\n\n注意：文件会被永久删除，不进回收站，也不能撤销。`,
     )) return
     let ok = 0
     for (const id of ids) {

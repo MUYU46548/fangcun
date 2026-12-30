@@ -280,6 +280,10 @@ body {
   --btn-px: 12px;   /* 2026-12-29 问卷 N4 样板间：内距 14 → 12（4 的倍数） */
 }
 button { font-family: inherit; cursor: pointer; }
+/* 2026-12-30（用户：非控件 emoji 换图标后文字与图标要对齐）：
+   lucide svg 默认按行内基线排，放进正文/标题里会比文字高出一截。统一压到文字中线附近
+   （按钮/工具条本来就是 flex 居中，这条对它们无影响）。 */
+.lucide { vertical-align: -0.125em; flex: none; }
 /* 2026-11-21（卡 30980018）：不可点 = **箭头**，不是手型、也不是 not-allowed。
    统一口径：可点 pointer；disabled / 闸闭 / 冷却中 / 只读 → default。
    ⚠ 高度相关的坑：日志卡整张是 `cursor:pointer`（点开详情）。以前 Button 基座写着
@@ -2380,11 +2384,12 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 }
 #bar .navgroup .ico:disabled { color: var(--info-text); cursor: default; }
 #bar .navgroup .ico.syncing { color: var(--accent); }
-/* 同步进行中：让 ⟳ 真的转起来（用户能看出"在跑"，而不是点了没反应）。
-   ⚠ 2026-10-16 用户第 9 条“整个方块都在旋转”的修法：动画挂在**字符**（.ico-glyph）上，
-     不能挂在 button 上 —— 按钮有边框与底色，挂上去就是整个方块打转。 */
+/* 同步进行中：让图标真的转起来（用户能看出"在跑"，而不是点了没反应）。
+   ⚠ 2026-10-16 用户第 9 条“整个方块都在旋转”的修法：动画挂在图标（.ico-glyph）上，
+     不能挂在 button 上 —— 按钮有边框与底色，挂上去就是整个方块打转。
+   ⚠ 2026-12-30：忙态改 lucide LoaderCircle（正经转圈），不再是字符 ⟳。 */
 @keyframes nav-spin { to { transform: rotate(360deg); } }
-#bar .navgroup .ico .ico-glyph { display: inline-block; }
+#bar .navgroup .ico .ico-glyph { display: inline-flex; align-items: center; justify-content: center; }
 #bar .navgroup .ico.syncing .ico-glyph { animation: nav-spin .9s linear infinite; }
 /* 同步状态胶囊（2026-10-25 卡 004）：进行中把宽度撑到能放“推送 12s”，
    结束态是“✓ 已同步”。宽度只由内容决定、秒数用 tabular-nums，所以数字跳动时不会再抖。 */
@@ -2525,6 +2530,11 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .batch-actions button.danger:hover { background: var(--danger-soft); }
 
 .batch-mode-btn.active { background: var(--accent) !important; color: var(--on-solid) !important; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.3); }
+/* 2026-12-30（用户截图：看板“任务多选”/日志页“多选”文字偏低）：
+   按钮里 icon + 文字包了一层 span（v-if 两个分支），span 默认是行内排版 ——
+   svg 与中文按基线排，文字看起来比图标低。让 span 自身居中成 inline-flex，
+   图标与文字共用一条中线；看板 / 日志 / 待办 / 回收站同一 .batch-mode-btn 一起修根因。 */
+.batch-mode-btn > span { display: inline-flex; align-items: center; gap: 4px; }
 /* ── 多选：待办/回收站选中态（2026-09-30 用户补充）——与看板卡/日志卡同一套视觉 ── */
 .todo-item.selected, .trash-item.selected {
   border-color: var(--accent); background: var(--tint);

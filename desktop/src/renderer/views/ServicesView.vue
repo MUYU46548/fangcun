@@ -25,7 +25,7 @@
     <div class="services-notebar">
       只读监控：这里只告诉你在不在、谁占着，<b>不会结束任何进程</b>。
       这里是<b>端口</b>的地盘（谁在监听、谁占着）；<b>启动应用请去“启动台”页</b> ——
-      那是快捷入口，跟端口没有关系。方寸自己扫监听表，把没人认领的列在下面，你点“＋ 登记”只是给它起个名字。
+      那是快捷入口，跟端口没有关系。方寸自己扫监听表，把没人认领的列在下面，你点“+ 登记”只是给它起个名字。
     </div>
 
     <!-- ⚠ 2026-10-16 用户第 2 条：原来这里有一块“启动台应用（▶ 启动）”分区 —— 已整块删掉。
@@ -39,11 +39,11 @@
     <div v-else-if="servicesLoading" class="empty-state"><div class="empty-text">探测中…</div></div>
     <template v-else>
       <div v-if="servicesDuplicates.length" class="services-warn">
-        ⚠ 这几个端口被登记了多次（真冲突，先合并）：{{ servicesDuplicates.join('、') }}
+        <TriangleAlert :size="14" aria-hidden="true" /> 这几个端口被登记了多次（真冲突，先合并）：{{ servicesDuplicates.join('、') }}
       </div>
       <div v-if="!servicesRows.length" class="empty-state">
-        <div class="empty-icon">🔌</div>
-        <div class="empty-text">还没有"已登记"的端口 —— 下面“方寸扫到的”里点“＋ 登记”就能认领一个，
+        <div class="empty-icon"><Plug :size="24" aria-hidden="true" /></div>
+        <div class="empty-text">还没有"已登记"的端口 —— 下面“方寸扫到的”里点“+ 登记”就能认领一个，
           不用手敲端口号</div>
       </div>
       <div v-else class="svc-group svc-group-manual">
@@ -77,7 +77,7 @@
         <div class="services-unreg-title">
           方寸扫到的：没人认领、但正在监听（{{ servicesUnregistered.length }}）
           <span class="services-unreg-hint">
-            你<span>不需要知道端口号</span> —— 这是方寸自己扫出来的。点“＋ 登记”只是给它起个名字，
+            你<span>不需要知道端口号</span> —— 这是方寸自己扫出来的。点“+ 登记”只是给它起个名字，
             端口号由方寸带着填。只列像服务/开发进程的（node·python·java…）；另有 {{ servicesHidden }} 个
             端口在监听但不像是服务（系统组件、聊天软件等），已略过 —— 不做全盘扫描
           </span>
@@ -101,7 +101,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClipboardList, Globe, Plus, Trash2 } from 'lucide-vue-next'
+import { ClipboardList, Globe, Plug, Plus, Trash2, TriangleAlert } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import { onMounted, ref } from 'vue'
 

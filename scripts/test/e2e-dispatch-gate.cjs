@@ -133,7 +133,7 @@ function auditRows(root) {
   check('★ 坏时间戳不当 0（不会出现 1970 年那种假冷却）',
     gate.checkDispatch('p1', { ...settings, cooldownSec: 0 }, [{ at: '不是时间', ok: true, project: 'p1' }], now).ok === true)
   check('★ 文笔：disabled 的人话里写清"去哪打开"（已搬进 Agent，文案要跟着）',
-    /设置 → Agent → DSH 派单/.test(gate.dispatchGateText(gate.checkDispatch('p', gate.DISPATCH_SETTINGS_DEFAULTS, [], now))))
+    /设置 › Agent › DSH 派单/.test(gate.dispatchGateText(gate.checkDispatch('p', gate.DISPATCH_SETTINGS_DEFAULTS, [], now))))
 }
 
 // ── ② 默认关：真的写不出派单文件 ─────────────────────────────────────────

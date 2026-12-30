@@ -20,7 +20,7 @@
           @dragover.prevent="onSkillsDragOver" @dragleave="onSkillsDragLeave" @drop.prevent="onSkillsDrop">
       <div v-if="skillsDropMaskVisible" class="skills-dropmask">
         <div class="skills-dropmask-inner">
-          <div class="skills-dropmask-icon">📥</div>
+          <div class="skills-dropmask-icon"><Download :size="24" aria-hidden="true" /></div>
           <div>松手即导入 —— 支持文件夹、.zip 技能包，或带名称和说明的 .md 文件</div>
         </div>
       </div>
@@ -72,13 +72,17 @@
            而界面上与成功时长得一模一样。现在把上次同步的时间/版本/结果摊在这儿，
            版本对不上就直接标红并给“现在同步”。 -->
       <div class="skills-sync" :class="{ stale: syncWarn }" data-skills-sync>
-        <span class="ss-ico">{{ syncWarn ? '⚠' : (skillsSync && skillsSync.ok ? '✓' : '·') }}</span>
+        <span class="ss-ico">
+          <TriangleAlert v-if="syncWarn" :size="14" aria-hidden="true" />
+          <Check v-else-if="skillsSync && skillsSync.ok" :size="14" aria-hidden="true" />
+          <span v-else>·</span>
+        </span>
         <span class="ss-text">
           <template v-if="syncWarn">
             <b>技能可能不是最新</b> —— {{ syncWarnReason }}
           </template>
           <template v-else-if="skillsSync">
-            自动同步 ✓ {{ syncTimeText(skillsSync.at) }} · v{{ skillsSync.appVersion }} ·
+            自动同步 <Check :size="14" aria-hidden="true" /> {{ syncTimeText(skillsSync.at) }} · v{{ skillsSync.appVersion }} ·
             清单 {{ skillsSync.skills.length }} 个（{{ skillsSync.skills.join(' / ') }}）·
             {{ skillsSync.targets.map(syncTargetText).join(' · ') }}
           </template>
@@ -105,7 +109,7 @@
             <div v-for="c in t.checks" :key="c.id" class="sk-ev-row" :class="c.match ? 'ok' : 'bad'">
               <span class="sk-ev-id">{{ c.id }}</span>
               <span class="sk-ev-hash">自带版本 {{ shortHash(c.srcHash) }} · 已装副本 {{ shortHash(c.destHash) }}</span>
-              <span class="sk-ev-verdict">{{ c.match ? '✓ 内容完全一致' : '✗ 内容和自带版本不一样' }}</span>
+              <span class="sk-ev-verdict"><template v-if="c.match"><Check :size="14" aria-hidden="true" /> 内容完全一致</template><template v-else><X :size="14" aria-hidden="true" /> 内容和自带版本不一样</template></span>
               <span v-if="c.destAt" class="sk-ev-at">已装副本 {{ syncTimeText(c.destAt) }}</span>
             </div>
           </div>
@@ -115,7 +119,7 @@
       <div v-if="skillsError" class="skills-error">{{ skillsError }}</div>
       <div v-else-if="skillsLoading" class="plg-empty">读取中…</div>
       <div v-else-if="!skillsList.length" class="empty-state">
-        <div class="empty-icon">🧩</div>
+        <div class="empty-icon"><Puzzle :size="24" aria-hidden="true" /></div>
         <div class="empty-text">没找到技能清单 — 检查 skills/manifest.json 是否随包分发</div>
       </div>
       <template v-else>
@@ -265,7 +269,7 @@
 </template>
 
 <script setup lang="ts">
-import { Bot, ClipboardList, Download, FileText, FlaskConical, Folder, FolderOpen, Play, Plug, Trash2, Upload, Zap } from 'lucide-vue-next'
+import { Bot, Check, ClipboardList, Download, FileText, FlaskConical, Folder, FolderOpen, Play, Plug, Puzzle, Trash2, TriangleAlert, Upload, X, Zap } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import { computed, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
@@ -430,12 +434,12 @@ function syncTargetText(t: SkillSyncRow['targets'][number]): string {
   // 旧版主进程没有 checks：退回原口径，**不许**把“没有证据”说成“复核失败”
   if (!checks.length) {
     if (t.installed.length) return `${t.name} 更新 ${t.installed.length}`
-    return `${t.name} ✓`
+    return `${t.name}`
   }
   const ok = checks.filter(c => c.match).length
-  if (!t.verified) return `${t.name} 复核 ✗ ${ok}/${checks.length}`
+  if (!t.verified) return `${t.name} 复核未通过 ${ok}/${checks.length}`
   if (t.installed.length) return `${t.name} 更新 ${t.installed.length}（复核 ${ok}/${checks.length} 一致）`
-  return `${t.name} ✓（复核 ${ok}/${checks.length} 一致）`
+  return `${t.name}（复核 ${ok}/${checks.length} 一致）`
 }
 
 async function loadSkillSync(): Promise<void> {
@@ -549,15 +553,15 @@ function targetStateText(t: SkillTargetRow, sk: SkillUiRow): string {
   switch (targetSkillState(t, sk)) {
     case 'absent': return '（不在场）'
     case 'idle': return ' 未装'
-    case 'warn': return ' ⬆有更新'
-    default: return ' ✓最新'
+    case 'warn': return ' 有更新'
+    default: return ' 已是最新'
   }
 }
 function skillTargetTitle(t: SkillTargetRow, sk: SkillUiRow): string {
   const base = `${t.name} · ${t.dir}`
   switch (targetSkillState(t, sk)) {
     case 'absent': return `${base}\n本机没有 ${t.name} —— 不给它造目录，也不往里写`
-    case 'idle': return `${base}\n技能副本不在（用上面的“⚡ 装到 ${t.name}”）`
+    case 'idle': return `${base}\n技能副本不在（用上面的“装到 ${t.name}”）`
     case 'warn': return `${base}\n磁盘上那份与真源不一致 —— 重装即更新（不是“已存在就永远跳过”）`
     default: return `${base}\n副本与真源逐字节一致`
   }
@@ -628,7 +632,7 @@ async function importSkillPath(srcPath: string, overwrite = false): Promise<bool
   const r: any = await window.tegula.skillsImport(srcPath, { overwrite })
   if (!r) { props.toast('导入失败：主进程没有返回', 'error'); return false }
   if (r.ok) {
-    props.toast(`已导入“${r.name}”→ ${r.target}（${r.files} 个文件）`, 'success')
+    props.toast(`已导入“${r.name}”到 ${r.target}（${r.files} 个文件）`, 'success')
     await loadSkills()
     return true
   }
@@ -678,7 +682,7 @@ function onSkillsDragLeave(ev: DragEvent): void {
 async function onSkillsDrop(ev: DragEvent): Promise<void> {
   skillsDragging.value = false
   const paths = dropPaths(ev.dataTransfer)
-  if (!paths.length) { props.toast('没读到拖入的路径 —— 请改用“📥 导入技能…”按钮', 'error'); return }
+  if (!paths.length) { props.toast('没读到拖入的路径 —— 请改用“导入技能…”按钮', 'error'); return }
   let ok = 0
   for (const p of paths) {
     if (await importSkillPath(p)) ok++

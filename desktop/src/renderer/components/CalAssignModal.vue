@@ -1,7 +1,7 @@
 <template>
   <div v-if="ctl.calAssign_" class="overlay" @mousedown.self="ctl.calAssign_ = null">
   <div id="cal-assign-modal">
-    <h3>📅 指派时间</h3>
+    <h3><Calendar :size="16" aria-hidden="true" /> 指派时间</h3>
     <div class="ca-title">{{ ctl.calAssign_.title }}</div>
     <div class="hint" v-if="ctl.calAssign_.isTodo">待办只有“到期日”一个时间点。</div>
     <template v-if="!ctl.calAssign_.isTodo">
@@ -25,6 +25,7 @@
 </template>
 
 <script setup lang="ts">
+import { Calendar } from 'lucide-vue-next'
 /** 指派时间（2026-11-02 · 后三刀第一刀「浮层」）：calAssign_ 是 ref，控制器 getter 返回 .value */
 defineProps<{ ctl: any }>()
 </script>

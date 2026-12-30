@@ -52,7 +52,7 @@
       <Button variant="outline" size="tool" data-cost-retry :disabled="retryBusy" @click="retryCost()">重试</Button>
     </div>
     <div v-else-if="!ctl.usageMonths.length" class="empty-text cost-empty" data-cost-empty>
-      <div class="empty-icon">💰</div>
+      <div class="empty-icon"><CircleDollarSign :size="24" aria-hidden="true" /></div>
       <div>还没有任何 AI 调用记录（一次都没走过 AI 通道）。</div>
       <div class="cost-empty-sub">等 DSH 上报第一次调用，这里就会有数。</div>
     </div>
@@ -389,6 +389,7 @@
 <script setup lang="ts">
 import Button from '../components/ui/Button.vue'
 import { computed, onMounted, ref } from 'vue'
+import { CircleDollarSign } from 'lucide-vue-next'
 import { readUiPref, saveUiPref } from '../prefs'
 import { buildCostForecast, toPath, type CostPoint } from '../../shared/costForecast'
 

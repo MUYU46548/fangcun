@@ -54,7 +54,7 @@
             class="flex h-11 w-11 items-center justify-center rounded-[14px] text-[18px]"
             style="background: var(--ui-muted); color: var(--ui-primary)"
             aria-hidden="true"
-          >⌕</div>
+          ><Search :size="18" aria-hidden="true" /></div>
           <div class="text-[14px] font-semibold">搜遍卡、日志、记忆、决策</div>
           <div class="max-w-[32em] text-[13px] leading-6" style="color: var(--ui-muted-foreground)">
             输入关键词就行 —— 不必先想它在哪一页；多个词用空格隔开。
@@ -137,8 +137,8 @@
       >
         <span class="flex items-center gap-2">
           <span class="flex items-center gap-1">
-            <kbd class="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 text-[10.5px] font-semibold" style="border: 1px solid var(--ui-border); background: var(--ui-muted)">↑</kbd>
-            <kbd class="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 text-[10.5px] font-semibold" style="border: 1px solid var(--ui-border); background: var(--ui-muted)">↓</kbd>
+            <kbd class="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 text-[10.5px] font-semibold" style="border: 1px solid var(--ui-border); background: var(--ui-muted)"><ArrowUp :size="12" aria-hidden="true" /></kbd>
+            <kbd class="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 text-[10.5px] font-semibold" style="border: 1px solid var(--ui-border); background: var(--ui-muted)"><ArrowDown :size="12" aria-hidden="true" /></kbd>
             <span>选</span>
           </span>
           <span class="flex items-center gap-1">
@@ -172,6 +172,7 @@
  * 写死颜色会在暗色主题下瞎（见 scripts/test/check-ui-freeze.cjs 与 check-themes.cjs）。
  */
 import { computed, nextTick, ref, watch } from 'vue'
+import { ArrowDown, ArrowUp, Search } from 'lucide-vue-next'
 import Input from './ui/Input.vue'
 
 const props = defineProps<{ open: boolean; project?: string }>()

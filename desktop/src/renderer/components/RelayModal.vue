@@ -21,7 +21,7 @@
       @dragover.prevent
       @dragleave="ctl.onLogAttachDragLeave()"
       @drop.prevent="ctl.onLogAttachDrop($event)">
-      <h3>⏭ 接力 · 从这里继续</h3>
+      <h3><SkipForward :size="16" aria-hidden="true" /> 接力 · 从这里继续</h3>
       <div class="hint">一次动作做完四件事：出清旧的、继承上下文、建立新日志、可以立刻开跑。</div>
       <div class="relay-src">
         <span class="rs-label">源</span>
@@ -91,16 +91,16 @@
         <div v-if="ctl.logPendingCount" class="attach-pending">
           <span class="attach-pending-lbl">待挂 {{ ctl.logPendingCount }} 个</span>
           <span class="attach-pending-item" v-for="(p, i) in ctl.logPendingPaths" :key="'rpp' + i">
-            📄 {{ ctl.pendingBaseName(p) }}
+            <FileText :size="14" aria-hidden="true" /> {{ ctl.pendingBaseName(p) }}
             <button class="attach-x" title="不挂了" @click="ctl.logPendingPaths.splice(i, 1)"><X :size="16" aria-hidden="true" /></button>
           </span>
           <span class="attach-pending-item" v-for="(p, i) in ctl.logPendingData" :key="'rpd' + i">
-            🖼 {{ p.name }}
+            <Image :size="14" aria-hidden="true" /> {{ p.name }}
             <button class="attach-x" title="不挂了" @click="ctl.logPendingData.splice(i, 1)"><X :size="16" aria-hidden="true" /></button>
           </span>
           <span class="attach-pending-tip">建这条日志时会一起挂上</span>
         </div>
-        <div v-else class="attach-empty">把文件拖到这上面、或点「＋ 添加文件…」、或直接 Ctrl+V 粘截图 —— 建日志时一起挂上，不用先建再改</div>
+        <div v-else class="attach-empty">把文件拖到这上面、或点“+ 添加文件…”、或直接 Ctrl+V 粘截图 —— 建日志时一起挂上，不用先建再改</div>
       </div>
       <!-- 2026-10-03 用户反馈1（卡 task-20261003-001，用户拍板拆两字段）：
            此前一个“执行 Agent”字段承担两种含义（编辑框还把它标成“上次执行 Agent”），
@@ -147,7 +147,7 @@
            ② 原生框在窗口外/被回车一击带过，起不到“必须看一眼”的作用。
            现在：任何字段与打开时的快照不同 → 对话框内出确认条，必须点“丢弃”才真关。 -->
       <div v-if="relayDiscard_" class="relay-discard" role="alertdialog" aria-live="polite">
-        <span class="rd-text">⚠ 这次的改动还没创建，关掉就没了：<b>{{ relayDirtyHint }}</b></span>
+        <span class="rd-text"><TriangleAlert :size="14" aria-hidden="true" /> 这次的改动还没创建，关掉就没了：<b>{{ relayDirtyHint }}</b></span>
         <span class="rd-acts">
           <Button variant="ghost" size="tool" @click="relayDiscard_ = false">继续填写</Button>
           <button class="danger" @click="discardRelay">丢弃并关闭</button>
@@ -163,7 +163,7 @@
 </template>
 
 <script setup lang="ts">
-import { Plus, X } from 'lucide-vue-next'
+import { FileText, Image, Plus, SkipForward, TriangleAlert, X } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { toRef } from 'vue'

@@ -53,7 +53,7 @@
         </AppCardMenu>
       </div>
       <div class="empty-state" v-else>
-        <div class="empty-icon">🚀</div>
+        <div class="empty-icon"><Rocket :size="24" aria-hidden="true" /></div>
         <div class="empty-text">还没有登记任何应用 —— 点右上角“+ 添加应用”，
           填上名字和一个程序/脚本的路径就行（想做启动台里的那个"快捷方式"）。</div>
       </div>
@@ -61,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { FolderOpen, LoaderCircle, Pencil, Trash2 } from 'lucide-vue-next'
+import { FolderOpen, LoaderCircle, Pencil, Rocket, Trash2 } from 'lucide-vue-next'
 import AppCardMenu from '../components/AppCardMenu.vue'
 // U1=A（2026-11-11 拍板）：手搓按钮逐步换到 ui 基座；本页三个卡片动作是第一批
 import Button from '../components/ui/Button.vue'

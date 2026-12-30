@@ -179,7 +179,7 @@
                 <span class="pwc-id" :title="'任务 ID：' + t.id + '（点一下复制）'"
                   @click.stop="copyId(t.id)">{{ cw(t).id }}</span>
                 <span class="st pwc-st" :class="'st-' + statusClass(t.status)">{{ t.status }}</span>
-                <span v-if="t.archived" class="src-badge" title="归档任务">📦</span>
+                <span v-if="t.archived" class="src-badge" title="归档任务"><Archive :size="14" aria-hidden="true" /></span>
                 <Badge v-if="isFrozenTask(t)" variant="neutral" class="src-badge"
                   title="已冻结（标签 冻结）：保留原卡；不派单、不计可执行未结；去掉标签即解冻">冻结</Badge>
               </div>

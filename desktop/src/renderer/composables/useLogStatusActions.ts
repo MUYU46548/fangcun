@@ -183,7 +183,7 @@ export function useLogStatusActions(deps: Deps) {
       `彻底删除这条日志？\n\n`
       + `标题：${title}\n`
       + `id：${id}${when ? `\n创建：${when}` : ''}\n\n`
-      + `⚠ 文件会被永久删除，不进回收站，也不能撤销。`,
+      + `注意：文件会被永久删除，不进回收站，也不能撤销。`,
     )) return
     const result = await window.tegula.logsDestroy(id)
     if (result.ok) {

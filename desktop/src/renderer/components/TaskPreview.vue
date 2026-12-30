@@ -31,7 +31,7 @@
         <div v-if="previewTask.batch"><span class="k">批次</span><span class="v">{{ previewTask.batch }}</span></div>
         <!-- 返工归因（2026-10-06 卡 003）：表单里能填，这里也得看得见 —— 否则填完等于石沉大海 -->
         <div v-if="previewTask.attribution"><span class="k">返工归因</span><span class="v">{{ previewTask.attribution }}</span></div>
-        <div v-if="previewTask.archived"><span class="k">来源</span><span class="v">📦 已归档</span></div>
+        <div v-if="previewTask.archived"><span class="k">来源</span><span class="v"><Archive :size="14" aria-hidden="true" /> 已归档</span></div>
         <div><span class="k">创建</span><span class="v">{{ formatDate(previewTask.created) }}</span></div>
         <div><span class="k">更新</span><span class="v">{{ formatDate(previewTask.updated) }}</span></div>
       </div>
@@ -107,14 +107,14 @@
       <!-- 开工拷问（2026-11-28）：agent 侧已硬拦；人侧也要能一眼看到“这张卡答了没”。
            ⚠ 只显示状态，不阻止用户改卡 —— 闸只下在 agent 入口（MCP / CLI done）。 -->
       <div class="iq-badge" :class="iqCheck.ok ? 'ok' : 'warn'" v-if="iqVisible">
-        <template v-if="iqCheck.ok">✓ 开工拷问：6 答齐全</template>
-        <template v-else>⚠ 开工拷问：{{ iqCheck.error }}</template>
+        <template v-if="iqCheck.ok"><Check :size="14" aria-hidden="true" /> 开工拷问：6 答齐全</template>
+        <template v-else><TriangleAlert :size="14" aria-hidden="true" /> 开工拷问：{{ iqCheck.error }}</template>
       </div>
       <!-- 方案拷问（2026-12-05 · 卡 `方案拷问闸…d3b4dd11`）：规划备忘是**方案**，送审前要有六答。
            界面只标红，不弹框、不拦人改卡 —— 闸下在 agent 入口（MCP）。 -->
       <div class="iq-badge" :class="planIqCheck.ok ? 'ok' : 'warn'" v-if="planIqVisible" data-plan-iq>
-        <template v-if="planIqCheck.ok">✓ 方案拷问：6 答齐全</template>
-        <template v-else>⚠ 方案拷问：{{ planIqCheck.error }}</template>
+        <template v-if="planIqCheck.ok"><Check :size="14" aria-hidden="true" /> 方案拷问：6 答齐全</template>
+        <template v-else><TriangleAlert :size="14" aria-hidden="true" /> 方案拷问：{{ planIqCheck.error }}</template>
       </div>
       <!-- 拷问回合（2026-12-21 · 第二刀）：只读显示方寸当前回合状态；深入拷问是用户点开才开付费会话 -->
       <div class="iq-round-bar" :class="iqRoundClass" v-if="iqRoundVisible" data-iq-round>
@@ -253,10 +253,10 @@
                所以这里补一句**出路提示**（不加第三个按钮）：三种去向 + 各自后果一次说清。 -->
           <span v-if="previewTask.status === '完成' || previewTask.status === '驳回'" class="acts-hint">
             <template v-if="previewTask.status === '驳回'">
-              驳回不是终态：AI 下次取活会直接读这张卡和理由返工，不用退回待办｜不要了 →“归档”或“删除”
+              驳回不是终态：AI 下次取活会直接读这张卡和理由返工，不用退回待办｜不要了就走“归档”或“删除”
             </template>
             <template v-else>
-              驳回 = 这张卡没过关，AI 会直接读它返工（不用退回待办）｜先收起 →“归档”（文件移进 archive/，随时能还原）｜不要了 → 下面“操作”组最右的“删除”（进回收站，可找回）
+              驳回 = 这张卡没过关，AI 会直接读它返工（不用退回待办）｜先收起就走“归档”（文件移进 archive/，随时能还原）｜不要了就走下面“操作”组最右的“删除”（进回收站，可找回）
             </template>
           </span>
           <template v-else>
@@ -323,7 +323,7 @@
 </template>
 
 <script setup lang="ts">
-import { Archive, Calendar, Check, CircleCheck, ClipboardCopy, ClipboardList, Copy, FileText, Map, Pencil, Scale, Search, Trash2, Undo2, X } from 'lucide-vue-next'
+import { Archive, Calendar, Check, CircleCheck, ClipboardCopy, ClipboardList, Copy, FileText, Map, Pencil, Scale, Search, Trash2, TriangleAlert, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, toRef, watch } from 'vue'
 import { statusClass } from '../../shared/status'
 import { projectLabel } from '../composables/useProjectNames'
@@ -433,10 +433,10 @@ const decisionHint = computed(() => {
   if (!t) return ''
   const st = String(t.status || '')
   if (st === '待审批' && smapProposal.value.ok) {
-    return '：点“🗺 签字并应用结构地图”——先把这张卡标“完成”（= 你的签字），再把新版地图写进这个项目的方针卡（policies/项目id.md）的“结构地图”一节；写前备份、写后读回。'
+    return '：点“签字并应用结构地图”——先把这张卡标“完成”（= 你的签字），再把新版地图写进这个项目的方针卡（policies/项目id.md）的“结构地图”一节；写前备份、写后读回。'
   }
-  if (st === '待审批') return '：点“⚖ 审批裁决”——批准 = 卡转“待办”；驳回 = 写一句理由。裁决写回这张卡。'
-  if (st === '待验收') return '：点“✅ 验收裁决”——通过 = 你签字收口（卡转“完成”）；驳回 = 写理由，AI 直接读这张卡返工。裁决写回这张卡。'
+  if (st === '待审批') return '：点“审批裁决”——批准 = 卡转“待办”；驳回 = 写一句理由。裁决写回这张卡。'
+  if (st === '待验收') return '：点“验收裁决”——通过 = 你签字收口（卡转“完成”）；驳回 = 写理由，AI 直接读这张卡返工。裁决写回这张卡。'
   return ''
 })
 const rejectEdit = toRef(ctl, 'rejectEdit')

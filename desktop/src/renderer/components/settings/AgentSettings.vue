@@ -3,6 +3,7 @@
 -->
 <script setup lang="ts">
 import { inject, reactive, ref, watch } from 'vue'
+import { Bot, CircleDollarSign, Lock, MoonStar } from 'lucide-vue-next'
 import DshAgentSettings from './DshAgentSettings.vue'
 
 const props = defineProps<{ active: boolean }>()
@@ -106,7 +107,7 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
          数据源是 ai-trace.jsonl（主进程 llm:usageStats 汇总；BYOK 退场后主要是 external:dsh 上报）。
          ⚠ 只算**供应商真报了 usage** 的调用；没报的单列次数，不拿字符数折算成 token（不编数）。 -->
     <div class="sect" v-show="active">
-      <h4>💰 AI 用量（花销可见）</h4>
+      <h4><CircleDollarSign :size="16" aria-hidden="true" /> AI 用量（花销可见）</h4>
       <div class="hint">
         统计来自 ai-trace；BYOK 退场后主要是 DSH 上报，历史记录保留。只累加<b>供应商真的返回了 token 用量</b>的调用 ——
         老记录只有字符数，会单列成“未计 token”的次数，不折算、不估算。
@@ -150,7 +151,7 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
     <!-- 挂机提醒（2026-10-17 四件补立项④）：powerMonitor 空闲检测，独立于通知中心 7 类扫描
          （2026-10-01“很吵”红线）。一次挂机最多弹一次、回来即重置；关掉则完全不轮询。 -->
     <div class="sect" v-show="active">
-      <h4>😴 挂机提醒</h4>
+      <h4><MoonStar :size="16" aria-hidden="true" /> 挂机提醒</h4>
       <div class="hint">人离开电脑一段时间后，系统通知轻提一声“回来看方寸”。一次挂机最多弹一次，回来即重置；关掉则完全不轮询。</div>
       <label style="display:flex;align-items:center;gap:8px;">
         <!-- 2026-10-17 暮雨第 4 条：“关了五次都没用，每次打开设置发现它都是勾选的”——
@@ -168,7 +169,7 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
     <!-- MCP 写口（2026-11-11 卡《MCP 写口无闸》）：暮雨亲口点的越界 ——
          “接上就能写数据”此前没有任何闸。三档 + 写侧清单（含被拒的尝试）。 -->
     <div class="sect" v-show="active">
-      <h4>🔐 MCP 写入（agent 能写什么）</h4>
+      <h4><Lock :size="16" aria-hidden="true" /> MCP 写入（agent 能写什么）</h4>
       <div class="hint">
         默认「读写」：agent 可以建卡 / 改卡 / 写规划；删卡、改分、驳回类流转仍被拒。
         「只读」档下 agent 连一次写都做不了。改档本身也留痕（谁、何时、从哪档到哪档）。
@@ -205,7 +206,7 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
     </div>
     <!-- 2026-09-23：Agent 预设列表可编辑（用户要求：自定义功能多一点） -->
     <div class="sect" v-show="active">
-      <h4>🤖 Agent 预设列表</h4>
+      <h4><Bot :size="16" aria-hidden="true" /> Agent 预设列表</h4>
       <div class="hint">日志视图的“执行 Agent”筛选下拉会读这里的预设。增删后自动保存到浏览器本地。</div>
       <div class="agent-presets-list">
         <span v-for="(a, i) in agentPresets" :key="a" class="agent-preset-chip">

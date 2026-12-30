@@ -317,7 +317,7 @@ export function roleOfDir(dirPath: string): { label: string; row: number; kind: 
 export const ARCH_EMPTY_TEXT = '这个项目没有可扫的代码目录 —— 缺什么下面逐条列了，缺不等于没有。'
 export const ARCH_SYSTEM_EMPTY_TEXT = '这份仓库的文档里没有找到可画的系统证据 —— 缺什么下面逐条列了；没文档不等于没系统。'
 export const ARCH_GAME_EMPTY_TEXT = '没有找到「游戏流程 / 核心循环」这类文档 —— 不按代码猜玩法。补一份 GDD / README，写清核心循环再来。'
-export const ARCH_FLOW_EMPTY_TEXT = '没有扫到「界面 → 桥 / IPC 通道 → handler」能对上的运行期调用 —— 这个项目可能是纯静态的，数据流模式画不出请求链。'
+export const ARCH_FLOW_EMPTY_TEXT = '没有扫到“界面 › 桥 / IPC 通道 › handler”能对上的运行期调用 —— 这个项目可能是纯静态的，数据流模式画不出请求链。'
 
 /**
  * 事实 → 图。**不做任何猜测**：

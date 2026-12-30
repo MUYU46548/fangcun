@@ -71,6 +71,7 @@ const gitBackup = fs.readFileSync(path.join(REPO, 'desktop/src/main/backup/gitBa
 const ipcSrc = fs.readFileSync(path.join(REPO, 'desktop/src/main/backup-ipc.ts'), 'utf8').replace(/\r\n/g, '\n')
 const preloadSrc = fs.readFileSync(path.join(REPO, 'desktop/src/preload/index.ts'), 'utf8').replace(/\r\n/g, '\n')
 const appSrc = fs.readFileSync(path.join(REPO, 'desktop/src/renderer/App.vue'), 'utf8').replace(/\r\n/g, '\n')
+const appCss = fs.readFileSync(path.join(REPO, 'desktop/src/renderer/styles/app.css'), 'utf8').replace(/\r\n/g, '\n')
 
 // 每一处 onPhase 调用的位置，按源码顺序
 const phaseCalls = []
@@ -126,9 +127,11 @@ check('★ 结束态 3 秒后回图标（不然按钮永远停在“已同步”
   && /3\d{3}|3000/.test(appSrc.slice(appSrc.indexOf('syncRevertTimer = window.setTimeout'), appSrc.indexOf('syncRevertTimer = window.setTimeout') + 400)))
 check('★ 按钮模板里渲染的是 `syncCapsule`（不是写死的一句“同步中”）',
   /\{\{ syncCapsule \}\}/.test(appSrc))
-check('★ 转的仍然只是**字符**（动画不挂在 button 本体上）',
-  /\.ico\.syncing \.ico-glyph \{ animation: nav-spin/.test(appSrc)
-  && !/\.ico\.syncing \{[^}]*animation/.test(appSrc))
+// 2026-12-30：忙态从字符 ⟳ 换成 lucide LoaderCircle —— 动画仍挂在 .ico-glyph 上，不挂在 button 本体上。
+check('★ 转的仍然只是图标（动画挂在 .ico-glyph 上，不挂在 button 本体上）',
+  /#bar \.navgroup \.ico\.syncing \.ico-glyph \{ animation: nav-spin/.test(appCss)
+  && !/\.ico\.syncing \{[^}]*animation/.test(appCss)
+  && /class="ico-glyph">\s*<LoaderCircle v-if="syncBusy"/.test(appSrc))
 
 // ── ⑦ 真跑一次（本地 bare 仓，不碰用户数据）────────────────────────────
 // 源码里"有那六行"不等于**运行时真会调**。所以这里起一个临时数据根 + 临时 bare 仓，

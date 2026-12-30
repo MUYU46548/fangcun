@@ -91,7 +91,7 @@
           @dragover.prevent="isCustom && onDragOver('off')" @dragleave="onDragLeave('off')"
           @drop.prevent="isCustom && onDrop('off', -1)">
           <div class="vl-zone-head">
-            <b>收进「更多 ▾」</b>
+            <b>收进“更多”</b>
             <span class="vl-count">{{ offIds.length }} 个 · 点顶栏的「更多」才看得到</span>
           </div>
           <div class="vl-list">

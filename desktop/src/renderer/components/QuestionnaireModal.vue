@@ -88,13 +88,13 @@
         <!-- 卷面质量闸（2026-11-07）：没写代价的选项 = 让人在黑暗里选。
              只点名、不删选项（删了他想选就选不到），出口是「打包成重出题」让出卷人补。 -->
         <div v-if="issues.length && !voidedAt" class="qn-warn">
-          <b>⚠ 卷面 {{ issues.length }} 处要补</b>
+          <b><CircleAlert :size="14" aria-hidden="true" /> 卷面 {{ issues.length }} 处要补</b>
           <span class="qw-names">{{ issueSummary }}</span>
           <span class="qw-hint">补代价 / 补验收线 / 拆批都是出卷人的活 —— 你只答，不替 agent 改题</span>
           <Button variant="ghost" size="tool" @click="openPrompt('rewrite')">打包成补代价</Button>
         </div>
         <div v-if="voidedAt" class="qn-void">
-          <b>⚠ 这卷已作废（{{ voidedAt.slice(0, 10) }}）</b>
+          <b><TriangleAlert :size="14" aria-hidden="true" /> 这卷已作废（{{ voidedAt.slice(0, 10) }}）</b>
           <span class="qw-names">{{ voidReason || '未写原因' }}</span>
           <span class="qw-hint">作废的答案不再作数、也不会再落决策卡</span>
           <Button variant="ghost" size="tool" @click="doReopen">恢复这卷</Button>
@@ -213,7 +213,7 @@
 </template>
 
 <script setup lang="ts">
-import { Archive, ArrowLeft, ArrowRight, Check, CircleAlert, CircleX, ClipboardList, Download, FileText, Folder, Lock, RefreshCw, Search, Undo2 } from 'lucide-vue-next'
+import { Archive, ArrowLeft, ArrowRight, Check, CircleAlert, CircleX, ClipboardList, Download, FileText, Folder, Lock, RefreshCw, Search, TriangleAlert, Undo2 } from 'lucide-vue-next'
 // 2026-12-14（卡 22149a16 · 拆组件最后一刀）：组件只负责摆，状态与 IPC 逻辑全在
 // `composables/useQuestionnaire`。模板与拆之前逐字一致（标识符由 check-split-components 对账）。
 import Button from './ui/Button.vue'

@@ -309,7 +309,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
           <div class="sect" v-show="active">
             <h4>顶栏页签</h4>
             <div class="hint">
-              现在有三套工作区预设，还能自己拖。<b>点亮 = 顶栏直接显示；点灭 = 收进「更多 ▾」</b>。
+              现在有三套工作区预设，还能自己拖。<b>点亮 = 顶栏直接显示；点灭 = 收进“更多”</b>。
               下限 {{ VIEWS_MIN_VISIBLE }} 个、上限 {{ VIEWS_MAX_VISIBLE }} 个 —— 收光了找不到工具，放满了页面被挤爆。
             </div>
             <div class="views-presets">
@@ -406,7 +406,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
           <!-- 2026-12-25（问卷 S1 A）：筹划派单自动生成日志，默认开，可关 -->
           <div class="sect" id="set-shape-log" v-show="active">
             <h4>日志</h4>
-            <label class="chk" title="筹划派单成功后由方寸自动新建一条关联日志；标题行显示“筹划”徽章（不改标题文字），同一筹划多次派单会自动接力（⛓ 续自）。">
+            <label class="chk" title="筹划派单成功后由方寸自动新建一条关联日志；标题行显示“筹划”徽章（不改标题文字），同一筹划多次派单会自动接力（续自）。">
               <input type="checkbox" v-model="shapeDispatchLog" @change="saveShapeLogPrefs" />
               筹划派单自动生成日志（默认开；可关）
             </label>

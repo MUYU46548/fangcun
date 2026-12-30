@@ -13,7 +13,7 @@
   <section class="focus-band" data-focus-band aria-label="今天先点">
     <div class="fb-head">
       <span class="fb-eyebrow">今天先点</span>
-      <span class="fb-order">排序：先解阻塞 → 等你拍板 → 等你签收</span>
+      <span class="fb-order">排序：先解阻塞，再等你拍板，再等你签收</span>
       <span class="fb-grow"></span>
       <Button variant="ghost" size="tool" title="去完整的「推荐执行」页：建议事项、在等谁、这次不看"
         @click="emit('goto-today')">看全部推荐</Button>

@@ -52,7 +52,7 @@
       <span class="pf-label-hint">第一行必须是“&gt; 最后核实：YYYY-MM-DD”——烂地图比没地图危险，因为读者不知道它烂</span>
     </label>
     <textarea id="pf-structure" class="tall" v-model="ctl.policyEdit_.structureMap"
-      placeholder="&gt; 最后核实：2026-09-28&#10;- 模块清单：…&#10;- 主数据流：数据从哪来 → 经过谁 → 落到哪 → 谁读它"></textarea>
+      placeholder="&gt; 最后核实：2026-09-28&#10;- 模块清单：…&#10;- 主数据流：数据从哪来 › 经过谁 › 落到哪 › 谁读它"></textarea>
     <div class="pf-map-tools">
       <Button variant="ghost" size="tool" type="button" @click="ctl.stampStructureMap()" title="把“最后核实”那行改成今天 —— 你刚确认过内容仍然成立"><Check :size="14" aria-hidden="true" /> 标记今天已核实</Button>
       <span class="pf-map-tip">改动只写方针卡；派活时它会随任务书下发（不内联全文，只指路）</span>

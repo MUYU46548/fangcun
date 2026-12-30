@@ -17,7 +17,7 @@
       </div>
 
       <div v-if="!items.length" class="empty-state">
-        <div class="empty-icon">🚫</div>
+        <div class="empty-icon"><Ban :size="24" aria-hidden="true" /></div>
         <div class="empty-text">没有已取消的卡</div>
       </div>
 
@@ -46,6 +46,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Ban } from 'lucide-vue-next'
 import Button from '../components/ui/Button.vue'
 import { CANCEL_STATUS } from '../../shared/cancelColumn'
 

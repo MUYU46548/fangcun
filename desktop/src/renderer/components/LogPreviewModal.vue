@@ -15,10 +15,10 @@
         <span class="log-id" title="日志 ID —— 点一下复制，贴给 AI 就能精确定位这一条"
           @click="copyId(logPreview.id)">⧉ {{ logPreview.id }}</span>
         <span v-if="logPreview.project">{{ (projects.find(p => p.id === logPreview.project)?.name) || logPreview.project }}</span>
-        <span v-if="logPreview.taskId">📍 {{ logPreview.taskId }}</span>
-        <span v-if="logPreview.agentName">🤖 {{ logPreview.agentName }}</span>
+        <span v-if="logPreview.taskId"><MapPin :size="14" aria-hidden="true" /> {{ logPreview.taskId }}</span>
+        <span v-if="logPreview.agentName"><Bot :size="14" aria-hidden="true" /> {{ logPreview.agentName }}</span>
         <span>{{ formatDateTime(logPreview.created) }}</span>
-        <span v-if="logPreview.completed">✓ {{ formatDateTime(logPreview.completed) }}</span>
+        <span v-if="logPreview.completed"><Check :size="14" aria-hidden="true" /> {{ formatDateTime(logPreview.completed) }}</span>
       </div>
       <label>执行内容</label>
       <div class="body-text markdown" v-html="renderBody(logPreview.content)"></div>
@@ -42,7 +42,7 @@
           <div class="attach-item" v-for="a in logPreview.attachments" :key="a">
             <img v-if="isImageRel(a) && attachSrc(a)" :src="attachSrc(a)" :alt="attachName(a)"
               :title="attachName(a) + ' · ' + attachOpenHint(a)" @click.stop="attachOpen(a)" />
-            <div v-else class="attach-file" :title="a + ' · ' + attachOpenHint(a)" @click.stop="attachOpen(a)">📄 {{ attachName(a) }}</div>
+            <div v-else class="attach-file" :title="a + ' · ' + attachOpenHint(a)" @click.stop="attachOpen(a)"><FileText :size="14" aria-hidden="true" /> {{ attachName(a) }}</div>
             <div class="attach-cap">
               <span class="attach-fn" :title="a">{{ attachName(a) }}</span>
               <button class="attach-x" title="解除关联（文件保留，不删）"
@@ -69,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClipboardList, Pencil, Plus, X } from 'lucide-vue-next'
+import { Bot, Check, ClipboardList, FileText, MapPin, Pencil, Plus, X } from 'lucide-vue-next'
 import { toRef } from 'vue'
 import { formatDateTime } from '../../shared/time'
 import { renderBody } from '../markdown'

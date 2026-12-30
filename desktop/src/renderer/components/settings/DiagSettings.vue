@@ -3,6 +3,7 @@
 -->
 <script setup lang="ts">
 import { inject, onMounted, ref } from 'vue'
+import { CircleCheck, CircleX, Compass, Scale } from 'lucide-vue-next'
 
 defineProps<{ active: boolean }>()
 
@@ -28,7 +29,7 @@ const {
           <!-- 运行态（2026-11-11 卡 20261017-002）：另一款自有产品 13 次试跑都炸在“AI 分不清客户端/开发态”。
                这里把判断依据逐条摊开，不让任何人猜。 -->
           <div class="sect" v-show="active">
-            <h4>🧭 运行态（客户端 / 开发）</h4>
+            <h4><Compass :size="16" aria-hidden="true" /> 运行态（客户端 / 开发）</h4>
             <div class="hint">
               这条不是技术参数，它决定 AI 能不能动源码：客户端态下 AI 只能读数据 / 写数据（受 MCP 写入档位约束），
               改源码必须由你把方寸切到开发态 —— 那一步是人的动作，不是 AI 的。
@@ -49,7 +50,7 @@ const {
             </div>
           </div>
           <div class="sect" v-show="active">
-            <h4>⚖ 免责与知情声明</h4>
+            <h4><Scale :size="16" aria-hidden="true" /> 免责与知情声明</h4>
             <div class="hint">方寸怎么用、你的数据在哪、AI 功能会不会花钱、备份能不能指望 —— 都在这份里说清楚。首次使用前的强制确认也是它；改过条款后下次启动会再弹一次。</div>
             <div class="sect-btns">
               <button class="ghost font-[inherit]" @click="openDisclaimer('view')">查看完整声明</button>
@@ -85,7 +86,8 @@ const {
               <button class="ghost font-[inherit]" :disabled="diagBusy" @click="runSelfCheck">运行自检</button>
             </div>
             <div v-if="diagSelf" class="diag-result" :class="diagSelf.ok ? 'ok' : 'bad'">
-              {{ diagSelf.ok ? '✅ 一切正常' : '❌ ' + diagSelf.message }}
+              <CircleCheck v-if="diagSelf.ok" :size="14" aria-hidden="true" /> <CircleX v-else :size="14" aria-hidden="true" />
+              {{ diagSelf.ok ? '一切正常' : diagSelf.message }}
             </div>
           </div>
   

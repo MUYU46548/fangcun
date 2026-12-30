@@ -15,7 +15,7 @@
     “没有待验收卡时整条消失”—— 搬组件**不许**把这些行为搬丢。
 -->
 <script setup lang="ts">
-import { CircleCheck, Undo2 } from 'lucide-vue-next'
+import { CircleCheck, Package, Undo2 } from 'lucide-vue-next'
 import type { PendingReviewList } from '../../shared/rework'
 import { formatAge } from '../../shared/rework'
 import Button from './ui/Button.vue'
@@ -49,14 +49,14 @@ const age = (d: unknown) => formatAge(Number(d))
 <template>
   <div v-if="showArchive() || showReview()" class="board-banners">    <!-- 已完成任务自动归档：只在真有超期任务时出现，且不自动动手 —— 点按钮才移文件 -->
     <div v-if="showArchive()" class="archive-overdue-bar">
-      <span>📦 有 <b>{{ archiveOverdue.count }}</b> 个已完成任务超过 {{ archiveDays }} 天没更新（如：{{ firstArchive() }}）</span>
+      <span><Package :size="14" aria-hidden="true" /> 有 <b>{{ archiveOverdue.count }}</b> 个已完成任务超过 {{ archiveDays }} 天没更新（如：{{ firstArchive() }}）</span>
       <Button variant="ghost" @click="emit('archive-now')">移进归档区</Button>
       <Button variant="ghost" title="这次先不动，下次启动/刷新还会提示" @click="emit('archive-skip')">先不管</Button>
     </div>
 
     <!-- 待验收欠条：卡在“待验收”不会自己消失，它欠你一个签字 -->
     <div v-if="showReview()" class="review-bar">
-      <span class="review-ico">✅</span>
+      <span class="review-ico"><CircleCheck :size="16" aria-hidden="true" /></span>
       <span class="review-txt">
         <b>{{ reviewPending.count }}</b> 张卡干完了，在等你验收（等得最久的{{ age(reviewPending.oldestDays) }}）
       </span>

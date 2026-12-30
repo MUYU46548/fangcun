@@ -345,7 +345,7 @@ function createBackup(opts: UseBackupOptions) {
         password: bkForm.value.password.trim(),
         allowSelfSigned: bkForm.value.allowSelfSigned,
       })
-      bkMsg.value = (r.ok ? '✅ ' : '❌ ') + (r.detail || r.error || '测试失败')
+      bkMsg.value = r.detail || r.error || '测试失败'
       bkMsgType.value = r.ok ? 'success' : 'error'
     } finally {
       bkTesting.value = false
@@ -531,7 +531,7 @@ function createBackup(opts: UseBackupOptions) {
       if (r.ok) {
         const res = r.result
         const name = String(res.zipPath || '').split(/[\\/]/).pop() || 'zip'
-        bkMsg.value = `已导出 ${name}（1 个文件 · ${(res.bytes / 1024).toFixed(0)} KB）→ ${res.dir}`
+        bkMsg.value = `已导出 ${name}（1 个文件 · ${(res.bytes / 1024).toFixed(0)} KB）到 ${res.dir}`
         bkMsgType.value = 'success'
         if (res.errors && res.errors.length) {
           bkMsg.value += ' ｜ 提醒：' + res.errors[0]

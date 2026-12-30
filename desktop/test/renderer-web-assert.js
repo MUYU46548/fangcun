@@ -600,10 +600,8 @@
           const el = $('#bar .navgroup .sync-cap-txt')
           return el ? String(el.textContent || '').trim() : ''
         }
-        const glyph = () => {
-          const g = $('#bar .navgroup .sync-btn .ico-glyph')
-          return g ? String(g.textContent || '').trim() : ''
-        }
+        // 2026-12-30：同步按钮的图标从字符 ⟳ 换成 lucide SVG —— 断言改认 svg 的类名，不再认 textContent。
+        const glyphHas = (cls) => !!$('#bar .navgroup .sync-btn .ico-glyph svg.' + cls)
         const syncEl = () => $('#bar .navgroup .sync-btn')
 
         window.__fcTest.holdSync()
@@ -626,8 +624,8 @@
         check('★★ 主进程报“推送”→ 胶囊立刻显示“推送 Ns”',
           /^推送 \d+s$/.test(capTxt()), capTxt())
         check('★ 不编进度：胶囊里没有百分号', capTxt().indexOf('%') < 0)
-        check('★ 转的还是**字符**不是按钮本体',
-          !!$('#bar .navgroup .sync-btn.syncing') && !!$('#bar .navgroup .sync-btn .ico-glyph'))
+        check('★ 转的是**图标**不是按钮本体（忙态 = lucide LoaderCircle）',
+          !!$('#bar .navgroup .sync-btn.syncing') && glyphHas('lucide-loader-circle'))
 
         await sleep(1200)
         const t2 = capTxt()
@@ -637,7 +635,7 @@
         window.__fcTest.releaseSync(true)
         await sleep(450)
         check('★★ 成功后胶囊变“已同步”', capTxt() === '已同步', capTxt())
-        check('★ 图标换成 ✓', glyph() === '✓', 'glyph=' + glyph())
+        check('★ 图标换成对勾（lucide Check）', glyphHas('lucide-check'))
         check('★ 成功态有绿色标记（.sync-ok）', !!$('#bar .navgroup .sync-btn.sync-ok'))
         const toastOk = (($('#toast') || {}).textContent || '')
         check('  toast 说的是同步成功 + 消息原文（不吞消息）',
@@ -646,8 +644,8 @@
           window.__fcTest.syncSubs() === 0, 'subs=' + window.__fcTest.syncSubs())
 
         await sleep(3300)
-        check('★★ 3 秒后回到图标态（胶囊消失，glyph 回 ⟳）',
-          capTxt() === '' && glyph() === '⟳', 'cap="' + capTxt() + '" glyph=' + glyph())
+        check('★★ 3 秒后回到图标态（胶囊消失，图标回 RefreshCw）',
+          capTxt() === '' && glyphHas('lucide-refresh-cw'), 'cap="' + capTxt() + '"')
 
         // 失败态：必须说“未同步”，不能糊成成功
         window.__fcTest.holdSync()
@@ -656,15 +654,15 @@
         await sleep(150)
         window.__fcTest.releaseSync(false, '连不上远端（网络或地址不可达）')
         await sleep(450)
-        check('★★ 失败态是“未同步”+ ⚠（绝不显示已同步）',
-          capTxt() === '未同步' && glyph() === '⚠', 'cap="' + capTxt() + '" glyph=' + glyph())
+        check('★★ 失败态是“未同步”+ TriangleAlert（绝不显示已同步）',
+          capTxt() === '未同步' && glyphHas('lucide-triangle-alert'), 'cap="' + capTxt() + '"')
         check('★ 失败态有红色标记（.sync-bad）', !!$('#bar .navgroup .sync-btn.sync-bad'))
         check('★ 失败也退订了（成功失败都不能漏）', window.__fcTest.syncSubs() === 0)
         const toastBad = (($('#toast') || {}).textContent || '')
         check('  失败 toast 里有主进程给的原因（不甩 git stderr 也不吞掉）',
           toastBad.indexOf('连不上远端') >= 0, toastBad.slice(0, 70))
         await sleep(3300)
-        check('  失败态同样 3 秒后回图标', capTxt() === '' && glyph() === '⟳',
+        check('  失败态同样 3 秒后回图标', capTxt() === '' && glyphHas('lucide-refresh-cw'),
           'cap="' + capTxt() + '"')
       }
 
@@ -4813,10 +4811,10 @@
         created: '2026-09-28T00:00:00.000Z' },
     ])
     clickText('看板'); await sleep(400); clickText('日志'); await sleep(600)
-    check('★★ 按链视图：链头出现（链名 旧 → 新 + 段数）',
+    check('★★ 按链视图：链头出现（链名 旧 › 新 + 段数）',
       await waitFor(() => {
         const h = $('.chain-header')
-        return !!h && h.textContent.indexOf('接力源·问题清单 → 接力后·功能性调整') >= 0 && h.textContent.indexOf('2 段') >= 0
+        return !!h && h.textContent.indexOf('接力源·问题清单 › 接力后·功能性调整') >= 0 && h.textContent.indexOf('2 段') >= 0
       }, 4000, 'chain-header'))
     check('★★ 链成员被竖轨包住（.chain-rail 里两张卡）',
       $$('.chain-rail .log-card').length === 2, 'rail cards=' + $$('.chain-rail .log-card').length)
@@ -5235,12 +5233,15 @@
         created: '2026-09-30T01:00:00.000Z' },
     ])
     clickText('看板'); await sleep(400); clickText('日志'); await sleep(600)
-    check('★★ 日志卡带附件角标 📎1（一眼看出这条附没附东西）',
-      $$('.log-card').some(c => /📎1/.test(c.textContent || '')),
+    check('★★ 日志卡带附件角标：纸夹图标 + 数量 1（一眼看出这条附没附东西）',
+      $$('.log-card').some(c => {
+        const b = c.querySelector('.log-attach-badge')
+        return !!b && /1/.test(b.textContent || '') && !!b.querySelector('svg.lucide-paperclip')
+      }),
       $$('.log-card').map(c => (c.textContent || '').replace(/\s+/g, ' ').slice(0, 34)).join(' | '))
     check('★ 没附件的卡不长角标（不是"每张都挂 0"）',
       $$('.log-card').filter(c => (c.textContent || '').indexOf('无附件日志') >= 0)
-        .every(c => (c.textContent || '').indexOf('📎') < 0))
+        .every(c => !c.querySelector('.log-attach-badge')))
     const attCard = $$('.log-card').find(c => (c.textContent || '').indexOf('报修：白屏') >= 0)
     if (attCard) attCard.click()
     check('点开只读预览（附件断言前置）', await waitFor(() => !!$('#log-preview-modal'), 3000, 'log preview'))
@@ -6486,7 +6487,7 @@
     check('★★ 点“转待办”先开转换确认框：源怎么办说得清（2026-10-09 用户第 1 条）', await (async () => {
       if (!(await waitFor(() => !!$('#conv-modal'), 3000, 'conv 框'))) return false
       const txt = (($('#conv-modal') || {}).textContent || '')
-      return txt.indexOf('日志 → 待办') >= 0 && txt.indexOf('不勾选时，源保持不变') >= 0
+      return txt.indexOf('日志转为待办') >= 0 && txt.indexOf('不勾选时，源保持不变') >= 0
     })())
     check('★ 归档源勾选项**默认不勾**（卡 004“源保留”铁律 —— 反向判据：默认不动源）', (() => {
       const c = $('#conv-modal .conv-opt input')
@@ -6550,7 +6551,7 @@
     check('  待办侧同一套确认框（标题=待办 → 日志，勾选项说“标记为‘已转出’”）', await (async () => {
       if (!(await waitFor(() => !!$('#conv-modal'), 3000, 'conv todo2log'))) return false
       const txt = (($('#conv-modal') || {}).textContent || '')
-      return txt.indexOf('待办 → 日志') >= 0 && txt.indexOf('标记为“已转出”') >= 0
+      return txt.indexOf('待办转为日志') >= 0 && txt.indexOf('标记为“已转出”') >= 0
     })())
     const convGo2 = $$('#conv-modal .acts button').find(x => (x.textContent || '').trim() === '转换')
     if (convGo2) convGo2.click()
@@ -7805,8 +7806,8 @@
     check('★ 徽章里同时出现 Hermes 与 DSH 两个目标（不再只认 Hermes）',
       tgtTexts.some((x) => x.t.indexOf('Hermes') === 0) && tgtTexts.some((x) => x.t.indexOf('DSH') === 0),
       JSON.stringify(tgtTexts.map((x) => x.t)))
-    check('★ 两种在场状态都真渲染：✓最新 / ⬆有更新（不在场的目标不占卡片位置）',
-      tgtTexts.some((x) => x.t.indexOf('✓最新') >= 0) && tgtTexts.some((x) => x.t.indexOf('⬆有更新') >= 0)
+    check('★ 两种在场状态都真渲染：已是最新 / 有更新（不在场的目标不占卡片位置）',
+      tgtTexts.some((x) => x.t.indexOf('已是最新') >= 0) && tgtTexts.some((x) => x.t.indexOf('有更新') >= 0)
       && tgtTexts.every((x) => x.t.indexOf('不在场') < 0),
       JSON.stringify(tgtTexts.map((x) => x.t)))
     check('  状态靠 class 区分（不是只有文案差别）',
@@ -10712,15 +10713,14 @@
         {
           const b = $('#bar .navgroup button[title*="同步"]')
           const g = b && b.querySelector('.ico-glyph')
-          // 2026-10-25 卡 004：同步结束后按钮先在**结束态**停 3 秒（✓ 已同步 / ⚠ 未同步），
-          // 再回 ⟳。所以这里必须等它回图标再断言字符 —— 否则抓到的是结束态字形（假红，
-          // 本行就是这么红的：glyph=⚠）。等不到也要显式失败，不许跳过。
+          // 2026-10-25 卡 004：同步结束后按钮先在**结束态**停 3 秒（Check 已同步 / TriangleAlert 未同步），
+          // 再回 RefreshCw。2026-12-30：字符 ⟳ 换成 lucide 图标 —— 等它回到 RefreshCw 再断言。
           const back = await waitFor(() => {
             const gg = $('#bar .navgroup .sync-btn .ico-glyph')
-            return !!gg && gg.textContent.trim() === '⟳'
-          }, 4500, 'sync glyph back to arrow')
-          check('★★ 同步按钮的 ⟳ 单独包在 .ico-glyph 里（旋转的是字符，不是整个方块）',
-            !!g && back, (g ? 'glyph=' + g.textContent.trim() : 'no .ico-glyph') + ' back=' + back)
+            return !!gg && !!gg.querySelector('svg.lucide-refresh-cw')
+          }, 4500, 'sync glyph back to refresh icon')
+          check('★★ 同步按钮的图标单独包在 .ico-glyph 里（旋转的是图标，不是整个方块）',
+            !!g && back && !!g.querySelector('svg'), (g ? 'glyphHTML=' + g.innerHTML.slice(0, 80) : 'no .ico-glyph') + ' back=' + back)
         }
       } else {
         check('  ⟳ 同步按钮存在', false, 'no syncBtn')

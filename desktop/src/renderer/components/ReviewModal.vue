@@ -7,9 +7,9 @@
 <template>
   <div id="review-overlay" class="overlay" v-if="ctl.reviewModal" @mousedown.self="ctl.reviewModal = null">
     <div id="review-modal">
-      <h3>{{ ctl.reviewModal.kind === 'approval'
-        ? '⚖ 审批裁决（批准 → 待办 / 驳回）'
-        : ctl.reviewModal.kind === 'direct' ? '↩ 驳回任务' : '✅ 验收裁决' }}</h3>
+      <h3 v-if="ctl.reviewModal.kind === 'approval'"><Scale :size="16" aria-hidden="true" /> 审批裁决（批准转为待办 / 驳回）</h3>
+      <h3 v-else-if="ctl.reviewModal.kind === 'direct'"><Undo2 :size="16" aria-hidden="true" /> 驳回任务</h3>
+      <h3 v-else><CircleCheck :size="16" aria-hidden="true" /> 验收裁决</h3>
       <div class="review-info">
         <div class="review-task-title">{{ ctl.reviewModal.title }}</div>
         <div class="review-task-id">{{ ctl.reviewModal.id }}</div>
@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { CircleCheck, Undo2 } from 'lucide-vue-next'
+import { CircleCheck, Scale, Undo2 } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl

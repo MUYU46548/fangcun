@@ -25,7 +25,7 @@
            现在直说"能改 + 会留痕"，用户不必再复制出来新建一条。 -->
       <div class="hint log-closed-hint" v-if="logEdit_.id && logEdit_.status && logEdit_.status !== 'active'">
         这条已{{ logEdit_.status === 'completed' ? '完成' : '归档' }}。<b>内容仍然可以改</b>（改完点保存即可）；
-        改动会在卡面留一个“✎ 改过”戳，不是偷偷改掉。点错保存就按左下“🕘 历史版本”挑一版恢复。
+        改动会在卡面留一个“<Pencil :size="12" aria-hidden="true" /> 改过”戳，不是偷偷改掉。点错保存就按左下“<History :size="12" aria-hidden="true" /> 历史版本”挑一版恢复。
       </div>
       <label>标题</label>
       <input v-model="logEdit_.title" placeholder="日志标题" />
@@ -70,7 +70,7 @@
             <button type="button" class="lt-x" @click.stop="unlinkLogTask(id)" :title="'移除关联：' + id">×</button>
           </span>
         </span>
-        <span class="hint" v-else>还没有关联任务（可选，便于日志↔任务互跳）</span>
+        <span class="hint" v-else>还没有关联任务（可选，便于日志与任务互跳）</span>
         <Button type="button" class="log-task-toggle" variant="ghost" size="sm"
           :title="logTaskPanelOpen ? '收起右侧面板' : '在右侧展开挑选面板（可按项目 / 状态 / 优先级 / 标签筛）'"
           @click.stop="logTaskPanelOpen = !logTaskPanelOpen">
@@ -104,7 +104,7 @@
       <template v-if="logCompleting || logArchiveMode">
         <label v-if="logCompleting">保留天数（0=永不）</label>
         <input v-if="logCompleting" v-model="logRetainDays" :placeholder="String(logRetainDefault)" />
-        <div class="hint" v-if="logCompleting">默认 {{ logRetainDefault }} 天（可在设置 → 日志清理里改；0=永不）。到期后，点日志页的“清理超期”会把它标为“已归档”（只改状态，不删文件）。</div>
+        <div class="hint" v-if="logCompleting">默认 {{ logRetainDefault }} 天（可在设置 › 日志清理里改；0=永不）。到期后，点日志页的“清理超期”会把它标为“已归档”（只改状态，不删文件）。</div>
         <label>备注（可选）</label>
         <textarea v-model="logNote" placeholder="备注..."></textarea>
       </template>
@@ -129,11 +129,11 @@
         <div v-if="!logEdit_.id && logPendingCount" class="attach-pending">
           <span class="attach-pending-lbl">待挂 {{ logPendingCount }} 个</span>
           <span class="attach-pending-item" v-for="(p, i) in logPendingPaths" :key="'pp' + i">
-            📄 {{ pendingBaseName(p) }}
+            <FileText :size="14" aria-hidden="true" /> {{ pendingBaseName(p) }}
             <button class="attach-x" title="不挂了" @click="logPendingPaths.splice(i, 1)"><X :size="16" aria-hidden="true" /></button>
           </span>
           <span class="attach-pending-item" v-for="(p, i) in logPendingData" :key="'pd' + i">
-            🖼 {{ p.name }}
+            <Image :size="14" aria-hidden="true" /> {{ p.name }}
             <button class="attach-x" title="不挂了" @click="logPendingData.splice(i, 1)"><X :size="16" aria-hidden="true" /></button>
           </span>
           <span class="attach-pending-tip">保存这条日志时会一起挂上</span>
@@ -145,7 +145,7 @@
           <div class="attach-item" v-for="a in logEdit_.attachments" :key="a">
             <img v-if="isImageRel(a) && attachSrc(a)" :src="attachSrc(a)" :alt="attachName(a)"
               :title="attachName(a) + ' · ' + attachOpenHint(a)" @click.stop="attachOpen(a)" />
-            <div v-else class="attach-file" :title="a + ' · ' + attachOpenHint(a)" @click.stop="attachOpen(a)">📄 {{ attachName(a) }}</div>
+            <div v-else class="attach-file" :title="a + ' · ' + attachOpenHint(a)" @click.stop="attachOpen(a)"><FileText :size="14" aria-hidden="true" /> {{ attachName(a) }}</div>
             <div class="attach-cap">
               <span class="attach-fn" :title="a">{{ attachName(a) }}</span>
               <button class="attach-x" title="解除关联（文件保留，不删）"
@@ -158,7 +158,7 @@
            （同 .relay-discard 样式、同交互：点取消/遮罩先出条不关，必须点“丢弃并关闭”）。
            此前这里是原生 window.confirm —— 用户点名“创建日志和日志接力用了两种实现”，统一到条子。 -->
       <div v-if="logDiscard_" class="relay-discard" role="alertdialog" aria-live="polite">
-        <span class="rd-text">⚠ 这次的改动还没保存，关掉就没了：<b>{{ logDirtyNames().join('、') || '表单改动' }}</b></span>
+        <span class="rd-text"><TriangleAlert :size="14" aria-hidden="true" /> 这次的改动还没保存，关掉就没了：<b>{{ logDirtyNames().join('、') || '表单改动' }}</b></span>
         <span class="rd-acts">
           <Button variant="ghost" size="tool" @click="logDiscard_ = false">继续填写</Button>
           <button class="danger" @click="discardLogEdit">丢弃并关闭</button>
@@ -331,7 +331,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClipboardList, History, Plus, X } from 'lucide-vue-next'
+import { ClipboardList, FileText, History, Image, Pencil, Plus, TriangleAlert, X } from 'lucide-vue-next'
 import { toRef } from 'vue'
 import { projectLabel } from '../composables/useProjectNames'
 import { formatDateTime } from '../../shared/time'

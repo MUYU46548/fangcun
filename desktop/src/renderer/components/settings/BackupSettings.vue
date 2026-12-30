@@ -6,7 +6,7 @@
   样式是全局的（styles/app.css），模板原样搬，class 一个没改。
 -->
 <script setup lang="ts">
-import { ClipboardList, Download, LoaderCircle, Plug, ScrollText, Search, Upload } from 'lucide-vue-next'
+import { CircleCheck, CircleX, ClipboardList, Download, LoaderCircle, Lock, Plug, ScrollText, Search, ShieldCheck, TriangleAlert, Upload } from 'lucide-vue-next'
 import { useBackup } from '../../composables/useBackup'
 // UI 基座 Button（2026-11-17 A1 批量迁移）
 import Button from '../ui/Button.vue'
@@ -19,7 +19,7 @@ const {
 
 <template>
           <div class="sect backup-sect">
-            <h4>🛡️ 备份与恢复</h4>
+            <h4><ShieldCheck :size="16" aria-hidden="true" /> 备份与恢复</h4>
   
             <div class="bk-status" :class="bkDotClass">
               <span class="bk-dot"></span>
@@ -36,7 +36,7 @@ const {
               <ol>
                 <li><b>先本地，后云端。</b>点“立即备份”就会在 <code>backups/</code> 里打一个 zip 包 ——
                   这一步不需要任何账号；先确认它可用，再去配云端。</li>
-                <li><b>想上云再填下面那张表。</b>填 WebDAV 地址与账号 → 点“测试远端”确认通 →
+                <li><b>想上云再填下面那张表。</b>填 WebDAV 地址与账号，点“测试远端”确认通，
                   再点“立即备份”，包会同时落到本地和云端。</li>
                 <li><b>恢复永远从“备份历史”那一行开始。</b>点任意一行能看这一份里到底有什么，
                   确认无误再点行尾的“恢复”；恢复前会自动给当前数据打快照。</li>
@@ -51,7 +51,7 @@ const {
                 <li><b>主通道是 Git。</b>你选的就是它（一键提交、可追溯可回滚）——
                   日常"别丢东西"靠它。<b>出故障时的恢复顺序</b>：
                   ① 先从 Git 仓库的工作树里找你改过的那个文件（历史仍可翻）；
-                  ② 找不到或不含该文件 → 从<b>备份历史</b>里挑对应那份 zip（见上一条）；
+                  ② 找不到或不含该文件，就从<b>备份历史</b>里挑对应那份 zip（见上一条）；
                   ③ 云端包 / restic 属<b>备用</b>，只在上面两条都不可用时才动它们。</li>
               </ol>
               <div class="bk-guide-note">
@@ -176,7 +176,7 @@ const {
                       {{ b.bytes != null ? (b.bytes / 1024).toFixed(0) + ' KB' : '—' }} · {{ bkFmt(b.mtime) }}
                     </span>
                   </div>
-                  <span v-if="bkInspected === b.name" class="bk-inspecting">已展开 ↓</span>
+                  <span v-if="bkInspected === b.name" class="bk-inspecting">已展开</span>
                   <button class="ghost bk-restore" :disabled="bkBusy" @click.stop="bkRestore(b)">恢复</button>
                 </div>
                 <div v-if="!bkCurrentList.length" class="hint">暂无备份{{ bkTab === 'remote' ? '（需先配置并测试 WebDAV）' : '' }}</div>
@@ -185,7 +185,8 @@ const {
   
             <div v-if="bkVerifyResult" class="bk-verify" :class="bkVerifyResult.ok ? 'ok' : 'bad'">
               <div class="bk-verify-head">
-                {{ bkVerifyResult.ok ? '✅ 备份包完整可用' : '❌ 备份包校验未通过' }}
+                <CircleCheck v-if="bkVerifyResult.ok" :size="14" aria-hidden="true" /> <CircleX v-else :size="14" aria-hidden="true" />
+                {{ bkVerifyResult.ok ? '备份包完整可用' : '备份包校验未通过' }}
                 <span class="bk-verify-path">{{ bkVerifyResult.name }}</span>
               </div>
               <div v-if="bkVerifyResult.manifest" class="bk-verify-meta">
@@ -272,7 +273,7 @@ const {
                  这不是能替用户默认打开的东西。 -->
             <div class="bk-enc">
               <div class="bk-enc-head">
-                <b>🔐 备份加密</b>
+                <b><Lock :size="14" aria-hidden="true" /> 备份加密</b>
                 <span class="bk-dim">默认关；开了产出 <code>.fcz</code>（AES-256-CTR + HMAC-SHA256）</span>
               </div>
               <label class="bk-cb">
@@ -291,7 +292,7 @@ const {
                 <button class="ghost bk-mini" @click="bkSaveEncrypt">保存口令</button>
               </div>
               <div class="bk-dim bk-enc-warn" v-if="bkForm.encryptEnabled">
-                ⚠ 记住口令 = 方寸自己能解开（自动备份才能跑）。它防的是“网盘/别人拿到文件”，
+                <TriangleAlert :size="14" aria-hidden="true" /> 记住口令 = 方寸自己能解开（自动备份才能跑）。它防的是“网盘/别人拿到文件”，
                 <b>不防“这台电脑已经被人登录”</b>。口令忘了 = 备份打不开，方寸没有后门。
               </div>
             </div>

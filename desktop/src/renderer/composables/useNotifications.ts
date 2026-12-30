@@ -35,48 +35,49 @@ export interface UseNotificationsOptions {
 export function useNotifications(ctx: UseNotificationsOptions) {
   // ── 通知中心（Notification Center）─────────────────────────────────
   // UI 按用户原型 notification-center.html 移植；数据走 notifications:* IPC
-  const NC_TYPE_META: Record<string, { icon: string; label: string; glyph: string }> = {
-    'todo-due':      { icon: 'calendar', label: '待办到期', glyph: '📅' },
-    'task-deadline': { icon: 'task',     label: '任务逾期', glyph: '📋' },
+  // 2026-12-30：glyph（字符图标）全部退场 —— NotificationCenter 按 icon 分类渲染 lucide 图标。
+  const NC_TYPE_META: Record<string, { icon: string; label: string }> = {
+    'todo-due':      { icon: 'calendar', label: '待办到期' },
+    'task-deadline': { icon: 'task',     label: '任务逾期' },
     // 2026-11-05：`task-timeout` 已停用（与 task-stalled 同一件事且会误报：只看派活时间，
     // 不看文件有没有被回写）。映射保留 —— 面板里可能还躺着历史条目，删映射会让它变成空白标签。
-    'task-timeout':  { icon: 'approve',  label: '超时未回写（已停用）', glyph: '⏱' },
-    'parse-error':   { icon: 'security', label: '解析失败', glyph: '⚠' },
-    'backup-failed': { icon: 'storage', label: '备份失败', glyph: '💾' },
-    'update-downloaded': { icon: 'storage', label: '更新已就绪', glyph: '⬆' },
+    'task-timeout':  { icon: 'approve',  label: '超时未回写（已停用）' },
+    'parse-error':   { icon: 'security', label: '解析失败' },
+    'backup-failed': { icon: 'storage', label: '备份失败' },
+    'update-downloaded': { icon: 'storage', label: '更新已就绪' },
     // 2026-11-21：发现新版本也进通知中心（此前只有窗口开着时一条 toast）
-    'update-available': { icon: 'storage', label: '发现新版本', glyph: '⬆' },
+    'update-available': { icon: 'storage', label: '发现新版本' },
     // 2026-10-01 用户定稿新增的两类（只在面板里看，不弹系统通知）。
     // icon 复用现有 security/approve —— 新 icon 得配 nc-t-*/nc-av-* 两套主题色，没必要为两个标签开新面。
-    'blocker-broken': { icon: 'security', label: '依赖缺失', glyph: '⛓' },
-    'task-stalled':   { icon: 'approve',  label: '没人接手', glyph: '💤' },
+    'blocker-broken': { icon: 'security', label: '依赖缺失' },
+    'task-stalled':   { icon: 'approve',  label: '没人接手' },
     // 2026-11-05：全站唯一“既有动作又有时间性”的一条 —— agent 交了活等你拍板，不点就停在那儿。
-    'task-review':    { icon: 'approve',  label: '等你拍板', glyph: '✅' },
+    'task-review':    { icon: 'approve',  label: '等你拍板' },
     // 2026-11-11（暮雨：「新问卷完全无提示」）：卷是 agent 那边落盘的，不提示就等于没有
-    'questionnaire-pending': { icon: 'task', label: '问卷待答', glyph: '📝' },
+    'questionnaire-pending': { icon: 'task', label: '问卷待答' },
     // 2026-11-11（0.7.0 规划根基）：草案落盘 = 一件“你不点就永远停在那儿”的活
-    'plan-draft':  { icon: 'approve', label: '草案待提成', glyph: '🧭' },
+    'plan-draft':  { icon: 'approve', label: '草案待提成' },
     // 2026-11-11：地图久未核实 —— 提醒的是“该看一眼”，不是“结构已经变了”（后者要 git 比对，扫描器不做）
-    'structmap-stale': { icon: 'security', label: '结构地图该核实', glyph: '🗺' },
+    'structmap-stale': { icon: 'security', label: '结构地图该核实' },
     // 2026-11-11：已完成日志过了保留期 —— 「清理超期」这个按钮一直要人主动去点，没人提醒就一直躺着
-    'log-retention': { icon: 'task', label: '日志可清理', glyph: '🗃' },
+    'log-retention': { icon: 'task', label: '日志可清理' },
     // 2026-11-11（联动第三批）：反问 / 已批准未落卡 / 技能副本落后
-    'deck-askback': { icon: 'approve', label: '问卷有反问', glyph: '❗' },
-    'deck-undelivered': { icon: 'task', label: '已批准未开单', glyph: '🗂' },
-    'skill-drift': { icon: 'storage', label: '技能副本落后', glyph: '🧩' },
+    'deck-askback': { icon: 'approve', label: '问卷有反问' },
+    'deck-undelivered': { icon: 'task', label: '已批准未开单' },
+    'skill-drift': { icon: 'storage', label: '技能副本落后' },
     // 2026-11-20：agent 起草的记忆等你点头；不点就永远是“待审批”
-    'memory-pending': { icon: 'approve', label: '记忆待审批', glyph: '记' },
+    'memory-pending': { icon: 'approve', label: '记忆待审批' },
     // 2026-12-10（卡 bc08cefc 驳回返工）：决策待审批这一路**没有类型标签** ——
     // 通知中心里那条只剩原始 type（`decision-pending`）或者空白，按类型筛也找不到它。
     // 既然要「有效利用已有的通知」，先让它像一条正常通知（复用 approve 的图标与配色，
     // 不新开 icon 面，免得 nc-t-*/nc-av-* 两套主题色还得跟着加）。
-    'decision-pending': { icon: 'approve', label: '决策待审批', glyph: '⚖' },
+    'decision-pending': { icon: 'approve', label: '决策待审批' },
     // 2026-12-13（用户：“项目记忆变草稿了也不提醒我”）：项目记忆页改回草稿，
     // 通过权在用户手里；它与原子记忆的“待审批”是两类东西，不并进记忆待审批。
-    'project-memory-draft': { icon: 'approve', label: '项目记忆待通过', glyph: '页' },
+    'project-memory-draft': { icon: 'approve', label: '项目记忆待通过' },
     // 2026-12-14 · 记忆三刀 C：可枚举的记忆缺口（复核超期 / 项目记忆页缺页或过期）
-    'memory-review-overdue': { icon: 'approve', label: '记忆该复核', glyph: '核' },
-    'project-memory-gap': { icon: 'approve', label: '项目记忆缺页', glyph: '页' },
+    'memory-review-overdue': { icon: 'approve', label: '记忆该复核' },
+    'project-memory-gap': { icon: 'approve', label: '项目记忆缺页' },
   }
   const ncOpen = ref(false)
   const ncReady = ref(false)
@@ -378,13 +379,13 @@ export function useNotifications(ctx: UseNotificationsOptions) {
     // 2026-11-11：草案 → 作战计划（sourceId 是草案文件名，项目名就是它的前缀）
     if (t === 'plan-draft') {
       if (ctx.openPlanDrafts) ctx.openPlanDrafts(String(n.sourceId || '').split('-')[0])
-      else { ctx.navigateTo('projects'); ctx.toast('去「项目页 → 作战计划」提成这份草案', 'info') }
+  else { ctx.navigateTo('projects'); ctx.toast('去“项目页 › 作战计划”提成这份草案', 'info') }
       return
     }
     // 2026-11-11：结构地图 → 打开地图弹窗（那里面才有「最后核实」与逐项目行）
     if (t === 'structmap-stale') {
       if (ctx.openStructMap) ctx.openStructMap()
-      else ctx.toast('去设置页 → 项目方针 → 结构地图核对一遍', 'info')
+  else ctx.toast('去设置页 › 项目方针 › 结构地图核对一遍', 'info')
       return
     }
     // 2026-11-11：日志过保留期 → 切到日志页，那里才有「清理超期」

@@ -61,9 +61,9 @@ console.log('== ① 累计 → 增量（同会话三轮）==')
   check('★★ 增量之和 = 末轮累计（600），不再是 1000', p.reduce((a, b) => a + b, 0) === 600, String(p.reduce((a, b) => a + b, 0)))
   check('★ 调用次数不丢（还是 3 条）', r.records.length === 3, String(r.records.length))
   check('★ info 说清改写了多少条 / 几个会话',
-    r.info.rewritten === 3 && r.info.sessions === 1 && /累计→增量/.test(r.info.note), JSON.stringify(r.info))
+    r.info.rewritten === 3 && r.info.sessions === 1 && /累计转增量/.test(r.info.note), JSON.stringify(r.info))
   check('★ 每条 note 留痕（以后能看出这条被改过）',
-    r.records.every((x) => /累计→增量/.test(String(x.note))), String(r.records[0].note))
+    r.records.every((x) => /累计转增量/.test(String(x.note))), String(r.records[0].note))
 }
 
 console.log('\n== ② 跨月：11 月的量不算进 12 月 ==')

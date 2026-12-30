@@ -57,10 +57,10 @@
         <select v-model="logSort" class="log-filter" title="排序方式">
           <option value="created_desc">最新创建在前</option>
           <option value="created_asc">最早创建在前</option>
-          <option value="date_desc">按归属日期（新→旧）</option>
+          <option value="date_desc">按归属日期（新到旧）</option>
           <option value="title_asc">按标题排序</option>
           <!-- 卡 001（2026-10-08 拍板=新增日志优先级字段）：高→中→低→未标，同级按创建倒序 -->
-          <option value="prio_desc">按优先级（高→低）</option>
+          <option value="prio_desc">按优先级（高到低）</option>
         </select>
         <!-- 低频筛选收进抽屉（2026-09-28 用户第 5 条）：Agent / 日期范围此前与搜索框
              并排摊开，6 个控件挤一条线。抽屉里有值时按钮上带角标，避免"筛了却忘了"。 -->
@@ -74,7 +74,7 @@
             <option v-for="a in agentPresets" :key="a" :value="a">{{ a }}</option>
           </select>
           <input v-model="logDateFrom" type="date" class="log-filter" title="起始日期（含）" @change="loadLogs" />
-          <span class="log-filter-sep">→</span>
+          <span class="log-filter-sep"><ArrowRight :size="14" aria-hidden="true" /></span>
           <input v-model="logDateTo" type="date" class="log-filter" title="截止日期（含）" @change="loadLogs" />
           <Button variant="ghost" size="tool" title="清空 Agent 与日期筛选" @click="clearLogMoreFilters">清空</Button>
         </template>
@@ -113,7 +113,7 @@
     <div v-if="pendingList.length" class="dispatch-pending-strip" role="status" data-dispatch-pending
       :title="'这些派单只是写进了 .dispatch-dsh 队列，消费方（DSH 里的插件）没取 —— 打开 DSH 后 8 秒内会被取走并开工'">
       <div class="dps-line">
-        <span class="dps-ic" aria-hidden="true">⏳</span>
+        <span class="dps-ic" aria-hidden="true"><Hourglass :size="14" aria-hidden="true" /></span>
         <span class="dps-txt">
           有 <b>{{ pendingList.length }}</b> 份派单还躺在队列里，<b>没人去取</b>（DSH 没开 / 插件没装）
           <template v-if="pendingOldestText"> · 最早已等 {{ pendingOldestText }}</template>
@@ -169,7 +169,7 @@
     <div v-if="logDragOver" class="log-drop-hint">松手导入：每个文件生成一条日志（支持 txt / md / log）</div>
     <div class="logs-list">
       <div v-if="!filteredLogs.length" class="empty-state">
-        <div class="empty-icon">📋</div>
+        <div class="empty-icon"><ClipboardList :size="24" aria-hidden="true" /></div>
         <div class="empty-text">暂无执行日志</div>
       </div>
       <!-- 按状态分区（2026-09-28 用户第 2/5 条）：
@@ -180,7 +180,7 @@
       <template v-for="g in renderSections" :key="g.key">
         <!-- 链头（按链视图，2026-09-29 方案二）：链名 + 段数 + 起于/最近 + 两个动作 -->
         <div v-if="g.chain" class="chain-header">
-          <span class="chain-ic">⛓</span>
+          <span class="chain-ic"><Link2 :size="14" aria-hidden="true" /></span>
           <span class="chain-name">{{ g.chain.name }}</span>
           <span class="chain-meta">{{ g.chain.count }} 段 · 起于 {{ g.chain.since }} · 最近活跃 {{ g.chain.recent }}</span>
           <span class="chain-grow"></span>
@@ -210,7 +210,7 @@
           @contextmenu.prevent="openLogMenu($event, log)"
         >
         <div class="log-card-head">
-          <span v-if="log.pinned" class="log-pin" title="已置顶：钉在列表最上面">📌</span>
+          <span v-if="log.pinned" class="log-pin" title="已置顶：钉在列表最上面"><Pin :size="14" aria-hidden="true" /></span>
           <span class="log-status-badge" :class="logStatusClass(log)">{{ logStatusLabel(log) }}</span>
           <!-- 2026-12-25（问卷 S2 A）：筹划派单自动生成的日志在标题行挂独立“筹划”徽章（不改标题文字）；
                2026-12-27（用户：“日志后续增加一键跳转去看筹划的按钮”）：没有自己徽章的后继
@@ -226,13 +226,13 @@
           <!-- 主日志 / 附属日志（2026-10-30 暮雨第 4 条）：关系落盘了，卡面必须一眼看出来 -->
           <span v-if="logHasGroup(log)" class="log-group-badge main"
             :title="'这是主日志，带 ' + log.attached.length + ' 条附属日志 —— 下面框里逐条可见/可改'"
-          >🔗 主日志 · 附属 {{ log.attached.length }}</span>
+          ><Link :size="14" aria-hidden="true" /> 主日志 · 附属 {{ log.attached.length }}</span>
           <span v-else-if="logGroupParent.get(log.id)" class="log-group-badge child"
             :title="'附属在“' + (logGroupParent.get(log.id).title || logGroupParent.get(log.id).id) + '”下面'"
             @click.stop="openLogPreview(logGroupParent.get(log.id))"
-          >↳ 附属：{{ (logGroupParent.get(log.id).title || logGroupParent.get(log.id).id).slice(0, 18) }}</span>
+          ><CornerDownRight :size="14" aria-hidden="true" /> 附属：{{ (logGroupParent.get(log.id).title || logGroupParent.get(log.id).id).slice(0, 18) }}</span>
           <span v-if="log.attachments && log.attachments.length" class="log-attach-badge"
-            :title="log.attachments.length + ' 个附件（截图 / 报告）'">📎{{ log.attachments.length }}</span>
+            :title="log.attachments.length + ' 个附件（截图 / 报告）'"><Paperclip :size="14" aria-hidden="true" />{{ log.attachments.length }}</span>
           <span class="log-card-date" :title="log.created">{{ formatDateTime(log.created) }}</span>
         </div>
         <div class="log-card-body">{{ truncate(logCardText(log), 120) }}</div>
@@ -268,7 +268,7 @@
               <span class="lk-title">{{ k.title || k.id }}</span>
               <span class="lk-meta">
                 <span v-if="k.project">{{ (projects.find(p => p.id === k.project)?.name) || k.project }}</span>
-                <span v-if="k.agentName">🤖 {{ k.agentName }}</span>
+                <span v-if="k.agentName"><Bot :size="14" aria-hidden="true" /> {{ k.agentName }}</span>
                 <span>{{ formatDate(k.created) }}</span>
               </span>
               <span class="lk-actions" @click.stop>
@@ -302,36 +302,36 @@
                ⚠ 显示标题而不是 id：id 只对人有用（贴给 AI）；翻日志的人在找的是"那件事"。 -->
           <span v-if="logTaskIdsOf(log).length" class="log-task"
             :title="'关联任务：' + logTaskIdsOf(log).join(' · ')">
-            📍 {{ logTaskLabel(log) }}<template
+            <MapPin :size="14" aria-hidden="true" /> {{ logTaskLabel(log) }}<template
               v-if="logTaskIdsOf(log).length > 2"> 等 {{ logTaskIdsOf(log).length }} 张</template>
           </span>
-          <span v-if="log.agentName" class="log-agent" title="本次执行 Agent">🤖 {{ log.agentName }}</span>
+          <span v-if="log.agentName" class="log-agent" title="本次执行 Agent"><Bot :size="14" aria-hidden="true" /> {{ log.agentName }}</span>
           <!-- 2026-12-03（暮雨：「没开 DSH 居然也给我把日志标进行中…日志本身也没有任何标记」）：
                队列文件还在 = 这份派单**没有任何人接**。标在卡面上，不靠一闪而过的 toast。
                文件被 DSH 插件取走 → 角标自己消失，所以它不会一直挂着骗人。 -->
           <span v-if="ctl.pendingByLog(log)" class="log-dispatch-pending" data-log-dispatch-pending
             :title="'这份派单还躺在 .dispatch-dsh 队列里，没人去取（DSH 没开 / 插件没装）。' +
               '打开 DSH 后 8 秒内会被取走并开工；在那之前它不会自己跑。文件：' + ctl.pendingByLog(log).file">
-            ⏳ 派单排队中 · 已等 {{ ctl.pendingAgeText(ctl.pendingByLog(log)) }} · DSH 没开
+            <Hourglass :size="14" aria-hidden="true" /> 派单排队中 · 已等 {{ ctl.pendingAgeText(ctl.pendingByLog(log)) }} · DSH 没开
           </span>
           <!-- 2026-10-03 用户反馈1（卡 task-20261003-001）：上次的执行 Agent 单独标出 ——
                找上一段的会话就去这个 Agent 里找，不再和“本次”混在一个字段里 -->
           <span v-if="log.prevAgentName" class="log-prev-agent"
             title="上次的执行 Agent（接力来源那段是谁跑的）—— 找上次的会话就去这个 Agent 里找">⤴ 上次 {{ log.prevAgentName }}</span>
-          <span v-if="log.sessionId" class="log-session" :title="log.sessionId">🔗 {{ log.sessionId.slice(0, 16) }}{{ log.sessionId.length > 16 ? '…' : '' }}</span>
+          <span v-if="log.sessionId" class="log-session" :title="log.sessionId"><Link :size="14" aria-hidden="true" /> {{ log.sessionId.slice(0, 16) }}{{ log.sessionId.length > 16 ? '…' : '' }}</span>
           <!-- 完成时间：只在**不再进行中**时显示。误点“进行中”不会抹掉这个时间戳
                （它是"退回到已完成"的证据），但既然现在在跑，卡面就别同时报"已完成"。 -->
-          <span v-if="log.completed && !log.running" class="log-completed">✓ {{ formatDate(log.completed) }}</span>
+          <span v-if="log.completed && !log.running" class="log-completed"><Check :size="14" aria-hidden="true" /> {{ formatDate(log.completed) }}</span>
           <!-- 改过留痕（2026-10-18 暮雨第 2 条）：已完成的日志现在能改，但改过就亮这个戳 ——
                不是拦着不让改，而是让"这条被事后动过"看得见。 -->
-          <span v-if="log.edited" class="log-edited" :title="'最后一次改正文：' + formatDateTime(log.edited)">✎ 改过</span>
+          <span v-if="log.edited" class="log-edited" :title="'最后一次改正文：' + formatDateTime(log.edited)"><Pencil :size="14" aria-hidden="true" /> 改过</span>
           <!-- 卡 004 日志⇄待办互转：目标记录“由 X 转来”（与接力链同款 prev 范式） -->
           <span v-if="log.fromTodo" class="log-from"
             :title="'由待办 ' + log.fromTodo + ' 转来（源待办保留）'">⤴ 待办</span>
           <!-- 接力链（2026-09-29 方案二）：继承来的日志挂一个可复制的链标签 -->
           <span v-if="log.continueFrom" class="chain-tag"
             :title="'接力自 ' + log.continueFrom + ' —— 点一下复制它的 ID'"
-            @click.stop="copyId(log.continueFrom)">⛓ 续自 {{ shortLogId(log.continueFrom) }}</span>
+            @click.stop="copyId(log.continueFrom)"><Link2 :size="14" aria-hidden="true" /> 续自 {{ shortLogId(log.continueFrom) }}</span>
           <!-- 2026-09-29 用户第 2 条：日志没有可复制给 AI 的 ID，只能整篇注入 —— 卡面上直接给 ID，点一下只复制 ID -->
           <span class="log-id" title="日志 ID —— 点一下复制，贴给 AI 就能精确定位这一条（不必整篇注入）"
             @click.stop="copyId(log.id)">⧉ {{ log.id }}</span>
@@ -398,7 +398,7 @@
 </template>
 
 <script setup lang="ts">
-import { CircleCheck, ClipboardList, Link, ListChecks, LoaderCircle, Pause, Pencil, Play, Plus, Settings, SkipForward, Undo2, Upload } from 'lucide-vue-next'
+import { ArrowRight, Bot, Check, CircleCheck, ClipboardList, CornerDownRight, Hourglass, Link, Link2, ListChecks, LoaderCircle, MapPin, Paperclip, Pause, Pencil, Pin, Play, Plus, Settings, SkipForward, Undo2, Upload } from 'lucide-vue-next'
 import { computed, ref, toRef } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { formatDate, formatDateTime } from '../../shared/time'

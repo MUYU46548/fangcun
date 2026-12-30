@@ -101,7 +101,7 @@ export function evaluateStageGate(checks: GateCheck[]): StageGateResult {
   const head = `判据未过：${failed} 条未过 / ${unknown} 条未判定 / 共 ${total} 条`
   const rows = blocked.map((b, i) => {
     const tag = b.state === 'unknown' ? '未判定' : '未过'
-    return `${i + 1}. “${b.raw}”→ ${b.actual}（${tag}）`
+    return `${i + 1}. “${b.raw}”：${b.actual}（${tag}）`
   })
   const diff = [head].concat(rows).join('\n')
   const reason = unknown

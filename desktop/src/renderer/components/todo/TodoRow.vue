@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, Calendar, Pencil, Undo2 } from 'lucide-vue-next'
+import { ArrowRight, Calendar, Pencil, Pin, Undo2 } from 'lucide-vue-next'
 /**
  * 待办页 · 一行（2026-12-19 · 待办页 UI 基座重做）
  *
@@ -44,7 +44,7 @@ const todo = toRef(props, 'todo')
     />
     <div class="todo-body">
       <div class="todo-line">
-        <span v-if="todo.pinned" class="todo-pin" title="已置顶">📌</span>
+        <span v-if="todo.pinned" class="todo-pin" title="已置顶"><Pin :size="14" aria-hidden="true" /></span>
         <span class="todo-title text-[14px] font-semibold" role="button" tabindex="0"
           @click.stop="ctl.todoBatchMode ? ctl.toggleTodoBatchSelect(todo.id) : ctl.openTodoEditor(todo)"
           @keydown.enter.prevent="ctl.todoBatchMode ? ctl.toggleTodoBatchSelect(todo.id) : ctl.openTodoEditor(todo)"
@@ -69,7 +69,7 @@ const todo = toRef(props, 'todo')
           title="撤销“已转出”标记，恢复到普通待办" @click.stop="ctl.undoConverted(todo)"><Undo2 :size="14" aria-hidden="true" /> 撤销</Button>
         <span v-if="todo.due || todo.dueTime" class="todo-due inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[12px]" :class="{ overdue: isOverdue(todo) }"
               :title="ctl.todoDueTitle(todo)">
-          📅 {{ todo.due || '今天' }}<template v-if="todo.dueTime"> {{ todo.dueTime }}</template><template v-if="isOverdue(todo)"> · {{ ctl.overdueLabel(todo) }}</template>
+          <Calendar :size="14" aria-hidden="true" /> {{ todo.due || '今天' }}<template v-if="todo.dueTime"> {{ todo.dueTime }}</template><template v-if="isOverdue(todo)"> · {{ ctl.overdueLabel(todo) }}</template>
         </span>
       </div>
     </div>

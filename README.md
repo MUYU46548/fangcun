@@ -245,5 +245,6 @@ node scripts/pack.cjs <版本号>   # 打包 NSIS 安装包 → desktop/pkg
 ## 许可与声明
 
 - 软件本体：[MIT](LICENSE) © 2026 暮雨 (MUYU46548)。
+- 第三方组件：界面图标来自 [Lucide](https://lucide.dev)（npm 包 `lucide-vue-next`，ISC 许可；部分图标源自 Feather，MIT）。完整版权与许可原文见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 - 方寸是独立项目，与 DeepSeek 无隶属、认可或赞助关系；“DeepSeek”“DeepSeek Harness”等名称归各自权利人所有。
 - 按“原样”提供，不附带任何担保；数据请自行备份。

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CalendarDays } from 'lucide-vue-next'
 /**
  * 日历页 · 周体检条（2026-12-19 · 卡 日历页-ui-重做--同类产品参考与日历-6e59f45b）
  *
@@ -15,7 +16,7 @@ const ctl = props.ctl
 <template>
   <section class="cal-weekbar mb-3 flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-xl border border-solid border-[color:var(--ui-border)] bg-[color-mix(in_srgb,var(--ui-primary)_3%,var(--ui-card))] px-3 py-2 text-[14px] leading-none text-[var(--ui-foreground)]">
     <div class="flex min-w-0 flex-1 items-center gap-2">
-      <span class="cw-ico inline-flex h-6 w-6 flex-none items-center justify-center rounded-lg bg-[var(--ui-accent)] text-[12px] font-bold text-[var(--ui-primary)]">▦</span>
+      <span class="cw-ico inline-flex h-6 w-6 flex-none items-center justify-center rounded-lg bg-[var(--ui-accent)] text-[12px] font-bold text-[var(--ui-primary)]"><CalendarDays :size="14" aria-hidden="true" /></span>
       <span class="cw-txt min-w-0 flex-1">{{ ctl.weekSummary }}</span>
     </div>
     <div class="flex flex-none items-center gap-2">

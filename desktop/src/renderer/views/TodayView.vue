@@ -18,7 +18,7 @@
     <div class="today-head">
       <div class="today-head-main">
         <h3>推荐执行</h3>
-        <p class="today-sub">这些是建议你接下来执行的，不是今天必须做完的；按「先解阻塞 → 等你批 → 进行中」排。</p>
+        <p class="today-sub">这些是建议你接下来执行的，不是今天必须做完的；按“先解阻塞、再等你批、再进进行中”排。</p>
       </div>
       <Button variant="ghost" size="sm" @click="load()"><LoaderCircle :size="14" aria-hidden="true" /> 重读</Button>
     </div>
@@ -54,7 +54,7 @@
     <div v-if="brief.suggestions.length" class="today-sec">
       <div class="today-sec-head">
         <b>建议事项</b>
-        <span>按「最贵的 → 卡住的 → 长期欠账」排；不是今天必须做完的</span>
+        <span>按“最贵的、卡住的、长期欠账”排；不是今天必须做完的</span>
       </div>
       <button v-for="it in brief.suggestions" :key="it.key" class="today-row" :data-today-row="it.key"
         @click="openCard(it)">

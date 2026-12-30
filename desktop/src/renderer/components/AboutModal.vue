@@ -17,7 +17,7 @@
       <div class="about-rows">
         <div><span class="k">版本</span><span class="v">{{ ctl.appVersion || '读取中…' }}</span></div>
         <div><span class="k">作者</span><span class="v">MUYU46548</span></div>
-        <div><span class="k">许可证</span><span class="v">MIT · 免费开源，按“现状”提供</span></div>
+        <div><span class="k">许可证</span><span class="v">MIT · 界面图标 Lucide（ISC）· 免费开源，按“现状”提供</span></div>
         <div><span class="k">数据目录</span><span class="v about-path" :title="ctl.dataDir">{{ ctl.dataDir || '—' }}</span></div>
         <div><span class="k">当前视图</span><span class="v">{{ ctl.curViewLabel }} · {{ ctl.countText }}</span></div>
       </div>
@@ -32,7 +32,7 @@
         数据是你的：任务就是 <code>task-data/</code> 里的 Markdown 文件，不进 git；
         删除只移入 <code>.trash/</code>；本地备份在 <code>backups/</code>。
         <br />
-        © 2026 MUYU46548 · MIT License。使用前请读一遍免责声明：AI 会产生费用、
+        © 2026 MUYU46548 · MIT License；界面图标来自 Lucide（ISC，原文见 THIRD-PARTY-NOTICES.md）。使用前请读一遍免责声明：AI 会产生费用、
         备份可能失败、最终的数据保管责任在你自己。
       </p>
       <div class="acts">

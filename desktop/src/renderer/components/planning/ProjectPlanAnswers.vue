@@ -9,7 +9,7 @@
     </div>
     <p class="ppa-note">
       在上面写一句问题、点“开规划”：DSH 会先用选项问你需求澄清，再跑项目、截当前真画面、读相关代码，带证据回答
-      “哪里怪 → 改成什么样算好 → 分几步改”。这里看答卷、签收、打回或转任务卡（转卡不自动派活）。
+      “哪里怪，改成什么样算好，分几步改”。这里看答卷、签收、打回或转任务卡（转卡不自动派活）。
     </p>
     <p v-if="error" class="ppa-err" data-plan-answer-error role="alert">{{ error }}</p>
     <p v-if="!records.length && !loading" class="ppa-empty" data-plan-answers-empty>

@@ -295,7 +295,7 @@
           <div v-for="(p, i) in weakPairs" :key="'wp' + i" class="mem-weak-row">
             <div class="mem-weak-claims">
               <div class="mem-weak-claim">{{ p.a.claim }}</div>
-              <div class="mem-weak-vs" aria-hidden="true">↔</div>
+              <div class="mem-weak-vs" aria-hidden="true"><ArrowLeftRight :size="14" aria-hidden="true" /></div>
               <div class="mem-weak-claim">{{ p.b.claim }}</div>
             </div>
             <div class="mem-weak-meta">
@@ -349,7 +349,7 @@
           <span v-if="r.status === '待审批'" class="mem-pending">待审批</span>
           <span v-if="r.approvalTime || r.approvalNote" class="mem-approved"
             :title="'上次审批：' + (r.approvalTime ? fmtTime(r.approvalTime) : '时间不详') + (r.approvalNote ? ' · ' + r.approvalNote : '') + (r.supersededBy ? ' · 被 ' + r.supersededBy + ' 取代' : '')">
-            上次审批 {{ r.approvalTime ? fmtTime(r.approvalTime) : '时间不详' }}<template v-if="r.approvalNote"> · {{ r.approvalNote }}</template><template v-if="r.supersededBy"> → {{ r.supersededBy }}</template>
+            上次审批 {{ r.approvalTime ? fmtTime(r.approvalTime) : '时间不详' }}<template v-if="r.approvalNote"> · {{ r.approvalNote }}</template><template v-if="r.supersededBy"> <ArrowRight :size="12" aria-hidden="true" /> {{ r.supersededBy }}</template>
           </span>
           <span v-if="r.legacy" class="mem-legacy">旧格式</span>
         </div>
@@ -530,7 +530,7 @@
             <select v-model="batchForm.projectMode" class="mem-sel">
               <option value="keep">不改</option>
               <option value="set">改成…</option>
-              <option value="global">清空 → 通用 / 全局</option>
+              <option value="global">清空为通用 / 全局</option>
             </select>
           </label>
           <label v-if="batchForm.projectMode === 'set'"><span class="mem-lb">目标项目</span>
@@ -615,7 +615,7 @@
         <div class="mem-walk-h">
           <b>逐条审阅</b>
           <span>{{ walkIdx + 1 }} / {{ walkItems.length }}</span>
-          <span class="mem-walk-keys">Y 通过 · N 驳回 · → 跳过 · Esc 退出</span>
+          <span class="mem-walk-keys">Y 通过 · N 驳回 · <ArrowRight :size="12" aria-hidden="true" /> 跳过 · Esc 退出</span>
           <Button size="sm" variant="ghost" @click="closeWalk">退出</Button>
         </div>
         <template v-if="walkCurrent">
@@ -858,7 +858,7 @@
 </template>
 
 <script setup lang="ts">
-import { Check, CircleX, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-vue-next'
+import { ArrowLeftRight, ArrowRight, Check, CircleX, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-vue-next'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import ProjectMemoryPanel from '../components/ProjectMemoryPanel.vue'
@@ -2016,7 +2016,7 @@ async function applyBatchEdit(): Promise<void> {
   const patch: any = {}
   if (f.projectMode === 'global') patch.project = ''
   else if (f.projectMode === 'set') {
-    if (!f.project.trim()) { batchEditErr.value = '目标项目为空；要清空请选「清空 → 通用 / 全局」'; return }
+    if (!f.project.trim()) { batchEditErr.value = '目标项目为空；要清空请选“清空为通用 / 全局”'; return }
     patch.project = f.project.trim()
   }
   if (f.type) patch.type = f.type

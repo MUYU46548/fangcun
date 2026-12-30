@@ -209,7 +209,7 @@ export function auditArchDraft(draft: ArchDraft, facts: ArchScanFacts): ArchAudi
     if (!nodeIds.has(from) || !nodeIds.has(to)) {
       issues.push({
         target: 'edge', id: key,
-        reason: `连线两端必须都是通过审计的节点（from ${nodeIds.has(from) ? '✓' : '✗'} / to ${nodeIds.has(to) ? '✓' : '✗'}）`,
+  reason: `连线两端必须都是通过审计的节点（from ${nodeIds.has(from) ? '通过' : '未通过'} / to ${nodeIds.has(to) ? '通过' : '未通过'}）`,
         expect: '先把两端节点画出来并通过审计，再连这条线',
       })
       continue

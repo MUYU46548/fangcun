@@ -30,7 +30,7 @@
     </div>
 
     <div class="plan-archived" data-plan-archived>
-      旧“作战计划”已归档，不再作为规划入口；新规划请用顶部“规划”页（现状包 → 出题 → 决定 → 规划产物）。
+      旧“作战计划”已归档，不再作为规划入口；新规划请用顶部“规划”页（现状包、出题、决定、规划产物）。
     </div>
 
     <!-- 2026-12-02（暮雨：「作战计划页的那堆东西我根本看不懂，我到现在都不知道那些到底是做什么的」）：
@@ -60,7 +60,7 @@
           <!-- 2026-12-26（卡 f92cc012）：签字卡面提示 —— “这是要你决定的事 + 签完写哪”。
                用户 11-16 原话“我根本不知道签字环节在哪里”；阶段卡冻结在项目页内层视图里，没有任何指路。 -->
           <p v-if="nowFull.isPending" class="plan-decide-hint" data-plan-decide-hint>
-            <b>这是要你决定的事</b>：点“✓ 通过（冻结）”= 同意这一段，写进 {{ nowFull.doc.file }} 这一格的“状态: 已冻结”，AI 才能照着开工；“↩ 打回”必须写一句哪里不对。
+            <b>这是要你决定的事</b>：点“<Check :size="14" aria-hidden="true" /> 通过（冻结）”= 同意这一段，写进 {{ nowFull.doc.file }} 这一格的“状态: 已冻结”，AI 才能照着开工；“<Undo2 :size="14" aria-hidden="true" /> 打回”必须写一句哪里不对。
           </p>
           <div class="plan-hero-acts plan-acts">
             <Button v-if="nowFull.isPending" variant="success" size="tool" class="plan-act-pass"
@@ -143,7 +143,7 @@
     <div v-if="recent" class="plan-recent" :class="'pr-' + recent.action">
       <span class="pr-text">已{{ recent.action === 'pass' ? '冻结' : recent.action === 'reject' ? '打回' : '记录修改' }}
         <b>{{ recent.stageId }}</b> {{ recent.title }}</span>
-      <span v-if="recent.recorded" class="pr-done">✓ 已记决策卡 {{ recent.decisionId }}</span>
+      <span v-if="recent.recorded" class="pr-done"><Check :size="14" aria-hidden="true" /> 已记决策卡 {{ recent.decisionId }}</span>
       <template v-else>
         <Button variant="ghost" size="tool" :disabled="decisionBusy" @click="recordDecision">
           <Plus :size="14" aria-hidden="true" />{{ decisionBusy ? '记…' : '记成决策卡' }}</Button>
@@ -168,7 +168,7 @@
     <div v-if="memos.length" class="plan-memos" data-plan-memos>
       <div class="plan-pending-head">
         <b>{{ memos.length }} 条规划备忘</b>
-        <span class="plan-pending-hint">等你裁决的方案：采纳 → 变成能派的活；过期 → 不再相关</span>
+        <span class="plan-pending-hint">等你裁决的方案：采纳就变成能派的活；过期就不再相关</span>
         <span v-if="memoPending" class="pd-ok">{{ memoPending }} 条待读</span>
         <Button variant="ghost" size="sm" @click="memosOpen = !memosOpen">{{ memosOpen ? '收起' : '展开' }}</Button>
       </div>
@@ -247,7 +247,7 @@
           <option value="">（选一卷 —— 没卷不给提，D-060 硬锁）</option>
           <option v-for="d in draftDecks" :key="d.deck" :value="d.deck">{{ d.deck }}</option>
         </select>
-        <span class="pd-hint">{{ draftDeck ? '这一卷是提成时必须附的依据' : '没选卷 → 提成会被闸直接拒（这是设计，不是 bug）' }}</span>
+        <span class="pd-hint">{{ draftDeck ? '这一卷是提成时必须附的依据' : '没选卷，提成会被闸直接拒（这是设计，不是 bug）' }}</span>
       </div>
       <div v-else class="pd-hint">本机没有已批准的卷 —— 先去问卷页答完并批准一卷，才能提成阶段卡</div>
       <!-- ⚠ 2026-11-12 暮雨：「一坨文字」——此前 8 份草案**全部平铺**，每份再摊开 5 格，
@@ -1295,7 +1295,7 @@ async function proposeDraft(d: any, s: any): Promise<void> {
     })
     if (r?.ok) {
       const note = r?.edit && r.edit.count ? `（提成时改过 ${r.edit.note}）` : ''
-      draftMsg.value = `已提成 ${s.id} → ${r.planFile}${note}（状态：待裁决，等你在这里点「通过（冻结）」）`
+      draftMsg.value = `已提成 ${s.id} 到 ${r.planFile}${note}（状态：待裁决，等你在这里点“通过（冻结）”）`
       msg.value = draftMsg.value
       msgType.value = 'ok'
       editingKey.value = ''
@@ -1374,7 +1374,7 @@ function runHead(doc: Doc, s: Stage): string {
   if (r.loading) return '正在跑 ' + s.id + ' 的判据…'
   if (r.error) return '没跑成：' + r.error
   const reason = String((r.gate && r.gate.reason) || '')
-  if (r.advanced) return '判据全过 → 已推进成“完成”（' + reason + '）'
+  if (r.advanced) return '判据全过，已推进成“完成”（' + reason + '）'
   if (r.blocked) return reason || '判据未过'
   return reason || '判据全过'
 }
@@ -1405,7 +1405,7 @@ async function runChecks(doc: Doc, s: Stage): Promise<void> {
       },
     }
     msg.value = gate && gate.canAdvance
-      ? s.id + ' 判据全过 —— 可以点「✓ 确认这一段做完」'
+      ? s.id + ' 判据全过 —— 可以点“确认这一段做完”'
       : s.id + ' 判据没过 —— 看下面逐条实际值'
     msgType.value = gate && gate.canAdvance ? 'ok' : 'bad'
   } catch (e: any) {
@@ -1421,7 +1421,7 @@ async function advance(doc: Doc, s: Stage): Promise<void> {
   // 这也是用户“狂点一遍、有些通过有些没过”的现场来源。先跑判据看过结果再推进。
   if (!runOf(doc, s) && !await askConfirm(
     '还没跑验收。若判据不过，推进会把这格写成“未完成 + 打回理由”。\n\n' +
-    '确定 = 现在就跑并推进；取消 = 先点「⚙ 跑验收」看一眼'
+    '确定 = 现在就跑并推进；取消 = 先点“跑验收”看一眼'
   )) return
   const key = runKey(doc, s)
   runBusy.value = true

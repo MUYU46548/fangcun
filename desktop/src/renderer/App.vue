@@ -22,7 +22,7 @@
       <div class="card-tip-meta">
         <span class="st" :class="'st-' + cardTip.statusClass">{{ cardTip.status }}</span>
         <span v-if="cardTip.projName" class="card-proj">{{ cardTip.projName }}</span>
-        <span v-if="cardTip.due" class="card-date" :class="{ over: cardTip.overdue }">📅 {{ cardTip.due }}</span>
+        <span v-if="cardTip.due" class="card-date" :class="{ over: cardTip.overdue }"><Calendar :size="12" aria-hidden="true" /> {{ cardTip.due }}</span>
         <span v-if="cardTip.priority" class="card-tip-pri">{{ cardTip.priority }}</span>
       </div>
       <div class="ptags" v-if="cardTip.tags.length">
@@ -84,20 +84,26 @@
           @click="qnOpen = true">问卷<span v-if="qnPending" class="qn-badge">{{ qnPending }}</span></button>
         <!-- 2026-10-16 用户第 9 条：“同步的时候整个方块都在旋转”——
              真因是动画加在 button 本身（.ico.syncing），边框与底色跟着一起转。
-             现在 ⟳ 单独包一层 span，只有**字符**转，按钮本体不动。 -->
+             现在图标单独包一层 span，只有图标转，按钮本体不动。 -->
         <!-- 2026-10-25 卡 004：不再只是一个转圈的图标 —— 长成**状态胶囊**：
-             `⟳ 推送 3s` → `✓ 已同步`（3 秒后回图标）。阶段由主进程真报到哪一步算哪一步，
-             秒数是本地真实计时；**不编百分比**（git 不给字节进度，编一个就是假成功）。 -->
+             `推送 3s` → `已同步`（3 秒后回图标）。阶段由主进程真报到哪一步算哪一步，
+             秒数是本地真实计时；**不编百分比**（git 不给字节进度，编一个就是假成功）。
+             2026-12-30：同步中的字符 ⟳ 太抽象 —— 改 lucide 图标，忙态 LoaderCircle 正经转圈。 -->
         <button class="ghost nav ico sync-btn" :class="syncBtnClass"
           :disabled="syncBusy"
           :title="syncTooltip"
           @click="runSync">
-          <span class="ico-glyph">{{ syncGlyph }}</span>
+          <span class="ico-glyph">
+            <LoaderCircle v-if="syncBusy" :size="16" aria-hidden="true" />
+            <Check v-else-if="syncFinal === true" :size="16" aria-hidden="true" />
+            <TriangleAlert v-else-if="syncFinal === false" :size="16" aria-hidden="true" />
+            <RefreshCw v-else :size="16" aria-hidden="true" />
+          </span>
           <span v-if="syncCapsule" class="sync-cap-txt">{{ syncCapsule }}</span>
         </button>
       </span>
       <span v-if="parseErrors.length" class="parse-warn" :title="parseErrors.join('\n')" @click="showParseErrors">
-        ⚠ {{ parseErrors.length }} 个文件无法解析
+        <TriangleAlert :size="14" aria-hidden="true" /> {{ parseErrors.length }} 个文件无法解析
       </span>
       <span class="ctrls">
         <!-- 看板专属控件（2026-09-26 用户第 1 条）：它们只对看板/归档有意义。
@@ -368,7 +374,7 @@
               <!-- 2026-12-26（卡 f92cc012）：签字单独一组 —— 用户 11-16 原话“我根本不知道签字环节在哪里”。
                    四种签字真身各一处，这里只列数 + 一跳，不替他决定先签哪个。 -->
               <template v-if="todoSignRows.length">
-                <div class="todo-sec" data-todo-sec="sign">⚠ 等你签字（点进去直接签）</div>
+                <div class="todo-sec" data-todo-sec="sign"><TriangleAlert :size="14" aria-hidden="true" /> 等你签字（点进去直接签）</div>
                 <button v-for="row in todoSignRows" :key="row.id" class="todo-row todo-row-sign"
                   :data-todo-row="row.id" @click="goTodo(row.id)">
                   <span class="todo-n">{{ row.n }}</span>
@@ -424,7 +430,7 @@
          main.ts 的 window.onerror / unhandledrejection 上报广播过来，
          由主进程落盘到 userData/logs，这里给一个用户可见的出口。 -->
     <div v-if="appErrors.length" class="errbar">
-      <span class="errbar-ico">⚠</span>
+      <span class="errbar-ico"><TriangleAlert :size="16" aria-hidden="true" /></span>
       <span class="errbar-msg" :title="appErrors.map(e => '[' + e.scope + '] ' + e.message).join('\n')">
         {{ appErrors[appErrors.length - 1].message }}
         <b v-if="appErrors.length > 1">（共 {{ appErrors.length }} 条）</b>
@@ -512,7 +518,7 @@
 
     <!-- Archive hint -->
     <div v-if="curView === 'archive' && showArchiveHint" class="archive-hint">
-      <span>📋 归档视图：这里只显示已经移进归档文件夹（<code>task-data/archive/</code>）的任务 —— 算不算归档，只看文件在不在这儿，不看任务状态。归档只能由你亲自决定，方寸不会自动执行。</span>
+      <span><ClipboardList :size="14" aria-hidden="true" /> 归档视图：这里只显示已经移进归档文件夹（<code>task-data/archive/</code>）的任务 —— 算不算归档，只看文件在不在这儿，不看任务状态。归档只能由你亲自决定，方寸不会自动执行。</span>
       <Button variant="ghost" size="tool" @click="closeArchiveHint">知道了</Button>
     </div>
 
@@ -955,7 +961,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowLeft, ArrowRight, ArrowUpDown, Bell, Calendar, Check, ChevronDown, ClipboardList, FileText, Hash, Home, LayoutGrid, ListChecks, LoaderCircle, Pause, Pencil, Pin, Play, Plus, Redo2, Search, Settings, Tag, Trash2, Undo2, Upload, X } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, ArrowUpDown, Bell, Calendar, Check, ChevronDown, ClipboardList, FileText, Hash, Home, LayoutGrid, ListChecks, LoaderCircle, Pause, Pencil, Pin, Play, Plus, Redo2, RefreshCw, Search, Settings, Tag, Trash2, TriangleAlert, Undo2, Upload, X } from 'lucide-vue-next'
 import { askConfirm } from './appConfirm'
 import { ref, computed, onMounted, onUnmounted, reactive, watch, nextTick, provide } from 'vue'
 // parseCalDate 必须留着：openCalAssignTodo（在 App.vue，它开的是本文件的弹窗）用它把待办 due 转成日期。
@@ -1528,12 +1534,12 @@ const groupModeApplied = ref(false)
  * ⚠ 只认这里列出的 id（prefs.json 可以手改，写进一个不存在的分类名会让右侧空白）。
  */
 const SETTINGS_TABS = [
-  { id: 'general', name: '通用', icon: '⚙' },
-  { id: 'data', name: '数据与归档', icon: '🗂' },
-  { id: 'agent', name: 'Agent', icon: '🤖' },
-  { id: 'projects', name: '项目', icon: '📦' },
-  { id: 'backup', name: '备份与恢复', icon: '🛡️' },
-  { id: 'diag', name: '诊断', icon: '🩺' },
+  { id: 'general', name: '通用' },
+  { id: 'data', name: '数据与归档' },
+  { id: 'agent', name: 'Agent' },
+  { id: 'projects', name: '项目' },
+  { id: 'backup', name: '备份与恢复' },
+  { id: 'diag', name: '诊断' },
 ] as const
 const settingsTabs = SETTINGS_TABS
 const settingsTab = ref<string>(readUiPref<string>('fc_settings_tab', 'general'))
@@ -1943,44 +1949,44 @@ function openProjectLaw(projectId?: string): void {
 /** 当前页签可选的视图（空数组 = 这个页签没有多视图，页头整条不渲染） */
 const viewOptions = computed<Array<{ v: string; label: string; hint: string }>>(() => {
   if (isBoardView.value) return [
-    { v: 'cols', label: '▦ 列视图', hint: '按列摊开，可拖拽改状态；列多时要横向滚' },
-    { v: 'list', label: '☰ 列表视图', hint: '单列纵排 + 状态分区，不横滚，一屏看得多半；分区头仍可折叠、可拖入改状态' },
-    { v: 'cards', label: '▩ 信息卡墙', hint: '一张卡把信息一次给全：任务 ID / 优先级 / 阻塞；一屏约 9~12 张，不横滚，点 ID 可复制' },
+    { v: 'cols', label: '列视图', hint: '按列摊开，可拖拽改状态；列多时要横向滚' },
+    { v: 'list', label: '列表视图', hint: '单列纵排 + 状态分区，不横滚，一屏看得多半；分区头仍可折叠、可拖入改状态' },
+    { v: 'cards', label: '信息卡墙', hint: '一张卡把信息一次给全：任务 ID / 优先级 / 阻塞；一屏约 9~12 张，不横滚，点 ID 可复制' },
   ]
   if (curView.value === 'todos') return [
-    { v: 'list', label: '☰ 清单', hint: '清单视图，便于快速核对待办事项，逐条清点。' },
-    { v: 'grid', label: '▦ 卡片网格', hint: '方块卡片视图，便于快速浏览与布局。' },
+    { v: 'list', label: '清单', hint: '清单视图，便于快速核对待办事项，逐条清点。' },
+    { v: 'grid', label: '卡片网格', hint: '方块卡片视图，便于快速浏览与布局。' },
   ]
   if (curView.value === 'projects') return [
-    { v: 'tiles', label: '▦ 项目墙', hint: '现状：一格一个项目，四个数字（进行中/总数/完成率/最近活动）' },
-    { v: 'overview', label: '▤ 概览卡', hint: '状态分布条 + 最近动态 + 阻塞/方针/结构地图缺口，一眼看出项目卡在哪' },
-    { v: 'master', label: '◧ 主从', hint: '左侧常驻项目列表（带迷你进度），右侧摊开所选项目的详情；项目多了更顺手' },
-    { v: 'trip', label: '◉ 在途一屏', hint: '一行一个在途项目：终态 / 当前步骤 / 下一步 / 卡在谁 / 健康度；缺值写“未填”，不编内容' },
+    { v: 'tiles', label: '项目墙', hint: '现状：一格一个项目，四个数字（进行中/总数/完成率/最近活动）' },
+    { v: 'overview', label: '概览卡', hint: '状态分布条 + 最近动态 + 阻塞/方针/结构地图缺口，一眼看出项目卡在哪' },
+    { v: 'master', label: '主从', hint: '左侧常驻项目列表（带迷你进度），右侧摊开所选项目的详情；项目多了更顺手' },
+    { v: 'trip', label: '在途一屏', hint: '一行一个在途项目：终态 / 当前步骤 / 下一步 / 卡在谁 / 健康度；缺值写“未填”，不编内容' },
     // 2026-10-25 暮雨：“放进项目页签里面就好。这玩意纯属小玩具”+“我丢的参考图里的梯度榜”
-    { v: 'tier', label: '▥ 梯度榜', hint: '手动把项目拖进不同档位（核心/次优先/排队/搁置…）；只给自己看，不改看板与一屏' },
+    { v: 'tier', label: '梯度榜', hint: '手动把项目拖进不同档位（核心/次优先/排队/搁置…）；只给自己看，不改看板与一屏' },
     // 2026-10-27 REV-008 一期 R4：让状态不一致的地方可见（2026-10-30 暮雨第 1 条改名：
     // “对不上”不是人话，统一叫“状态提醒”）
     // 2026-11-17（暮雨第 2 次提，同一句话）：「给我说中文」—— label 早改对了，**hint 正文里还留着
     //   “不一致”**。这次连正文一起改成人话，并由 check-ui-copy 的黑话词表钉住（否则下次还会写回去）。
-    { v: 'mismatch', label: '⚠ 状态提醒', hint: '这几处该对一下：项目状态说的和仓库里实际的不一样、卡里提到的文件已经没了、标了完成却没写怎么验收；只提醒，不阻挡' },
+    { v: 'mismatch', label: '状态提醒', hint: '这几处该对一下：项目状态说的和仓库里实际的不一样、卡里提到的文件已经没了、标了完成却没写怎么验收；只提醒，不阻挡' },
     // 2026-10-28：需求矩阵（RICE）—— 散点 + 表格；分数只存四个原始分，总分现算
-    { v: 'rice', label: '▦ 需求优先级矩阵', hint: '只排先后，不替你做决定：横轴“要做几天”、纵轴“优先级分”，气泡越大用得越多；改一格立即重排，“采纳 / 砍掉”你点。' },
+    { v: 'rice', label: '需求优先级矩阵', hint: '只排先后，不替你做决定：横轴“要做几天”、纵轴“优先级分”，气泡越大用得越多；改一格立即重排，“采纳 / 砍掉”你点。' },
     // 2026-10-31（0.6.0 P1）：作战计划 —— 第 8 种摆法，裁决第一次有地方发生
     // 2026-12-11 H3：旧“作战计划”子页签已从项目页彻底移除。历史页仍在源码里（PlanView），
     //   但用户没有入口；旧入口改跳顶部“规划”页，并带上要看的项目。
     // 2026-11-16（骨架继承试点第一批）：层厚度 —— 第 9 种摆法。
     // 暮雨：「横比表和单项目报告都要，因为用户根本没空去数目录半小时」。
-    { v: 'layer', label: '▤ 层厚度', hint: '只读扫盘：十几个项目横着比（谁在写业务、谁在堆测试），单项目看「层 → 文件数 → 行数 → 占比」，并回答「号称是 A 但 88% 在 B」；排除了什么全部摊开写' },
+    { v: 'layer', label: '层厚度', hint: '只读扫盘：十几个项目横着比（谁在写业务、谁在堆测试），单项目看“层 › 文件数 › 行数 › 占比”，并回答“号称是 A 但 88% 在 B”；排除了什么全部摊开写' },
     // 2026-11-17：第 10 种摆法 —— 竞品。此前只有 CLI、没有界面（用户根本不知道有这功能）。
-    { v: 'competitor', label: '⚔ 竞品', hint: '按项目登记「看谁、看它的什么」；方寸不联网，点「生成采集任务单」交给 agent 去采，采完放回目录就会出现在这里' },
+    { v: 'competitor', label: '竞品', hint: '按项目登记“看谁、看它的什么”；方寸不联网，点“生成采集任务单”交给 agent 去采，采完放回目录就会出现在这里' },
     // 2026-12-23：项目问答 —— 问这个项目做到哪了 / 还差什么；后台 DSH agent 读真实产物，
     // 答案带证据贴回问题卡并标“新”。不做全局问答入口（用户签收筹划 sh-20261222-5veoec）。
     { v: 'qa', label: '？ 问答', hint: '问这个项目做到哪了 / 还差什么；后台 DSH agent 读真实代码、仓库、测试、会话，答案带证据贴回问题卡并标“新”' },
   ]
   if (curView.value === 'roadmap') return [
-    { v: 'shape', label: '✎ 筹划', hint: '说一句话，把想法问清楚；对话在 DSH，这里接说明、表、签收和派单。' },
-    { v: 'project', label: '▤ 项目规划', hint: '选一个项目，写一句问题点“开规划”：DSH 跑项目、截真画面、带证据出答卷；答卷可签收 / 打回 / 转任务卡。' },
-    { v: 'law', label: '⛭ 项目约法', hint: '硬规范 + 立项契约 + 项目方针并排看；规划提的更新建议点采纳才记进约法台账。' },
+    { v: 'shape', label: '筹划', hint: '说一句话，把想法问清楚；对话在 DSH，这里接说明、表、签收和派单。' },
+    { v: 'project', label: '项目规划', hint: '选一个项目，写一句问题点“开规划”：DSH 跑项目、截真画面、带证据出答卷；答卷可签收 / 打回 / 转任务卡。' },
+    { v: 'law', label: '项目约法', hint: '硬规范 + 立项契约 + 项目方针并排看；规划提的更新建议点采纳才记进约法台账。' },
   ]
   return []
 })
@@ -2109,7 +2115,7 @@ function projShort(id: any): string {
 /** 卡上的日期：优先截止日（可行动的信息），没有就退到“更新”—— 保证卡上永远看得见一个日期 */
 function cardDate(t: any): { text: string; over: boolean; kind: 'due' | 'updated' } {
   const due = String(t?.deadline || t?.due || '').trim()
-  if (due) return { text: '📅' + shortDue(due), over: isOverdue(t), kind: 'due' }
+  if (due) return { text: shortDue(due), over: isOverdue(t), kind: 'due' }
   const up = String(t?.updated || '').trim()
   if (up) return { text: '更新 ' + shortDue(up), over: false, kind: 'updated' }
   return { text: '', over: false, kind: 'updated' }
@@ -2987,12 +2993,12 @@ async function removeProject(p: any): Promise<void> {
     + `· 只从 registry.yaml 删掉这一条登记\n`
     + `· 任务卡（${n} 张）全部保留 —— 只是变成“未归属项目”\n`
     + `· 方针卡与项目文件夹里的文件，一个字节都不动\n\n`
-    + `（随时可以在项目页签“＋ 添加项目”重新登记回来）`
+    + `（随时可以在项目页签“+ 添加项目”重新登记回来）`
   if (!await askConfirm(msg)) return
   try {
     const res: any = await (window as any).tegula.registryRemoveProject(p.id)
     if (!res?.ok) { showToast('移除失败：' + (res?.error || '未知错误'), 'error'); return }
-    showToast(`已移除项目登记“${nm}”—— 还能在“＋ 添加项目”里重新登记`, 'success')
+    showToast(`已移除项目登记“${nm}”—— 还能在“+ 添加项目”里重新登记`, 'success')
     await loadAll()
     if (pvView.value === 'trip') await loadTripBoard()
   } catch (e: any) {
@@ -3476,8 +3482,11 @@ function goHelp(): void {
  *
  *  2026-10-25 卡 004（暮雨第 8 条）：“Git 同步转圈依然很抽象…全世界那么多软件
  *  没见过这样整个按钮拿去旋转的”。这一轮把按钮改成**状态胶囊**：
- *    idle `⟳` → busy `⟳ 推送 3s`（阶段来自主进程真实上报）→ `✓ 已同步`（3 秒后回图标）
- *  两条不肯让步的：① 不编百分比；② 阶段不许渲染层按时间猜。 */
+ *    idle RefreshCw → busy LoaderCircle 旋转 + `推送 3s`（阶段来自主进程真实上报）
+ *    → Check `已同步`（3 秒后回图标）
+ *  两条不肯让步的：① 不编百分比；② 阶段不许渲染层按时间猜。
+ *  2026-12-30 用户：“同步方寸数据时那个旋转小图标太抽象了让人想笑…用正经动画”：
+ *    字符 ⟳ 换成 lucide 图标，忙态用 LoaderCircle（与刷新按钮同一种转圈）。 */
 const syncBusy = ref(false)
 const syncResult = ref<{ ok: boolean; msg: string; at: number } | null>(null)
 /** 主进程上报的当前阶段（认不出就留空 → 界面显示“同步中”而不是瞎编一个阶段） */
@@ -3495,12 +3504,6 @@ const syncCapsule = computed(() => {
   if (syncBusy.value) return syncCapsuleText(syncPhase.value, syncElapsedMs.value)
   if (syncFinal.value !== null) return syncDoneText(syncFinal.value)
   return ''
-})
-const syncGlyph = computed(() => {
-  if (syncBusy.value) return '⟳'
-  if (syncFinal.value === true) return '✓'
-  if (syncFinal.value === false) return '⚠'
-  return '⟳'
 })
 const syncBtnClass = computed(() => ({
   syncing: syncBusy.value,
@@ -4226,7 +4229,7 @@ async function restoreTaskVersionItem(v: any): Promise<void> {
   const e = editTask_.value
   if (!e?.id || !v?.file) return
   const when = v.at ? formatDateTime(v.at) : '这个版本'
-  const dirtyTip = taskEditDirty() ? '\n\n⚠ 表单里还没保存的改动会被这一版覆盖。' : ''
+  const dirtyTip = taskEditDirty() ? '\n\n注意：表单里还没保存的改动会被这一版覆盖。' : ''
   if (!await askConfirm(`恢复到“${v.title || '(无标题)'}”（${when}）？\n\n卡片字段与正文都会回到那一版。\n当前版本会先自动备份，撤错了可以再恢复回来。${dirtyTip}`)) return
   try {
     const r: any = await window.tegula.tasksRestoreVersion(e.id, v.file)
@@ -4916,7 +4919,7 @@ function dispatchDisabledText(): string {
   return '未启用 DSH 派单'
 }
 function dispatchDisabledHint(): string {
-  return 'DSH 派单未启用：到 设置 → Agent → DSH 派单 打开后才开得出会话'
+  return 'DSH 派单未启用：到 设置 › Agent › DSH 派单 打开后才开得出会话'
 }
 async function refreshDispatchGate(): Promise<void> {
   const tegula = (window as any).tegula
@@ -5062,13 +5065,13 @@ async function dispatchToDsh(
       title: opts?.titleText || (kind === 'plan' ? `让 DSH 做规划：${p.name || pid}` : `发送给 DSH：${p.name || pid}`),
       detail: opts?.detailText || (kind === 'plan'
     ? '这会写一份规划派单，并在 DSH 里开一个“规划 · 项目”会话：DSH 会用你配置的模型读这个项目，在会话里直接问你，聊成的结论写成任务卡或待审批决定。可能产生真实费用。'
-          + '派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。'
-          + '⚠ 这一单的操作权限由 DSH 当前默认权限档决定（方寸读不到它在旧插件里的值）；'
-          + '发送前请先在 DSH“设置 → 通用 → 权限默认档”确认是“工作区内修改”还是“完全权限”。'
+          + '派单默认是关的，冷却 / 日上限 / 在途在 设置 › Agent › DSH 派单 里。'
+          + '注意：这一单的操作权限由 DSH 当前默认权限档决定（方寸读不到它在旧插件里的值）；'
+          + '发送前请先在 DSH“设置 › 通用 › 权限默认档”确认是“工作区内修改”还是“完全权限”。'
         : '这会写一份上下文包派单，并在 DSH 里开一个新会话；DSH 会用你配置的模型开工，可能产生真实费用。'
-          + '派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。'
-          + '⚠ 这一单的操作权限由 DSH 当前默认权限档决定（方寸读不到它在旧插件里的值）；'
-          + '发送前请先在 DSH“设置 → 通用 → 权限默认档”确认是“工作区内修改”还是“完全权限”。'),
+          + '派单默认是关的，冷却 / 日上限 / 在途在 设置 › Agent › DSH 派单 里。'
+          + '注意：这一单的操作权限由 DSH 当前默认权限档决定（方寸读不到它在旧插件里的值）；'
+          + '发送前请先在 DSH“设置 › 通用 › 权限默认档”确认是“工作区内修改”还是“完全权限”。'),
       confirmText: opts?.confirmText || (kind === 'plan' ? '继续（会开 DSH 规划会话）' : '继续（会开 DSH 会话）'),
     })
     if (!go) return false
@@ -5129,7 +5132,7 @@ async function dispatchToDsh(
     if (r.preflightSnapshot) bits.push('已做写前快照')
     const overlap = Array.isArray(r.fileOverlap) ? r.fileOverlap : []
     if (overlap.length) {
-      bits.push(`⚠ 这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
+      bits.push(`注意：这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
         + `${overlap.length > 6 ? ` 等 ${overlap.length} 个` : ''} —— 先确认分工，别一起提交`)
     }
     // ⚠ 2026-12-08：这里原来传的是 `'ok'` —— **`#toast.ok` 这个 class 根本没有 CSS**，
@@ -5236,7 +5239,7 @@ async function dispatchPlanAnswer(p: { id: string; name?: string; question?: str
     titleText: `开规划答卷：${projectName}`,
     detailText: '这会开一个 DSH 规划答卷会话：它先用选项问你需求澄清（一次一件），再读这个项目的运行 / 预览配方和项目标准，跑项目、截当前真画面、读相关代码，'
       + '带证据说哪里怪；再摆 2–4 个“改成什么样算好”的样子让你选，选完把完整答卷写回方寸。可能产生真实模型费用。'
-      + '派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。',
+      + '派单默认是关的，冷却 / 日上限 / 在途在 设置 › Agent › DSH 派单 里。',
     confirmText: '继续（会开 DSH 规划答卷会话）',
     whatText: '规划答卷会话',
     onSuccess: async () => {
@@ -5379,7 +5382,7 @@ async function dispatchShape(record: any): Promise<boolean> {
     titleText: `让 DSH 把这件事想清楚：${String(record?.title || rid)}`,
     detailText: '这会开一个 DSH 筹划会话：它只围绕你刚写的一句话和你点选的答案，一次一问、给你几个样子挑；'
       + '不会读任务卡、问卷或旧答，也不会替你签收。想清楚后你说“行了”，它把说明和一眼全的表放进方寸。'
-      + '可能产生真实模型费用。派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。',
+      + '可能产生真实模型费用。派单默认是关的，冷却 / 日上限 / 在途在 设置 › Agent › DSH 派单 里。',
     confirmText: '继续（会开 DSH 筹划会话）',
     whatText: '筹划会话',
     onSuccess: async (r: any) => {
@@ -5463,8 +5466,8 @@ async function dispatchShapeWork(record: any, opts: { relayFull?: boolean } = {}
       : '这会带上这份筹划的开工简报和验收标准原文，在 DSH 里开一个开工会话。'))
       + '仍受总闸 / 冷却 / 在途 / 日上限约束；'
       + (noProject ? '用量记入“无项目”桶。' : '')
-      + '可能产生真实费用。派单默认是关的，冷却 / 日上限 / 在途在 设置 → Agent → DSH 派单 里。'
-      + '⚠ 这单的操作权限由 DSH 当前默认权限档决定。',
+      + '可能产生真实费用。派单默认是关的，冷却 / 日上限 / 在途在 设置 › Agent › DSH 派单 里。'
+      + '注意：这单的操作权限由 DSH 当前默认权限档决定。',
     confirmText: '继续（会开 DSH 开工会话）',
     whatText: continuing ? '筹划接力开工' : '筹划开工',
     onSuccess: async (r: any) => {
@@ -5892,8 +5895,8 @@ async function dispatchLogToDsh(log: any): Promise<void> {
     // 所以：主句一句话说清"发到哪 + 这条日志现在什么状态"，字数与提示降为第二行、更小更淡。
     const title = `日志「${log.title || id}」的下一步`
     const head = logQueued
-      ? `已排队 → ${title}`
-      : `已发给 DSH → ${title}`
+      ? `已排队：${title}`
+      : `已发给 DSH：${title}`
     const state = logQueued
       ? '日志等真开工再标'
       : (r.logRunning ? '日志已标「进行中」' : (r.logRunningError ? '日志没标上' : ''))
@@ -5904,7 +5907,7 @@ async function dispatchLogToDsh(log: any): Promise<void> {
     if (r.preflightSnapshot) sub.push('已做写前快照')
     const overlap = Array.isArray(r.fileOverlap) ? r.fileOverlap : []
     if (overlap.length) {
-      sub.push(`⚠ 这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
+      sub.push(`注意：这些文件已有未提交改动：${overlap.slice(0, 6).join('、')}`
         + `${overlap.length > 6 ? ` 等 ${overlap.length} 个` : ''} —— 先确认分工，别一起提交`)
     }
     const first = state ? `${head} · ${state}` : head
@@ -6543,7 +6546,7 @@ async function saveCalAssign() {
     } else {
       const r: any = await window.tegula.editTask(a.id, { start: a.start, deadline: a.end })
       if (!r || r.ok === false) { showToast('指派失败：' + (r?.error || '未知原因'), 'error'); return }
-      const label = a.start && a.end ? `${a.start} → ${a.end}` : (a.end || a.start || '已清除')
+      const label = a.start && a.end ? `${a.start} 至 ${a.end}` : (a.end || a.start || '已清除')
       showToast(`时间已设为 ${label}`, 'success')
       loadAll()
     }
@@ -6612,7 +6615,7 @@ async function doCalReschedule(p: { id: string; kind: 'task' | 'todo' | 'log'; d
       const r: any = await window.tegula.todosUpdate(id, { due: target })
       if (!r || r.ok === false) { showToast('改期失败：' + (r?.error || '未知原因'), 'error'); return }
       showToast(`待办到期日已改为 ${target}`, 'success')
-      offerUndo(`已改期“${(prev && prev.title) || id}”→ ${target}`, async () => {
+      offerUndo(`已改期“${(prev && prev.title) || id}”到 ${target}`, async () => {
         const back: any = await window.tegula.todosUpdate(id, { due: prevDue })
         if (!back || back.ok === false) throw new Error(back?.error || '写回失败')
         await loadTodos()
@@ -6628,7 +6631,7 @@ async function doCalReschedule(p: { id: string; kind: 'task' | 'todo' | 'log'; d
       const r: any = await window.tegula.logsUpdate(id, { logDate: target })
       if (r && r.ok === false) { showToast('改期失败：' + (r?.error || '未知原因'), 'error'); return }
       showToast(`日志日期已改为 ${target}`, 'success')
-      offerUndo(`已改期日志“${(prevLog && prevLog.title) || id}”→ ${target}`, async () => {
+      offerUndo(`已改期日志“${(prevLog && prevLog.title) || id}”到 ${target}`, async () => {
         const back: any = await window.tegula.logsUpdate(id, { logDate: prevDate })
         if (back && back.ok === false) throw new Error(back?.error || '写回失败')
         await loadLogs()
@@ -6650,12 +6653,12 @@ async function doCalReschedule(p: { id: string; kind: 'task' | 'todo' | 'log'; d
       // 时间段整体平移：保持长度，把“开始”落到目标日（算术在 calendar.ts，可单测）
       const shifted = shiftRange(calISO(s), calISO(ed), target)
       patch = { start: shifted.start, deadline: shifted.end }
-      msg = `时间段已移到 ${shifted.start} → ${shifted.end}`
-      label = `已改期“${(t && t.title) || id}”→ ${shifted.start} → ${shifted.end}`
+      msg = `时间段已移到 ${shifted.start} 至 ${shifted.end}`
+      label = `已改期“${(t && t.title) || id}”到 ${shifted.start} 至 ${shifted.end}`
     } else {
       patch = { deadline: target }
       msg = `截止已改为 ${target}`
-      label = `已改期“${(t && t.title) || id}”→ ${target}`
+      label = `已改期“${(t && t.title) || id}”到 ${target}`
     }
     const r: any = await window.tegula.editTask(id, patch)
     if (r && r.ok) {
@@ -8313,7 +8316,7 @@ async function generateSelfArch(feedback = ''): Promise<void> {
           : k === 'no_content' ? 'DSH 一个字都没返回'
             : k === 'audit_rejected' ? '证据审计没过（节点/连线指不回事实）'
               : k === 'timeout' ? '等不到 DSH 的草稿卡（会话可能没起来 / 还在跑）'
-                : k === 'no_dsh' ? 'DSH 派单总闸没开（设置 → Agent → DSH 派单）'
+                : k === 'no_dsh' ? 'DSH 派单总闸没开（设置 › Agent › DSH 派单）'
                   : k === 'dispatch_failed' ? '派单没写出去（冷却 / 上限 / 没开 DSH）'
                     : k === 'cancelled' ? '已取消等待'
                       : k === 'call_failed' ? '调用模型失败' : '这次没画成'
@@ -8534,7 +8537,7 @@ async function rejectArch(reason: string): Promise<void> {
 
 async function exportSelfArch(): Promise<void> {
   if (!archProjectId.value) return
-  if (!archApproved.value) { showToast('先点“✅ 通过这张图”再导出', 'info'); return }
+  if (!archApproved.value) { showToast('先点“通过这张图”再导出', 'info'); return }
   archBusy.value = true
   try {
     const r: any = await (window as any).tegula.archExport(archProjectId.value, {
@@ -9104,7 +9107,7 @@ async function confirmNewProject() {
           showToast('项目已登记，但筹划记录没挂上：' + (e?.message || e), 'error')
         }
       }
-      showToast('项目已登记。它现在还没有任务卡、文件夹 30 天内也没有提交，所以默认不会出现在“在途一屏”—— 想在屏上看到它，去“⚙ 显示设置”放宽门槛，或改成“手动指定”勾上它', 'success')
+      showToast('项目已登记。它现在还没有任务卡、文件夹 30 天内也没有提交，所以默认不会出现在“在途一屏”—— 想在屏上看到它，去“显示设置”放宽门槛，或改成“手动指定”勾上它', 'success')
       projForm.value = null
       await loadAll()
       // 2026-10-05 用户“添加完项目刷新几遍根本看不到”：项目列表刷新了，但这一屏的数据
@@ -9401,7 +9404,7 @@ function exportTasksToFile() {
   // 2026-12-13（审计）：不再偷偷落默认下载目录 —— 走系统“另存为”，用户选目录。
   window.tegula.exportTasksSave().then((result: any) => {
     if (result.ok) {
-      showToast(`已导出 ${result.count} 个任务 → ${result.path}`, 'success')
+      showToast(`已导出 ${result.count} 个任务到 ${result.path}`, 'success')
     } else if (!result.canceled) {
       showToast('导出失败：' + (result.error || '未知原因'), 'error')
     }
@@ -9787,7 +9790,7 @@ function pushRuntimeStale(why: string): void {
   if (appErrors.value.some(e => e.scope === 'runtime-stale')) return
   appErrors.value.push({
     scope: 'runtime-stale',
-    message: `方寸的后台代码是旧的（${why}）—— 请用“托盘图标右键 → 退出”彻底关掉再重启 npm run dev。关窗只是隐藏窗口，不会重启进程；界面会热更新，后台不会`,
+    message: `方寸的后台代码是旧的（${why}）—— 请用“托盘图标右键选退出”彻底关掉再重启 npm run dev。关窗只是隐藏窗口，不会重启进程；界面会热更新，后台不会`,
     at: Date.now(),
   })
 }

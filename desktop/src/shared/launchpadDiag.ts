@@ -84,7 +84,7 @@ export function diagnosePortRegistration(app: PortDiagInput | null | undefined):
     return {
       level: 'suspect',
       code: 'no-cmd',
-      message: `登记了 :${port} 但没填启动命令 —— 服务页那个“▶ 启动”没有东西可拉。去启动台补上命令，或去掉这个端口。`,
+  message: `登记了 :${port} 但没填启动命令 —— 服务页那个“启动”没有东西可拉。去启动台补上命令，或去掉这个端口。`,
     }
   }
 
@@ -106,7 +106,7 @@ export function diagnosePortRegistration(app: PortDiagInput | null | undefined):
       code: 'exe-cmd',
       message:
         `登记的启动命令是桌面程序“${file}”—— 桌面程序通常**不会**监听 :${port}。` +
-        `点“▶ 启动”只是把这个程序打开，端口不会因此起来。` +
+  `点“启动”只是把这个程序打开，端口不会因此起来。` +
         `要么把启动命令换成真正起服务的脚本，要么把 :${port} 这个登记去掉（它可能只是开发时的 dev server 端口）。`,
     }
   }
@@ -114,7 +114,7 @@ export function diagnosePortRegistration(app: PortDiagInput | null | undefined):
   return {
     level: 'suspect',
     code: 'unknown-ext',
-    message: `:${port} 的启动命令是“${file}”（${describeLaunchCommand(raw)}）—— 看不出它会监听端口，点“▶ 启动”后若仍是“空闲”就是这条接错了。`,
+  message: `:${port} 的启动命令是“${file}”（${describeLaunchCommand(raw)}）—— 看不出它会监听端口，点“启动”后若仍是“空闲”就是这条接错了。`,
   }
 }
 

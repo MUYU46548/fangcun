@@ -107,7 +107,7 @@ const DELIV = [
     && mixed.passed === 1 && mixed.failed === 2 && mixed.unknown === 1,
     JSON.stringify({ p: mixed.passed, f: mixed.failed, u: mixed.unknown }))
   check('★★ 红标逐条给原文 + 实际值', mixed.redFlags.length === 3
-    && mixed.redFlags.every((r) => /“.+”→/.test(r)), mixed.redFlags.join(' | '))
+    && mixed.redFlags.every((r) => /“.+”：/.test(r)), mixed.redFlags.join(' | '))
 
   const noCriteria = checkDeliverable(DELIV, [])
   check('★★ 没写判据 → ok=false（没判据就验不了，不是"没东西要验"）',
@@ -123,7 +123,7 @@ const DELIV = [
   console.log('\n== ④ 留痕：报告能渲染成卡正文的一节 ==')
   const sec = renderIntakeSection(mixed, { at: '2026-11-02T00:00:00.000Z', agent: 'quanzhan', model: 'm' })
   check('★ 含“收卡机检”节与时间/交单人', /^## 收卡机检/m.test(sec) && /quanzhan/.test(sec) && /2026-11-02/.test(sec))
-  check('★★ 含红标节且逐条列出不过项', /⚠ 红标/.test(sec) && /查无此人/.test(sec), sec.slice(0, 200))
+  check('★★ 含红标节且逐条列出不过项', /注意：红标/.test(sec) && /查无此人/.test(sec), sec.slice(0, 200))
   check('★ 明写“不阻挡落卡”的口径（读卡的人知道这是红标不是拒收）', /不阻挡落卡/.test(sec))
 
   console.log('\n== ⑤ MCP intake_task 端到端（真落卡）==')
@@ -161,7 +161,7 @@ const DELIV = [
     !!data.loadTasks().find((t) => t.id === badBody.id))
   const badTask = data.loadTasks().find((t) => t.id === badBody.id)
   check('★★ 正文里红标逐条列出不过项（用户打开卡就看得见）',
-    !!badTask && /⚠ 红标/.test(badTask.body) && /查无此人/.test(badTask.body) && /absent\.md/.test(badTask.body),
+    !!badTask && /注意：红标/.test(badTask.body) && /查无此人/.test(badTask.body) && /absent\.md/.test(badTask.body),
     badTask ? badTask.body.slice(0, 160) : '(没有卡)')
   check('★ 返回体里也带 redFlags（agent 据此返工）',
     Array.isArray(badBody.intake.redFlags) && badBody.intake.redFlags.length === 2,

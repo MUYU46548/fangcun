@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Archive, BookOpen, ChevronDown, ChevronUp, CircleX, ListChecks, Square, SquareCheck } from 'lucide-vue-next'
+import { Archive, BookOpen, ChevronDown, ChevronUp, CircleX, ListChecks, Search, Square, SquareCheck } from 'lucide-vue-next'
 /**
  * 问卷列表页（2026-12-14 · 卡 22149a16 拆组件第二刀）
  *
@@ -97,7 +97,7 @@ function onProject(ev: Event): void {
          真机截图（.shots-tmp/02）一眼看得到：弹窗里只剩一条 due，两卷都不见了。 -->
     <div v-if="auditDue.length" class="qn-due">
       <div class="qd-hd">
-        <b>🔍 {{ auditDue.length }} 条答案该看一眼了</b>
+        <b><Search :size="14" aria-hidden="true" /> {{ auditDue.length }} 条答案该看一眼了</b>
         <span class="qd-sub">决策库的价值不在“记下来”，在事后能拿它验 —— 点进去逐条判“仍成立 / 已被推翻”</span>
       </div>
       <button v-for="(a, i) in auditDue.slice(0, 6)" :key="i" class="qd-row" @click="emit('open-deck', a.deck)">
