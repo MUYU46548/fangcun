@@ -12,7 +12,7 @@
 import * as path from 'path'
 import { getDataDir, parseRegistry } from './data'
 import { readShapeRecord } from './data/shapePlanning'
-import { shapeAcceptanceCriteria } from '../shared/shapePlanning'
+import { shapeDocCheckLines } from '../shared/shapePlanning'
 import { runCriteria, type CheckResult } from './checks/runner'
 
 export interface ShapeAcceptanceCheckInput {
@@ -67,7 +67,8 @@ export async function checkShapeAcceptance(input: ShapeAcceptanceCheckInput): Pr
   if (!id) return emptyResult(false, '缺少筹划 id')
   const r = readShapeRecord(id)
   if (!r.ok || !r.exists || !r.record) return emptyResult(false, r.error || '读不到这条筹划', id)
-  const criteria = shapeAcceptanceCriteria(r.record.doc && r.record.doc.acceptance)
+  // 2026-12-30（卡 1229 · B）：新记录用 acceptanceChecks；旧记录（无该字段）回退解析 acceptance 原文。
+  const criteria = shapeDocCheckLines(r.record.doc)
   const repo = resolveShapeRepo(r.record.project, input && input.repo)
   if (!criteria.length) {
     return {

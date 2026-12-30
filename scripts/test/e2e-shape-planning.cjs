@@ -661,6 +661,66 @@ try {
         && accept.resolveShapeRepo('') === TMP,
       JSON.stringify({ byProject: accept.resolveShapeRepo('newproj'), explicit: accept.resolveShapeRepo('newproj', path.join(TMP, 'other')), none: accept.resolveShapeRepo('') }))
   }
+
+  // ── 2026-12-30（卡 1229 筹划验收加机检 · B）：acceptanceChecks / acceptanceHuman 结构化 + 旧记录兼容 ──
+  {
+    const shared = require(path.join(REPO, 'desktop', 'dist', 'shared', 'shapePlanning.js'))
+    check('★★ B：新字段 acceptanceChecks 优先；非四类行不冒充机检；旧记录回退解析 acceptance 原文',
+      shared.shapeDocCheckLines({ acceptance: '人看：能说出来', acceptanceChecks: ['- file: a.txt 存在', 'not a check'] }).join('|') === 'file: a.txt 存在'
+        && shared.shapeDocCheckLines({ acceptance: '- cmd: node -v\n人看' }).join('|') === 'cmd: node -v'
+        && shared.shapeDocHumanLines({ acceptanceHuman: ['- 给用户看一眼', '能说出卡在哪'] }).join('|') === '给用户看一眼|能说出卡在哪'
+        && shared.shapeHasMachineCheck({ acceptance: '只有散文' }) === false)
+    const mk = (idea, doc) => {
+      const c = shape.createShapeRecord({ idea })
+      const f = path.join(TMP, 'task-data', '筹划', c.record.id + '.json')
+      const raw = JSON.parse(fs.readFileSync(f, 'utf8'))
+      raw.status = 'ready'
+      raw.doc = doc
+      raw.sheet = { flow: '流程', scope: [{ item: '屏' }], decisions: [{ question: '给谁' }] }
+      raw.brief = '目标与交付物：甲'
+      fs.writeFileSync(f, JSON.stringify(raw, null, 2) + '\n', 'utf8')
+      return c.record.id
+    }
+    const newId = mk('结构化验收样例', {
+      what: '甲', problem: '乙', usage: '丙', principles: '丁', tech: '戊', rules: '己',
+      acceptance: '打开无报错；给用户看一眼',
+      acceptanceChecks: ['file: ok.txt 存在', "str: ok.txt 含 'MARK-42'"],
+      acceptanceHuman: ['给用户看一眼，能说出当前卡在哪'],
+    })
+    const readNew = shape.readShapeRecord(newId)
+    check('★★ B：结构化字段读得回（acceptanceChecks / acceptanceHuman 不被 normalize 吃掉）',
+      readNew.ok === true && readNew.record.doc.acceptanceChecks.length === 2
+        && readNew.record.doc.acceptanceHuman.length === 1,
+      JSON.stringify(readNew.record.doc))
+    const accNew = shape.signShapeRecord(newId)
+    check('★★ B：带新字段的筹划签收通过（至少 1 条机检）', accNew.ok === true && accNew.status === 'signed', JSON.stringify(accNew).slice(0, 160))
+    const mdNew = shape.exportShapeMarkdown(newId)
+    const mdText = mdNew.ok ? fs.readFileSync(mdNew.path, 'utf8') : ''
+    check('★★ B：导出说明包含机检判据 / 人检条目',
+      mdNew.ok === true && mdText.indexOf('### 机检判据') >= 0 && mdText.indexOf('file: ok.txt 存在') >= 0
+        && mdText.indexOf('### 人检条目') >= 0 && mdText.indexOf('能说出当前卡在哪') >= 0,
+      mdText.slice(0, 220))
+    const wpNew = shape.shapeWorkPrompt(newId)
+    check('★★ B：开工任务书包含机检判据与人检条目（签收后）',
+      wpNew.ok === true && String(wpNew.text || '').indexOf('## 验收标准（机检 / 人检）') >= 0
+        && String(wpNew.text || '').indexOf('- file: ok.txt 存在') >= 0
+        && String(wpNew.text || '').indexOf('人检条目：') >= 0,
+      String(wpNew.text || '').slice(-260))
+    const badNewId = mk('没有机检的筹划', {
+      what: '甲', problem: '乙', usage: '丙', principles: '丁', tech: '戊', rules: '己',
+      acceptance: '只有散文：打开无报错', acceptanceChecks: [], acceptanceHuman: ['人看'],
+    })
+    const badSign = shape.signShapeRecord(badNewId)
+    check('★★ B：新字段 acceptanceChecks 为空 → 签收被拦（至少 1 条机检）',
+      badSign.ok === false && /机检判据/.test(String(badSign.error || '')), JSON.stringify(badSign).slice(0, 160))
+    const legacyId = mk('旧记录兼容', {
+      what: '甲', problem: '乙', usage: '丙', principles: '丁', tech: '戊', rules: '己',
+      acceptance: '旧记录只有散文：打开无报错',
+    })
+    const legacySign = shape.signShapeRecord(legacyId)
+    check('★★ B：旧记录（没有 acceptanceChecks 字段）仍可签收 / 验收（不拿新规卡旧数据）',
+      legacySign.ok === true && legacySign.status === 'signed', JSON.stringify(legacySign).slice(0, 160))
+  }
 } catch (e) {
   fail++
   failures.push('脚本自身异常：' + (e && e.stack ? e.stack : e))

@@ -81,7 +81,9 @@ const SHAPE_DEMO_PROJECT = {
     principles: '进度以人工确认的事实为准；卡点要能一眼看见；不替用户做排期决定。',
     tech: '先做成一份本地网页，双击就能开；不装依赖、不连服务器。以后要协作再换壳。',
     rules: '打开即看，不登录。进度更新由人点；系统只显示，不自动改状态。空数据就写“还没有工程”。',
-    acceptance: '机检：\n- file: README.md 存在\n- str: README.md 含 \'方寸\'\n人检：给用户看一眼，能说出当前卡在哪。',
+    acceptance: '打开页面无报错，三个工程的数据都能显示；给用户看一眼，能说出当前卡在哪。',
+    acceptanceChecks: ['file: README.md 存在', "str: README.md 含 '方寸'"],
+    acceptanceHuman: ['给用户看一眼，能说出当前卡在哪'],
   },
   brief: '目标与交付物：一屏看工程进度与卡点，交付一个本地网页。\n硬边界：不排班、不算成本、不自动改状态。\n已定技术约束：本地网页、不装依赖、不连服务器。',
   sheet: {
@@ -5088,7 +5090,10 @@ contextBridge.exposeInMainWorld('tegula', {
     const row = (store.shapes || []).find((x) => x.id === rid)
     if (!row) return { ok: false, error: '读不到这条筹划' }
     const acc = String((row.doc && row.doc.acceptance) || '')
-    const criteria = acc.split(/\r?\n/)
+    // 2026-12-30（卡 1229 · B）：新字段 acceptanceChecks 优先；旧记录回退解析 acceptance 原文。
+    const explicitChecks = Array.isArray(row.doc && row.doc.acceptanceChecks) ? row.doc.acceptanceChecks : null
+    const checkLines = (explicitChecks && explicitChecks.length) ? explicitChecks : acc.split(/\r?\n/)
+    const criteria = checkLines
       .map((s) => s.replace(/^\s*[-*+]\s+/, '').trim())
       .filter((s) => /^(cmd|str|num|file)\s*[:：]/i.test(s))
     if (!criteria.length) {
@@ -5164,9 +5169,21 @@ contextBridge.exposeInMainWorld('tegula', {
       '',
       '## 验收标准（原文，一字不改）',
       String((row.doc && row.doc.acceptance) || ''),
-      '',
-      '签收稿是边界：不要改方向、不要扩范围；不要改 task-data/筹划/ 里签过的记录；有疑问先问用户。',
     ]
+    // 2026-12-30（卡 1229 · B）：结构化验收 —— 机检判据（新字段优先，旧记录回退原文）+ 人检条目
+    const explicitChecks2 = Array.isArray(row.doc && row.doc.acceptanceChecks) ? row.doc.acceptanceChecks : null
+    const checkLines2 = (explicitChecks2 && explicitChecks2.length) ? explicitChecks2
+      : String((row.doc && row.doc.acceptance) || '').split(/\r?\n/)
+    const checks2 = checkLines2.map((s) => String(s).replace(/^\s*[-*+]\s+/, '').trim())
+      .filter((s) => /^(cmd|str|num|file)\s*[:：]/i.test(s))
+    const human2 = (Array.isArray(row.doc && row.doc.acceptanceHuman) ? row.doc.acceptanceHuman : [])
+      .map((s) => String(s).replace(/^\s*[-*+]\s+/, '').trim()).filter(Boolean)
+    if (checks2.length || human2.length) {
+      lines.push('', '## 验收标准（机检 / 人检）', '')
+      if (checks2.length) lines.push(`机检判据（${checks2.length} 条，真跑 cmd / str / num / file）：`, ...checks2.map((x) => `- ${x}`))
+      if (human2.length) lines.push('', '人检条目：', ...human2.map((x) => `- ${x}`))
+    }
+    lines.push('', '签收稿是边界：不要改方向、不要扩范围；不要改 task-data/筹划/ 里签过的记录；有疑问先问用户。')
     if (opts && opts.relay !== false) {
       const chain = logsForShapeStub(store.logs, rid)
       const tail = chain.length ? chain[chain.length - 1] : null

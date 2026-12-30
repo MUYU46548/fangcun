@@ -516,6 +516,8 @@ function main() {
       ['规划', '筹划', 'planning-shape-link', 'shapelink'],
       // 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收确认里先跑四类判据的结果态
       ['规划', '筹划', 'accept-checks', 'shapeacceptchecks'],
+      // 2026-12-30（卡 1229 筹划验收加机检 · B）：详情里的机检判据 / 人检条目列表
+      ['规划', '筹划', 'accept-lists', 'shapeacceptlists'],
       // 2026-12-26（1225 日志续作）：筹划记录多了必乱 —— 侧栏筛选 / 查找 / 排序（搜索“导出”后的命中态）
       ['规划', '筹划', 'planning-shape-filter', 'shapefilter'],
       // 2026-12-25（问卷 1225-筹划日志与验收联动）：筹划已派单 —— 关联日志（接力链）+ 继续派 DSH 开工 + 验收这份筹划
@@ -905,6 +907,13 @@ const SHOT_PRIOR = {
   if (accBtn2) { accBtn2.click(); await sleep(500) }
   const runAcc2 = document.querySelector('[data-shape-acceptance-run]')
   if (runAcc2) { runAcc2.click(); await sleep(700) }
+  ` : ''}
+  ${extra === 'shapeacceptlists' ? `
+  // 2026-12-30（卡 1229 筹划验收加机检 · B）：详情“验收标准”下的机检判据 / 人检条目列表
+  const recL = document.querySelector('[data-shape-record="sh-20261222-demo"]')
+  if (recL) { recL.click(); await sleep(700) }
+  const listEl = document.querySelector('[data-shape-acceptance-check-list]')
+  if (listEl && typeof listEl.scrollIntoView === 'function') { listEl.scrollIntoView({ block: 'center' }); await sleep(400) }
   ` : ''}
   ${extra === 'plananswer' ? `
   // 规划页页内答题完成态：先切到“问卷”页签（默认停在“计划”，不再整页像问卷）；

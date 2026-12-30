@@ -96,6 +96,10 @@ export interface ShapeDoc {
   tech: string
   rules: string
   acceptance: string
+  /** 2026-12-30（卡 1229 筹划验收加机检 · B）：机检判据（只认 cmd / str / num / file 四类前缀；新稿至少 1 条） */
+  acceptanceChecks?: string[]
+  /** 2026-12-30（卡 1229 筹划验收加机检 · B）：人检条目（给人看的判断，可选） */
+  acceptanceHuman?: string[]
 }
 
 export interface ShapeScopeRow {
@@ -294,6 +298,14 @@ export function buildShapeWorkPrompt(rec: ShapeRecord, opts: ShapeWorkPromptOpti
   if (brief) lines.push('', '## 开工简报', '', brief)
   const acceptance = String(rec.doc && rec.doc.acceptance != null ? rec.doc.acceptance : '')
   lines.push('', '## 验收标准（原文，一字不改）', '', acceptance || '（签收稿没有写验收标准）')
+  // 2026-12-30（卡 1229 筹划验收加机检 · B）：结构化验收 —— 机检判据（真跑四类）+ 人检条目。
+  const checks = shapeDocCheckLines(rec.doc)
+  const human = shapeDocHumanLines(rec.doc)
+  if (checks.length || human.length) {
+    lines.push('', '## 验收标准（机检 / 人检）', '')
+    if (checks.length) lines.push(`机检判据（${checks.length} 条，真跑 cmd / str / num / file）：`, ...checks.map((x) => `- ${x}`))
+    if (human.length) lines.push('', '人检条目：', ...human.map((x) => `- ${x}`))
+  }
   lines.push('', '签收稿是边界：不要改方向、不要扩范围；不要改 task-data/筹划/ 里签过的记录；有疑问先问用户。')
   const relay = opts.relay
   if (relay && typeof relay === 'object') {
@@ -314,8 +326,34 @@ export function buildShapeWorkPrompt(rec: ShapeRecord, opts: ShapeWorkPromptOpti
   return lines.join('\n').trimEnd() + '\n'
 }
 
+const SHAPE_CHECK_PREFIX_RE = /^(cmd|str|num|file)\s*[:：]/i
+
+/** 数组 / 多行文本 → 去列表前缀、去空、去重保序。 */
+function shapeLineList(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw : (typeof raw === 'string' ? raw.split(/\r?\n/) : [])
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of list) {
+    const line = normalizeCheckLine(String(item ?? ''))
+    if (!line || seen.has(line)) continue
+    seen.add(line)
+    out.push(line)
+  }
+  return out
+}
+
+/** 机检判据清洗：只留四类前缀（cmd / str / num / file）的行 —— 非判据行不冒充机检。 */
+export function normalizeShapeCheckList(raw: unknown): string[] {
+  return shapeLineList(raw).filter((line) => SHAPE_CHECK_PREFIX_RE.test(line))
+}
+
+/** 人检条目清洗：只去列表前缀 / 去空 / 去重，不要求四类前缀。 */
+export function normalizeShapeHumanList(raw: unknown): string[] {
+  return shapeLineList(raw)
+}
+
 /**
- * 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：从筹划说明的“验收标准”里抽出四类机检判据行。
+ * 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：从筹划说明的“验收标准”纯文本里抽出四类机检判据行。
  *
  * 口径：
  *   · 只认带四类前缀的行：`cmd:` / `str:` / `num:` / `file:`（允许列表前缀 `-` / `*` / `+`）；
@@ -324,15 +362,27 @@ export function buildShapeWorkPrompt(rec: ShapeRecord, opts: ShapeWorkPromptOpti
  *   · 去重保序，去空行。
  */
 export function shapeAcceptanceCriteria(acceptance: unknown): string[] {
-  const text = String(acceptance ?? '')
-  const out: string[] = []
-  const seen = new Set<string>()
-  for (const raw of text.split(/\r?\n/)) {
-    const line = normalizeCheckLine(raw)
-    if (!/^(cmd|str|num|file)\s*[:：]/i.test(line)) continue
-    if (seen.has(line)) continue
-    seen.add(line)
-    out.push(line)
-  }
-  return out
+  return normalizeShapeCheckList(String(acceptance ?? ''))
+}
+
+/**
+ * 2026-12-30（卡 1229 筹划验收加机检 · B）：一份 doc 的机检判据 —— 新字段 `acceptanceChecks` 优先；
+ * 旧记录（没有该字段）回退解析 `acceptance` 纯文本（旧记录无新字段仍可读 / 验收）。
+ */
+export function shapeDocCheckLines(doc: ShapeDoc | null | undefined): string[] {
+  if (!doc) return []
+  const explicit = normalizeShapeCheckList((doc as any).acceptanceChecks)
+  if (explicit.length) return explicit
+  return shapeAcceptanceCriteria((doc as any).acceptance)
+}
+
+/** 一份 doc 的人检条目（新字段 `acceptanceHuman`；旧记录没有就是空）。 */
+export function shapeDocHumanLines(doc: ShapeDoc | null | undefined): string[] {
+  if (!doc) return []
+  return normalizeShapeHumanList((doc as any).acceptanceHuman)
+}
+
+/** 出稿 / 签收闸：这份说明有没有至少 1 条能机检的判据（新字段或旧文本抽出皆可）。 */
+export function shapeHasMachineCheck(doc: ShapeDoc | null | undefined): boolean {
+  return shapeDocCheckLines(doc).length > 0
 }

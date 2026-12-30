@@ -355,11 +355,21 @@
               <h5>{{ sec.title }}</h5>
               <p v-if="sec.body">{{ sec.body }}</p>
               <p v-else class="sh-muted">这节还没写。</p>
-              <!-- 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收标准里有没有四类机检判据，一眼说明。 -->
-              <p v-if="sec.title === '验收标准'" class="sh-ac-hint" data-shape-acceptance-hint>
-                <template v-if="detailAcceptanceCriteria.length">机检判据 {{ detailAcceptanceCriteria.length }} 条 —— 点“验收这份筹划”时可先跑判据。</template>
-                <template v-else>没有机检判据 —— 验收只能靠人（不假绿）。</template>
-              </p>
+              <!-- 2026-12-30（卡 1229 筹划验收加机检 · B）：验收标准拆成机检判据 + 人检条目；旧记录回退原文。 -->
+              <template v-if="sec.title === '验收标准'">
+                <div v-if="detailAcceptanceChecks.length" class="sh-ac-doc-list" data-shape-acceptance-check-list>
+                  <b>机检判据 {{ detailAcceptanceChecks.length }} 条（cmd / str / num / file）</b>
+                  <ul><li v-for="(x, i) in detailAcceptanceChecks" :key="'dck' + i">{{ x }}</li></ul>
+                </div>
+                <div v-if="detailAcceptanceHuman.length" class="sh-ac-doc-list" data-shape-acceptance-human-list>
+                  <b>人检条目 {{ detailAcceptanceHuman.length }} 条</b>
+                  <ul><li v-for="(x, i) in detailAcceptanceHuman" :key="'dhm' + i">{{ x }}</li></ul>
+                </div>
+                <p class="sh-ac-hint" data-shape-acceptance-hint>
+                  <template v-if="detailAcceptanceChecks.length">机检判据 {{ detailAcceptanceChecks.length }} 条 —— 点“验收这份筹划”时可先跑判据。</template>
+                  <template v-else>没有机检判据 —— 验收只能靠人（不假绿）。</template>
+                </p>
+              </template>
             </article>
           </section>
 
@@ -609,8 +619,9 @@ import { formatDateTime } from '../../shared/time'
 import {
   SHAPE_DOC_SECTIONS,
   SHAPE_STATUSES,
-  shapeAcceptanceCriteria,
   shapeBriefForWork,
+  shapeDocCheckLines,
+  shapeDocHumanLines,
   shapeStatusLabel,
   type ShapeRecord,
   type ShapeSummary,
@@ -876,9 +887,10 @@ const closeOkText = computed(() => {
   if (closeMode.value === 'sign') return n ? `签收并完成 ${n} 条日志` : '签收这份筹划'
   return n ? `验收通过并完成 ${n} 条日志` : '验收通过'
 })
-/** 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：从验收标准抽四类判据（只解析，不跑）。 */
-const detailAcceptanceCriteria = computed(() => shapeAcceptanceCriteria(detail.value?.doc?.acceptance))
-const closeAcceptanceCriteria = computed(() => shapeAcceptanceCriteria(closeRec.value?.doc?.acceptance))
+/** 2026-12-30（卡 1229 筹划验收加机检 · B）：机检判据优先取 acceptanceChecks，旧记录回退解析 acceptance 原文（只解析，不跑）。 */
+const detailAcceptanceChecks = computed(() => shapeDocCheckLines(detail.value?.doc))
+const detailAcceptanceHuman = computed(() => shapeDocHumanLines(detail.value?.doc))
+const closeAcceptanceCriteria = computed(() => shapeDocCheckLines(closeRec.value?.doc))
 
 function resetCloseChecks(): void {
   closeCheckBusy.value = false
@@ -2824,6 +2836,30 @@ onUnmounted(() => {
   font-family: ui-monospace, Consolas, monospace;
   font-size: 12px;
   word-break: break-all;
+}
+/* 2026-12-30（卡 1229 筹划验收加机检 · B）：详情“验收标准”下的机检判据 / 人检条目列表 */
+.sh-ac-doc-list {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-card);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.sh-ac-doc-list b {
+  color: var(--ink);
+  font-size: 12px;
+}
+.sh-ac-doc-list ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+.sh-ac-doc-list li {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
 }
 .sh-ac-hint {
   margin: 8px 0 0;

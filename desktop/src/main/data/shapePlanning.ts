@@ -14,6 +14,9 @@ import {
   SHAPE_DOC_SECTIONS,
   SHAPE_VERSION,
   buildShapeWorkPrompt,
+  shapeDocCheckLines,
+  shapeDocHumanLines,
+  shapeHasMachineCheck,
   shapeBriefForWork,
   shapeUsableNextSteps,
   isShapeStatus,
@@ -135,6 +138,27 @@ function normalizeRejected(raw: any): ShapeRejected | null {
   }
 }
 
+/** 说明里有没有任何内容（字符串非空或数组非空；新字段是数组，不能直接 .trim()）。 */
+function docHasContent(doc: any): boolean {
+  if (!doc || typeof doc !== 'object') return false
+  return Object.values(doc).some((v) => (typeof v === 'string' ? v.trim().length > 0 : Array.isArray(v) && v.length > 0))
+}
+
+/** 2026-12-30（卡 1229 · B）：读数组字段（acceptanceChecks / acceptanceHuman）—— 去列表前缀、去空、去重。 */
+function normalizeDocList(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (item === undefined || item === null) continue
+    const line = asString(item).replace(/^\s*[-*+]\s+/, '').trim()
+    if (!line || seen.has(line)) continue
+    seen.add(line)
+    out.push(line)
+  }
+  return out
+}
+
 function normalizeDoc(raw: any): ShapeDoc | null {
   if (!raw || typeof raw !== 'object') return null
   const doc: ShapeDoc = {
@@ -146,7 +170,11 @@ function normalizeDoc(raw: any): ShapeDoc | null {
     rules: asString(raw.rules),
     acceptance: asString(raw.acceptance),
   }
-  return Object.values(doc).some((s) => s.trim()) ? doc : null
+  const checks = normalizeDocList(raw.acceptanceChecks)
+  const human = normalizeDocList(raw.acceptanceHuman)
+  if (checks !== undefined) doc.acceptanceChecks = checks
+  if (human !== undefined) doc.acceptanceHuman = human
+  return docHasContent(doc) ? doc : null
 }
 
 function normalizeScopeRow(raw: any): ShapeScopeRow | null {
@@ -290,7 +318,7 @@ function summaryOf(rec: ShapeRecord): ShapeSummary {
     updatedAt: rec.updatedAt,
     rounds: rec.rounds.length,
     open: rec.open.length,
-    hasDoc: !!(rec.doc && Object.values(rec.doc).some((s) => s.trim())),
+    hasDoc: !!docHasContent(rec.doc),
     hasSheet: !!rec.sheet,
   }
 }
@@ -378,8 +406,13 @@ export function signShapeRecord(idRaw: string): { ok: boolean; status?: ShapeSta
   if (rec.status === 'rejected') {
     return { ok: false, error: '这份筹划已判否关张，不能再签收' }
   }
-  if (!rec.doc || !Object.values(rec.doc).some((s) => s.trim()) || !rec.sheet) {
+  if (!docHasContent(rec.doc) || !rec.sheet) {
     return { ok: false, error: '还没有可签收的说明和一眼全的表' }
+  }
+  // 2026-12-30（卡 1229 筹划验收加机检 · B）：带新字段的筹划，签收前必须至少有 1 条能机检的判据；
+  // 旧记录没有 acceptanceChecks 字段，仍按原文可读 / 可签收（不拿新规卡旧数据）。
+  if (rec.doc && Object.prototype.hasOwnProperty.call(rec.doc, 'acceptanceChecks') && !shapeHasMachineCheck(rec.doc)) {
+    return { ok: false, error: '这份筹划的机检判据（acceptanceChecks）里没有一条是 cmd / str / num / file 四类 —— 先补齐再签收（旧筹划没有该字段不受影响）' }
   }
   if (rec.status === 'ready') {
     // 2026-12-29：发起筹划时已预选项目 → 签收即“已立项”（与事后挂项目同一状态）。
@@ -619,6 +652,12 @@ export function renderShapeMarkdown(rec: ShapeRecord): string {
   if (rec.doc) {
     for (const s of SHAPE_DOC_SECTIONS) {
       lines.push(`## ${s.title}`, '', mdBlock(rec.doc[s.key]) || '（未写）', '')
+      if (s.key === 'acceptance') {
+        const checks = shapeDocCheckLines(rec.doc)
+        const human = shapeDocHumanLines(rec.doc)
+        if (checks.length) lines.push('### 机检判据', '', ...checks.map((x) => `- ${mdBlock(x)}`), '')
+        if (human.length) lines.push('### 人检条目', '', ...human.map((x) => `- ${mdBlock(x)}`), '')
+      }
     }
   } else {
     lines.push('## 说明', '', '（还没出稿）', '')

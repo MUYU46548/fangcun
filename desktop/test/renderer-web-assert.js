@@ -13581,6 +13581,17 @@
           && /硬边界/.test(String(($('[data-shape-brief]') || {}).textContent || ''))
           && /已定技术约束/.test(String(($('[data-shape-brief]') || {}).textContent || '')),
         String(($('[data-shape-brief]') || {}).textContent || '').slice(0, 120))
+      // 2026-12-30（卡 1229 筹划验收加机检 · B）：验收标准拆成机检判据 / 人检条目展示
+      check('★★ 验收标准拆成机检判据 / 人检条目展示（新字段）',
+        (() => {
+          const c = $('[data-shape-acceptance-check-list]')
+          const h = $('[data-shape-acceptance-human-list]')
+          return !!c && /机检判据 2 条/.test(String(c.textContent || ''))
+            && String(c.textContent || '').indexOf('file: README.md 存在') >= 0
+            && !!h && /人检条目 1 条/.test(String(h.textContent || ''))
+            && /机检判据 2 条/.test(String(($('[data-shape-acceptance-hint]') || {}).textContent || ''))
+        })(),
+        String(($('[data-shape-detail] .sh-doc') || {}).textContent || '').slice(0, 220))
       check('★ 已立项的筹划才有“派给 DSH 开工”，不会误出签收 / 新建项目按钮',
         !!$('[data-shape-work]') && !$('[data-shape-sign]') && !$('[data-shape-new-project]'))
       // 2026-12-28（用户纠偏：真实用户可能永不点“派给 DSH 开工”）——
@@ -13677,6 +13688,9 @@
           && /目标与交付物/.test(workMsg)
           && /## 验收标准（原文，一字不改）/.test(workMsg)
           && workMsg.indexOf(String(origShapes[0].doc.acceptance)) >= 0
+          && /## 验收标准（机检 \/ 人检）/.test(workMsg)
+          && workMsg.indexOf('file: README.md 存在') >= 0
+          && workMsg.indexOf('人检条目') >= 0
           && !/## 一眼全/.test(workMsg)
           && !/被否掉的选项/.test(workMsg)
           && workMsg.indexOf(String(origShapes[0].doc.rules)) < 0
@@ -13908,7 +13922,10 @@
       // 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：无机检判据时明说“只能靠人”，不出“先跑判据”
       {
         const proseShapes = window.__fcTest.shapes().map((s) => s.id === 'sh-20261222-demo'
-          ? Object.assign({}, s, { doc: Object.assign({}, s.doc, { acceptance: '只靠人看：打开页面无报错，能说出当前卡在哪。' }) })
+          ? Object.assign({}, s, { doc: Object.assign({}, s.doc, {
+            acceptance: '只靠人看：打开页面无报错，能说出当前卡在哪。',
+            acceptanceChecks: undefined, acceptanceHuman: undefined,
+          }) })
           : s)
         window.__fcTest.setShapes(proseShapes)
         const rowsA = $$('[data-shape-record]')
