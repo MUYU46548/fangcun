@@ -3567,6 +3567,33 @@ contextBridge.exposeInMainWorld('tegula', {
     rec('mcpSnippet', [targetId, entryId])
     return ok({ ok: true, snippet: '[mcp_servers.fangcun]\ncommand = "node"  # entry=' + entryId + ' target=' + targetId })
   },
+  // 2026-12-30（卡 e0a0453f）：设置 · Agent 的“MCP 写入”区块要三条通道。
+  // 此前无头夹具只给了 mcpInfo / mcpSnippet，截图里就出现
+  // “读不到写侧清单：window.tegula.mcpWrites is not a function”的红字 —— 那是夹具缺口，不是产品故障。
+  mcpWriteMode: () => {
+    rec('mcpWriteMode')
+    return {
+      mode: store.mcpWriteMode || 'write',
+      modes: [
+        { mode: 'read', label: '只读', hint: 'agent 只能看，任何写操作都被拒（连尝试都不许）' },
+        { mode: 'write', label: '读写', hint: '可以建卡/改卡/写规划；删卡、改分、驳回类流转仍拒（默认）' },
+        { mode: 'destructive', label: '读写 + 破坏性', hint: '删卡 / 改分 / 驳回类流转也放行 —— 只在明确要 agent 代劳处置时开' },
+      ],
+    }
+  },
+  mcpSetWriteMode: (mode) => {
+    rec('mcpSetWriteMode', [mode])
+    const previous = store.mcpWriteMode || 'write'
+    if (!['read', 'write', 'destructive'].includes(String(mode))) {
+      return { ok: false, mode: previous, previous, error: '未知档位' }
+    }
+    store.mcpWriteMode = String(mode)
+    return { ok: true, mode: store.mcpWriteMode, previous }
+  },
+  mcpWrites: (limit) => {
+    rec('mcpWrites', [limit])
+    return { ok: true, rows: [], path: 'C:/mock-data/.mcp-writes.jsonl' }
+  },
   mcpSelfInstall: (targetId, entryId) => {
     rec('mcpSelfInstall', [targetId, entryId])
     return ok({ ok: true, prompt: '把 fangcun 的 MCP 配置写进你自己的配置（entry=' + entryId + '）' })

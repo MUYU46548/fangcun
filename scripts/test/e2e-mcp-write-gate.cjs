@@ -133,6 +133,10 @@ console.log('== ⑥ 接线守卫（闸在入口、客户端名从 initialize 来
   const ui = strip(fs.readFileSync(path.join(REPO, 'desktop/src/renderer/components/settings/AgentSettings.vue'), 'utf-8'))
   check('★★ 设置页能改档、能看清单',
     /mcpSetWriteMode\(/.test(ui) && /mcpWrites\(/.test(ui) && /最近/.test(ui))
+  // 2026-12-30（卡 e0a0453f）：无头夹具缺这三条时，截图会拍到“mcpWrites is not a function”的假故障。
+  const fakePre = strip(fs.readFileSync(path.join(REPO, 'desktop/test/renderer-preload.cjs'), 'utf-8'))
+  check('★★ 无头夹具也有这三条（否则设置页截图/断言显示“不是函数”）',
+    /mcpWriteMode:/.test(fakePre) && /mcpSetWriteMode:/.test(fakePre) && /mcpWrites:/.test(fakePre))
   // 评审抓到：清单里的「落点」只看 args，而新卡 id 只存在留痕的 result 里 → 恒显示「—」
   check('★★ 清单“落点”会看留痕的 result（否则 create_task 永远显示 —）',
     /w\.result|w\?\.result/.test(ui))
