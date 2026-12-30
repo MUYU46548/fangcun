@@ -95,7 +95,7 @@
           已选 {{ ctl.logAttachPick.length }} / 20 条<template v-if="ctl.logAttachPickedOutside">（{{ ctl.logAttachPickedOutside }} 条不在当前筛选内）</template>
         </span>
         <Button variant="ghost" size="tool" class="ghost" @click="ctl.logAttachTarget = null">取消</Button>
-        <button class="ok" :disabled="ctl.logAttachBusy || ctl.logAttachPick.length > 20" @click="ctl.saveLogAttach">{{ ctl.logAttachBusy ? '保存中…' : '保存绑定' }}</button>
+        <Button variant="success" size="tool" class="ok" :disabled="ctl.logAttachBusy || ctl.logAttachPick.length > 20" @click="ctl.saveLogAttach">{{ ctl.logAttachBusy ? '保存中…' : '保存绑定' }}</Button>
       </div>
     </div>
   </div>

@@ -69,7 +69,7 @@
     </textarea>
     <div class="acts">
       <Button variant="ghost" size="tool" @click="ctl.closePolicyEditor()">取消</Button>
-      <button class="pri" @click="ctl.savePolicyEdit">保存方针卡</button>
+        <Button variant="primary" size="tool" class="pri" @click="ctl.savePolicyEdit">保存方针卡</Button>
     </div>
   </div>
 </div>

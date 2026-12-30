@@ -59,8 +59,8 @@
     <div class="wizard-footer">
       <Button v-if="ctl.wizardStep > 0" variant="ghost" size="tool" class="ghost" @click="ctl.wizardStep--">上一步</Button>
       <div class="wizard-footer-right">
-        <button v-if="ctl.wizardStep < ctl.wizardSteps.length - 1" class="pri" @click="ctl.wizardNext" :disabled="!ctl.wizardCanNext">下一步</button>
-        <button v-else class="pri" @click="ctl.wizardFinish" :disabled="ctl.wizardFinishing">{{ ctl.wizardFinishing ? '初始化中…' : '完成' }}</button>
+        <Button v-if="ctl.wizardStep < ctl.wizardSteps.length - 1" variant="primary" size="tool" class="pri" @click="ctl.wizardNext" :disabled="!ctl.wizardCanNext">下一步</Button>
+        <Button v-else variant="primary" size="tool" class="pri" @click="ctl.wizardFinish" :disabled="ctl.wizardFinishing">{{ ctl.wizardFinishing ? '初始化中…' : '完成' }}</Button>
       </div>
     </div>
   </div>

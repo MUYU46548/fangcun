@@ -106,7 +106,7 @@ const {
             <div class="bk-actions">
               <div class="bk-act-group">
                 <span class="bk-act-label">现在备份</span>
-                <button class="pri" :disabled="bkBusy" @click="bkSaveAndRun">{{ bkBusy ? '备份中…' : '立即备份' }}</button>
+        <Button variant="primary" size="tool" class="pri" :disabled="bkBusy" @click="bkSaveAndRun">{{ bkBusy ? '备份中…' : '立即备份' }}</Button>
                 <Button variant="ghost" size="tool" :disabled="bkBusy" @click="bkRunLocalOnly"
                   title="只在本机打包，不传云端（没配 WebDAV / 只想留个本地快照时用）">仅本地</Button>
               </div>

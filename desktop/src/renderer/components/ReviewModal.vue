@@ -27,8 +27,8 @@
           : '驳回：哪里不行、要改什么；通过：验收依据 / 遗留事项'"></textarea>
       <div class="acts">
         <Button variant="ghost" size="tool" @click="ctl.reviewModal = null">取消</Button>
-        <button class="danger" @click="ctl.rejectTask"><Undo2 :size="14" aria-hidden="true" /> 驳回</button>
-        <button v-if="ctl.reviewModal.kind !== 'direct'" class="ok" @click="ctl.acceptTask"><CircleCheck :size="14" aria-hidden="true" />{{ ctl.reviewModal.kind === 'approval' ? '批准转正为待办' : '通过' }}</button>
+        <Button variant="danger" size="tool" class="danger" @click="ctl.rejectTask"><Undo2 :size="14" aria-hidden="true" /> 驳回</Button>
+        <Button v-if="ctl.reviewModal.kind !== 'direct'" variant="success" size="tool" class="ok" @click="ctl.acceptTask"><CircleCheck :size="14" aria-hidden="true" />{{ ctl.reviewModal.kind === 'approval' ? '批准转正为待办' : '通过' }}</Button>
       </div>
     </div>
   </div>

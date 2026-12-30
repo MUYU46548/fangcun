@@ -26,7 +26,7 @@
       </div>
       <div class="acts">
         <Button variant="ghost" size="tool" class="ghost" @click="ctl.closeProjForm()">取消</Button>
-        <button class="pri" :disabled="ctl.projCreating" @click="ctl.confirmNewProject">{{ ctl.projCreating ? '写入中…' : '登记项目' }}</button>
+        <Button variant="primary" size="tool" class="pri" :disabled="ctl.projCreating" @click="ctl.confirmNewProject">{{ ctl.projCreating ? '写入中…' : '登记项目' }}</Button>
       </div>
     </div>
   </div>

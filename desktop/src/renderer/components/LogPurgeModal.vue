@@ -19,7 +19,7 @@
       </div>
       <div class="lpurge-actions">
         <Button variant="ghost" size="tool" :disabled="logPurgeBusy" @click="runLogPurgePreview">预览命中</Button>
-        <button class="danger" :disabled="logPurgeBusy || !logPurgePreview" @click="executeLogPurge">确认清理</button>
+        <Button variant="danger" size="tool" class="danger" :disabled="logPurgeBusy || !logPurgePreview" @click="executeLogPurge">确认清理</Button>
         <Button variant="ghost" size="tool" @click="closeLogPurge">取消</Button>
       </div>
       <div v-if="logPurgePreview" class="lpurge-preview">
