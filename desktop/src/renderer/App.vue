@@ -255,7 +255,7 @@
             {{ c.label }}
             <button class="fbar-x" :title="'撤掉这个筛选：' + c.label" @click="clearFilterChip(c.key)"><X :size="16" aria-hidden="true" /></button>
           </span>
-          <button class="ghost fbar-clear" @click="clearAllFilters()">清除全部</button>
+          <Button variant="ghost" size="tool" class="ghost fbar-clear" @click="clearAllFilters()">清除全部</Button>
         </div>
 
         </template>
@@ -503,7 +503,9 @@
         <span>全选</span>
       </label>
       <span class="aq-label">按状态快选</span>
-      <button
+      <Button
+        variant="ghost"
+        size="tool"
         v-for="s in STATUSES"
         :key="'aq-' + s"
         class="ghost aq-btn"
@@ -513,7 +515,7 @@
           ? (archiveStatusAllSelected(s) ? `再点一下 = 取消这 ${archiveStatusCount(s)} 个“${s}”（其他选择保留）` : `把这 ${archiveStatusCount(s)} 个“${s}”加进选择（不影响已选的）`)
           : `归档区里没有“${s}”任务`"
         @click="selectArchiveByStatus(s)"
-      >{{ s }}<i class="aq-n">{{ archiveStatusCount(s) }}</i></button>
+      >{{ s }}<i class="aq-n">{{ archiveStatusCount(s) }}</i></Button>
       <span class="aq-hint">选择可叠加：点完一个状态再点下一个，已选的不丢；选完用上方批量栏的“删除”清掉</span>
     </div>
 

@@ -456,6 +456,8 @@ function main() {
       // 2026-11-30（11-29 第 5 条）：启动台三个右上角按钮 —— 看过截图才知道旧样式被
       // `.lp-ctrls button` 刷成 accent 底白字、hover 看不清。这张图以后每次目检都拍。
       ['看板', '列视图', 'launchpad', 'lp'],
+      // 2026-12-30（UI 全收尾 · 第十批）：启动台“添加应用”弹窗（AppEditModal 的 2 个纯 ghost 按钮）
+      ['看板', '列视图', 'app-edit-modal', 'appedit'],
       ['记忆', '', 'memory-view'],
       // 2026-12-26（筹划 sh-20261226-qawh7a）：记忆页新增待审批收件箱与存量清理分组两个 tab。
       ['记忆', '', 'memory-pending', 'mempending'],
@@ -637,6 +639,8 @@ function main() {
       ['设置', '', 'settings-backup', 'settingsbackup'],
       // 2026-12-30（卡 011e32f7 · 第三批）：数据与归档里的数据整理面板。
       ['设置', '', 'settings-hygiene', 'settingshygiene'],
+      // 2026-12-30（UI 全收尾 · 第十批）：设置弹窗的“项目”页（ProjectSettings 的“复制”纯 ghost 按钮）
+      ['设置', '', 'settings-project', 'settingsproject'],
       // 2026-10-25：新建日志弹窗的附件区（暮雨第 4 / 7 条）—— 要点：按钮不再置灰、
       // 有“Ctrl+V 粘图”提示、粘一张图后出现“待挂 1 个”的虚线胶囊。
       ['日志', '', 'log-new-attach', 'lognew'],
@@ -649,6 +653,10 @@ function main() {
       // 2026-12-30（用户：批量多选时整条状态栏可点 = 整组选中，不用找小方框）——
       // 开多选 → 直接点那一栏的分区头（改前会把栏折叠，改后是整组进选择）。
       ['看板', '列视图', 'board-group-head-select', 'grphead'],
+      // 2026-12-30（UI 全收尾 · 第十批）：筛选生效条（fbar-clear“清除全部”纯 ghost 按钮）
+      ['看板', '列视图', 'board-filter-chips', 'boardfilterchips'],
+      // 2026-12-30（UI 全收尾 · 第十批）：归档页（按状态快选 aq-btn + 归档页整体截图覆盖）
+      ['归档', '', 'archive-view'],
       // 2026-10-25：项目梯度榜（Tier List）—— 它是项目页的第 5 种摆法，不是顶级页签。
       // 截图要看得出“一个项目被拖进了“搁置”档”（拖完立即落盘，没有保存按钮）。
       ['项目', '项目墙', 'project-tier', 'tierview'],
@@ -2140,6 +2148,35 @@ const SHOT_PRIOR = {
     if (mb) { mb.click(); await sleep(400) }
     const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('启动台') >= 0)
     if (opt) { opt.click(); await sleep(800) }
+  }
+` : ''}
+  ${extra === 'appedit' ? `
+  // 2026-12-30（UI 全收尾 · 第十批）：启动台 → “+ 添加应用”打开 AppEditModal
+  {
+    const mb = document.querySelector('#views .more-btn')
+    if (mb) { mb.click(); await sleep(400) }
+    const opt = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('启动台') >= 0)
+    if (opt) { opt.click(); await sleep(800) }
+    const add = all('#board.launchpad button').find((b) => (b.textContent || '').indexOf('添加应用') >= 0)
+    if (add) { add.click(); await sleep(700) }
+  }
+` : ''}
+  ${extra === 'settingsproject' ? `
+  // 2026-12-30（UI 全收尾 · 第十批）：设置弹窗 → “项目”页（ProjectSettings）
+  {
+    const tab = all('#smodal .settings-nav-btn').find((b) => (b.textContent || '').trim() === '项目')
+    if (tab) { tab.click(); await sleep(600) }
+  }
+` : ''}
+  ${extra === 'boardfilterchips' ? `
+  // 2026-12-30（UI 全收尾 · 第十批）：看板筛选 → 选“进行中” → 生效条出现“清除全部”
+  {
+    const fb = document.querySelector('.fbar-filter-btn')
+    if (fb) { fb.click(); await sleep(400) }
+    const opt = all('.fpop .fpop-opt').find((b) => (b.textContent || '').trim() === '进行中')
+    if (opt) { opt.click(); await sleep(450) }
+    const cl = document.querySelector('.fpop-close')
+    if (cl) { cl.click(); await sleep(400) }
   }
 ` : ''}
   ${extra === 'ideas' ? `

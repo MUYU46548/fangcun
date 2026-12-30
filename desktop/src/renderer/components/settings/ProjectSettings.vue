@@ -3,6 +3,7 @@
 -->
 <script setup lang="ts">
 import { inject } from 'vue'
+import Button from '../ui/Button.vue'
 
 defineProps<{ active: boolean }>()
 const ctx: any = inject('fc-settings')
@@ -31,7 +32,7 @@ const {
         <div v-for="p in projects" :key="'pol-' + p.id" class="policy-row" @click="openPolicyEdit(p.id)">
           <span class="policy-name">{{ p.name || p.id }}</span>
           <span class="policy-state" :class="{ has: policyMap[p.id] }">{{ policyMap[p.id] ? '已立' : '未立' }}</span>
-          <button v-if="policyMap[p.id]" class="ghost font-[inherit]" title="复制方针文本（粘给 agent）" @click.stop="copyPolicyText(p.id)">复制</button>
+          <Button v-if="policyMap[p.id]" variant="ghost" size="tool" class="ghost font-[inherit]" title="复制方针文本（粘给 agent）" @click.stop="copyPolicyText(p.id)">复制</Button>
         </div>
       </div>
     </div>

@@ -195,7 +195,7 @@ const SPECIAL = [
   { key: 'batch-bar', label: '批量操作栏', sel: '.batch-bar', cases: ['board-group-select'] },
   { key: 'undo-bar', label: '撤销条', sel: '#undo-bar', cases: [] },
   { key: 'todo-pop', label: '“待我处理”浮层', sel: '.todo-pop', cases: ['todo-entry'] },
-  { key: 'fpop', label: '筛选 / 分组 / 排序浮层', sel: '.fpop', cases: [] },
+  { key: 'fpop', label: '筛选 / 分组 / 排序浮层', sel: '.fpop', cases: ['board-filter-chips'] },
   { key: 'board-banners', label: '看板横幅（待验收欠条 / 超期归档）', sel: '.board-banners', cases: ['board-cols'] },
   { key: 'pvw-switch', label: '卡片墙“只看未完成”开关', sel: '.pvw-switch', cases: ['board-cards'] },
   { key: 'emptyhint', label: '看板空分区提示', sel: '.emptyhint', cases: ['board-cols'] },

@@ -273,6 +273,11 @@
         const chip = $$('.fbar-chip').find((c) => (c.textContent || '').indexOf('进行中') >= 0)
         check('★★ 生效条件出现在“生效中”标签里（这就是"不自然"被治好的地方）', !!chip,
           $$('.fbar-chip').map((c) => String(c.textContent).trim()).join(' / '))
+        const fclear = $('.fbar-clear')
+        check('★★ 筛选生效条的“清除全部”已迁基座 Button（保留 .ghost / .fbar-clear 钩子）',
+          !!fclear && fclear.getAttribute('data-variant') === 'ghost'
+            && fclear.classList.contains('ghost') && fclear.classList.contains('fbar-clear'),
+          fclear ? fclear.outerHTML.slice(0, 120) : '(没有 .fbar-clear)')
         const x = chip && chip.querySelector('.fbar-x')
         check('  标签上带 ✕（撤掉不用再打开任何面板）', !!x)
         if (x) {
@@ -1498,6 +1503,13 @@
     // ══ 归档 · 按状态快选（2026-10-17 暮雨第 1 条：“我想一键全选已完成的归档任务，然后删掉它们”）══
     // 判据：点一下要**真的全选**（不是只选一张，也不是只开多选模式不选东西）。
     check('★ 归档页有“按状态快选”工具条', !!$('.aq-bar'))
+    {
+      const aqBtns = $$('.aq-bar .aq-btn')
+      check('★★ 归档页按状态快选的纯 ghost 按钮已迁基座 Button（保留 .aq-btn / .ghost 钩子）',
+        aqBtns.length > 0 && aqBtns.every((b) => b.getAttribute('data-variant') === 'ghost'
+          && b.classList.contains('aq-btn') && b.classList.contains('ghost')),
+        'aqBtns=' + aqBtns.length + ' migrated=' + aqBtns.filter((b) => b.getAttribute('data-variant') === 'ghost').length)
+    }
     const aqDone = $$('.aq-bar .aq-btn').find((b) => (b.textContent || '').indexOf('完成') >= 0)
     check('  工具条上带该状态的条数（完成档有数、可点）',
       !!aqDone && !aqDone.disabled, aqDone ? aqDone.textContent : '(没有完成档按钮)')
@@ -11191,6 +11203,12 @@
           editBtn.click()
           check('★★ 启动台：卡片上有独立“✏️ 编辑”按钮，点它打开编辑框',
             await waitFor(() => !!$('#app-edit-overlay'), 3000, 'edit open'))
+          {
+            const aeBtns = $$('#app-edit-overlay button[data-variant="ghost"]')
+            check('★★ 启动台编辑弹窗的纯 ghost 按钮已迁基座 Button（浏览… / 取消，保留 .ghost 钩子）',
+              aeBtns.length >= 2 && aeBtns.every((b) => b.classList.contains('ghost')),
+              'ghostBtns=' + aeBtns.length)
+          }
           check('★★ 点“编辑”**不**触发启动（两个动作彻底分开）',
             window.__fcTest.callCount('launchpadLaunchApp') === beforeE,
             'calls=' + window.__fcTest.callCount('launchpadLaunchApp'))
