@@ -9,7 +9,7 @@
            **但项目页从来没有一个按钮去打开它** —— 功能做完没接线，属于"看着有、其实没有"。
            删除入口原来只在每张项目卡右上角那个小 🗑 上，这里明写出来省得再找。 -->
       <div class="pv-tools">
-        <button class="pri" title="在 registry.yaml 里登记一个新项目" @click="ctl.openNewProject"><Plus :size="14" aria-hidden="true" /> 新建项目</button>
+        <Button variant="primary" size="tool" title="在 registry.yaml 里登记一个新项目" @click="ctl.openNewProject"><Plus :size="14" aria-hidden="true" /> 新建项目</Button>
         <Button variant="ghost" size="tool" data-pv-open-law
           title="打开这个项目的项目约法：硬规范 + 立项契约 + 项目方针并排看，规划更新建议点采纳才记"
           @click="ctl.openProjectLaw()"><Settings :size="14" aria-hidden="true" /> 项目约法</Button>
@@ -101,7 +101,7 @@
           </div>
           <!-- 方针入口挪到项目页签（用户 2026-09-25 第 3 条）：原先只藏在“设置”最底部，
                找不着；这里放在项目卡上，一眼可见，且不必先关设置。 -->
-          <Button class="pv-policy" variant="ghost" size="sm" @click.stop="ctl.openPolicyEdit(p.id)">
+          <Button class="pv-policy" variant="ghost" size="tool" @click.stop="ctl.openPolicyEdit(p.id)">
             <ClipboardList v-if="ctl.policyMap[p.id]" :size="14" aria-hidden="true" /><Pencil v-else-if="ctl.policyExistsMap[p.id]" :size="14" aria-hidden="true" /><Plus v-else :size="14" aria-hidden="true" />{{ ctl.policyMap[p.id] ? '方针已立 · 查看/编辑' : ctl.policyExistsMap[p.id] ? '方针待填 · 打开填写' : '立项目方针' }}
           </Button>
           <!-- 架构图（2026-10-29 暮雨第 2 条；2026-10-30 第 3 条再改）：

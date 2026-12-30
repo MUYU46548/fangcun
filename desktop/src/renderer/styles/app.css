@@ -844,7 +844,12 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 /* scrollbar-gutter: stable —— 2026-10-31 第 2 条（切项目/切摆法宽度不许跳）。
    `#board` 内容是纵向滚动的：条目多时出现滚动条会把内容区挤窄 ~17px，
    切到条目少的项目滚动条又消失 → 整页宽度忽宽忽窄。预留滚动条槽位，宽度恒定。 */
-#board.pv { flex-direction: column; overflow-x: hidden; align-items: stretch; scrollbar-gutter: stable; }
+#board.pv {
+  flex-direction: column; overflow-x: hidden; align-items: stretch; scrollbar-gutter: stable;
+  /* 2026-12-30（UI 收尾第六批 · 项目页按决策页样板迁移）：内容收进 1080 居中，
+     与决策页 / 日志页 / 记忆页同列宽；原来铺满 1440，项目墙右侧空出半列、卡片大小不一。 */
+  max-width: 1080px; width: 100%; margin: 0 auto; padding: 16px 16px 24px;
+}
 
 /* 列 = 淡灰底，卡片 = 纯白（2026-09-28 密度方案 B / 对比稿①②④）。
    原来是反的（列白底 + 卡近白底），层次只能靠"每列一条 4px 左边色条 + 卡片边框 + 重阴影"堆出来，
@@ -1359,8 +1364,9 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 /* Project view */
 /* 2026-12-06（卡 阻塞大改--阶段12…4998a755）：`.alertbar`（项目页「N 个任务存在阻塞依赖」红条）
    已随用户「直接删，不换成任何状态行」的拍板一并删除。别再给它写样式。 */
-.pvgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; width: 100%; }
-.tile { position: relative; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 8px 15px; cursor: pointer; transition: box-shadow 0.15s, transform 0.15s; overflow: hidden; box-shadow: var(--shadow-card); }
+.pvgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; width: 100%; }
+/* 2026-12-30（样板迁移）：项目卡 14 圆角 / 12-16 内距 / 16px 卡名，对齐决策页与记忆页的词卡尺度。 */
+.tile { position: relative; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; cursor: pointer; transition: box-shadow 0.15s, transform 0.15s; overflow: hidden; box-shadow: var(--shadow-card); }
 .tile:hover { box-shadow: var(--el-2); transform: translateY(-1px); }
 .tile::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 4px 0 0 4px; }
 .t-active::before { background: var(--success); }
@@ -1368,18 +1374,18 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .t-dormant::before { background: var(--accent); }
 .t-idle::before { background: var(--warning); }
 .t-unknown::before { background: var(--accent); }
-.trow { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.tname { font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tname { font-size: 16px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thealth { margin-left: auto; flex: none; font-size: 12px; color: var(--muted); }
-.tstats { display: flex; gap: 14px; margin-top: 7px; }
+.tstats { display: flex; gap: 16px; margin-top: 8px; }
 .ts { text-align: left; min-width: 0; }
-.ts .n { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--ink); }
+.ts .n { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--ink); }
 .ts .n.warn { color: var(--warn-text); }
 .ts .l { font-size: 12px; color: var(--muted); }
-.tile-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed var(--border); background: var(--tint-3); cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; min-height: 140px; }
+.tile-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--border); background: var(--tint-3); cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; min-height: 140px; }
 .tile-add:hover { border-color: var(--accent); background: var(--tint); }
 .tile-add .add-icon { font-size: 24px; color: var(--muted); font-weight: 300; }
-.tile-add .add-text { font-size: 12px; color: var(--muted); font-weight: 600; }
+.tile-add .add-text { font-size: 14px; color: var(--muted); font-weight: 600; }
 
 /* ── 项目页签：概览卡 + 主从（2026-09-29 用户：“两种视图都要，做成可自选切换”）──
    003 卡的原话是“只是个大号看板入口，不是项目管理”。两种摆法的共同点是把
@@ -3240,8 +3246,8 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 .rms-item.rms-completed { background: var(--success-soft); border-color: var(--success); color: var(--ok-text); }
 .rms-item.rms-in_progress { background: var(--warning-soft); border-color: var(--warning-line); color: var(--warn-text); }
 /* 跨项目建议条（2026-10-11，C 组死通道接回） */
-.cross-suggest { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }
+.cross-suggest { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 12px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; font-size: 14px; }
 .cross-suggest .cs-label { font-weight: 700; color: var(--ink); }
 .cross-suggest .cs-item { color: var(--muted); }
 .cross-suggest .cs-item + .cs-item::before { content: '·'; margin-right: 10px; color: var(--border); }
@@ -3699,13 +3705,13 @@ button[data-cost]::after {
 .policy-state { font-size: 12px; color: var(--muted); border: 1px solid var(--border); padding: 1px 6px; border-radius: 8px; }
 .policy-state.has { color: var(--ok-text); border-color: var(--success); }
 /* 项目卡上的方针入口：卡内全宽小按钮，颜色弱化，不抢主统计的视线 */
-.pv-policy { margin-top: 8px; width: 100%; font-size: 12px; padding: 4px 8px; border-radius: 8px; }
+.pv-policy { margin-top: 12px; width: 100%; }
 /* 结构图按钮：与方针按钮上下排（同宽、间距 6px）；单独给一条规则不是装饰 ——
    check-button-styles 要求“模板里出现的 class 必须有样式规则”（僵尸按钮守卫的反面）。 */
 /* 2026-10-30 第 3 条：两个入口收成一个**分段控件**（一个外框、中间一条分隔线），
    不再像两个抢位置的独立按钮。左“架构图”（打开已有）/ 右“绘制架构图”（扫源码画）。 */
 .pv-arch-group {
-  display: flex; margin-top: 6px; width: 100%;
+  display: flex; margin-top: 8px; width: 100%;
   border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--card);
 }
 .pv-arch-group .pv-diagram, .pv-arch-group .pv-archself {
@@ -4575,14 +4581,14 @@ button[data-cost]::after {
 .gpu-chk input { flex: none; margin-top: 2px; }
 
 /* 项目章程缺口条（第 7 条） */
-.charter-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }
+.charter-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; font-size: 12px; }
 /* 项目页工具条（2026-10-17 第 6 条）：新建项目按钮常驻在最上面，别再让人找 */
-.pv-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.pv-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .pv-tools-hint { font-size: 12px; color: var(--muted); }
-.planwait-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; font-size: 12px; }
-.planwait-bar .pw-label { font-weight: 700; color: var(--ink); }
+.planwait-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; font-size: 12px; }
+.planwait-bar .pw-label { font-weight: 700; color: var(--ink); font-size: 14px; }
 .planwait-bar .pw-select,
-.planwait-bar .pw-input { height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; }
+.planwait-bar .pw-input { height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--btn-r); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; }
 .planwait-bar .pw-input { min-width: 240px; flex: 1 1 240px; }
 .planwait-bar .pw-name { flex: 0 1 200px; min-width: 140px; }
 .planwait-bar .pw-hint { color: var(--muted); }
@@ -4597,7 +4603,7 @@ button[data-cost]::after {
 .usage-line.dim { color: var(--muted); font-size: 12px; }
 .usage-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .usage-chip { font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; }
-.charter-bar .cb-label { font-weight: 700; color: var(--ink); }
+.charter-bar .cb-label { font-weight: 700; color: var(--ink); font-size: 14px; }
 .charter-bar .cb-stat { color: var(--muted); }
 .charter-bar .cb-stat b { color: var(--ink); }
 .charter-bar .cb-stat.warn b { color: var(--danger-text); }
