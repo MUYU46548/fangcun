@@ -153,6 +153,7 @@
           <header class="sh-detail-head">
             <div class="sh-detail-title-row">
               <span class="sh-pill" :class="'is-' + detail.status" data-shape-status>{{ statusLabel(detail.status) }}</span>
+              <span v-if="shapePaused(detail)" class="sh-paused" data-shape-paused title="在 DSH 筹划面板里点了“暂停筹划”；记录都在，点“继续对话”接着谈">已暂停</span>
               <span class="sh-updated">更新于 {{ when(detail.updatedAt) }}</span>
             </div>
             <h3 class="sh-detail-title" data-shape-detail-title>{{ detail.title }}</h3>
@@ -622,6 +623,7 @@ import {
   shapeBriefForWork,
   shapeDocCheckLines,
   shapeDocHumanLines,
+  shapePaused,
   shapeStatusLabel,
   type ShapeRecord,
   type ShapeSummary,
@@ -778,6 +780,10 @@ const progressLine = computed(() => {
   const rounds = Array.isArray(d.rounds) ? d.rounds : []
   const answered = rounds.filter((r) => r.answer && r.answer.kind).length
   const rejected = Array.isArray(d.rejected) ? d.rejected.length : 0
+  if (d.status === 'talking' && shapePaused(d)) {
+    const tail = (answered || rejected) ? `DSH 已经问了 ${answered} 问；你否掉了 ${rejected} 个选项。` : ''
+    return '已在 DSH 面板暂停；点“继续对话”接着谈（记录都在）。' + tail
+  }
   if (d.status === 'talking' && (answered || rejected)) {
     return `DSH 已经问了 ${answered} 问；你否掉了 ${rejected} 个选项。`
   }
@@ -2180,6 +2186,21 @@ onUnmounted(() => {
 .sh-updated {
   color: var(--ui-muted-foreground);
   font-size: 12px;
+}
+
+.sh-paused {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px dashed var(--ui-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .sh-detail-title {

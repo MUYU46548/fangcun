@@ -142,6 +142,8 @@ export interface ShapeRecord {
   project?: string
   /** 当前筹划会话（DSH sessionId）；没有就为空 */
   sessionId?: string
+  /** 2026-12-31（卡 1231）：DSH 筹划面板点“暂停筹划”的时间（ISO）；空 / 缺 = 没暂停。状态仍是 talking，只是附加标记 */
+  pausedAt?: string
   /** 最近一次派单的执行方（DSH / 其他 AI）；旧记录可缺，界面从关联日志的 agentName 兜底 */
   dispatchAgent?: ShapeDispatchAgent
   /** 用户验收通过的时间（ISO）；没验收为空 */
@@ -182,6 +184,16 @@ export function isShapeStatus(v: unknown): v is ShapeStatus {
 
 export function shapeStatusLabel(v: unknown): string {
   return isShapeStatus(v) ? SHAPE_STATUS_LABEL[v] : '读不到状态'
+}
+
+/**
+ * 2026-12-31（卡 1231）：筹划是不是暂停在“已发起”上（DSH 面板点了“暂停筹划”）。
+ * 只是 talking 上的附加标记，不改状态机；有未答问题时 DSH 面板会停在暂停态等“继续筹划”。
+ */
+export function shapePaused(rec: ShapeRecord | null | undefined): boolean {
+  if (!rec) return false
+  const st = String(rec.status || '')
+  return (st === 'talking' || st === 'draft') && !!String(rec.pausedAt ?? '').trim()
 }
 
 export function shapeHasArtifact(rec: ShapeRecord | null | undefined): boolean {

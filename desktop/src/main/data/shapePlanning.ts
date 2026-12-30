@@ -232,6 +232,7 @@ export function normalizeShapeRecord(raw: any, fallbackId = ''): ShapeRecord {
     .map(normalizeSource).filter((x: ShapeSource | null): x is ShapeSource => !!x)
   const created = asString(raw && raw.createdAt) || nowIso()
   const dispatchAgent = asString(raw && raw.dispatchAgent).trim()
+  const pausedAt = asString(raw && raw.pausedAt).trim()
   const acceptedFromRaw = asString(raw && raw.acceptedFrom).trim()
   const acceptedFrom: ShapeStatus | null = acceptedFromRaw === 'signed' || acceptedFromRaw === 'project' || acceptedFromRaw === 'dispatched'
     ? acceptedFromRaw : null
@@ -245,6 +246,7 @@ export function normalizeShapeRecord(raw: any, fallbackId = ''): ShapeRecord {
     updatedAt: asString(raw && raw.updatedAt) || created,
     project: asString(raw && raw.project).trim(),
     sessionId: asString(raw && raw.sessionId).trim(),
+    ...(pausedAt ? { pausedAt } : {}),
     ...(dispatchAgent === 'DSH' || dispatchAgent === '其他 AI'
       ? { dispatchAgent: dispatchAgent as ShapeDispatchAgent }
       : {}),
@@ -417,6 +419,7 @@ export function signShapeRecord(idRaw: string): { ok: boolean; status?: ShapeSta
   if (rec.status === 'ready') {
     // 2026-12-29：发起筹划时已预选项目 → 签收即“已立项”（与事后挂项目同一状态）。
     rec.status = rec.project ? 'project' : 'signed'
+    delete rec.pausedAt
     // 2026-12-27：开工简报随签收冻结；新版筹划由会话写好 brief，
     // 旧版缺字段时从签收稿确定性地摘一份（不调模型、不改用户原文）。
     if (!String(rec.brief || '').trim()) {

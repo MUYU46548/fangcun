@@ -514,6 +514,8 @@ function main() {
       // 一句话 → DSH 选项面板 → 说明 + 一眼全 → 签收 / 立项 / 派单。
       ['规划', '筹划', 'planning-shape'],
       ['规划', '筹划', 'planning-shape-talking', 'shapetalking'],
+      // 2026-12-31（卡 1231）：DSH 面板点过“暂停筹划”的筹划 —— 详情显示已暂停标记与“继续对话”
+      ['规划', '筹划', 'planning-shape-paused', 'shapepaused'],
       ['规划', '筹划', 'planning-shape-signed', 'shapesigned'],
       ['规划', '筹划', 'planning-shape-link', 'shapelink'],
       // 2026-12-30（卡 1229 筹划验收加机检 · 先 A）：验收确认里先跑四类判据的结果态
@@ -840,6 +842,20 @@ const SHOT_PRIOR = {
   // 点第二条筹划（还在聊）—— 目检 DSH 对话中的状态，不摆选项，只等出稿。
   const shRecs = all('[data-shape-record]')
   if (shRecs[1]) { shRecs[1].click(); await sleep(700) }
+  ` : ''}
+  ${extra === 'shapepaused' ? `
+  // 2026-12-31（卡 1231）：给第二条筹划盖上暂停标记（DSH 面板点了“暂停筹划”），再点开看详情。
+  {
+    const cur = window.__fcTest.shapes()
+    window.__fcTest.setShapes(cur.map((s) => s.id === 'sh-20261222-demo2'
+      ? Object.assign({}, s, { pausedAt: '2026-12-31T01:00:00.000Z' }) : s))
+    await sleep(3000)
+    const recP = document.querySelector('[data-shape-record="sh-20261222-demo2"]')
+    if (recP) { recP.click(); await sleep(700) }
+    const headEl = document.querySelector('[data-shape-status]')
+    if (headEl && headEl.scrollIntoView) headEl.scrollIntoView({ block: 'start' })
+    await sleep(400)
+  }
   ` : ''}
   ${extra === 'shapesigned' || extra === 'shapelink' ? `
   // 2026-12-22：签收后的入口 —— 挂到已有项目 / 新建项目；截图里要能看到“挂到已有项目”。

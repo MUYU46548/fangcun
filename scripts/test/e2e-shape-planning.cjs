@@ -721,6 +721,42 @@ try {
     check('★★ B：旧记录（没有 acceptanceChecks 字段）仍可签收 / 验收（不拿新规卡旧数据）',
       legacySign.ok === true && legacySign.status === 'signed', JSON.stringify(legacySign).slice(0, 160))
   }
+
+  // ── 2026-12-31（卡 1231）：暂停筹划是 talking 上的附加标记：读得回、方寸写状态时不丢、签收清掉 ──
+  {
+    const shared = require(path.join(REPO, 'desktop', 'dist', 'shared', 'shapePlanning.js'))
+    const c = shape.createShapeRecord({ idea: '暂停筹划标记' })
+    const f = path.join(TMP, 'task-data', '筹划', c.record.id + '.json')
+    const raw = JSON.parse(fs.readFileSync(f, 'utf8'))
+    raw.status = 'talking'
+    raw.pausedAt = '2026-12-31T01:00:00.000Z'
+    fs.writeFileSync(f, JSON.stringify(raw, null, 2) + '\n', 'utf8')
+    const r1 = shape.readShapeRecord(c.record.id)
+    check('★★ 暂停标记 pausedAt 读得回（normalize 不吃掉）',
+      r1.ok === true && r1.record.pausedAt === '2026-12-31T01:00:00.000Z' && shared.shapePaused(r1.record) === true,
+      JSON.stringify(r1.record.pausedAt))
+    check('★ shapePaused 只认 talking / draft：ready 不算暂停，空的 pausedAt 也不算',
+      shared.shapePaused({ status: 'ready', pausedAt: '2026-12-31T01:00:00.000Z' }) === false
+        && shared.shapePaused({ status: 'talking', pausedAt: '' }) === false
+        && shared.shapePaused({ status: 'talking', pausedAt: '2026-12-31T01:00:00.000Z' }) === true)
+    const tl = shape.markShapeTalking(c.record.id)
+    const afterTalking = shape.readShapeRecord(c.record.id).record.pausedAt
+    check('★★ 方寸写状态（markShapeTalking）不把 pausedAt 冲掉',
+      tl.ok === true && afterTalking === '2026-12-31T01:00:00.000Z', String(afterTalking))
+    raw.status = 'ready'
+    raw.pausedAt = '2026-12-31T01:00:00.000Z'
+    raw.doc = {
+      what: '甲', problem: '乙', usage: '丙', principles: '丁', tech: '戊', rules: '己',
+      acceptance: '打开无报错', acceptanceChecks: ['file: ok.txt 存在'],
+    }
+    raw.sheet = { flow: '流程', scope: [{ item: '屏' }], decisions: [{ question: '给谁' }] }
+    raw.brief = '目标与交付物：甲'
+    fs.writeFileSync(f, JSON.stringify(raw, null, 2) + '\n', 'utf8')
+    const s = shape.signShapeRecord(c.record.id)
+    const afterSign = shape.readShapeRecord(c.record.id).record.pausedAt
+    check('★ 签收时清掉残留的 pausedAt（签收后不再显示已暂停）',
+      s.ok === true && afterSign === undefined, JSON.stringify({ ok: s.ok, after: afterSign }))
+  }
 } catch (e) {
   fail++
   failures.push('脚本自身异常：' + (e && e.stack ? e.stack : e))

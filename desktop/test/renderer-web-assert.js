@@ -14096,6 +14096,30 @@
           && !$('[data-shape-detail] .sh-sheet') && !$('[data-shape-work]') && !$('[data-shape-sign]'),
         talkText.slice(0, 160))
 
+      // 2026-12-31（卡 1231）：DSH 筹划面板点“暂停筹划”后，详情显示“已暂停”与“继续对话”
+      {
+        const pausedShapes = JSON.parse(JSON.stringify(origShapes))
+        pausedShapes[1].pausedAt = '2026-12-31T01:00:00.000Z'
+        window.__fcTest.setShapes(pausedShapes)
+        const rowP = $('[data-shape-record="sh-20261222-demo2"]')
+        if (rowP) { rowP.click(); await sleep(500) }
+        await waitFor(() => !!$('[data-shape-paused]'), 4000, 'shape paused chip')
+        check('★★ 已暂停的筹划：显示“已暂停”标记与“继续对话”，进度行说明暂停（记录仍在 talking）',
+          !!$('[data-shape-paused]')
+            && /已暂停/.test(String(($('[data-shape-paused]') || {}).textContent || ''))
+            && !!$('[data-shape-continue-talk]')
+            && /已在 DSH 面板暂停/.test(String(($('[data-shape-progress]') || {}).textContent || ''))
+            && /已发起/.test(String(($('[data-shape-status]') || {}).textContent || '')),
+          JSON.stringify({
+            paused: String(($('[data-shape-paused]') || {}).textContent || ''),
+            progress: String(($('[data-shape-progress]') || {}).textContent || ''),
+            status: String(($('[data-shape-status]') || {}).textContent || ''),
+          }))
+        window.__fcTest.setShapes(origShapes)
+        const rowRestore = $('[data-shape-record="sh-20261222-demo2"]')
+        if (rowRestore) { rowRestore.click(); await sleep(350) }
+      }
+
       // 2026-12-27（用户 2026-12-26 第 1 条）：ID 可见/可复制 + 签收阶段可退回重谈
       {
         const readyForReject = JSON.parse(JSON.stringify(origShapes))
