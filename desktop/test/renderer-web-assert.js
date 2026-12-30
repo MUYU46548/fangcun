@@ -1435,6 +1435,37 @@
     check('★ 卡片墙专属“只看未完成”开关在页头',
       wall.switcher, JSON.stringify(wall))
 
+    // 2026-12-30（用户）：信息卡墙同样“整条分区头可点” —— 点栏头或药丸都选整组、不折叠。
+    {
+      const bbW = $$('#views .batch-mode-btn').find((b) => (b.textContent || '').indexOf('任务多选') >= 0)
+      if (bbW) {
+        bbW.click(); await sleep(400)
+        const g = $$('.pvwall .pwg').find((x) => x.querySelectorAll('.pvcard').length > 1)
+        check('  信息卡墙找一个卡数 >1 的分区做整栏点击实验', !!g)
+        if (g) {
+          const ids = Array.prototype.slice.call(g.querySelectorAll('.pvcard')).map((c) => c.getAttribute('data-id'))
+          g.querySelector('.pwg-head').click()
+          await sleep(350)
+          const cntW = $('.batch-bar .batch-count')
+          const selNow = $$('.pvwall .pvcard.selected').map((c) => c.getAttribute('data-id'))
+          check('★★ 信息卡墙：点整条分区头 = 整组进选择，且不折叠',
+            !!cntW && (cntW.textContent || '').indexOf('已选 ' + ids.length) >= 0
+              && ids.every((id) => selNow.indexOf(id) >= 0)
+              && Array.prototype.slice.call(g.querySelectorAll('.pvcard')).every((c) => c.offsetParent !== null),
+            (cntW ? cntW.textContent : '(批量栏没了)') + ' selected=' + JSON.stringify(selNow))
+          g.querySelector('.lpill').click()
+          await sleep(350)
+          const cntW2 = $('.batch-bar .batch-count')
+          check('★★ 信息卡墙：再点一次（药丸）取消整组，仍没折叠',
+            !!cntW2 && (cntW2.textContent || '').indexOf('已选 0') >= 0
+              && Array.prototype.slice.call(g.querySelectorAll('.pvcard')).every((c) => c.offsetParent !== null),
+            cntW2 ? cntW2.textContent : '(批量栏没了)')
+        }
+        const cvW = $$('.batch-bar button').find((b) => (b.textContent || '').trim() === '取消')
+        if (cvW) { cvW.click(); await sleep(250) }
+      }
+    }
+
     // 开关真的过滤 —— **用“归档”页签验**：活跃区的夹具里没有已完成任务
     // （在那儿测会得到 before=after，那是用例无对象可过滤，不是产品没生效）；
     // 归档区清一色“完成”态，正好同时验“过滤生效”与“全被过滤时的提示语”。
@@ -1794,6 +1825,37 @@
             cnt2 ? cnt2.textContent : '(批量栏没了)')
         }
 
+        // 2026-12-30（用户）：批量多选下“整条状态栏都可点” —— 不用去找分区头那个小方框。
+        // 判据：点 h3 整栏 = 这一组全进选择；同时**不能**把这一栏折叠起来；再点一次 = 取消。
+        {
+          const colsA = $$('#board .col')
+          const ai = colsA.findIndex((c) => c.querySelectorAll('.card[data-id]').length > 1)
+          check('  找一个卡数 >1 的分区做整栏点击实验', ai >= 0, 'ai=' + ai)
+          if (ai >= 0) {
+            const col = colsA[ai]
+            const head = col.querySelector('h3')
+            const ids = Array.prototype.slice.call(col.querySelectorAll('.card[data-id]')).map((c) => c.getAttribute('data-id'))
+            head.click()
+            await sleep(400)
+            const cntA = $('.batch-bar .batch-count')
+            const selNow = $$('#board .card.selected').map((c) => c.getAttribute('data-id'))
+            check('★★ 批量多选时点整条状态栏 = 这一整组进选择（不用再找那个小方框）',
+              !!cntA && (cntA.textContent || '').indexOf('已选 ' + ids.length) >= 0
+                && ids.every((id) => selNow.indexOf(id) >= 0),
+              (cntA ? cntA.textContent : '(批量栏没了)') + ' selected=' + JSON.stringify(selNow))
+            check('★★ 批量多选时点状态栏不会把这一栏折叠起来（点栏是选整组，不是折叠）',
+              !col.classList.contains('collapsed-col')
+                && Array.prototype.slice.call(col.querySelectorAll('.card[data-id]')).every((c) => c.offsetParent !== null),
+              'collapsed=' + col.classList.contains('collapsed-col'))
+            head.click()
+            await sleep(350)
+            const cntB = $('.batch-bar .batch-count')
+            check('★★ 再点整条状态栏 = 取消这一组（已选 0）',
+              !!cntB && (cntB.textContent || '').indexOf('已选 0') >= 0,
+              cntB ? cntB.textContent : '(批量栏没了)')
+          }
+        }
+
         const cancel2 = $$('.batch-bar button').find((b) => (b.textContent || '').trim() === '取消')
         if (cancel2) cancel2.click()
         await sleep(300)
@@ -1838,6 +1900,37 @@
     })()
     check('★ 列表视图不横向滚动（这正是它相对列视图的价值）',
       noHScroll.sw <= noHScroll.cw + 1, JSON.stringify(noHScroll))
+
+    // 2026-12-30（用户）：列表视图同样“整条分区头可点” —— 点栏头/药丸都选整组、都不折叠。
+    {
+      const bbL = $$('#views .batch-mode-btn').find((b) => (b.textContent || '').indexOf('任务多选') >= 0)
+      if (bbL) {
+        bbL.click(); await sleep(400)
+        const g = $$('#board .board-list .blgrp').find((x) => x.querySelectorAll('.brow').length > 1)
+        check('  列表视图找一个行数 >1 的分区做整栏点击实验', !!g)
+        if (g) {
+          const ids = Array.prototype.slice.call(g.querySelectorAll('.brow')).map((r) => r.getAttribute('data-id'))
+          g.querySelector('.blgrp-head').click()
+          await sleep(350)
+          const cntL = $('.batch-bar .batch-count')
+          const selNow = $$('#board .board-list .brow.selected').map((r) => r.getAttribute('data-id'))
+          check('★★ 列表视图：点整条分区头 = 整组进选择，且不折叠',
+            !!cntL && (cntL.textContent || '').indexOf('已选 ' + ids.length) >= 0
+              && ids.every((id) => selNow.indexOf(id) >= 0)
+              && Array.prototype.slice.call(g.querySelectorAll('.brow')).every((r) => r.offsetParent !== null),
+            (cntL ? cntL.textContent : '(批量栏没了)') + ' selected=' + JSON.stringify(selNow))
+          g.querySelector('.lpill').click()
+          await sleep(350)
+          const cntL2 = $('.batch-bar .batch-count')
+          check('★★ 列表视图：再点一次（药丸）取消整组，仍没折叠',
+            !!cntL2 && (cntL2.textContent || '').indexOf('已选 0') >= 0
+              && Array.prototype.slice.call(g.querySelectorAll('.brow')).every((r) => r.offsetParent !== null),
+            cntL2 ? cntL2.textContent : '(批量栏没了)')
+        }
+        const cvL = $$('.batch-bar button').find((b) => (b.textContent || '').trim() === '取消')
+        if (cvL) { cvL.click(); await sleep(250) }
+      }
+    }
 
     // 折叠共用
     const pick = () => {

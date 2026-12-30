@@ -643,6 +643,9 @@ function main() {
       // 2026-10-25：多选模式下的“分区头整组勾选”（暮雨第 11 条）——
       // 拍“点了一个分区头的框、整组进选择”的成品态，别的组一个没动。
       ['看板', '列视图', 'board-group-select', 'grpselect'],
+      // 2026-12-30（用户：批量多选时整条状态栏可点 = 整组选中，不用找小方框）——
+      // 开多选 → 直接点那一栏的分区头（改前会把栏折叠，改后是整组进选择）。
+      ['看板', '列视图', 'board-group-head-select', 'grphead'],
       // 2026-10-25：项目梯度榜（Tier List）—— 它是项目页的第 5 种摆法，不是顶级页签。
       // 截图要看得出“一个项目被拖进了“搁置”档”（拖完立即落盘，没有保存按钮）。
       ['项目', '项目墙', 'project-tier', 'tierview'],
@@ -1388,6 +1391,16 @@ const SHOT_PRIOR = {
     const gbox = gc.querySelector('h3 .grp-chk input')
     if (gbox) gbox.click()
   }
+  await sleep(600)
+` : ''}
+  ${extra === 'grphead' ? `
+  // 2026-12-30：批量多选下点“整条状态栏”（列视图 h3 分区头）应是整组选中，不是折叠。
+  const bb2 = all('#views .batch-mode-btn').find((b) => (b.textContent || '').indexOf('任务多选') >= 0)
+  if (bb2) bb2.click()
+  await sleep(500)
+  const gcols2 = all('#board .col')
+  const gc2 = gcols2.find((c) => c.querySelectorAll('.card[data-id]').length > 1)
+  if (gc2) { const gh = gc2.querySelector('h3'); if (gh) gh.click() }
   await sleep(600)
 ` : ''}
   ${extra === 'riceplot' ? `

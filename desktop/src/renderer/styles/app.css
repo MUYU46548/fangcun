@@ -677,6 +677,17 @@ button.vsb.on .bsub-n { background: var(--accent-soft, var(--tint-2)); color: va
 .pagehead-sep {
   width: 1px; height: 18px; background: var(--border); flex: none; opacity: .8;
 }
+/* 2026-12-30（UI 收尾第七批 · 看板页按决策页样板迁移）：
+   只对看板页的页头（子页切换 / 摆法切换 / 只看未完成开关）抬到样板尺度（28 高、14px 字），
+   其他页签的同一行暂不跟着动 —— 逐页迁移，改一页看一页。 */
+.pagehead.board-head { padding: 8px 16px; }
+.pagehead.board-head .viewsw { padding: 4px; border-radius: 10px; }
+.pagehead.board-head button.vsb {
+  min-height: 28px; padding: 0 12px; font-size: 14px; display: inline-flex;
+  align-items: center; gap: 4px; border: 1px solid transparent;
+}
+.pagehead.board-head button.vsb.on { border-color: var(--border); padding: 0 12px; }
+.pagehead.board-head .pvw-switch { min-height: 28px; padding: 0 12px; font-size: 14px; gap: 8px; }
 /* 卡片墙“只看未完成”开关（2026-10-10 用户要求）：与视图切换器同排，只在信息卡墙出现。
    做成药丸形状（与 .viewsw / .lpill 同一套语言），不用裸复选框 —— 页头本来就挤。 */
 .pvw-switch {
@@ -844,6 +855,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 /* scrollbar-gutter: stable —— 2026-10-31 第 2 条（切项目/切摆法宽度不许跳）。
    `#board` 内容是纵向滚动的：条目多时出现滚动条会把内容区挤窄 ~17px，
    切到条目少的项目滚动条又消失 → 整页宽度忽宽忽窄。预留滚动条槽位，宽度恒定。 */
+#board.board-page { padding: 16px; gap: 12px; }
 #board.pv {
   flex-direction: column; overflow-x: hidden; align-items: stretch; scrollbar-gutter: stable;
   /* 2026-12-30（UI 收尾第六批 · 项目页按决策页样板迁移）：内容收进 1080 居中，
@@ -869,6 +881,15 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 .grp-chk { display: inline-flex; align-items: center; flex: none; cursor: pointer; margin-left: auto; }
 .blgrp-head .grp-chk, .pwg-head .grp-chk { margin-left: 0; }
 .grp-chk input { cursor: pointer; accent-color: var(--accent); font-family: inherit; }
+/* 2026-12-30（用户）：批量多选时整条状态栏都可点 —— 点栏 = 选/取消这一整组。
+   列表 / 卡片墙的栏头多出一段空白与分隔线，空白处也是目标；栏亮起来表示这组已全选。 */
+.blgrp-head.batch-head, .pwg-head.batch-head { cursor: pointer; }
+.col.batch-head h3:hover .status-label,
+.blgrp-head.batch-head:hover .glabel,
+.pwg-head.batch-head:hover .glabel { color: var(--accent); }
+.col.batch-all h3 .status-label,
+.blgrp-head.batch-all .glabel,
+.pwg-head.batch-all .glabel { color: var(--accent); }
 /* 三角用 CSS 边框画，不用 ▸/▾ 字形 —— 应用字体里这两个字符可能缺字，渲染成看不见的空白 */
 .col h3 .chev {
   flex: 0 0 auto; width: 0; height: 0; margin-right: 2px;
@@ -924,7 +945,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
    用极简小按钮：这一行只在待验收列出现，不抢标题的宽度，也不引入第二套按钮语言。 */
 .card-verdict { display: flex; gap: 6px; margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--border); }
 .card-verdict button {
-  flex: 1; height: 24px; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 600;
+  flex: 1; height: 28px; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 600;
   cursor: pointer; background: var(--card); border: 1px solid var(--border);
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
 }
@@ -1023,6 +1044,7 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
 /* 批量操作条 */
 .batch-bar .batch-actions { display: flex; gap: 4px; flex-wrap: wrap; }
 .batch-count { font-weight: 600; color: var(--accent); }
+.batch-bar .batch-hint { font-size: 12px; color: var(--muted); }
 
 /* 任务表单：字段清单驱动，CSS Grid 自动分列 */
 .task-modal .tf-lead { margin: -4px 0 10px; font-size: 12px; line-height: 1.7; color: var(--muted); }
@@ -2354,6 +2376,8 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
   display: flex; align-items: center; gap: 8px; padding: 8px 16px;
   background: var(--warning-soft); border: 1px solid var(--warning-line); border-radius: 12px;
   box-shadow: var(--el-3); font-size: 12px; flex-wrap: wrap;
+  /* 2026-12-30：内容宽度自适应（之前固定 50% 夹出一个 720 上限，加一句提示就被挤成两行）。 */
+  width: max-content;
   max-width: calc(100vw - 32px);
 }
 /* 批量栏出现时给内容区留底部空间，避免遮住最后一条 */

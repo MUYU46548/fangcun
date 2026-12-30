@@ -455,6 +455,7 @@
     <!-- Batch action bar：固定悬浮在内容区顶部居中，紧邻右上角批量按钮的视线范围 -->
     <div v-if="batchMode" class="batch-bar">
       <span class="batch-count">已选 {{ selectedBatch.length }}</span>
+      <span v-if="isBoardView" class="batch-hint">点看板上的状态栏 = 整组选中，再点一下取消</span>
       <button class="ghost" @click="toggleSelectAll">{{ selectedBatch.length === filteredTasks.length ? '取消全选' : '全选' }}</button>
       <div class="batch-actions">
         <button class="ghost" @click="batchSetStatus('待办')">待办</button>
@@ -531,7 +532,8 @@
             「已取消现在的位置太尴尬了……这玩意本来就是看板的子页面，早就应该到看板里呆着了」。
             所以它从顶栏页签搬到这里：**和「看板」并排**，语义是“看哪一页”，
             不是筛选栏里一个孤零零的「已取消」按钮（那个会被读成“执行取消”）。 -->
-    <div v-if="viewOptions.length || isBoardSubpage" class="pagehead">
+    <div v-if="viewOptions.length || isBoardSubpage" class="pagehead"
+      :class="{ 'board-head': isBoardView || isBoardSubpage }">
       <div v-if="isBoardSubpage" class="viewsw board-subnav" role="group" aria-label="看板子页">
         <button class="vsb" :class="{ on: curView === 'active' }"
           title="看板：所有状态列（已取消除外），拖卡片即改状态"
@@ -2848,6 +2850,7 @@ const pickerStyle = {
 
 const boardClass = computed(() => ({
   pv: curView.value === 'projects',
+  'board-page': isBoardView.value,
   'batch-mode': batchMode.value,
   // 列表视图（2026-09-28）：把 #board 从"横向排的列"换成"纵向滚动的分区"。
   // ⚠ 必须是**类**而不是 v-if 换 main —— main#board 是 flex 容器，

@@ -37,10 +37,12 @@
         @drop="onDrop($event, col.key)"
         @contextmenu="openColumnMenu($event, col.key)"
       >
-        <div class="blgrp-head">
-          <Button variant="ghost" size="sm" class="lpill" :title="groupCollapsed(col.key) ? '点击展开' : '点击折叠'"
-            @click="toggleGroup(col.key)">
-            <span class="chev" :class="{ open: !groupCollapsed(col.key) }"></span>
+        <div class="blgrp-head"
+          :class="{ 'batch-head': batchMode && col.tasks.length, 'batch-all': batchMode && col.tasks.length && groupAllSelected(col) }"
+          @click="onGroupHeadBlank($event, col)">
+          <Button variant="ghost" size="sm" class="lpill" :title="groupHeadTitle(col)"
+            @click="batchMode && col.tasks.length ? toggleGroupSelect(col) : toggleGroup(col.key)">
+            <span v-if="!batchMode" class="chev" :class="{ open: !groupCollapsed(col.key) }"></span>
             <span class="gdot" :class="'gdot-' + statusClass(col.key)"></span>
             <span class="glabel">{{ col.label }}</span>
             <span class="gn">{{ col.tasks.length }}</span>
@@ -135,10 +137,12 @@
         @drop="onDrop($event, col.key)"
         @contextmenu="openColumnMenu($event, col.key)"
       >
-        <div class="pwg-head">
-          <Button variant="ghost" size="sm" class="lpill" :title="groupCollapsed(col.key) ? '点击展开' : '点击折叠'"
-            @click="toggleGroup(col.key)">
-            <span class="chev" :class="{ open: !groupCollapsed(col.key) }"></span>
+        <div class="pwg-head"
+          :class="{ 'batch-head': batchMode && col.tasks.length, 'batch-all': batchMode && col.tasks.length && groupAllSelected(col) }"
+          @click="onGroupHeadBlank($event, col)">
+          <Button variant="ghost" size="sm" class="lpill" :title="groupHeadTitle(col)"
+            @click="batchMode && col.tasks.length ? toggleGroupSelect(col) : toggleGroup(col.key)">
+            <span v-if="!batchMode" class="chev" :class="{ open: !groupCollapsed(col.key) }"></span>
             <span class="gdot" :class="'gdot-' + statusClass(col.key)"></span>
             <span class="glabel">{{ col.label }}</span>
             <span class="gn">{{ col.tasks.length }}</span>
@@ -216,15 +220,26 @@
       v-for="col in columns"
       :key="col.key"
       class="col"
-      :class="{ empty: !col.tasks.length, dragover: dragoverCol === col.key, 'collapsed-col': groupCollapsed(col.key) }"
+      :class="{
+        empty: !col.tasks.length,
+        dragover: dragoverCol === col.key,
+        'collapsed-col': groupCollapsed(col.key),
+        'batch-head': batchMode && col.tasks.length,
+        'batch-all': batchMode && col.tasks.length && groupAllSelected(col),
+      }"
       :data-status="col.key"
       @dragover.prevent="onDragOver($event, col.key)"
       @dragleave="dragoverCol = null"
       @drop="onDrop($event, col.key)"
       @contextmenu="openColumnMenu($event, col.key)"
     >
-      <h3 role="button" tabindex="0" @click="toggleGroup(col.key)" @keydown.enter.prevent="toggleGroup(col.key)" @keydown.space.prevent="toggleGroup(col.key)" :title="groupCollapsed(col.key) ? '点击展开' : '点击折叠'">
-        <span class="chev" :class="{ open: !groupCollapsed(col.key) }"></span>
+      <!-- 2026-12-30（用户）：批量多选时整条状态栏都可点 —— 点栏 = 选中/取消这一整组，不再折叠。 -->
+      <h3 role="button" tabindex="0"
+        @click="batchMode && col.tasks.length ? toggleGroupSelect(col) : toggleGroup(col.key)"
+        @keydown.enter.prevent="batchMode && col.tasks.length ? toggleGroupSelect(col) : toggleGroup(col.key)"
+        @keydown.space.prevent="batchMode && col.tasks.length ? toggleGroupSelect(col) : toggleGroup(col.key)"
+        :title="groupHeadTitle(col)">
+        <span v-if="!batchMode" class="chev" :class="{ open: !groupCollapsed(col.key) }"></span>
         <span class="status-label">
           <span class="status-dot"></span>
           {{ col.label }}
@@ -383,6 +398,27 @@ const {
   toggleBatchSelect, isStale, isOverdue, cardDate, projShort, normProject, rejectReasonOf,
 } = ctl
 const openTaskById = ctl.openTaskById
+
+// ── 2026-12-30（用户要求）：批量多选时“整个状态栏都可点击” ──────────────
+// 以前多选模式下只有分区头那个小方框能选整组，点栏本身是折叠；用户说：
+// “我想全选进行中，点中那一栏就全选中，不用去费力找那个小方框来勾选”。
+// 现在：批量模式里点整条栏 = toggleGroupSelect（选/取消这一整组），折叠只留在非批量模式。
+// 列表 / 卡片墙的栏头是 .blgrp-head / .pwg-head（含一段空白与分隔线），空白处同样可点。
+function onGroupHeadBlank(e: MouseEvent, col: any): void {
+  if (!(batchMode.value && col.tasks.length)) return
+  const t = e.target as HTMLElement | null
+  // 药丸（.lpill）自己带 @click；小方框（.grp-chk）自己 change + click.stop —— 都别重复触发。
+  if (t && typeof t.closest === 'function' && t.closest('.lpill, .grp-chk')) return
+  toggleGroupSelect(col)
+}
+function groupHeadTitle(col: any): string {
+  if (batchMode.value && col.tasks.length) {
+    return groupAllSelected(col)
+      ? `再点这一栏 = 取消这一整组“${col.label}”（${col.tasks.length} 个）`
+      : `点这一栏 = 选中这一整组“${col.label}”（${col.tasks.length} 个）`
+  }
+  return groupCollapsed(col.key) ? '点击展开' : '点击折叠'
+}
 
 // ── 2026-12-27（0918）：整块看板共用一个右键菜单 ─────────────────────────
 // 卡上只留 @contextmenu；菜单实例只有一个（模板顶部），触发元素是一个隐藏锚点。

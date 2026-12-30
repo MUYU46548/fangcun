@@ -137,7 +137,12 @@ function main() {
   check('F2b 「已取消」列默认隐藏的过滤真的接在 columns 上（不是只算不用）',
     /const columns = computed\(\(\) => \(/.test(vue) && /columnsRaw\.value\.filter/.test(vue), '')
   check('F3 有项目名解析函数', /function projectNameOf\(id: string\)/.test(vue))
-  check('F4 分组标题可点击折叠', /@click="toggleGroup\(col\.key\)"/.test(boardVue))
+  // 2026-12-30（用户）：批量多选时整条状态栏可点 = 选/取消整组（不折叠）；非批量模式仍点栏折叠。
+  // 三种摆法（列 / 列表 / 卡片墙）都要接上这一套，不许只有一处分叉。
+  check('F4 分组标题可点击折叠（批量多选时点整条栏 = 选/取消整组）',
+    (boardVue.match(/batchMode && col\.tasks\.length \? toggleGroupSelect\(col\) : toggleGroup\(col\.key\)/g) || []).length >= 3
+    && /@click="onGroupHeadBlank\(\$event, col\)"/.test(boardVue),
+    'batch-aware clicks=' + (boardVue.match(/toggleGroupSelect\(col\) : toggleGroup\(col\.key\)/g) || []).length)
   check('F5 折叠时卡片隐藏', /v-show="!groupCollapsed\(col\.key\)"/.test(boardVue))
   const boardCss = fs.readFileSync(path.join(DESKTOP, 'src', 'renderer', 'styles', 'app.css'), 'utf8')
   check('F6 折叠列有独立样式类', /'collapsed-col': groupCollapsed\(col\.key\)/.test(boardVue) && /\.col\.collapsed-col \{/.test(boardCss))
