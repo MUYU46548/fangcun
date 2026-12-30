@@ -287,11 +287,11 @@ function switchMode(m: ArchMode): void {
         @click="emit('generate')">
         {{ busy ? `生成中 · ${elapsedText}` : (mode === 'code' ? '让 DSH 画图' : '让 DSH 画图（本图种不派单）') }}
       </Button>
-      <button class="ghost font-[inherit]" :disabled="busy || !approved || !review?.ok"
+      <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="busy || !approved || !review?.ok"
         :title="!review?.ok ? '校验没过，先重画或剔除问题块' : (!approved ? '先点“通过这张图”' : '导出成一份独立 HTML（保存位置由你选）')"
         @click="emit('export')">
         {{ busy ? '导出中…' : '导出 HTML…' }}
-      </button>
+      </Button>
       <!-- 2026-11-30：回放的图可能已经比代码旧 —— 给一条不花 token 的重扫出口，
            但**不许静默覆盖**回放图（按钮名与 title 都说清它会替换）。
            ⚠ 2026-12-03：原来挂着 `.archd-refresh`，但 app.css 里从来没有这条规则 ——
@@ -405,7 +405,7 @@ function switchMode(m: ArchMode): void {
           <div class="archd-side-h">已剔除的块 <span class="archd-side-n">{{ excludedNodes.length }} 个</span></div>
           <div class="archd-side-item ex" v-for="n in excludedNodes" :key="'ex' + n.id">
             <span>{{ n.label }}</span>
-            <button class="ghost ex-back" @click="emit('restore', n.id)">放回</button>
+            <Button variant="ghost" size="tool" class="ghost ex-back" @click="emit('restore', n.id)">放回</Button>
           </div>
         </div>
 

@@ -47,7 +47,7 @@
         <input v-model="ctl.logAttachDateFrom" type="date" class="la-sel la-date" title="起始日期（含）" />
         <span class="la-sep"><ArrowRight :size="14" aria-hidden="true" /></span>
         <input v-model="ctl.logAttachDateTo" type="date" class="la-sel la-date" title="截止日期（含）" />
-        <button class="ghost" title="清空全部筛选条件" @click="ctl.clearLogAttachFilters">清空筛选</button>
+        <Button variant="ghost" size="tool" class="ghost" title="清空全部筛选条件" @click="ctl.clearLogAttachFilters">清空筛选</Button>
         <label class="la-toggle" title="已被别的组占用的日志不能重复绑定；打开这里可以看清它们为什么不出现">
           <input type="checkbox" v-model="ctl.logAttachShowBlocked" /> 显示已占用
         </label>
@@ -61,9 +61,9 @@
           · 其中 {{ ctl.logAttachBlockedCount }} 条已被占用（灰显，不可选）
         </span>
         <span class="la-grow"></span>
-        <button class="ghost" title="把当前筛选出来的可绑定日志全部勾上（最多 20 条）"
-          @click="ctl.selectAllLogAttachFiltered">全选筛选结果</button>
-        <button class="ghost" @click="ctl.clearLogAttachPick">清空已选</button>
+        <Button variant="ghost" size="tool" class="ghost" title="把当前筛选出来的可绑定日志全部勾上（最多 20 条）"
+          @click="ctl.selectAllLogAttachFiltered">全选筛选结果</Button>
+        <Button variant="ghost" size="tool" class="ghost" @click="ctl.clearLogAttachPick">清空已选</Button>
       </div>
       <div class="la-list">
         <label v-for="row in ctl.logAttachRows" :key="'la-' + row.log.id" class="la-row"
@@ -94,7 +94,7 @@
         <span class="la-count">
           已选 {{ ctl.logAttachPick.length }} / 20 条<template v-if="ctl.logAttachPickedOutside">（{{ ctl.logAttachPickedOutside }} 条不在当前筛选内）</template>
         </span>
-        <button class="ghost" @click="ctl.logAttachTarget = null">取消</button>
+        <Button variant="ghost" size="tool" class="ghost" @click="ctl.logAttachTarget = null">取消</Button>
         <button class="ok" :disabled="ctl.logAttachBusy || ctl.logAttachPick.length > 20" @click="ctl.saveLogAttach">{{ ctl.logAttachBusy ? '保存中…' : '保存绑定' }}</button>
       </div>
     </div>
@@ -104,6 +104,7 @@
 <script setup lang="ts">
 import { ArrowRight, Bot, Link } from 'lucide-vue-next'
 import { projectLabel } from '../composables/useProjectNames'
+import Button from './ui/Button.vue'
 
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl

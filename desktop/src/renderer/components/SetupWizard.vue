@@ -16,7 +16,7 @@
           <label>数据目录</label>
           <div class="wizard-input-row">
             <input v-model="ctl.wizardDataDir" placeholder="选择数据目录路径" />
-            <button class="ghost" @click="ctl.browseWizardDir">浏览…</button>
+            <Button variant="ghost" size="tool" class="ghost" @click="ctl.browseWizardDir">浏览…</Button>
           </div>
           <small class="wizard-hint">方寸将在此目录下创建 task-data/ 和 registry.yaml</small>
         </div>
@@ -43,7 +43,7 @@
           <label>Python tegula 目录</label>
           <div class="wizard-input-row">
             <input v-model="ctl.wizardPythonDir" placeholder="E:\CODE\CangKu\fangcun" />
-            <button class="ghost" @click="ctl.browsePythonDir">浏览…</button>
+            <Button variant="ghost" size="tool" class="ghost" @click="ctl.browsePythonDir">浏览…</Button>
           </div>
         </div>
       </div>
@@ -57,7 +57,7 @@
       </div>
     </div>
     <div class="wizard-footer">
-      <button v-if="ctl.wizardStep > 0" class="ghost" @click="ctl.wizardStep--">上一步</button>
+      <Button v-if="ctl.wizardStep > 0" variant="ghost" size="tool" class="ghost" @click="ctl.wizardStep--">上一步</Button>
       <div class="wizard-footer-right">
         <button v-if="ctl.wizardStep < ctl.wizardSteps.length - 1" class="pri" @click="ctl.wizardNext" :disabled="!ctl.wizardCanNext">下一步</button>
         <button v-else class="pri" @click="ctl.wizardFinish" :disabled="ctl.wizardFinishing">{{ ctl.wizardFinishing ? '初始化中…' : '完成' }}</button>
@@ -68,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+import Button from './ui/Button.vue'
 /**
  * 首次启动向导（2026-11-02 · App.vue 后三刀第一刀「浮层」）
  *

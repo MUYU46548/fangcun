@@ -432,9 +432,9 @@
             {{ (ctl.projects || []).length ? '没有匹配的项目，换个词试试。' : '还没有登记过项目，先点下面的“新建项目…”。' }}
           </p>
           <div class="acts">
-            <button type="button" class="ghost" :disabled="linkBusy" @click="closeLinkPicker">取消</button>
-            <button type="button" class="ghost" :disabled="linkBusy" @click="newFromLinkPicker">新建项目…</button>
-            <button type="button" class="ghost" :disabled="linkBusy" data-shape-link-none @click="clearLinkProject">不挂项目</button>
+            <Button variant="ghost" size="tool" class="ghost" :disabled="linkBusy" @click="closeLinkPicker">取消</Button>
+            <Button variant="ghost" size="tool" class="ghost" :disabled="linkBusy" @click="newFromLinkPicker">新建项目…</Button>
+            <Button variant="ghost" size="tool" class="ghost" :disabled="linkBusy" data-shape-link-none @click="clearLinkProject">不挂项目</Button>
             <button
               type="button"
               class="pri"
@@ -481,7 +481,7 @@
           </div>
           <p v-else class="sh-muted" data-shape-close-empty>没有需要一起收口的关联日志。</p>
           <div class="acts">
-            <button type="button" class="ghost" :disabled="closeBusy" data-shape-close-cancel @click="closeCloseDialog">取消</button>
+            <Button variant="ghost" size="tool" class="ghost" :disabled="closeBusy" data-shape-close-cancel @click="closeCloseDialog">取消</Button>
             <button type="button" class="pri" :disabled="closeBusy" data-shape-close-ok @click="confirmClose">{{ closeOkText }}</button>
           </div>
         </div>
@@ -540,7 +540,7 @@
             没有可接管的链尾日志：要么都带了筹划徽章，要么后面还有续写。
           </p>
           <div class="acts">
-            <button type="button" class="ghost" :disabled="adoptBusy" data-shape-adopt-cancel @click="closeAdoptPicker">取消</button>
+            <Button variant="ghost" size="tool" class="ghost" :disabled="adoptBusy" data-shape-adopt-cancel @click="closeAdoptPicker">取消</Button>
             <button
               type="button"
               class="pri"

@@ -628,6 +628,8 @@ function main() {
       ['设置', '', 'settings-usage', 'settingsusage'],
       ['设置', '', 'settings-diag', 'settingsdiag'],
       ['设置', '', 'settings-backup', 'settingsbackup'],
+      // 2026-12-30（卡 011e32f7 · 第三批）：数据与归档里的数据整理面板。
+      ['设置', '', 'settings-hygiene', 'settingshygiene'],
       // 2026-10-25：新建日志弹窗的附件区（暮雨第 4 / 7 条）—— 要点：按钮不再置灰、
       // 有“Ctrl+V 粘图”提示、粘一张图后出现“待挂 1 个”的虚线胶囊。
       ['日志', '', 'log-new-attach', 'lognew'],
@@ -1572,6 +1574,15 @@ const SHOT_PRIOR = {
   await sleep(600)
   const grid = document.querySelector('#smodal .bk-grid')
   if (grid) grid.scrollIntoView({ block: 'start' })
+  await sleep(400)
+` : ''}
+  ${extra === 'settingshygiene' ? `
+  // 2026-12-30：设置 → 数据与归档 → 数据整理面板（整理体检 / 大附件按钮）
+  const navHyg = all('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('数据与归档') >= 0)
+  if (navHyg) navHyg.click()
+  await sleep(600)
+  const hyg = document.querySelector('#smodal .hygiene')
+  if (hyg) hyg.scrollIntoView({ block: 'start' })
   await sleep(400)
 ` : ''}
   ${extra === 'askbudget' ? `

@@ -25,7 +25,7 @@
         任一不满足即放弃写入；文件原有注释与字段原样保留。
       </div>
       <div class="acts">
-        <button class="ghost" @click="ctl.closeProjForm()">取消</button>
+        <Button variant="ghost" size="tool" class="ghost" @click="ctl.closeProjForm()">取消</Button>
         <button class="pri" :disabled="ctl.projCreating" @click="ctl.confirmNewProject">{{ ctl.projCreating ? '写入中…' : '登记项目' }}</button>
       </div>
     </div>
@@ -33,6 +33,7 @@
 </template>
 
 <script setup lang="ts">
+import Button from './ui/Button.vue'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
 /** 拆分守卫反查锚点 */

@@ -14,6 +14,7 @@
 import { LoaderCircle } from 'lucide-vue-next'
 import { askConfirm } from '../appConfirm'
 import { ref } from 'vue'
+import Button from './ui/Button.vue'
 
 const props = defineProps<{ toast?: (m: string) => void }>()
 const emit = defineEmits<{
@@ -86,8 +87,8 @@ async function openAttachmentsDir(): Promise<void> {
       <h4>整理体检</h4>
       <div class="hint">三批卡一起看：近 30 天没有 agent 读过的、被驳回后没人再管的、以及挂着“进行中”却很久没动的。只提示该核一下，不自动删、不自动改。</div>
       <div class="sect-btns">
-        <button class="ghost font-[inherit]" :disabled="cleanupBusy" @click="runCleanup">
-          <LoaderCircle v-if="cleanupBusy" :size="14" aria-hidden="true" />{{ cleanupBusy ? '正在扫…' : '跑一次整理体检' }}</button>
+        <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="cleanupBusy" @click="runCleanup">
+          <LoaderCircle v-if="cleanupBusy" :size="14" aria-hidden="true" />{{ cleanupBusy ? '正在扫…' : '跑一次整理体检' }}</Button>
       </div>
       <div v-if="cleanup" class="cleanup">
         <div class="cleanup-row">
@@ -95,7 +96,7 @@ async function openAttachmentsDir(): Promise<void> {
           <span class="cleanup-sub">（近 {{ cleanup.days }} 天 0 引用）</span>
           <span v-if="!cleanup.neverRead.windowEvents" class="cleanup-warn">计量还没开始，这个数不算数</span>
           <span class="cleanup-grow"></span>
-          <button class="ghost font-[inherit]" :disabled="!cleanup.neverRead.count" @click="emit('goto-never-read')">回看板筛出来</button>
+          <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="!cleanup.neverRead.count" @click="emit('goto-never-read')">回看板筛出来</Button>
         </div>
         <div class="cleanup-list" v-if="cleanup.neverRead.rows && cleanup.neverRead.rows.length">
           <div class="cleanup-item" v-for="r in cleanup.neverRead.rows.slice(0, 5)" :key="'nr-' + r.id">{{ r.title || r.id }}</div>
@@ -104,7 +105,7 @@ async function openAttachmentsDir(): Promise<void> {
           <b>{{ cleanup.rework.count }}</b> 张被驳回后没人管
           <span class="cleanup-sub">（{{ cleanup.rework.text }}）</span>
           <span class="cleanup-grow"></span>
-          <button class="ghost font-[inherit]" :disabled="!cleanup.rework.count" @click="emit('goto-rejected')">看驳回卡</button>
+          <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="!cleanup.rework.count" @click="emit('goto-rejected')">看驳回卡</Button>
         </div>
         <div class="cleanup-list" v-if="cleanup.rework.rows && cleanup.rework.rows.length">
           <div class="cleanup-item" v-for="r in cleanup.rework.rows" :key="'rw-' + r.id">
@@ -116,7 +117,7 @@ async function openAttachmentsDir(): Promise<void> {
           <b>{{ cleanup.stalled.count }}</b> 张挂着“进行中”没动
           <span class="cleanup-sub">（{{ cleanup.stalled.text }}）</span>
           <span class="cleanup-grow"></span>
-          <button class="ghost font-[inherit]" :disabled="!cleanup.stalled.count" @click="emit('goto-stalled')">回看板筛出来</button>
+          <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="!cleanup.stalled.count" @click="emit('goto-stalled')">回看板筛出来</Button>
         </div>
         <div class="cleanup-list" v-if="cleanup.stalled.rows && cleanup.stalled.rows.length">
           <div class="cleanup-item" v-for="r in cleanup.stalled.rows" :key="'st-' + r.id">
@@ -132,9 +133,9 @@ async function openAttachmentsDir(): Promise<void> {
       <h4>大附件（{{ BIG_ATT_MIN_MB }}MB 以上）</h4>
       <div class="hint">执行日志的附件都存在数据目录里并进备份。这里只列不删 —— 删之前会二次确认，且只允许删附件目录内的单个文件。</div>
       <div class="sect-btns">
-        <button class="ghost font-[inherit]" :disabled="bigAttBusy" @click="scanBigAttachments">
-          <LoaderCircle v-if="bigAttBusy" :size="14" aria-hidden="true" />{{ bigAttBusy ? '正在扫…' : '扫描大附件' }}</button>
-        <button class="ghost font-[inherit]" @click="openAttachmentsDir">打开附件目录</button>
+        <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="bigAttBusy" @click="scanBigAttachments">
+          <LoaderCircle v-if="bigAttBusy" :size="14" aria-hidden="true" />{{ bigAttBusy ? '正在扫…' : '扫描大附件' }}</Button>
+        <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="openAttachmentsDir">打开附件目录</Button>
       </div>
       <div v-if="bigAtt" class="bigatt">
         <div class="bigatt-head" v-if="bigAtt.rows && bigAtt.rows.length">
@@ -148,7 +149,7 @@ async function openAttachmentsDir(): Promise<void> {
         <div class="bigatt-row" v-for="r in (bigAtt.rows || [])" :key="r.rel">
           <span class="bigatt-mb">{{ r.mb }} MB</span>
           <span class="bigatt-rel" :title="r.rel">{{ r.rel }}</span>
-          <button class="ghost font-[inherit]" @click="deleteBigAttachment(r)">删除</button>
+          <Button variant="ghost" size="tool" class="ghost font-[inherit]" @click="deleteBigAttachment(r)">删除</Button>
         </div>
         <div class="bigatt-foot">删除是不可撤销的（不进回收站）；只删这一个文件，日志卡上的引用会显示为缺失。</div>
       </div>
