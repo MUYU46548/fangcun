@@ -1656,12 +1656,23 @@
         const postponeBtn = bar ? $$('.batch-bar button').find((b) => (b.textContent || '').indexOf('改期') >= 0) : null
         check('★★ 多选模式批量栏里有“📅 改期”', !!bar && !!postponeBtn,
           bar ? '(批量栏在但没有改期按钮)' : '(批量栏没出现)')
+        // 2026-12-30（裸 button 第四批）：批量栏纯 ghost 按钮迁基座 Button（保留 .ghost 类钩子）。
+        {
+          const gb = $$('.batch-bar button[data-variant="ghost"]')
+          check('★★ 批量栏纯 ghost 按钮已迁基座 Button（保留 .ghost 钩子；全选 + 6 个状态/归档 + 改期 + 取消 = 9）',
+            !!bar && gb.length === 9 && gb.every((b) => b.classList.contains('ghost')),
+            'ghostButtons=' + gb.length + ' withClass=' + gb.filter((b) => b.classList.contains('ghost')).length)
+        }
 
         if (postponeBtn) {
           postponeBtn.click()
           await sleep(300)
           const panel = $('.batch-bar .bp-panel')
           const dateInp = panel ? panel.querySelector('input[type="date"]') : null
+          const pGhosts = $$('.batch-bar .bp-panel button[data-variant="ghost"]')
+          check('★★ 批量改期面板里的纯 ghost 按钮也已迁基座（+7 天 / +30 天 / 收起）',
+            pGhosts.length === 3 && pGhosts.every((b) => b.classList.contains('ghost')),
+            'panelGhosts=' + pGhosts.length)
           check('★★ 点“改期”= 面板展开且日期预填“今天+7”',
             !!panel && !!dateInp && dateInp.value === plus7,
             'value=' + (dateInp ? dateInp.value : '(没有日期框)') + ' want=' + plus7)
@@ -2117,6 +2128,9 @@
         btnVisible: btn.offsetParent !== null,
         hasHandler: typeof btn.onclick === 'function' || !!btn.__vueParentComponent,
         btns: document.querySelectorAll('main.todos-view .todo-assign').length,
+        ghostBtns: document.querySelectorAll('#cal-assign-modal button[data-variant="ghost"]').length,
+        ghostClass: Array.prototype.slice.call(document.querySelectorAll('#cal-assign-modal button[data-variant="ghost"]'))
+          .every((b) => b.classList.contains('ghost')),
       }
       if (d.modal) {
         // 关掉，别把弹窗留给后面的断言（遮罩用 @mousedown.self → 派发 mousedown 到遮罩本体）
@@ -2128,6 +2142,9 @@
     })()
     check('★★ 待办上的 📅 能真打开“指派时间”弹窗（parseCalDate 只在这条路径上用）',
       assignDiag && assignDiag.modal === true, JSON.stringify(assignDiag))
+    check('★★ 指派时间弹窗里 5 个纯 ghost 按钮已迁基座 Button（保留 .ghost 钩子）',
+      !!assignDiag && assignDiag.ghostBtns === 5 && assignDiag.ghostClass === true,
+      JSON.stringify({ ghostBtns: assignDiag && assignDiag.ghostBtns, ghostClass: assignDiag && assignDiag.ghostClass }))
     check('  关掉之后弹窗真的没了（不然下一个断言会在遮罩上面点空）',
       !$('#cal-assign-modal'))
 

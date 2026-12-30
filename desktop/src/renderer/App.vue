@@ -456,15 +456,15 @@
     <div v-if="batchMode" class="batch-bar">
       <span class="batch-count">已选 {{ selectedBatch.length }}</span>
       <span v-if="isBoardView" class="batch-hint">点看板上的状态栏 = 整组选中，再点一下取消</span>
-      <button class="ghost" @click="toggleSelectAll">{{ selectedBatch.length === filteredTasks.length ? '取消全选' : '全选' }}</button>
+      <Button variant="ghost" size="tool" class="ghost" @click="toggleSelectAll">{{ selectedBatch.length === filteredTasks.length ? '取消全选' : '全选' }}</Button>
       <div class="batch-actions">
-        <button class="ghost" @click="batchSetStatus('待办')">待办</button>
-        <button class="ghost" @click="batchSetStatus('进行中')">进行中</button>
-        <button class="ghost" @click="batchSetStatus('待验收')">待验收</button>
-        <button class="ghost" @click="batchSetStatus('完成')">完成</button>
-        <button class="ghost" @click="batchSetStatus('驳回')">驳回</button>
-        <button class="ghost" @click="executeBatchArchive">归档</button>
-        <button class="ghost" @click="openBatchPostpone"><Calendar :size="14" aria-hidden="true" /> 改期</button>
+        <Button variant="ghost" size="tool" class="ghost" @click="batchSetStatus('待办')">待办</Button>
+        <Button variant="ghost" size="tool" class="ghost" @click="batchSetStatus('进行中')">进行中</Button>
+        <Button variant="ghost" size="tool" class="ghost" @click="batchSetStatus('待验收')">待验收</Button>
+        <Button variant="ghost" size="tool" class="ghost" @click="batchSetStatus('完成')">完成</Button>
+        <Button variant="ghost" size="tool" class="ghost" @click="batchSetStatus('驳回')">驳回</Button>
+        <Button variant="ghost" size="tool" class="ghost" @click="executeBatchArchive">归档</Button>
+        <Button variant="ghost" size="tool" class="ghost" @click="openBatchPostpone"><Calendar :size="14" aria-hidden="true" /> 改期</Button>
         <button class="danger" title="批量删除（会二次确认，进入 trash 可人工找回）" @click="executeBatchDelete">删除</button>
       </div>
 
@@ -476,13 +476,13 @@
       <div v-if="batchPostponing" class="bp-panel">
         <span class="bp-label">把选中的 {{ selectedBatch.length }} 个任务改期到</span>
         <input type="date" v-model="batchPostponeDate" class="log-filter bp-date" title="目标截止日" />
-        <button class="ghost" @click="batchPostpone(batchPostponeShift(7))">+7 天</button>
-        <button class="ghost" @click="batchPostpone(batchPostponeShift(30))">+30 天</button>
+        <Button variant="ghost" size="tool" class="ghost" @click="batchPostpone(batchPostponeShift(7))">+7 天</Button>
+        <Button variant="ghost" size="tool" class="ghost" @click="batchPostpone(batchPostponeShift(30))">+30 天</Button>
         <button class="ok" title="把选中任务的截止日改成上面选的日期" @click="batchPostpone(batchPostponeDate)">确定改期</button>
-        <button class="ghost" @click="batchPostponing = false">收起</button>
+        <Button variant="ghost" size="tool" class="ghost" @click="batchPostponing = false">收起</Button>
       </div>
 
-      <button class="ghost" @click="selectedBatch = []; batchMode = false">取消</button>
+      <Button variant="ghost" size="tool" class="ghost" @click="selectedBatch = []; batchMode = false">取消</Button>
     </div>
 
     <!-- 归档区按状态快选（2026-10-17 暮雨第 1 条；第 2 条重做交互）：

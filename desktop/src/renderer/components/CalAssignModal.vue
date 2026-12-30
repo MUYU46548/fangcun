@@ -11,13 +11,13 @@
     <label>{{ ctl.calAssign_.isTodo ? '到期日' : '截止' }}</label>
     <input v-model="ctl.calAssign_.end" type="date" />
     <div class="ca-quick">
-      <button class="ghost" @click="ctl.calQuickSet(0)">今天</button>
-      <button class="ghost" @click="ctl.calQuickSet(1)">明天</button>
-      <button class="ghost" @click="ctl.calQuickSet(7)">一周后</button>
-      <button class="ghost" @click="ctl.calClearDates">清除时间</button>
+      <Button variant="ghost" size="tool" class="ghost" @click="ctl.calQuickSet(0)">今天</Button>
+      <Button variant="ghost" size="tool" class="ghost" @click="ctl.calQuickSet(1)">明天</Button>
+      <Button variant="ghost" size="tool" class="ghost" @click="ctl.calQuickSet(7)">一周后</Button>
+      <Button variant="ghost" size="tool" class="ghost" @click="ctl.calClearDates">清除时间</Button>
     </div>
     <div class="acts">
-      <button class="ghost" @click="ctl.calAssign_ = null">取消</button>
+      <Button variant="ghost" size="tool" class="ghost" @click="ctl.calAssign_ = null">取消</Button>
       <button class="pri" @click="ctl.saveCalAssign">保存</button>
     </div>
   </div>
@@ -26,6 +26,7 @@
 
 <script setup lang="ts">
 import { Calendar } from 'lucide-vue-next'
+import Button from './ui/Button.vue'
 /** 指派时间（2026-11-02 · 后三刀第一刀「浮层」）：calAssign_ 是 ref，控制器 getter 返回 .value */
 defineProps<{ ctl: any }>()
 </script>

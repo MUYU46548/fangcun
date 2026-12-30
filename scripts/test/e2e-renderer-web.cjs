@@ -600,6 +600,9 @@ function main() {
       ['日志', '', 'logs-relay', 'relay'],
       // 2026-09-30 用户补充：待办 / 回收站 多选 —— 各留一张批量栏 + 选中态证据
       ['待办', '', 'todo-batch', 'todobatch'],
+      // 2026-12-30（裸 button 第四批 · App.vue 批量栏 + CalAssignModal 纯 ghost 按钮迁移）：
+      // 待办行尾 📅 打开“指派时间”弹窗 —— 记录弹窗内 5 枚纯 ghost 按钮迁基座后的样子。
+      ['待办', '', 'cal-assign-modal', 'calassignmodal'],
       // 2026-12-19 返工：已转出不再是“混在列表里的假展开”，展开后底部单独成区；删除走应用内确认框
       ['待办', '', 'todo-converted', 'todoconv'],
       ['待办', '', 'todo-confirm', 'todoconfirm'],
@@ -1119,6 +1122,16 @@ const SHOT_PRIOR = {
     ? `const its = all('.todos-view .todo-item'); if (its[0]) its[0].click(); await sleep(200); if (its[1]) its[1].click()`
     : `const its = all('.trash-view .trash-main'); if (its[0]) its[0].click(); await sleep(200); if (its[1]) its[1].click()`}
   await sleep(500)` : ''}
+  ${extra === 'calassignmodal' ? `
+  // 2026-12-30（裸 button 第四批）：灌一条带到期日的待办 → 待办行尾点 📅 → 拍“指派时间”弹窗。
+  window.__fcTest.setTodos([
+    { id: 'td-cal1', title: '指派时间弹窗样例：把交付日期定下来', priority: '高', done: false,
+      due: '2026-12-31', createdAt: '2026-12-30T01:00:00.000Z', updatedAt: '2026-12-30T01:00:00.000Z' },
+  ])
+  clickText('看板'); await sleep(450); clickText('待办'); await sleep(700)
+  const cab = document.querySelector('main.todos-view .todo-assign')
+  if (cab) { cab.click(); await sleep(600) }
+` : ''}
   ${extra === 'todoconv' ? `
   // 2026-12-19 返工：已转出源待办展开后在页面底部单独成区，不混进主列表
   window.__fcTest.setTodos([
