@@ -29,7 +29,7 @@ const STEPS = [
   ['无样式类名', ['scripts/test/check-undefined-classes.cjs']],
   ['界面文案', ['scripts/test/check-ui-copy.cjs']],
   ['UI 冻结基线', ['scripts/test/check-ui-freeze.cjs']],
-  ['裸 button 豁免登记', ['scripts/test/check-bare-button-reasons.cjs']],
+  ['裸 button 登记理由', ['scripts/test/check-bare-button-reasons.cjs']],
   ['模板绑定', ['scripts/test/check-template-bindings.cjs']],
   ['前端 lint 账', ['scripts/test/check-fe-lint.cjs']],
   ['新增行标点', ['scripts/test/check-punct-hygiene.cjs']],
