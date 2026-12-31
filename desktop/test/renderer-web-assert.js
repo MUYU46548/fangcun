@@ -515,6 +515,12 @@
           !!accDanger && accDanger.classList.contains('danger'),
           accDanger ? String(accDanger.outerHTML || '').slice(0, 120) : '(没有驳回按钮)')
       }
+      {
+        const accWarn = $$('#rmodal button.warning[data-variant="warning"]').find((b) => /归档/.test(b.textContent || ''))
+        check('★★ 任务详情“归档”warning 按钮已迁基座 Button（variant=warning，保留 .warning 钩子）',
+          !!accWarn && accWarn.classList.contains('warning'),
+          accWarn ? String(accWarn.outerHTML || '').slice(0, 120) : '(没有归档按钮)')
+      }
       maskClick('#roverlay'); await sleep(300)
       const appCard = $('.card[data-id="sign-app-1"]')
       if (appCard) appCard.click()
@@ -7820,6 +7826,9 @@
       check('★★ 问卷底栏“否决”danger 按钮已迁基座 Button（variant=danger，保留 .danger 钩子）',
         !!rejBtn && rejBtn.getAttribute('data-variant') === 'danger' && rejBtn.classList.contains('danger'),
         rejBtn ? String(rejBtn.outerHTML || '').slice(0, 120) : '(没有否决按钮)')
+      check('★★ 问卷底栏“反问…”ask 按钮已迁基座 Button（variant=ask，保留 .ask 钩子）',
+        !!askBtn && askBtn.getAttribute('data-variant') === 'ask' && askBtn.classList.contains('ask'),
+        askBtn ? String(askBtn.outerHTML || '').slice(0, 120) : '(没有反问按钮)')
       if (askBtn) askBtn.click()
       await sleep(250)
       check('★ 点反问 → 出输入框，并写明会回给 agent 重写',

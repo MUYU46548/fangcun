@@ -156,7 +156,7 @@
           <template v-else-if="!summary">
             <Button variant="ghost" size="tool" @click="mark(curId, 'skip')">跳过</Button>
             <Button variant="danger" size="tool" class="danger" @click="mark(curId, 'reject')">否决</Button>
-            <button class="ask" @click="startEdit(curId, 'askback')"><CircleAlert :size="14" aria-hidden="true" /> 反问…</button>
+            <Button variant="ask" size="tool" class="ask" @click="startEdit(curId, 'askback')"><CircleAlert :size="14" aria-hidden="true" /> 反问…</Button>
             <Button variant="ghost" size="tool" @click="startEdit(curId, 'amend')">改一句…</Button>
             <Button variant="ghost" size="tool" @click="mark(curId, 'self')"
               title="这题以后不用再问方寸 —— 进题库黑名单，永不复问">你自判</Button>
@@ -175,9 +175,9 @@
               @click="doLock"><Lock :size="14" aria-hidden="true" /> 需求锁定书</Button>
             <!-- 出口（2026-11-05）：有反问只能「重出题」；反问清零了才给「出施工单」。
                  为什么不给两个都显示：问题还没定时出的单必然是错的（问卷不是施工单）。 -->
-            <button v-if="askCount" class="ask" :disabled="promptBusy" @click="openPrompt('rewrite')">
+            <Button v-if="askCount" variant="ask" size="tool" class="ask" :disabled="promptBusy" @click="openPrompt('rewrite')">
               <CircleAlert :size="14" aria-hidden="true" /> 打包成重出题（{{ askCount }}）
-            </button>
+            </Button>
             <Button variant="ghost" size="tool" v-else :disabled="promptBusy" @click="openPrompt('build')">
               <ClipboardList :size="14" aria-hidden="true" /> 生成施工单提示词
             </Button>

@@ -61,6 +61,14 @@ const buttonVariants = cva(
          */
         success: 'bg-[var(--ui-success)] text-[var(--ui-success-foreground)] hover:brightness-105',
         /**
+         * `warning` / `ask`（2026-12-31 · 卡 1231 第十五批）：把旧 `:where(button.warning)` 与
+         * `:where(button.ask)` 两个共享类收进基座（app.css:335-340）——都是 28 高 / 8 圆角 / 12 号字，
+         * 正好是 size="tool"。warning 是实心警告色（归档）；ask 是“题问错了”的浅底描边（反问）。
+         * 不改旧类：迁移后的按钮仍带原 `class="warning"` / `class="ask"` 钩子。
+         */
+        warning: 'bg-[var(--ui-warning)] text-[var(--ui-warning-foreground)] hover:brightness-105',
+        ask: 'border border-[var(--ui-warning-line)] bg-[var(--ui-warning-soft)] text-[var(--ui-warning)] hover:border-[var(--ui-warning)]',
+        /**
          * `bare`（2026-11-12 · 卡《基座 Button 缺 bare/success/xl》的变体一）。
          *
          * 为什么必须有：待办行尾那三枚（`✏️ 编辑` / `📅 指派` / `× 删除`）是**静音钮** ——
@@ -140,7 +148,7 @@ const buttonVariants = cva(
 )
 
 const props = defineProps<{
-  variant?: 'primary' | 'outline' | 'ghost' | 'danger' | 'success' | 'bare'
+  variant?: 'primary' | 'outline' | 'ghost' | 'danger' | 'success' | 'warning' | 'ask' | 'bare'
   size?: 'tool' | 'sm' | 'inline' | 'md' | 'icon'
   class?: any
 }>()

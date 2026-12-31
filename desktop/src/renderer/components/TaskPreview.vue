@@ -301,11 +301,12 @@
               : '签字并应用：先把这张卡标为完成（= 你的签字），再把结构地图写入项目方针卡（写前备份、写后读回）'"
             @click="signAndApplySmap(previewTask)"
           ><Map :size="14" aria-hidden="true" />{{ previewTask.status === '完成' ? '应用结构地图' : '签字并应用结构地图' }}</Button>
-          <button
+          <Button
+            variant="warning" size="tool"
             class="warning"
             title="移入归档视图（文件移到 task-data/archive/）。任何状态都可以归档"
             @click="archiveTask(previewTask)"
-          ><Archive :size="14" aria-hidden="true" /> 归档</button>
+          ><Archive :size="14" aria-hidden="true" /> 归档</Button>
         </div>
         <div class="acts-group">
           <span class="acts-label">操作</span>

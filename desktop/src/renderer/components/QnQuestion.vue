@@ -129,7 +129,7 @@ const emit = defineEmits<{
     <div v-if="mode === 'all'" class="qn-acts">
       <Button variant="ghost" size="tool" @click="emit('mark', q.id, 'skip')">跳过</Button>
       <Button variant="danger" size="tool" class="danger" @click="emit('mark', q.id, 'reject')">否决</Button>
-      <button class="ask" @click="emit('start-edit', q.id, 'askback')"><CircleAlert :size="14" aria-hidden="true" /> 反问…</button>
+      <Button variant="ask" size="tool" class="ask" @click="emit('start-edit', q.id, 'askback')"><CircleAlert :size="14" aria-hidden="true" /> 反问…</Button>
       <Button variant="ghost" size="tool" @click="emit('start-edit', q.id, 'amend')">改一句…</Button>
       <Button variant="ghost" size="tool" @click="emit('mark', q.id, 'self')"
         title="这题以后不用再问方寸 —— 进题库黑名单，永不复问">你自判</Button>

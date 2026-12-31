@@ -128,6 +128,8 @@
   --ui-success-foreground: #ffffff;
   --ui-warning: var(--warning);             /* 本仓扩展：shadcn 没有 warning */
   --ui-warning-foreground: #ffffff;
+  --ui-warning-soft: var(--warning-soft);   /* 本仓扩展：反问（ask）变体底色，对应旧 :where(button.ask) */
+  --ui-warning-line: var(--warning-line);   /* 本仓扩展：反问（ask）变体描边 */
   --ui-border: var(--border);
   --ui-input: var(--border);
   --ui-ring: var(--accent);
