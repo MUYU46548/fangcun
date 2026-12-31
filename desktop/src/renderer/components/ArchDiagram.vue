@@ -236,7 +236,7 @@ function switchMode(m: ArchMode): void {
          原来它挤在标题行最末尾（「导出 HTML… / ⟳ 重扫 / 关闭」一排），窗口一窄就换行，
          用户原话“你自己不觉得硌人吗”。全世界窗口应用都长这样，照做。 -->
     <button type="button" data-arch-close
-      class="absolute right-2 top-2 z-10 h-7 w-7 rounded-md border-0 bg-transparent text-[18px] leading-none text-[var(--muted)] hover:bg-[var(--tint)] hover:text-[var(--ink)]"
+      class="archd-close absolute right-2 top-2 z-10 h-7 w-7 rounded-md border-0 bg-transparent text-[18px] leading-none text-[var(--muted)] hover:bg-[var(--tint)] hover:text-[var(--ink)]"
       aria-label="关闭架构图" title="关闭这张图（生成不会停，草稿卡留在任务库）"
       @click="requestClose()"><X :size="16" aria-hidden="true" /></button>
     <div class="archd-head">

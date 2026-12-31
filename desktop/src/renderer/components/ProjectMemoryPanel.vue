@@ -27,9 +27,9 @@
     <div class="pm-layout">
       <aside class="pm-list" aria-label="项目列表">
         <div class="pm-filter" data-pm-filter>
-          <button type="button" :class="{ on: listFilter === 'all' }" @click="listFilter = 'all'">全部 {{ items.length }}</button>
-          <button type="button" :class="{ on: listFilter === 'draft' }" @click="listFilter = 'draft'">待通过 {{ draftCount }}</button>
-          <button type="button" :class="{ on: listFilter === 'valid' }" @click="listFilter = 'valid'">有效 {{ validCount }}</button>
+          <button type="button" class="memview-filter" :class="{ on: listFilter === 'all' }" @click="listFilter = 'all'">全部 {{ items.length }}</button>
+          <button type="button" class="memview-filter" :class="{ on: listFilter === 'draft' }" @click="listFilter = 'draft'">待通过 {{ draftCount }}</button>
+          <button type="button" class="memview-filter" :class="{ on: listFilter === 'valid' }" @click="listFilter = 'valid'">有效 {{ validCount }}</button>
         </div>
         <button v-for="p in shownItems" :key="p.project" type="button" class="pm-item"
           :class="{ on: p.project === selected }" @click="select(p.project)">

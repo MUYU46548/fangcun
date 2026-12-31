@@ -118,9 +118,9 @@ function onProject(ev: Event): void {
     <div class="qn-filter-row" v-if="decks.length && !q">
       <span class="qn-filter-label">看</span>
       <div class="qn-seg qn-seg-sm">
-        <button :class="{ on: listStatus === 'all' }" @click="emit('update:listStatus', 'all')">全部 {{ pendingCount + doneCount }}</button>
-        <button :class="{ on: listStatus === 'pending' }" @click="emit('update:listStatus', 'pending')">待答 {{ pendingCount }}</button>
-        <button :class="{ on: listStatus === 'done' }" @click="emit('update:listStatus', 'done')">已答 {{ doneCount }}</button>
+        <button class="decklist-status" :class="{ on: listStatus === 'all' }" @click="emit('update:listStatus', 'all')">全部 {{ pendingCount + doneCount }}</button>
+        <button class="decklist-status" :class="{ on: listStatus === 'pending' }" @click="emit('update:listStatus', 'pending')">待答 {{ pendingCount }}</button>
+        <button class="decklist-status" :class="{ on: listStatus === 'done' }" @click="emit('update:listStatus', 'done')">已答 {{ doneCount }}</button>
       </div>
       <select class="qn-proj-sel" :value="listProject" @change="onProject" title="按项目筛卷（只列真出现过的项目）">
         <option value="">全部项目</option>

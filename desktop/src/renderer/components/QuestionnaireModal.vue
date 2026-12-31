@@ -55,8 +55,8 @@
           <span class="qn-sub">已答 {{ answeredCount }} / {{ total }}<template v-if="bank && bank.total"> · 本项目题库 已答 {{ bank.answered }} / 待答 {{ bank.open }}</template><template v-if="conv"> · {{ conv.summary }}</template></span>
           <span class="qn-grow"></span>
           <div class="qn-seg">
-            <button :class="{ on: view === 'one' }" @click="view = 'one'">一次一题</button>
-            <button :class="{ on: view === 'all' }" @click="view = 'all'">整卷</button>
+            <button class="qview-seg" :class="{ on: view === 'one' }" @click="view = 'one'">一次一题</button>
+            <button class="qview-seg" :class="{ on: view === 'all' }" @click="view = 'all'">整卷</button>
           </div>
           <!-- 2026-12-06（P22 · 问卷 S3=A）：这卷若是从规划派单来、且已批准 → 一键继续那次规划。
                放页头而不是底栏：底栏只在「看结果」视图出现，而"答完了下一步干吗"在打开卷时就要回答。

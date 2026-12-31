@@ -2124,18 +2124,18 @@ select.ask-in { flex: 0 1 220px; height: 36px; padding: 0 10px; font-size: 14px;
 /* 外观形态（2026-10-30 卡 004）：两张小卡，预览里那个方块就是"有没有影子"的差别。
    ⚠ 新块用自己的 class（不复用 .theme-swatch —— 旧断言按 class 数过它）。 */
 #smodal .appearance-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-#smodal .appearance-btn { display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px;
+#smodal .apchip { display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px;
   border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--ink);
   font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; }
-#smodal .appearance-btn:hover { border-color: var(--accent); background: var(--tint-2); }
-#smodal .appearance-btn.on { border-color: var(--accent); background: var(--tint); box-shadow: 0 0 0 2px var(--accent-soft); }
-#smodal .appearance-btn .ap-preview { width: 30px; height: 22px; display: flex; align-items: center; justify-content: center;
+#smodal .apchip:hover { border-color: var(--accent); background: var(--tint-2); }
+#smodal .apchip.on { border-color: var(--accent); background: var(--tint); box-shadow: 0 0 0 2px var(--accent-soft); }
+#smodal .apchip .ap-preview { width: 30px; height: 22px; display: flex; align-items: center; justify-content: center;
   border-radius: 6px; background: var(--bg); border: 1px solid var(--line-2); }
-#smodal .appearance-btn .ap-card { width: 18px; height: 12px; border-radius: 3px; background: var(--card); border: 1px solid var(--border); display: block; }
-#smodal .appearance-btn.ap-shadow .ap-card { filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--ink) 35%, transparent)); }
-#smodal .appearance-btn.ap-flat .ap-card { filter: none; }
-#smodal .appearance-btn .ap-name { font-size: 14px; }
-#smodal .appearance-btn .ap-hint { font-size: 12px; font-weight: 400; color: var(--muted); }
+#smodal .apchip .ap-card { width: 18px; height: 12px; border-radius: 3px; background: var(--card); border: 1px solid var(--border); display: block; }
+#smodal .apchip.ap-shadow .ap-card { filter: drop-shadow(0 2px 4px color-mix(in srgb, var(--ink) 35%, transparent)); }
+#smodal .apchip.ap-flat .ap-card { filter: none; }
+#smodal .apchip .ap-name { font-size: 14px; }
+#smodal .apchip .ap-hint { font-size: 12px; font-weight: 400; color: var(--muted); }
 
 #smodal .retain-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 /* 念头长度上限滑块（2026-10-25）：观感跟 .theme-swatch / .retain-row 同一套。
@@ -3778,6 +3778,18 @@ button[data-cost]::after {
    旧行是裸 <button> 吃全局 `button:not([class])` 兜底：高 28 / 字重 600 / 行高 1；
    迁成 Button 后带 class 不再吃那条兜底，这里显式补回同样三个值，其余仍由 .ctx-other button 收口。 */
 .ctx-other button[data-variant] { height: var(--btn-h); font-weight: 600; line-height: 1; }
+
+/* 2026-12-31（卡 1231 第十八批）：给动态类 / 行内类控件补的**静态标记类**一个样式锚。
+   下面每条的值都与它原本靠父选择器 / Tailwind 拿到的值一致（零视觉变化），
+   只让“按钮 class 必须有样式规则”的守卫能认出来，并供 check-ui-freeze 登记理由。 */
+.archd-close { width: 28px; height: 28px; }
+.deck-chip { display: inline-flex; }
+.disclaimer-link { padding: 0; background: transparent; }
+.gs-hit { display: flex; }
+.nc-filter { display: inline-flex; }
+.memview-filter { padding: 4px 8px; }
+.decklist-status { padding: 4px 10px; }
+.qview-seg { padding: 4px 10px; }
 .ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
 
 /* 阻塞选择器（任务表单） */

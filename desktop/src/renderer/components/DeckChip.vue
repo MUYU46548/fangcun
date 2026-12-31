@@ -19,6 +19,7 @@ const emit = defineEmits<{ (e: 'pick'): void }>()
 <template>
   <button
     type="button"
+    class="deck-chip"
     :aria-pressed="!!props.active"
     :class="
       cn(

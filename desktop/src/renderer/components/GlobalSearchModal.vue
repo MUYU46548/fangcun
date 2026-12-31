@@ -84,7 +84,7 @@
             v-for="h in g.hits"
             :key="g.kind + ':' + h.id"
             type="button"
-            class="flex w-full appearance-none items-start gap-3 border-0 bg-transparent px-4 py-2.5 text-left font-[inherit] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-ring)]"
+            class="gs-hit flex w-full appearance-none items-start gap-3 border-0 bg-transparent px-4 py-2.5 text-left font-[inherit] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ui-ring)]"
             :style="currentKey === keyOf(h) ? 'background: var(--ui-accent)' : ''"
             :data-gs-hit="g.kind + ':' + h.id"
             :data-selected="currentKey === keyOf(h) ? 'true' : 'false'"

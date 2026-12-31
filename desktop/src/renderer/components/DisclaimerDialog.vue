@@ -181,7 +181,7 @@ function fmtTime(iso: string): string {
           <div class="mt-1.5 text-[11.5px] leading-relaxed text-[var(--ui-muted-foreground)]">
             未滚到条款底部前无法勾选 · 不同意则退出软件（不强迫使用） ·
             <button type="button"
-                    class="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[11.5px] text-[var(--ui-primary)] underline"
+                    class="disclaimer-link cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[11.5px] text-[var(--ui-primary)] underline"
                     @click="detailView = true">查看完整声明 <ArrowRight :size="14" aria-hidden="true" /></button>
             · 声明更新后会在下次启动时再次弹出
           </div>

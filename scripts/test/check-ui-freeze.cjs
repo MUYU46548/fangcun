@@ -261,6 +261,49 @@ const ALLOW = {
     + '是折叠头不是动作按钮，Button 的居中单行会把四段信息压扁',
   'qa-ev-item': '2026-12-23 · 证据行（标签 + 摘录 + 文件路径，点开原文）：'
     + '是列表项不是动作按钮，Button 的固定高度会压掉多行证据信息',
+  // ══ 2026-12-31（卡 1231 · 第十八批：全量渲染层登记）══════════════════════════
+  // 扫描范围从 views/、components/、components/calendar/ 扩到**全量渲染层**（components/ui 基座除外）后，
+  // 下面这些之前“扫不到所以没登记”的手搓控件类全部显式登记理由。
+  // 清一色是筛选 / 选择器 / 列表行 / 浮层小图标：Button 的中心对齐、固定尺寸、实心底会改变形态。
+
+  // App.vue —— 顶栏（方寸 LOGO、页签、筛选器、摆法切换）
+  'brand': '2026-12-31 · 顶栏方寸 LOGO / 关于按钮（图标 + 字标整块）：品牌资产尺寸与字体是设计的一部分，不是工具行 Button',
+  'vbtn': '2026-12-31 · 顶栏工作区页签（看板 / 待办 / …，选中态 .on）：页签 / 分段选择器不是动作按钮',
+  'more-btn': '2026-12-31 · 顶栏“更多”页签（同页签样式，选中态 .on）：页签不是动作按钮',
+  'vsb': '2026-12-31 · 看板摆法切换（列视图 / 列表视图 / 信息卡墙）：分段选择器不是动作按钮',
+  'fbar-btn': '2026-12-31 · 看板工具条的筛选 / 分组 / 排序触发器（下拉开关，选中态 .on）：是筛选器不是动作按钮，实心 Button 会把它做成块',
+  'fbar-filter-btn': '2026-12-31 · 同上（筛选触发器）',
+  'fbar-group-btn': '2026-12-31 · 同上（分组触发器）',
+  'fbar-sort-btn': '2026-12-31 · 同上（排序触发器）',
+  'fpop-close': '2026-12-31 · 筛选浮层右上角关闭 ×（小圆角图标钮、与浮层一体）：不是工具行 Button',
+  'fpop-opt': '2026-12-31 · 筛选浮层里的可选项行（整行可点 + .on 选中）：列表选择项不是动作按钮',
+  'fpop-clear': '2026-12-31 · 筛选浮层底部的清除全部（文字链接型、disabled 置灰）：与 plan-jump 同族',
+  'fbar-x': '2026-12-31 · 筛选生效条上每条筛选的移除胶囊 ×：行内小胶囊，Button 的尺寸会撑开生效条',
+  'more-opt': '2026-12-31 · 更多页签浮层里的选项行（整行可点）：列表项不是动作按钮',
+  'more-set': '2026-12-31 · 更多页签浮层里的设置行（打开顶栏工作区…）：列表项不是动作按钮',
+  'aip-row': '2026-12-31 · 架构草稿收件箱的行（多行信息整行可点）：列表项不是动作按钮',
+  'todo-row': '2026-12-31 · 待我处理浮层的行（标签 + 数字）：列表项不是动作按钮',
+  'todo-row-sign': '2026-12-31 · 待我处理浮层的行（等你签字分组）：列表项不是动作按钮',
+  'ub-count': '2026-12-31 · 撤销条上的“可撤 N 步”文字钮（打开历史）：浮动条内的文字钮，与工具行不同族',
+  'ub-btn': '2026-12-31 · 撤销条上的图标钮（撤回 / 重做）：浮动胶囊里的透明图标钮，Button 的固定框与表面会破坏整条观感',
+  'ub-x': '2026-12-31 · 撤销条上的不再提示 ×：浮动条里的小图标钮',
+  'uh-row': '2026-12-31 · 撤销历史面板里的可撤动作行（整行可点）：列表行不是动作按钮',
+
+  // 设置弹窗（components/settings）
+  'agent-preset-del': '2026-12-31 · Agent 预设编辑行尾的小 ×（删这条预设，行内小图标钮）：基座最小档也比它大',
+  'theme-swatch': '2026-12-31 · 设置里的主题色块（圆形色样选择器）：色样不是动作按钮',
+  'views-chip': '2026-12-31 · 设置里的顶栏工作区可见性开关（chip 切换）：分段选择器不是动作按钮',
+  'apchip': '2026-12-31 · 设置里的外观模式选择卡（三张预览卡）：选择卡不是动作按钮（原 class 误带 appearance- 前缀会被当成 Tailwind，改名为 apchip 才登记得上）',
+
+  // 动态类 / 行内类控件：2026-12-31 给它们补上静态标记类（只用于登记与守卫识别，不改原样式）
+  'archd-close': '2026-12-31 · 架构图浮层右上角绝对定位关闭 ×（28 方形、无框透明、字号 18）：Button 尺寸档没有 28 方形图标档',
+  'deck-chip': '2026-12-31 · 决策页的筹划 / 问卷等胶囊 chip（可点打开记录；与 qn-deck 同族）：胶囊选择器不是动作按钮',
+  'disclaimer-link': '2026-12-31 · 免责声明浮层里的行内下划线文字链接（查看完整声明 →）：与 plan-jump 同族，是文字链不是按钮',
+  'gs-hit': '2026-12-31 · 全局搜索的结果行（整行可点、多行信息）：列表项不是动作按钮',
+  'nc-filter': '2026-12-31 · 通知中心的全部 / 未读 / 已读筛选（分段选择器，选中 .on）：不是动作按钮',
+  'memview-filter': '2026-12-31 · 项目记忆左栏的全部 / 待通过 / 有效筛选（分段选择器，选中 .on）：不是动作按钮',
+  'decklist-status': '2026-12-31 · 问卷列表的全部 / 待答 / 已答筛选（分段选择器，选中 .on）：不是动作按钮',
+  'qview-seg': '2026-12-31 · 问卷弹窗的一次一题 / 整卷切换（分段选择器，选中 .on）：不是动作按钮',
 }
 
 function isTailwind(c) {
@@ -276,27 +319,41 @@ function isTailwind(c) {
 
 function vueFiles() {
   const out = []
-  // 2026-12-19（日历页重做）：页面组件现在会放进 components/<page>/ 子目录；原先只扫
-  // views/ 与 components/ 顶层，子目录里的手搓按钮会逃过守卫。这里按页面把子目录逐个纳入
-  // （不递归全量：components/settings 等目录还有历史手工类，不在本轮顺手清洗的范围）。
-  for (const d of ['views', 'components', 'components/calendar']) {
-    const p = path.join(RENDERER, d)
-    if (!fs.existsSync(p)) continue
-    for (const f of fs.readdirSync(p)) {
-      if (f.endsWith('.vue') && fs.statSync(path.join(p, f)).isFile()) out.push(path.join(d, f))
+  // 2026-12-19（日历页重做）：页面组件会放进 components/<page>/ 子目录；当时先纳入了 calendar 一层。
+  // 2026-12-31（卡 1231 第十八批）：把扫描范围扩到**全量渲染层**（components/ui 基座除外），
+  // 之前扫不到的 App.vue、components/settings 等目录的手工类全部补进 ALLOW 理由。
+  const skip = path.join(RENDERER, 'components', 'ui')
+  const walk = (dir) => {
+    let entries = []
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+    for (const e of entries) {
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) {
+        if (p === skip || e.name === 'node_modules') continue
+        walk(p)
+      } else if (e.name.endsWith('.vue')) {
+        out.push(path.relative(RENDERER, p))
+      }
     }
   }
+  walk(RENDERER)
   return out
 }
 
 /** 只取模板段里的静态 class="..."；:class / v-bind:class 的动态表达式一律不解析 */
 function collect(file) {
   const text = fs.readFileSync(path.join(RENDERER, file), 'utf-8').replace(/\r\n/g, '\n')
-  const tplEnd = text.indexOf('<style')
-  const tpl = (tplEnd >= 0 ? text.slice(0, tplEnd) : text).replace(/<!--[\s\S]*?-->/g, (m) => ' '.repeat(m.length))
+  // 2026-12-31（卡 1231 第十八批）：**先去掉注释再找 <style** —— 原实现先 indexOf('<style') 再删注释，
+  // App.vue:653 的注释里写着“样式仍在下面全局 <style> 里”，于是模板在 653 行被截断，
+  // 之后 918-932 的撤销条按钮（ub-count / ub-btn / ub-x / uh-row）永远扫不到 —— 假绿。
+  const stripped = text.replace(/<!--[\s\S]*?-->/g, (m) => ' '.repeat(m.length))
+  const tplEnd = stripped.indexOf('<style')
+  const tpl = tplEnd >= 0 ? stripped.slice(0, tplEnd) : stripped
   const found = new Set()
   // 按钮 + 浮层（div/section 且类名里带 modal/overlay/dialog/mask）
-  const tagRe = /<(button|div|section|aside)\b([^>]*)>/g
+  // 2026-12-31（第十八批）：属性里可能有 `>`（如 `v-if="undoCount > 1"`）—— 先引号整体吞掉再找 `>`，
+  // 否则标签在 `>` 处提前截断，后面的 class 抓不到（ub-count 就是这么漏的）。
+  const tagRe = /<(button|div|section|aside)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g
   let m
   while ((m = tagRe.exec(tpl))) {
     const tag = m[1]

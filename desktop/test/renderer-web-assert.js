@@ -12634,7 +12634,7 @@
       const gear = $$('button[aria-label="设置"]')[0]
       if (gear) gear.click()
       await sleep(700)
-      const apBtns = $$('#smodal .appearance-btn')
+      const apBtns = $$('#smodal .apchip')
       check('★ 设置页有“外观形态”两档（扁平 / 阴影）', apBtns.length === 2,
         apBtns.map((b) => (b.textContent || '').trim()).join(' | '))
       const nameOf = (b) => ((b.querySelector('.ap-name') || {}).textContent || '').trim()
@@ -12658,7 +12658,7 @@
           (window.__fcTest.prefs().fc_theme || 'default'),
           'theme=' + String(document.documentElement.getAttribute('data-theme')))
 
-        const flatBtn = $$('#smodal .appearance-btn').find((b) => ((b.querySelector('.ap-name') || {}).textContent || '').trim() === '扁平')
+        const flatBtn = $$('#smodal .apchip').find((b) => ((b.querySelector('.ap-name') || {}).textContent || '').trim() === '扁平')
         if (flatBtn) flatBtn.click()
         await sleep(450)
         check('★★ 切回扁平 → 又归零（不是"再加一层"）',

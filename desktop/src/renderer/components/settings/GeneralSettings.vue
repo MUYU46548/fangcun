@@ -278,7 +278,7 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
             <h4>外观形态</h4>
             <div class="hint">只换“有没有影子”，不改配色与布局；与上面的主题互不影响，随时可切回来。</div>
             <div class="appearance-row">
-              <button v-for="a in APPEARANCE_LIST" :key="a.id" class="appearance-btn font-[inherit]"
+              <button v-for="a in APPEARANCE_LIST" :key="a.id" class="apchip font-[inherit]"
                 :class="[{ on: appearance === a.id }, 'ap-' + a.id]"
                 :title="a.hint" @click="setAppearance(a.id)">
                 <span class="ap-preview"><span class="ap-card"></span></span>

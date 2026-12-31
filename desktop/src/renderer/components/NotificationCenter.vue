@@ -31,9 +31,9 @@
 
       <div class="nc-filters">
         <div class="nc-seg">
-          <button class="font-[inherit]" :class="{ on: ncFilter === 'all' }" @click="ncSetFilter('all')">全部<span class="n">{{ ncCounts.all }}</span></button>
-          <button class="font-[inherit]" :class="{ on: ncFilter === 'unread' }" @click="ncSetFilter('unread')">未读<span class="n">{{ ncCounts.unread }}</span></button>
-          <button class="font-[inherit]" :class="{ on: ncFilter === 'read' }" @click="ncSetFilter('read')">已读<span class="n">{{ ncCounts.read }}</span></button>
+          <button class="nc-filter font-[inherit]" :class="{ on: ncFilter === 'all' }" @click="ncSetFilter('all')">全部<span class="n">{{ ncCounts.all }}</span></button>
+          <button class="nc-filter font-[inherit]" :class="{ on: ncFilter === 'unread' }" @click="ncSetFilter('unread')">未读<span class="n">{{ ncCounts.unread }}</span></button>
+          <button class="nc-filter font-[inherit]" :class="{ on: ncFilter === 'read' }" @click="ncSetFilter('read')">已读<span class="n">{{ ncCounts.read }}</span></button>
         </div>
         <!-- 2026-11-21：按类型筛 —— “没用的通知一堆”时至少能只看一类；不持久化，重开面板回全部。 -->
         <select class="nc-type-sel" :value="ncType" title="只看某一类通知" @change="ncSetType($event.target.value)">
