@@ -44,7 +44,9 @@ const DESKTOP = path.join(ROOT, 'desktop')
 const DIST = path.join(DESKTOP, 'dist', 'renderer')
 const INDEX = path.join(DIST, 'index.html')
 const PRELOAD = path.join(DESKTOP, 'test', 'renderer-preload.cjs')
-const ASSERT = path.join(DESKTOP, 'test', 'renderer-web-assert.js')
+// 2026-12-31（卡 1231 · 界面体检）：`--ui-health` 时换用逐视图几何体检脚本（同一套 harness / preload / 结果收口）。
+const UI_HEALTH = process.argv.includes('--ui-health')
+const ASSERT = path.join(DESKTOP, 'test', UI_HEALTH ? 'ui-health-assert.js' : 'renderer-web-assert.js')
 
 const CANDIDATES = [
   process.env.FC_WEB_BROWSER,
@@ -435,6 +437,8 @@ function main() {
       // 2026-10-27 暮雨截图抓到的 bug：**日志页**上菜单被 sticky 栏压住只露半截。
       // 这张图放在日志页，就是为了让"层级"这种只在特定页面出现的错有机会被看见。
       ['日志', '', 'log-more', 'logmore'],
+      // 2026-12-31（卡 1231 · 丑不自知/界面体检）：日志卡右键 → “改项目归属…” 打开的项目选择器（skills-btn 列表）
+      ['日志', '', 'log-project-picker', 'logprojectpicker'],
       // 2026-12-31（卡 1231 · 第十七批）：日志卡右键菜单（.ctx-other，菜单行迁基座 Button）
       ['日志', '', 'ctx-other-log', 'ctxotherlog'],
       // 2026-12-14（用户：点错派单，同一条日志开了两个会话，浪费钱且无提示）：
@@ -488,6 +492,8 @@ function main() {
       // 技能页重排 + 插件页单开。这两页**默认都收在「更多」里**（18 个页签、顶栏默认放 10 个），
       // 所以动线是：开更多 → 点页签 —— 也顺带证明“收起来的东西点得到”。
       ['看板', '列视图', 'skills-page', 'skills'],
+      // 2026-12-31（卡 1231 · 界面体检/丑不自知）：服务页（skills-btn 行内按钮高度统一后）
+      ['看板', '列视图', 'services-page', 'svcpage'],
       ['看板', '列视图', 'plugins-page', 'plugins'],
       // 2026-12-23：装到本机 agent 区（含千问办公行）与 MCP 接入区（A/C 入口 + 千问办公行）滚到该区再拍
       ['看板', '列视图', 'skills-agents', 'skillsagents'],
@@ -650,7 +656,7 @@ function main() {
       // 2026-12-30（UI 全收尾 · 第十批）：设置弹窗的“项目”页（ProjectSettings 的“复制”纯 ghost 按钮）
       ['设置', '', 'settings-project', 'settingsproject'],
       // 2026-12-31（卡 1231 · 第十六批）：数据目录迁入确认弹窗（MigrateModal 的“取消”ghost 按钮）
-      ['设置', '', 'settings-migrate-modal', 'migratemodal', 40000],
+      ['设置', '', 'settings-migrate-modal', 'migratemodal'],
       // 2026-10-25：新建日志弹窗的附件区（暮雨第 4 / 7 条）—— 要点：按钮不再置灰、
       // 有“Ctrl+V 粘图”提示、粘一张图后出现“待挂 1 个”的虚线胶囊。
       ['日志', '', 'log-new-attach', 'lognew'],
@@ -1360,6 +1366,28 @@ const SHOT_PRIOR = {
       lc0.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(r.left + 60), clientY: Math.round(r.top + 24) }))
       await sleep(700)
     }
+  }
+  ` : ''}
+  ${extra === 'logprojectpicker' ? `
+  // 2026-12-31（卡 1231）：日志卡右键 → “改项目归属…” → LogProjectPicker（skills-btn 列表，按钮高度统一后）
+  {
+    const lcP = all('.log-card')[0]
+    if (lcP) {
+      const rP = lcP.getBoundingClientRect()
+      lcP.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(rP.left + 60), clientY: Math.round(rP.top + 24) }))
+      await sleep(650)
+      const pick = all('.ctx-menu.ctx-other button').find((b) => (b.textContent || '').indexOf('改项目归属') >= 0)
+      if (pick) { pick.click(); await sleep(700) }
+    }
+  }
+  ` : ''}
+  ${extra === 'svcpage' ? `
+  // 2026-12-31（卡 1231）：服务页在“更多”里 —— 开更多 → 服务
+  {
+    const mbS = document.querySelector('#views .more-btn')
+    if (mbS) { mbS.click(); await sleep(450) }
+    const optS = all('.more-pop .more-opt').find((b) => (b.textContent || '').indexOf('服务') >= 0)
+    if (optS) { optS.click(); await sleep(900) }
   }
   ` : ''}
   ${extra === 'ctxmenu' ? `
@@ -2593,8 +2621,11 @@ const SHOT_PRIOR = {
       process.exit(1)
     }
   }
-  fs.writeFileSync(harnessPath, harness(fs.readFileSync(ASSERT, 'utf-8'), seedVer), 'utf-8')
-  console.log('== 渲染层 DOM 断言（无头浏览器）==')
+  // 2026-12-31（卡 1231 · 界面体检）：`--ui-health` 不验首启免责声明，用和截图同一份“已同意”seed 直接进主界面；
+  // 普通断言流程仍刻意不 seed（那套要真跑一遍首启强制确认）。
+  const runSeed = UI_HEALTH ? ACK_SEED + VER_SEED + 'window.__FC_HEALTH=true;\n' : seedVer
+  fs.writeFileSync(harnessPath, harness(fs.readFileSync(ASSERT, 'utf-8'), runSeed), 'utf-8')
+  console.log(UI_HEALTH ? '== 界面体检（逐视图几何，无头浏览器）==' : '== 渲染层 DOM 断言（无头浏览器）==')
   console.log('browser:', browser)
   console.log('harness:', harnessPath)
 

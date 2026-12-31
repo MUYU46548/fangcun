@@ -30,6 +30,7 @@ const STEPS = [
   ['界面文案', ['scripts/test/check-ui-copy.cjs']],
   ['UI 冻结基线', ['scripts/test/check-ui-freeze.cjs']],
   ['裸 button 登记理由', ['scripts/test/check-bare-button-reasons.cjs']],
+  ['界面体检（逐视图几何）', ['scripts/test/e2e-ui-health.cjs']],
   ['模板绑定', ['scripts/test/check-template-bindings.cjs']],
   ['前端 lint 账', ['scripts/test/check-fe-lint.cjs']],
   ['新增行标点', ['scripts/test/check-punct-hygiene.cjs']],

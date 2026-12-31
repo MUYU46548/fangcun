@@ -83,6 +83,7 @@ const PAGE_ALIASES = {
   '接入': ['skills'],
   '插件': ['plugins'],
   '帮助手册': ['helptab'],
+  '服务': ['svcpage'],
 }
 const PAGE_NOTES = {
   '归档': '补救：补一条归档页截图用例（切到归档页签；含归档提示条 + 按状态快选条）',
