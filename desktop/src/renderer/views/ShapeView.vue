@@ -60,6 +60,7 @@
             <Button
               variant="primary"
               size="tool"
+              cost
               data-shape-start
               :disabled="busy || !draft.trim()"
               @click="startShape"
@@ -176,11 +177,11 @@
             <p v-if="detailError" class="sh-error" role="alert">{{ detailError }}</p>
             <div class="sh-actions">
               <template v-if="detail.status === 'draft'">
-                <Button variant="primary" size="tool" data-shape-talk :disabled="busy" @click="talk(detail)">{{ busy ? '正在开…' : '开始对话' }}</Button>
+                <Button variant="primary" size="tool" cost data-shape-talk :disabled="busy" @click="talk(detail)">{{ busy ? '正在开…' : '开始对话' }}</Button>
                 <span class="sh-action-hint">对话会在 DSH 里打开；它问、你挑。</span>
               </template>
               <template v-else-if="detail.status === 'talking'">
-                <Button variant="primary" size="tool" data-shape-continue-talk :disabled="busy" @click="talk(detail)">{{ busy ? '正在开…' : '继续对话' }}</Button>
+                <Button variant="primary" size="tool" cost data-shape-continue-talk :disabled="busy" @click="talk(detail)">{{ busy ? '正在开…' : '继续对话' }}</Button>
                 <span class="sh-action-hint">对话在 DSH 里，选项和“要不要”也在那边点。这里等它把说明写回来；它不会自己替你说“行了”。</span>
               </template>
               <template v-else-if="detail.status === 'ready'">
@@ -190,7 +191,7 @@
                 <span class="sh-action-hint">看完再签。想改就点“退回重谈”，回 DSH 里接着说；重新出稿后还要再签收。</span>
               </template>
               <template v-else-if="detail.status === 'signed'">
-                <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">{{ busy ? '正在开…' : '派给 DSH 开工' }}</Button>
+                <Button variant="primary" size="tool" cost data-shape-work :disabled="busy" @click="work(detail)">{{ busy ? '正在开…' : '派给 DSH 开工' }}</Button>
                 <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制提示词</Button>
                 <Button variant="success" size="tool" data-shape-accept :disabled="busy" @click="accept(detail)">验收这份筹划</Button>
                 <Button v-if="linkedTail" variant="outline" size="tool" data-shape-continue-log :disabled="busy || !linkedTail" @click="continueLog(detail)"
@@ -203,7 +204,7 @@
                 <span class="sh-action-hint">派给 DSH 开工：开一个 DSH 开工会话；复制提示词：给别的 AI 用（保底，只复制不派单）。不挂项目也能派（走 DSH 默认工作区）；也可以不派单，直接点“验收这份筹划”。</span>
               </template>
               <template v-else-if="detail.status === 'project'">
-                <Button variant="primary" size="tool" data-shape-work :disabled="busy" @click="work(detail)">{{ busy ? '正在开…' : '派给 DSH 开工' }}</Button>
+                <Button variant="primary" size="tool" cost data-shape-work :disabled="busy" @click="work(detail)">{{ busy ? '正在开…' : '派给 DSH 开工' }}</Button>
                 <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制提示词</Button>
                 <Button variant="success" size="tool" data-shape-accept :disabled="busy" @click="accept(detail)">验收这份筹划</Button>
                 <Button v-if="linkedTail" variant="outline" size="tool" data-shape-continue-log :disabled="busy || !linkedTail" @click="continueLog(detail)"
@@ -217,7 +218,7 @@
               </template>
               <template v-else-if="detail.status === 'dispatched'">
                 <span class="sh-done-line" data-shape-dispatched>{{ dispatchDoneText }}</span>
-                <Button variant="primary" size="tool" data-shape-continue-work :disabled="busy" @click="work(detail)">{{ busy ? '正在开…' : '派给 DSH 开工' }}</Button>
+                <Button variant="primary" size="tool" cost data-shape-continue-work :disabled="busy" @click="work(detail)">{{ busy ? '正在开…' : '派给 DSH 开工' }}</Button>
                 <Button variant="outline" size="tool" data-shape-copy-prompt :disabled="busy" @click="copyPrompt(detail)">复制提示词</Button>
                 <Button v-if="linkedTail" variant="outline" size="tool" data-shape-continue-log :disabled="busy || !linkedTail" @click="continueLog(detail)"
                         title="从链尾最新日志接着写一条普通接力日志（不会再开 DSH 会话）">续写下一轮日志</Button>

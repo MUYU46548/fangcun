@@ -92,7 +92,7 @@
             placeholder="想先问什么？例如：城市地图观感怎么改？（会跑项目、截真画面、带证据出答卷）"
             @keydown.enter="startPlanAnswer"
           />
-          <Button size="tool" variant="primary" data-plan-ask :disabled="!question.trim()" @click="startPlanAnswer">开规划</Button>
+          <Button size="tool" variant="primary" cost data-plan-ask :disabled="!question.trim()" @click="startPlanAnswer">开规划</Button>
         </div>
         <!-- 规划附件（2026-12-23 补回新规划页 · 从旧弹窗迁回）：选择 / 拖入 / 粘贴三条入口。
              复制进 task-data/plans/_attachments/<planId>/，派单正文带绝对路径。 -->

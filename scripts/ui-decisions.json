@@ -16,5 +16,27 @@
   "sharedDispatchHelpers": [
     "App.vue",
     "composables/useAsk.ts"
+  ],
+  "paidButtonHandlers": [
+    "runDocToDsh",
+    "emit\\(['\"]generate",
+    "dispatchLogToDsh",
+    "dispatchToDsh",
+    "\\baskDsh\\b",
+    "\\baskAi\\b",
+    "emit\\(['\"]dispatch-task",
+    "dispatchStage\\(",
+    "emit\\(['\"]dispatch-stage",
+    "startDeepInterrogation\\(",
+    "\\bcontinuePlan\\b",
+    "ctl\\.askToDsh\\b",
+    "ctl\\.runBatch\\(\\)",
+    "\\bstartPlanAnswer\\b",
+    "dispatchQuestion\\(",
+    "executeDecision\\(",
+    "\\btalk\\(detail\\)",
+    "\\bwork\\(detail\\)",
+    "\\bstartShape\\b",
+    "\\breask\\("
   ]
 }

@@ -61,7 +61,7 @@
           <!-- 2026-12-06（P22 · 问卷 S3=A）：这卷若是从规划派单来、且已批准 → 一键继续那次规划。
                放页头而不是底栏：底栏只在「看结果」视图出现，而"答完了下一步干吗"在打开卷时就要回答。
                只给按钮：点了才花 token；没记录靶子 / 超过 14 天就**不显示**（不猜一个目标）。 -->
-          <Button v-if="approved && !voidedAt && planLast" class="qn-continue-plan" variant="ghost" size="tool"
+          <Button v-if="approved && !voidedAt && planLast" class="qn-continue-plan" variant="ghost" size="tool" cost
             :title="'上次规划的靶子：' + planLast.decision + ' —— 点它用同一靶子再开一单全项目规划（会开新会话，可能产生费用）'"
             @click="continuePlan"><RefreshCw :size="14" aria-hidden="true" /> 继续上次规划</Button>
           <Button variant="ghost" size="tool" @click="$emit('close')">关闭</Button>

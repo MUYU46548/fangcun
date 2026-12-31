@@ -169,10 +169,10 @@
           </span>
         </template>
         <template v-if="detail.status === 'asking' && detail.error">
-          <Button variant="outline" size="tool" data-plan-answer-retry :disabled="busy" @click="reask(detail.id)">重发派单</Button>
+          <Button variant="outline" size="tool" cost data-plan-answer-retry :disabled="busy" @click="reask(detail.id)">重发派单</Button>
         </template>
-        <Button
-          v-if="detail.status === 'rejected' || detail.status === 'signed'"
+          <Button cost
+            v-if="detail.status === 'rejected' || detail.status === 'signed'"
           variant="outline"
           size="tool"
           data-plan-reask

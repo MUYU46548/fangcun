@@ -72,7 +72,7 @@
             @click="emit('open-plan', { projectId: r.planProjectId, question: r.planQuestion, flagId: r.flagId })">开规划</Button>
           <Button v-if="r.subjectIsTask" variant="ghost" size="tool"
             @click="emit('open-task', r.subject)">打开卡</Button>
-          <Button v-if="r.next" variant="ghost" size="tool" :disabled="busy" :data-bl-dispatch="r.next.id"
+        <Button v-if="r.next" variant="ghost" size="tool" cost :disabled="busy" :data-bl-dispatch="r.next.id"
             title="把这张卡拼成派工单发给 DSH 开工 —— 会走总闸 / 冷却 / 费用确认，真的会花钱"
             @click="emit('dispatch-task', r.next.id)"><Send :size="14" aria-hidden="true" /> 派单</Button>
           <Button variant="ghost" size="tool" :disabled="busy" :data-bl-not="r.id"

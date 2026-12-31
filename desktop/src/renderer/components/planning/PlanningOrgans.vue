@@ -214,7 +214,7 @@
               <span class="po-chip" :class="'is-' + d.state">{{ decisionStateText(d.state) }}</span>
               <span class="po-dec-id">{{ d.id }}</span>
               <b class="po-row-title" :title="d.title">{{ d.title }}</b>
-              <Button v-if="d.state === 'green'" size="tool" variant="ghost" data-planning-decision-go
+              <Button v-if="d.state === 'green'" size="tool" variant="ghost" cost data-planning-decision-go
                 @click="executeDecision(d)">执行</Button>
             </div>
           </div>

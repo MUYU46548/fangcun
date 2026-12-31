@@ -77,7 +77,7 @@
               <template v-else-if="receiptLoadError">读不到派单回执：{{ receiptLoadError }}</template>
               <template v-else>没派过</template>
             </span>
-            <Button v-if="canDispatchStage(s)" class="rm-stage-go" variant="primary" size="sm"
+            <Button v-if="canDispatchStage(s)" class="rm-stage-go" variant="primary" size="sm" cost
               :title="'只带这一格（范围/技术方案/参照点/判据）+ 项目记忆 + 已拍板，派给 DSH 做'"
               @click="emit('dispatch-stage', { file: doc.file, project: projectOfDoc(doc), stage: s })">
               <Play :size="14" aria-hidden="true" /> 派给 DSH 做这一格

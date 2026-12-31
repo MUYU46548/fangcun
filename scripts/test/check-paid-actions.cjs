@@ -40,6 +40,29 @@ function stripComments(s) {
     .replace(/\/\*[\s\S]*?\*\//g, (m) => ' '.repeat(m.length))
     .replace(/^\s*\/\/.*$/gm, ' ')
 }
+/** 找模板里的按钮开标签；引号里的 `>`（如 `:disabled="n > 0"`）不算标签结束。 */
+function findButtonTags(t) {
+  const out = []
+  const re = /<(Button|button)\b/g
+  let m
+  while ((m = re.exec(t))) {
+    let i = re.lastIndex
+    let q = ''
+    let closed = false
+    for (; i < t.length; i++) {
+      const c = t[i]
+      if (q) {
+        if (c === '\\') i++
+        else if (c === q) q = ''
+      } else if (c === '"' || c === "'") q = c
+      else if (c === '>') { closed = true; break }
+    }
+    if (!closed) break
+    out.push({ tag: m[1], attrs: t.slice(re.lastIndex, i) })
+    re.lastIndex = i + 1
+  }
+  return out
+}
 const files = walk(RENDERER)
 const vueFiles = files.filter((f) => f.endsWith('.vue'))
 const codeFiles = files.filter((f) => /\.(vue|ts)$/.test(f))
@@ -115,7 +138,39 @@ for (const f of vueFiles) {
 }
 check('付费按钮（带 cost）里没有装饰 emoji', emojiPaid.length === 0, emojiPaid.join(' | '))
 
-// ⑥ <Button class="…"> 静态自定义死类 = 0
+// ⑥ 全渲染层：任何会开 DSH 会话 / 触发费用确认的按钮都必须走 <Button ... cost>
+//    （处理链清单在 ui-decisions.json，别在每个页面各写一份）
+const paidPatterns = Array.isArray(dec && dec.paidButtonHandlers)
+  ? dec.paidButtonHandlers.map((s) => new RegExp(String(s)))
+  : []
+check('口径 paidButtonHandlers 非空（付费按钮处理链清单）', paidPatterns.length > 0)
+const handlerHits = new Array(paidPatterns.length).fill(0)
+const missingPaidCost = []
+const rawPaidButton = []
+for (const f of vueFiles) {
+  const t = stripComments(fs.readFileSync(f, 'utf-8'))
+  for (const { tag, attrs } of findButtonTags(t)) {
+    let matched = -1
+    for (let i = 0; i < paidPatterns.length; i++) {
+      if (paidPatterns[i].test(attrs)) { matched = i; break }
+    }
+    if (matched < 0) continue
+    handlerHits[matched]++
+    const rel = path.relative(RENDERER, f).replace(/\\/g, '/')
+    const brief = attrs.trim().replace(/\s+/g, ' ').slice(0, 70)
+    if (tag === 'button') { rawPaidButton.push(rel + ' : ' + brief); continue }
+    if (!/\bcost(?=[\s/>])/.test(attrs)) missingPaidCost.push(rel + ' : ' + brief)
+  }
+}
+check('付费按钮都走基座 <Button ... cost>（全渲染层，无裸 button / 无漏标）',
+  missingPaidCost.length === 0 && rawPaidButton.length === 0,
+  [...missingPaidCost, ...rawPaidButton].join(' | '))
+const dormantHandlers = paidPatterns.map((_, i) => i).filter((i) => handlerHits[i] === 0)
+check('paidButtonHandlers 每条规则都还能命中按钮（防处理链改名后守卫失明）',
+  dormantHandlers.length === 0,
+  dormantHandlers.map((i) => dec.paidButtonHandlers[i]).join(', '))
+
+// ⑦ <Button class="…"> 静态自定义死类 = 0
 const cssDefined = new Set()
 for (const f of files) {
   const t = fs.readFileSync(f, 'utf-8')

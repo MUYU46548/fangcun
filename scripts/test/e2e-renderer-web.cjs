@@ -425,6 +425,10 @@ function main() {
       // 2026-12-27：筹划派给其他 AI 的详情 —— 看卡面是否仍错写“已派给 DSH 开工”
       ['规划', '筹划', 'shape-external', 'shapeexternal'],
       ['规划', '项目规划', 'plan-stage', 'planstage'],
+      // 2026-12-31（卡 1231 · 付费入口统一）：已冻结阶段卡的“交给 DSH 做这一格”
+      ['规划', '项目规划', 'plan-stage-dispatch', 'planstagedispatch'],
+      // 2026-12-31（卡 1231 · 付费入口统一）：问题池“就此出卷”
+      ['规划', '项目规划', 'plan-requirements-question', 'planreq'],
       ['看板', '列视图', 'card-sign-accept', 'cardsignaccept'],
       ['看板', '列视图', 'card-sign-approve', 'cardsignapprove'],
       ['看板', '列视图', 'card-sign-smap', 'cardsignsmap'],
@@ -522,6 +526,8 @@ function main() {
       ['规划', '项目规划', 'planning-question', 'planq'],
       // 2026-12-28：规划答卷 —— 开规划入口 + 答卷列表 / 答卷页（诊断/证据/选项/标准/步骤）+ 配方 / 标准
       ['规划', '项目规划', 'planning-plan-answers', 'plananswers'],
+      // 2026-12-31（卡 1231 · 付费入口统一）：答卷打回后“再问一次”
+      ['规划', '项目规划', 'planning-plan-answer-reask', 'plananswerreask'],
       // 2026-12-29：项目约法页签（三份文件合并 + 更新建议点采纳才落台账）
       ['规划', '项目约法', 'project-law', 'projectlaw'],
       // 2026-12-20（卡 212dd88b）：活器官接回新规划页 —— 目检图要看到判定器 / 验收 / 资源日历 / 模板 / IBIS / 决定。
@@ -724,6 +730,8 @@ function main() {
       // 2026-12-03（第三刀）：问卷**列表**第一次有截图 —— 此前后只有"答题中"那一帧，
       // 而用户抱怨的正是"找不到卷"。这张要看见：筛选行 + 待答段 + 已答段（答过的不消失）。
       ['看板', '列视图', 'qn-list', 'qnlist'],
+      // 2026-12-31（卡 1231 · 付费入口统一）：已批准卷的“继续上次规划”
+      ['看板', '列视图', 'qn-continue-plan', 'qncontinue'],
       // 2026-11-15：问卷弹窗**从来没有过任何截图** —— 而这一轮刚给它加了「我的意见」三态。
       // 没被拍过的界面 = 从没被看过的界面（作战计划页就是这么攒出"一坨"的）。
       ['看板', '列视图', 'questionnaire-opinion', 'qnopinion'],
@@ -1925,6 +1933,23 @@ const SHOT_PRIOR = {
   if (archOpen) { archOpen.click(); await sleep(1200) }
   await sleep(400)
   ` : ''}
+  ${extra === 'planstagedispatch' ? `
+  // 2026-12-31（卡 1231 · 付费入口统一）：打开旧规划归档，滚到已冻结阶段卡的“交给 DSH 做这一格”
+  await sleep(300)
+  const archOpenD = document.querySelector('[data-planning-archive-open]')
+  if (archOpenD) { archOpenD.click(); await sleep(1200) }
+  const openAllD = document.querySelector('.plan-later-more')
+  if (openAllD) { openAllD.click(); await sleep(500) }
+  const ds0 = document.querySelector('.plan-dispatch-stage')
+  if (ds0 && ds0.scrollIntoView) ds0.scrollIntoView({ block: 'center' })
+  await sleep(600)
+  ` : ''}
+  ${extra === 'planreq' ? `
+  // 2026-12-31（卡 1231 · 付费入口统一）：规划页 → 问题池“就此出卷”
+  const reqQ = document.querySelector('[data-req-questions]')
+  if (reqQ && reqQ.scrollIntoView) reqQ.scrollIntoView({ block: 'center' })
+  await sleep(500)
+  ` : ''}
   ${extra === 'costov' || extra === 'costled' || extra === 'costdiff' ? `
   // 2026-12-03：成本页三个子页签各拍一张。先开 usageRecent 让"逐日明细"真有几天数据。
   if (window.__fcTest && window.__fcTest.setUsageRecent) window.__fcTest.setUsageRecent(true)
@@ -2253,6 +2278,20 @@ const SHOT_PRIOR = {
   clickText('待办'); await sleep(500)
   clickText('看板'); await sleep(900)
 ` : ''}
+  ${extra === 'qncontinue' ? `
+  // 2026-12-31（卡 1231 · 付费入口统一）：预置上次规划靶子 → 打开已批准卷 → 页头“继续上次规划”
+  try {
+    await window.tegula.prefsSet('fc_plan_last_ronghua', {
+      decision: '先把主页做顺', better: '参考城市地图那版', at: Date.now(),
+    })
+  } catch {}
+  const qcb = all('#bar button, #views button').find((b) => (b.textContent || '').indexOf('问卷') >= 0)
+  if (qcb) { qcb.click(); await sleep(700) }
+  const doneC = all('#qn-modal .qn-hint button').find((b) => (b.textContent || '').indexOf('已处理') >= 0)
+  if (doneC) { doneC.click(); await sleep(400) }
+  const mdeckC = all('#qn-modal .qn-deck').find((d) => (d.textContent || '').indexOf('墨坊') >= 0)
+  if (mdeckC) { mdeckC.click(); await sleep(900) }
+  ` : ''}
   ${extra === 'qnlock' ? `
   // 2026-12-01：已批准卷 → 需求锁定书（已锁定 / 未决分开）
   const qlb = all('#bar button, #views button').find((b) => (b.textContent || '').indexOf('问卷') >= 0)
@@ -2636,6 +2675,19 @@ const SHOT_PRIOR = {
     if (el) el.scrollIntoView({ block: 'start' })
   }
   await sleep(900)` : ''}
+  ${extra === 'plananswerreask' ? `
+  // 2026-12-31（卡 1231 · 付费入口统一）：答卷打回后出现“再问一次”
+  {
+    const chipR = document.querySelector('[data-planning-project="demo"]')
+    if (chipR) { chipR.click(); await sleep(700) }
+    const rejB = all('[data-plan-answer-detail] button').find((b) => (b.textContent || '').trim() === '打回')
+    if (rejB) { rejB.click(); await sleep(400) }
+    const rejC = document.querySelector('[data-plan-reject-confirm]')
+    if (rejC) { rejC.click(); await sleep(700) }
+    const rq = document.querySelector('[data-plan-reask]')
+    if (rq && rq.scrollIntoView) rq.scrollIntoView({ block: 'center' })
+  }
+  await sleep(600)` : ''}
   ${extra === 'projectlaw' ? `
   // 2026-12-29：项目约法页 —— 三份文件夹具 + 待采纳的更新建议（来自规划答卷 pa-demo-1）
   {

@@ -38,8 +38,9 @@
             <option value="answer">直接答</option>
             <option value="deck">出问卷</option>
           </select>
-          <button class="ghost ask-chip" :disabled="ctl.askDshBusy || !ctl.askQ.trim() || !ctl.askDshProject"
-            @click="ctl.askToDsh">{{ ctl.askDshBusy ? '发送中…' : '发给 DSH' }}</button>
+          <Button class="ask-chip" variant="ghost" size="tool" cost
+            :disabled="ctl.askDshBusy || !ctl.askQ.trim() || !ctl.askDshProject"
+            @click="ctl.askToDsh">{{ ctl.askDshBusy ? '发送中…' : '发给 DSH' }}</Button>
           <span class="ask-dsh-hint">判断题 / 设计题走这里：方寸不调模型，把问题 + 项目上下文发进 DSH。需求取舍选「出问卷」，AI 会用 qn_propose 出卷，答案和锁定书都回方寸。</span>
         </div>
         <div class="ask-groups">

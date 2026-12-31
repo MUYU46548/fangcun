@@ -65,7 +65,7 @@
           <span class="ri-q-id">{{ q.id }}</span>
           <span class="ri-q-text">{{ q.text }}</span>
           <span class="ri-muted">{{ q.status }}</span>
-          <Button size="tool" variant="ghost" :disabled="busy" @click="dispatchQuestion(q)">就此出卷</Button>
+          <Button size="tool" variant="ghost" cost :disabled="busy" @click="dispatchQuestion(q)">就此出卷</Button>
           <Button v-if="q.status === '待答'" size="tool" variant="ghost" :disabled="busy"
             @click="mark(q, '已答')">标已答</Button>
         </div>

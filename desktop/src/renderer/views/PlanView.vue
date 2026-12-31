@@ -77,7 +77,7 @@
               :disabled="runBusy || !canAdvanceNow(nowFull.stage)"
               :title="!canAdvanceNow(nowFull.stage) ? '先跑验收' : '全过后把这一段记成完成'"
               @click="advance(nowFull.doc, nowFull.stage)"><Check :size="14" aria-hidden="true" /> 确认这一段做完</Button>
-            <Button v-if="canDispatchStage(nowFull.stage)" class="plan-dispatch-stage" variant="primary" size="sm"
+            <Button v-if="canDispatchStage(nowFull.stage)" class="plan-dispatch-stage" variant="primary" size="sm" cost
               :disabled="busy" title="把这一格做成施工单，发给 DSH 开工（会开新会话，可能产生真实费用）"
               @click="dispatchStage(nowFull.doc, nowFull.stage)"><Send :size="14" aria-hidden="true" /> 交给 DSH 做这一格</Button>
           </div>
@@ -501,7 +501,7 @@
           <!-- P23（2026-12-06 · 问卷 S2=A）：已冻结的格子一键交给 DSH 开工。
                任务书只带这一格（范围 / 技术方案 / 参照点 / 判据），不重抄整份计划；
                派单仍走项目页同一条通道（冷却 / 费用确认 / 总闸 / 写前快照都在 App.dispatchToDsh）。 -->
-          <Button v-if="canDispatchStage(s)" class="plan-dispatch-stage" variant="primary" size="sm"
+          <Button v-if="canDispatchStage(s)" class="plan-dispatch-stage" variant="primary" size="sm" cost
             :disabled="busy"
             title="把这一格做成施工单，发给 DSH 开工（只带这一格；会开新会话，可能产生真实费用）"
             @click="dispatchStage(doc, s)"><Play :size="14" aria-hidden="true" /> 交给 DSH 做这一格</Button>

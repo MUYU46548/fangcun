@@ -120,7 +120,7 @@
       <div class="iq-round-bar" :class="iqRoundClass" v-if="iqRoundVisible" data-iq-round>
         <span class="iq-round-k">拷问回合</span>
         <span class="iq-round-text">{{ iqRoundText }}</span>
-        <Button class="iq-round-deep" variant="ghost" size="tool"
+        <Button class="iq-round-deep" variant="ghost" size="tool" cost
           :title="'点开才会新建一个单独的 DSH 拷问会话（二次意见）；不点不会发提示词、不会花钱'"
           @click="startDeepInterrogation(previewTask)"><Search :size="14" aria-hidden="true" /> 深入拷问</Button>
       </div>
