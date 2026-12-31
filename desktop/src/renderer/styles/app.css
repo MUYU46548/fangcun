@@ -3774,6 +3774,10 @@ button[data-cost]::after {
 .ctx-other button:hover { background: var(--tint); }
 .ctx-other button.danger { color: var(--danger); }
 .ctx-other button.danger:hover { background: var(--danger-soft); }
+/* 2026-12-31（卡 1231 第十七批）：右键菜单行迁基座 Button。
+   旧行是裸 <button> 吃全局 `button:not([class])` 兜底：高 28 / 字重 600 / 行高 1；
+   迁成 Button 后带 class 不再吃那条兜底，这里显式补回同样三个值，其余仍由 .ctx-other button 收口。 */
+.ctx-other button[data-variant] { height: var(--btn-h); font-weight: 600; line-height: 1; }
 .ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
 
 /* 阻塞选择器（任务表单） */

@@ -435,6 +435,8 @@ function main() {
       // 2026-10-27 暮雨截图抓到的 bug：**日志页**上菜单被 sticky 栏压住只露半截。
       // 这张图放在日志页，就是为了让"层级"这种只在特定页面出现的错有机会被看见。
       ['日志', '', 'log-more', 'logmore'],
+      // 2026-12-31（卡 1231 · 第十七批）：日志卡右键菜单（.ctx-other，菜单行迁基座 Button）
+      ['日志', '', 'ctx-other-log', 'ctxotherlog'],
       // 2026-12-14（用户：点错派单，同一条日志开了两个会话，浪费钱且无提示）：
       // 前 = 没派过的日志 → 通用费用确认（旧行为，用户就是这么点下去的）；
       // 后 = 已派出过一次 → 重复确认（上次时间 / 会话 id / 上次结论 / 没有“不再提示”）。
@@ -1348,6 +1350,18 @@ const SHOT_PRIOR = {
   const blkB = document.querySelector('[data-blk-badge="task-demo-011"]')
   if (blkB) { blkB.click(); await sleep(500) }
 ` : ''}
+  ${extra === 'ctxotherlog' ? `
+  // 2026-12-31（卡 1231 · 第十七批）：日志卡右键菜单（.ctx-other，菜单行迁基座 Button）
+  // （先等日志列表出来，再在第一条日志卡上派发 contextmenu）
+  {
+    const lc0 = all('.log-card')[0]
+    if (lc0) {
+      const r = lc0.getBoundingClientRect()
+      lc0.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(r.left + 60), clientY: Math.round(r.top + 24) }))
+      await sleep(700)
+    }
+  }
+  ` : ''}
   ${extra === 'ctxmenu' ? `
   // 任务卡右键菜单（2026-10-14 第 ④ 步第二单）：在列视图第一张卡上派发 contextmenu，
   // 把 reka-ui ContextMenu 的成品长相拍下来（位置由 floating-ui 给，不是 left/top 内联坐标）

@@ -1699,6 +1699,9 @@
         check('★★ 列空白处右键 = 弹出分区菜单（带“在此列新建任务”）',
           !!menu && !!newItem,
           menu ? (menu.textContent || '').slice(0, 60) : '(菜单没出现)')
+        check('★★ 右键菜单行已迁基座 Button（variant=ghost；外观仍由 .ctx-other button 行规则收口）',
+          !!newItem && newItem.getAttribute('data-variant') === 'ghost' && !!newItem.closest('.ctx-other'),
+          newItem ? String(newItem.outerHTML || '').slice(0, 140) : '(没有菜单项)')
         if (newItem) {
           newItem.click()
           await sleep(400)

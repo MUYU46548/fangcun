@@ -714,34 +714,34 @@
         <!-- 编辑（2026-10-11 用户：“直接右键日志居然不能编辑”）——
              任务卡菜单与待办菜单都有编辑，**只有日志漏了**，而它恰恰是最高频的动作。
              放最前面（原本第一项是“复制全文”）。 -->
-        <button @click="ctxOtherRun(editLogFromMenu)"><Pencil :size="14" aria-hidden="true" /> 编辑</button>
-        <button @click="ctxOtherRun(copyLogFull)"><FileText :size="14" aria-hidden="true" /> 复制全文</button>
-        <button @click="ctxOtherRun(copyLogMeta)"><Tag :size="14" aria-hidden="true" /> 复制带元信息（日期 + 项目）</button>
-        <button @click="ctxOtherRun(copyAndDispatchLog)"><Upload :size="14" aria-hidden="true" /> 复制并标记已派</button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(editLogFromMenu)"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(copyLogFull)"><FileText :size="14" aria-hidden="true" /> 复制全文</Button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(copyLogMeta)"><Tag :size="14" aria-hidden="true" /> 复制带元信息（日期 + 项目）</Button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(copyAndDispatchLog)"><Upload :size="14" aria-hidden="true" /> 复制并标记已派</Button>
         <div class="ctx-sep"></div>
         <!-- “进行中”是手动开关（2026-09-28）：右键里也放一份，不进编辑页就能打/撤 -->
-        <button @click="ctxOtherRun(toggleLogRunning)"><Pause v-if="ctxOther.item.running" :size="14" aria-hidden="true" /><Play v-else :size="14" aria-hidden="true" />{{ ctxOther.item.running ? '撤销“进行中”' : '标为“进行中”' }}</button>
-        <button @click="ctxOtherRun(toggleLogPin)"><Pin :size="14" aria-hidden="true" />{{ ctxOther.item.pinned ? '取消置顶' : '置顶' }}</button>
-        <button @click="ctxOtherRun(changeLogProject)"><Tag :size="14" aria-hidden="true" /> 改项目归属…</button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(toggleLogRunning)"><Pause v-if="ctxOther.item.running" :size="14" aria-hidden="true" /><Play v-else :size="14" aria-hidden="true" />{{ ctxOther.item.running ? '撤销“进行中”' : '标为“进行中”' }}</Button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(toggleLogPin)"><Pin :size="14" aria-hidden="true" />{{ ctxOther.item.pinned ? '取消置顶' : '置顶' }}</Button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(changeLogProject)"><Tag :size="14" aria-hidden="true" /> 改项目归属…</Button>
         <!-- 归档从右键里撤掉（2026-10-11）：加“编辑”后菜单到了 9 项，**超了当初定的“单项 ≤7”**。
              归档只是一个状态变更，日志卡本身就有入口，右键这份是重复的；
              复制类那两项各有各的场景，不该动。 —— 保持 7 项 + 破坏性动作单列。 -->
         <div class="ctx-sep"></div>
-        <button class="danger" @click="ctxOtherRun(runDestroyLog)"><Trash2 :size="14" aria-hidden="true" /> 彻底删除（二次确认）</button>
+        <Button variant="ghost" size="tool" class="danger" @click="ctxOtherRun(runDestroyLog)"><Trash2 :size="14" aria-hidden="true" /> 彻底删除（二次确认）</Button>
       </template>
       <!-- 看板分区空白右键（2026-10-17 暮雨第 3 条）：只有“新建”一项 ——
            列级要不出别的动作（改状态/删除都是卡片级的事），一层的菜单不凑数。 -->
       <template v-else-if="ctxOther.kind === 'column'">
         <div class="ctx-title">{{ ctxOther.item.status }}</div>
-        <button @click="ctxOtherRun(newTaskInColumn)"><Plus :size="14" aria-hidden="true" /> 在此列新建任务</button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(newTaskInColumn)"><Plus :size="14" aria-hidden="true" /> 在此列新建任务</Button>
       </template>
       <template v-else>
         <div class="ctx-title">{{ ctxOther.item.title || '(无标题)' }}</div>
-        <button @click="ctxOtherRun(toggleTodoPin)"><Pin :size="14" aria-hidden="true" />{{ ctxOther.item.pinned ? '取消置顶' : '置顶' }}</button>
-        <button @click="ctxOtherRun(copyTodoText)"><FileText :size="14" aria-hidden="true" /> 复制内容</button>
-        <button @click="ctxOtherRun(editTodoFromMenu)"><Pencil :size="14" aria-hidden="true" /> 编辑</button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(toggleTodoPin)"><Pin :size="14" aria-hidden="true" />{{ ctxOther.item.pinned ? '取消置顶' : '置顶' }}</Button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(copyTodoText)"><FileText :size="14" aria-hidden="true" /> 复制内容</Button>
+        <Button variant="ghost" size="tool" @click="ctxOtherRun(editTodoFromMenu)"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
         <div class="ctx-sep"></div>
-        <button class="danger" @click="ctxOtherRun(deleteTodoFromMenu)"><Trash2 :size="14" aria-hidden="true" /> 删除待办</button>
+        <Button variant="ghost" size="tool" class="danger" @click="ctxOtherRun(deleteTodoFromMenu)"><Trash2 :size="14" aria-hidden="true" /> 删除待办</Button>
       </template>
     </div>
 
