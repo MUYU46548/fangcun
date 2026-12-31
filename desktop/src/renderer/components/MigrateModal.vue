@@ -29,7 +29,7 @@
     </div>
 
     <div class="acts">
-      <button class="ghost" @click="ctl.migrateTarget = null">取消</button>
+      <Button variant="ghost" size="tool" class="ghost" @click="ctl.migrateTarget = null">取消</Button>
       <Button variant="primary" size="tool" class="pri" :disabled="ctl.migrateBusy" @click="ctl.confirmMigrate">
         {{ ctl.migrateBusy ? '迁移中…' : (ctl.migrateTarget.empty ? '开始迁移' : '覆盖式迁入') }}
       </Button>

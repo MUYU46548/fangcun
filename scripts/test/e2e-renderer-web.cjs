@@ -647,6 +647,8 @@ function main() {
       ['设置', '', 'settings-hygiene', 'settingshygiene'],
       // 2026-12-30（UI 全收尾 · 第十批）：设置弹窗的“项目”页（ProjectSettings 的“复制”纯 ghost 按钮）
       ['设置', '', 'settings-project', 'settingsproject'],
+      // 2026-12-31（卡 1231 · 第十六批）：数据目录迁入确认弹窗（MigrateModal 的“取消”ghost 按钮）
+      ['设置', '', 'settings-migrate-modal', 'migratemodal', 40000],
       // 2026-10-25：新建日志弹窗的附件区（暮雨第 4 / 7 条）—— 要点：按钮不再置灰、
       // 有“Ctrl+V 粘图”提示、粘一张图后出现“待挂 1 个”的虚线胶囊。
       ['日志', '', 'log-new-attach', 'lognew'],
@@ -2226,6 +2228,22 @@ const SHOT_PRIOR = {
   {
     const tab = all('#smodal .settings-nav-btn').find((b) => (b.textContent || '').trim() === '项目')
     if (tab) { tab.click(); await sleep(600) }
+  }
+` : ''}
+  ${extra === 'migratemodal' ? `
+  // 2026-12-31（卡 1231 · 第十六批）：设置 → 数据与归档 → 修改目录… → 确认框取消 → 迁入确认弹窗
+  {
+    const navM = all('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('数据与归档') >= 0)
+    if (navM) { navM.click(); await sleep(500) }
+    window.__fcTest.setMigratePick('E:/demo/migrate-target')
+    const pickBtn = all('#smodal button').find((b) => (b.textContent || '').indexOf('修改目录') >= 0)
+    if (pickBtn) { pickBtn.click(); await sleep(800) }
+    const dlgCancel = document.querySelector('[data-confirm-cancel]')
+    if (dlgCancel) { dlgCancel.click(); await sleep(600) }
+    // ⚠ 2026-12-31 实测：设置弹窗 (#soverlay) DOM 排在 MigrateModal 之后、两者同 z-index(60)，
+    //   迁入弹窗被盖住。截图先把设置关掉才看得到它；层叠缺陷另立卡记录，不在本批顺手改。
+    const closeSet = all('#smodal button').find((b) => (b.textContent || '').trim() === '关闭')
+    if (closeSet) { closeSet.click(); await sleep(700) }
   }
 ` : ''}
   ${extra === 'boardfilterchips' ? `

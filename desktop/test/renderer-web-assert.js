@@ -929,6 +929,32 @@
         if (closeS) closeS.click()
         await sleep(400)
         check('  收尾：设置已关闭', !$('#smodal'))
+        // 2026-12-31（卡 1231 · 第十六批）：数据目录迁入确认弹窗（MigrateModal）的“取消”ghost 按钮迁基座
+        {
+          const gearM = $$('button[aria-label="设置"]')[0]
+          if (gearM) gearM.click()
+          await sleep(600)
+          const navM = $$('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('数据与归档') >= 0)
+          if (navM) { navM.click(); await sleep(450) }
+          window.__fcTest.setMigratePick('E:/demo/migrate-target')
+          const pickM = $$('#smodal button').find((b) => (b.textContent || '').indexOf('修改目录') >= 0)
+          if (pickM) pickM.click()
+          await waitFor(() => !!$('[data-confirm-cancel]'), 3000, '目录切换确认框')
+          const dlgCancel = $('[data-confirm-cancel]')
+          if (dlgCancel) dlgCancel.click()
+          const migOpen = await waitFor(() => !!$('#migrate-modal'), 3000, '迁入确认弹窗')
+          const migCancel = migOpen ? $$('#migrate-modal .acts button').find((b) => (b.textContent || '').trim() === '取消') : null
+          check('★★ 数据目录迁入确认弹窗“取消”ghost 按钮已迁基座 Button（variant=ghost，保留 .ghost 钩子）',
+            !!migCancel && migCancel.getAttribute('data-variant') === 'ghost' && migCancel.classList.contains('ghost'),
+            migCancel ? String(migCancel.outerHTML || '').slice(0, 120) : '(没有取消按钮)')
+          if (migCancel) migCancel.click()
+          await sleep(250)
+          window.__fcTest.setMigratePick(null)
+          const closeS2 = $$('#smodal button').find((b) => (b.textContent || '').trim() === '关闭')
+          if (closeS2) closeS2.click()
+          await sleep(250)
+          check('  迁入弹窗夹具收尾：设置已关、目录注入已清', !$('#smodal'))
+        }
       }
 
       // ── 已取消是**看板子页**（2026-11-28 · 暮雨：「这玩意本来就是看板的子页面，

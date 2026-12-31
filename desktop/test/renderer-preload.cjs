@@ -3933,7 +3933,7 @@ contextBridge.exposeInMainWorld('tegula', {
   },
 
   // ── 其它（不参与断言，返回空实现避免 undefined 报错）──────────
-  browseDirectory: () => null,
+  browseDirectory: () => store.migratePick || null,
   browseFile: () => null,
   // 项目章程三态（2026-09-25 第 7 条）：demo 已填、demo2 连文件都没有。
   // 029：方针卡现在也带 structureMap（结构地图），所以走可注入的 store，测试能造“有地图 + 最后核实日期”。
@@ -4029,7 +4029,11 @@ contextBridge.exposeInMainWorld('tegula', {
   tripInitContract: () => ok({ path: 'E:/CODE/mock/demo/立项契约.md' }),
   openFile: (p) => { rec('openFile', [p]); return ok() },
   setDataDir: () => ok(),
-  dataInspect: () => ok(),
+  // 2026-12-31（卡 1231 · 第十六批）：迁移弹窗截图用例用 __fcTest.setMigratePick 注入目标目录；
+  // 默认 null = 老行为（browseDirectory 取消 / dataInspect 空实现）。
+  dataInspect: () => store.migratePick
+    ? ok({ info: { dir: store.migratePick, empty: false, isCurrent: false, insideCurrent: false, taskCount: 3, archivedCount: 1 } })
+    : ok(),
   dataMigrate: () => ok(),
   createFreshSetup: () => ok(),
   importFromPythonTegula: () => ok(),
@@ -6275,6 +6279,8 @@ contextBridge.exposeInMainWorld('__fcTest', {
     if (mutedCount !== undefined) store.ncMutedCount = mutedCount
   },
   setTasks: (items) => { store.tasks = (items || []).slice() },
+  /** 迁入确认弹窗（MigrateModal）截图 / 断言夹具：注入 browseDirectory 的目标目录；null 恢复默认 */
+  setMigratePick: (p) => { store.migratePick = p || null },
   setInterrogationState: (id, state) => {
     if (!store.interrogationStates) store.interrogationStates = {}
     store.interrogationStates[String(id || '')] = state || null

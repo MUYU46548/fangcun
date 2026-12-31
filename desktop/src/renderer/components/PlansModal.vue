@@ -21,7 +21,7 @@
             <b>{{ t.fm.title }}</b>
             <span class="plan-badge" :data-plan-status="t.fm.plan_status || 'draft'">{{ ctl.planStatusLabel(t.fm.plan_status) }}</span>
           </div>
-          <button class="ghost" @click="ctl.openPlanDetail(t.fm.id)">看决策点 <ArrowRight :size="14" aria-hidden="true" /></button>
+          <Button variant="ghost" size="tool" class="ghost" @click="ctl.openPlanDetail(t.fm.id)">看决策点 <ArrowRight :size="14" aria-hidden="true" /></Button>
         </div>
       </div>
 
@@ -38,8 +38,8 @@
             <Check :size="14" aria-hidden="true" /> 已选：<b>{{ dp.chosen }}</b>（{{ ctl.planWhen(dp.decidedAt) }}）——再点其他选项=改选，留痕覆盖
           </div>
           <div class="plan-dp-opts">
-            <button v-for="op in dp.options" :key="op" class="ghost"
-                    :class="{ pri: dp.chosen === op }" @click="ctl.decideDp(dp, op)">{{ op }}</button>
+            <Button v-for="op in dp.options" :key="op" :variant="dp.chosen === op ? 'primary' : 'ghost'" size="tool" class="ghost"
+                    :class="{ pri: dp.chosen === op }" @click="ctl.decideDp(dp, op)">{{ op }}</Button>
           </div>
         </div>
         <div class="hint hint-warn" v-if="!ctl.planDetail.plan.decisions.length">这条规划没有决策点。</div>
@@ -61,14 +61,14 @@
           <input v-model="dp.question" placeholder="例：端口模型走哪版？" />
           <label>选项（每行一个）*</label>
           <textarea v-model="dp.options" rows="2" placeholder="端口=配置项&#10;端口=观测结果"></textarea>
-          <button class="ghost" v-if="ctl.planForm.dps.length > 1" @click="ctl.planForm.dps.splice(i, 1)">删这条决策点</button>
+          <Button variant="ghost" size="tool" class="ghost" v-if="ctl.planForm.dps.length > 1" @click="ctl.planForm.dps.splice(i, 1)">删这条决策点</Button>
         </template>
-        <button class="ghost" @click="ctl.planForm.dps.push({ question: '', options: '' })"><Plus :size="14" aria-hidden="true" /> 加决策点</button>
+        <Button variant="ghost" size="tool" class="ghost" @click="ctl.planForm.dps.push({ question: '', options: '' })"><Plus :size="14" aria-hidden="true" /> 加决策点</Button>
       </div>
 
       <div class="acts">
-        <button class="ghost" @click="ctl.closePlans()">关闭</button>
-        <button class="ghost" v-if="ctl.planDetail" @click="ctl.backPlanList()"><ArrowLeft :size="14" aria-hidden="true" /> 回列表</button>
+        <Button variant="ghost" size="tool" class="ghost" @click="ctl.closePlans()">关闭</Button>
+        <Button variant="ghost" size="tool" class="ghost" v-if="ctl.planDetail" @click="ctl.backPlanList()"><ArrowLeft :size="14" aria-hidden="true" /> 回列表</Button>
         <Button variant="primary" size="tool" class="pri" v-if="!ctl.planDetail && !ctl.planCreating" @click="ctl.startPlanCreate()"><Plus :size="14" aria-hidden="true" /> 新建规划</Button>
         <Button variant="primary" size="tool" class="pri" v-else-if="ctl.planCreating" :disabled="!ctl.planForm.title.trim()" @click="ctl.submitPlan()">建规划</Button>
       </div>
