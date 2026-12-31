@@ -23,7 +23,7 @@
       <div class="acts">
         <Button variant="ghost" size="tool" class="ghost" @click="ctl.closeAppEditor()">取消</Button>
         <button v-if="!ctl.editApp_.isNew" class="danger" @click="ctl.removeApp(ctl.editApp_.id)">删除</button>
-        <button class="pri" @click="ctl.saveEditApp">{{ ctl.editApp_.isNew ? '添加' : '保存' }}</button>
+        <Button variant="primary" size="tool" class="pri" @click="ctl.saveEditApp">{{ ctl.editApp_.isNew ? '添加' : '保存' }}</Button>
       </div>
     </div>
   </div>

@@ -87,9 +87,9 @@
               :placeholder="textTarget.action === 'reject' ? '打回理由（必填）：哪里不成立、要改成什么样' : '改哪一句、改成什么'"></textarea>
             <div class="plan-text-acts">
               <Button variant="ghost" size="tool" @click="closeText()">取消</Button>
-              <button class="pri" :disabled="busy || !text.trim()" @click="submitText()">
+              <Button variant="primary" size="tool" class="pri" :disabled="busy || !text.trim()" @click="submitText()">
                 {{ textTarget.action === 'reject' ? '确认打回' : '确认修改' }}
-              </button>
+              </Button>
             </div>
           </div>
           <div v-if="memoPending || draftRows.length" class="plan-hero-jumps">
@@ -549,9 +549,9 @@
             :placeholder="textTarget.action === 'reject' ? '打回理由（必填）：哪里不成立、要改成什么样' : '改哪一句、改成什么'"></textarea>
           <div class="plan-text-acts">
             <Button variant="ghost" size="tool" @click="closeText()">取消</Button>
-            <button class="pri" :disabled="busy || !text.trim()" @click="submitText()">
+            <Button variant="primary" size="tool" class="pri" :disabled="busy || !text.trim()" @click="submitText()">
               {{ textTarget.action === 'reject' ? '确认打回' : '确认修改' }}
-            </button>
+            </Button>
           </div>
         </div>
         </template>

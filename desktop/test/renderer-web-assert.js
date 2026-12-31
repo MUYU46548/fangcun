@@ -359,6 +359,13 @@
           topGhost.length >= 11 && migrated.length === topGhost.length,
           'ghost=' + topGhost.length + ' migrated=' + migrated.length)
       }
+      // 2026-12-31（卡 1231 · 第十三批）：顶栏“+ 新建” pri 语义按钮迁基座 primary
+      {
+        const newPri = $$('#views button.pri').find((b) => (b.textContent || '').trim() === '+ 新建')
+        check('★★ 顶栏“+ 新建”pri 语义按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+          !!newPri && newPri.getAttribute('data-variant') === 'primary' && newPri.classList.contains('pri'),
+          newPri ? String(newPri.outerHTML || '').slice(0, 120) : '(没有 + 新建)')
+      }
 
     // ── 待我处理（2026-12-03 · 暮雨：「待审批 1 张备忘是什么？根本不知道在哪里。看板里没有」
     //    「决策待批…永远不会通知我去看，我根本不知道里面已经攒了三条」）──────────
@@ -494,6 +501,13 @@
           accOk.length >= 2 && accOk.every((b) => b.classList.contains('ok'))
             && accOk.some((b) => /完成/.test(b.textContent || '')) && accOk.some((b) => /编辑/.test(b.textContent || '')),
           accOk.map((b) => (b.textContent || '').trim()).join('|'))
+      }
+      // 2026-12-31（卡 1231 · 第十三批）：任务详情里的 pri 语义按钮迁基座 primary（保留 .pri 钩子）
+      {
+        const accReview = $$('#rmodal button.pri').find((b) => /^(验收裁决|审批裁决)$/.test((b.textContent || '').trim()))
+        check('★★ 待验收卡详情“验收裁决”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+          !!accReview && accReview.getAttribute('data-variant') === 'primary' && accReview.classList.contains('pri'),
+          accReview ? String(accReview.outerHTML || '').slice(0, 120) : '(没有裁决按钮)')
       }
       maskClick('#roverlay'); await sleep(300)
       const appCard = $('.card[data-id="sign-app-1"]')
@@ -813,6 +827,12 @@
           check('★★ Agent 分类里有「DSH 派单（花费会话）」（不再藏在通用）',
             heads.some((h) => h.indexOf('DSH 派单') >= 0), heads.join(' | '))
           check('★★ Agent 分类里有「花钱动作前确认」', heads.some((h) => h.indexOf('花钱动作前确认') >= 0), heads.join(' | '))
+          {
+            const idleSaveBtn = $$('#smodal button.pri').find((b) => (b.textContent || '').indexOf('保存挂机设置') >= 0)
+            check('★★ Agent 分类“保存挂机设置”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+              !!idleSaveBtn && idleSaveBtn.getAttribute('data-variant') === 'primary' && idleSaveBtn.classList.contains('pri'),
+              idleSaveBtn ? String(idleSaveBtn.outerHTML || '').slice(0, 120) : '(没有保存挂机设置按钮)')
+          }
           const navGeneral = $$('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('通用') >= 0)
           if (navGeneral) {
             navGeneral.click()
@@ -2185,6 +2205,11 @@
         ghostBtns: document.querySelectorAll('#cal-assign-modal button[data-variant="ghost"]').length,
         ghostClass: Array.prototype.slice.call(document.querySelectorAll('#cal-assign-modal button[data-variant="ghost"]'))
           .every((b) => b.classList.contains('ghost')),
+        priSave: (() => {
+          const pb = document.querySelector('#cal-assign-modal button.pri')
+          return pb ? pb.getAttribute('data-variant') === 'primary' && pb.classList.contains('pri')
+            && (pb.textContent || '').trim() === '保存' : false
+        })(),
       }
       if (d.modal) {
         // 关掉，别把弹窗留给后面的断言（遮罩用 @mousedown.self → 派发 mousedown 到遮罩本体）
@@ -2199,6 +2224,8 @@
     check('★★ 指派时间弹窗里 5 个纯 ghost 按钮已迁基座 Button（保留 .ghost 钩子）',
       !!assignDiag && assignDiag.ghostBtns === 5 && assignDiag.ghostClass === true,
       JSON.stringify({ ghostBtns: assignDiag && assignDiag.ghostBtns, ghostClass: assignDiag && assignDiag.ghostClass }))
+    check('★★ 指派时间弹窗“保存”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+      !!assignDiag && assignDiag.priSave === true, JSON.stringify({ priSave: assignDiag && assignDiag.priSave }))
     check('  关掉之后弹窗真的没了（不然下一个断言会在遮罩上面点空）',
       !$('#cal-assign-modal'))
 
@@ -7788,7 +7815,11 @@
         const ta2 = $('#qn-modal .qn-edit textarea')
         check('★★ 自由输入在防抖落盘后仍保留（不会被重渲染清空）',
           !!ta2 && ta2.value === want, ta2 ? ta2.value : 'no textarea')
-        $$('#qn-modal .qn-edit button').find((b) => (b.textContent || '').trim() === '确定').click()
+        const qnEditOk = $$('#qn-modal .qn-edit button').find((b) => (b.textContent || '').trim() === '确定')
+        check('★★ 问卷编辑框“确定”pri 按钮已迁基座 Button（QnEditBox variant=primary，保留 .pri 钩子）',
+          !!qnEditOk && qnEditOk.getAttribute('data-variant') === 'primary' && qnEditOk.classList.contains('pri'),
+          qnEditOk ? String(qnEditOk.outerHTML || '').slice(0, 120) : '(没有确定按钮)')
+        if (qnEditOk) qnEditOk.click()
       }
       await sleep(300)
       // 一路「下一题」到汇总：S1 已反问、S3 选 A、S5 是预填零选项题 → 跳过
@@ -7813,6 +7844,9 @@
       }, 4000, '批准按钮'))
       const apprBtn = $$('#qn-modal .qn-ft button').find((b) => (b.textContent || '').indexOf('批准并落库') >= 0)
       check('★★ 汇总态才出现「批准并落库」（草稿阶段没有它）', !!apprBtn)
+      check('★★ 汇总态“批准并落库”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+        !!apprBtn && apprBtn.getAttribute('data-variant') === 'primary' && apprBtn.classList.contains('pri'),
+        apprBtn ? String(apprBtn.outerHTML || '').slice(0, 120) : '(没有批准按钮)')
       check('★ 汇总态明说“没批准就关掉 = 什么都没发生”',
         (($('#qn-modal .qn-hint') || {}).textContent || '').indexOf('没批准') >= 0,
         (($('#qn-modal .qn-hint') || {}).textContent || '').slice(0, 40))
@@ -7888,6 +7922,10 @@
       }
 
       const closeQn = $$('#qn-modal .qn-ft button, #qn-modal .qn-hd button').find((b) => (b.textContent || '').trim() === '关闭')
+      const closeQnPri = $$('#qn-modal .qn-ft button.pri').find((b) => (b.textContent || '').trim() === '关闭')
+      check('★★ 已批准卷“关闭”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+        !!closeQnPri && closeQnPri.getAttribute('data-variant') === 'primary' && closeQnPri.classList.contains('pri'),
+        closeQnPri ? String(closeQnPri.outerHTML || '').slice(0, 120) : '(没有底栏 pri 关闭按钮)')
       if (closeQn) closeQn.click()
       await sleep(400)
       check('关闭后弹窗消失', !$('#qn-modal'))
@@ -11182,6 +11220,9 @@
         await waitFor(() => !!$('#roverlay') && $$('#rmodal button').some((b) => /签字并应用结构地图/.test(b.textContent || '')), 3000, 'smap button'),
         (($('#rmodal') || {}).textContent || '').slice(0, 120))
       const btn = $$('#rmodal button').find((b) => /签字并应用结构地图/.test(b.textContent || ''))
+      check('★★ “签字并应用结构地图”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+        !!btn && btn.getAttribute('data-variant') === 'primary' && btn.classList.contains('pri'),
+        btn ? String(btn.outerHTML || '').slice(0, 120) : '(没有按钮)')
       const oldConfirm = window.confirm
       window.confirm = () => true
       window.__fcTest.reset()
@@ -11248,6 +11289,12 @@
             check('★★ 启动台编辑弹窗的纯 ghost 按钮已迁基座 Button（浏览… / 取消，保留 .ghost 钩子）',
               aeBtns.length >= 2 && aeBtns.every((b) => b.classList.contains('ghost')),
               'ghostBtns=' + aeBtns.length)
+          }
+          {
+            const aeSave = $$('#app-edit-overlay .acts button').find((b) => /^(添加|保存)$/.test((b.textContent || '').trim()))
+            check('★★ 应用编辑弹窗“保存/添加”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+              !!aeSave && aeSave.getAttribute('data-variant') === 'primary' && aeSave.classList.contains('pri'),
+              aeSave ? String(aeSave.outerHTML || '').slice(0, 120) : '(没有保存按钮)')
           }
           check('★★ 点“编辑”**不**触发启动（两个动作彻底分开）',
             window.__fcTest.callCount('launchpadLaunchApp') === beforeE,
@@ -12552,8 +12599,11 @@
           window.__fcTest.prefs().fc_appearance === 'flat',
           JSON.stringify(window.__fcTest.prefs().fc_appearance))
       }
-      const closeS = $$('#smodal button').find((b) => (b.textContent || '').trim() === '关闭')
-      if (closeS) closeS.click()
+        const closeS = $$('#smodal button').find((b) => (b.textContent || '').trim() === '关闭')
+        check('★★ 设置弹窗“关闭”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+          !!closeS && closeS.getAttribute('data-variant') === 'primary' && closeS.classList.contains('pri'),
+          closeS ? String(closeS.outerHTML || '').slice(0, 120) : '(没有关闭按钮)')
+        if (closeS) closeS.click()
       await sleep(300)
     }
 
@@ -14057,6 +14107,9 @@
           await sleep(120)
         }
         const acceptOk = acceptClose ? acceptClose.querySelector('[data-shape-close-ok]') : null
+        check('★★ 筹划“确认验收”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+          !!acceptOk && acceptOk.getAttribute('data-variant') === 'primary' && acceptOk.classList.contains('pri'),
+          acceptOk ? String(acceptOk.outerHTML || '').slice(0, 120) : '(没有确认验收按钮)')
         if (acceptOk) acceptOk.click()
         check('★★ 点确认验收 → 真调 shapeAccept，状态变已验收，并出现“撤回验收”；只完成勾选的日志',
           await waitFor(() => {
@@ -14230,6 +14283,9 @@
           && signTalkIds.indexOf('log-shape-talk-test') >= 0,
         JSON.stringify({ ids: signTalkIds, text: signClose ? String(signClose.textContent || '').slice(0, 120) : '(没有确认弹窗)' }))
       const signOk = signClose ? signClose.querySelector('[data-shape-close-ok]') : null
+      check('★★ 筹划“签收前确认”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+        !!signOk && signOk.getAttribute('data-variant') === 'primary' && signOk.classList.contains('pri'),
+        signOk ? String(signOk.outerHTML || '').slice(0, 120) : '(没有签收确认按钮)')
       if (signOk) signOk.click()
       check('★★ 确认签收真调 shapeSign，记录从待签收变已签收，并完成勾选的“谈筹划”日志',
         await waitFor(() => {
@@ -14267,6 +14323,9 @@
       const linkConfirm = $('[data-shape-link-confirm]')
       check('★ 已有项目可搜；没选中时确认键是禁用的',
         !!linkSearch && !!linkConfirm && linkConfirm.disabled === true)
+      check('★★ 筹划“挂到已有项目”确认键已迁基座 Button（variant=primary，保留 .pri 钩子）',
+        !!linkConfirm && linkConfirm.getAttribute('data-variant') === 'primary' && linkConfirm.classList.contains('pri'),
+        linkConfirm ? String(linkConfirm.outerHTML || '').slice(0, 120) : '(没有确认键)')
       const linkRow = $('[data-shape-link-modal] [data-shape-link-project="demo"]')
       if (linkRow) linkRow.click()
       await sleep(150)
@@ -14511,6 +14570,9 @@
         await sleep(120)
         const adoptConfirm = $('[data-shape-adopt-confirm]')
         check('★ 选中链尾后“接管这条日志”可点', !!adoptConfirm && adoptConfirm.disabled === false)
+        check('★★ 筹划“接管这条日志”pri 按钮已迁基座 Button（variant=primary，保留 .pri 钩子）',
+          !!adoptConfirm && adoptConfirm.getAttribute('data-variant') === 'primary' && adoptConfirm.classList.contains('pri'),
+          adoptConfirm ? String(adoptConfirm.outerHTML || '').slice(0, 120) : '(没有接管按钮)')
         if (adoptConfirm) adoptConfirm.click()
         check('★★ 确认接管 → 真调 shapeAdoptLog，链尾盖上本筹划徽章并出现在关联日志里，上游不进来',
           await waitFor(() => {

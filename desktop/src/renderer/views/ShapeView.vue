@@ -451,13 +451,14 @@
             <Button variant="ghost" size="tool" class="ghost" :disabled="linkBusy" @click="closeLinkPicker">取消</Button>
             <Button variant="ghost" size="tool" class="ghost" :disabled="linkBusy" @click="newFromLinkPicker">新建项目…</Button>
             <Button variant="ghost" size="tool" class="ghost" :disabled="linkBusy" data-shape-link-none @click="clearLinkProject">不挂项目</Button>
-            <button
+            <Button
+              variant="primary" size="tool"
               type="button"
               class="pri"
               :disabled="linkBusy || !linkPickVisible"
               data-shape-link-confirm
               @click="confirmLinkProject"
-            >{{ linkBusy ? '正在挂…' : '挂到这个项目' }}</button>
+            >{{ linkBusy ? '正在挂…' : '挂到这个项目' }}</Button>
           </div>
         </div>
       </div>
@@ -530,7 +531,7 @@
           </div>
           <div class="acts">
             <Button variant="ghost" size="tool" class="ghost" :disabled="closeBusy" data-shape-close-cancel @click="closeCloseDialog">取消</Button>
-            <button type="button" class="pri" :disabled="closeBusy" data-shape-close-ok @click="confirmClose">{{ closeOkText }}</button>
+            <Button variant="primary" size="tool" type="button" class="pri" :disabled="closeBusy" data-shape-close-ok @click="confirmClose">{{ closeOkText }}</Button>
           </div>
         </div>
       </div>
@@ -589,13 +590,14 @@
           </p>
           <div class="acts">
             <Button variant="ghost" size="tool" class="ghost" :disabled="adoptBusy" data-shape-adopt-cancel @click="closeAdoptPicker">取消</Button>
-            <button
+            <Button
+              variant="primary" size="tool"
               type="button"
               class="pri"
               :disabled="adoptBusy || !adoptPickVisible"
               data-shape-adopt-confirm
               @click="confirmAdoptLog"
-            >{{ adoptBusy ? '正在接管…' : '接管这条日志' }}</button>
+            >{{ adoptBusy ? '正在接管…' : '接管这条日志' }}</Button>
           </div>
         </div>
       </div>

@@ -205,7 +205,7 @@
         <Button variant="ghost" size="tool" v-if="logCompleting || logArchiveMode" title="只保存表单里改的内容，不改变完成/归档状态" @click="saveLogFieldsOnly">保存修改</Button>
         <!-- 主按钮 dirty 感知（2026-10-17）：表单改过了就别叫“确认完成”，叫“保存并完成”——
              字面即承诺：点了它内容会先落盘（回写在 saveLogEdit 完成分支）。 -->
-        <button class="pri" @click="saveLogEdit">{{ logCompleting ? (logEditDirty() ? '保存并完成' : '确认完成') : logArchiveMode ? (logEditDirty() ? '保存并归档' : '确认归档') : logEdit_.id ? '保存' : '创建' }}</button>
+        <Button variant="primary" size="tool" class="pri" @click="saveLogEdit">{{ logCompleting ? (logEditDirty() ? '保存并完成' : '确认完成') : logArchiveMode ? (logEditDirty() ? '保存并归档' : '确认归档') : logEdit_.id ? '保存' : '创建' }}</Button>
       </div>
     </div>
     <!-- ══ 右侧独立挑选面板（2026-11-13 暮雨拍板）═══════════════════════════

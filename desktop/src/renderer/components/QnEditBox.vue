@@ -50,7 +50,7 @@ const hint = computed(() => {
     <textarea ref="el" :rows="rows" @input="onInput"></textarea>
     <div class="qe-row">
       <Button variant="ghost" size="tool" @click="emit('cancel')">取消</Button>
-      <button class="pri" @click="emit('confirm')">{{ confirmLabel }}</button>
+      <Button variant="primary" size="tool" class="pri" @click="emit('confirm')">{{ confirmLabel }}</Button>
     </div>
   </div>
 </template>

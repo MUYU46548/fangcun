@@ -164,7 +164,7 @@ watch(() => props.active, (v) => { if (v) loadWriteGate() }, { immediate: true }
       <label>离开多久提醒（分钟，最小 5）</label>
       <input class="font-[inherit]" type="number" min="5" step="5" v-model.number="idleCfg.thresholdMin" @change="idleSave" />
       <div class="sect-btns">
-        <button class="pri font-[inherit]" :disabled="idleSaving" @click="idleSave">{{ idleSaving ? '保存中…' : '保存挂机设置' }}</button>
+        <Button variant="primary" size="tool" class="pri font-[inherit]" :disabled="idleSaving" @click="idleSave">{{ idleSaving ? '保存中…' : '保存挂机设置' }}</Button>
       </div>
     </div>
     <!-- MCP 写口（2026-11-11 卡《MCP 写口无闸》）：暮雨亲口点的越界 ——

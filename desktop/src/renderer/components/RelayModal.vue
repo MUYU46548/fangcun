@@ -156,7 +156,7 @@
       <div class="acts">
         <Button variant="ghost" size="tool" @click="closeRelay">取消</Button>
         <Button variant="ghost" size="tool" title="建新日志并标“进行中”，随时可跑（需要手动点，Ctrl+S 不会走这里）" @click="executeRelay(true)">创建并开跑</Button>
-        <button class="pri" title="保存为新日志（待处理）；Ctrl+S 默认走这个，不改源日志" @click="executeRelay(false)">创建</button>
+        <Button variant="primary" size="tool" class="pri" title="保存为新日志（待处理）；Ctrl+S 默认走这个，不改源日志" @click="executeRelay(false)">创建</Button>
       </div>
     </div>
   </div>

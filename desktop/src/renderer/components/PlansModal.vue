@@ -69,8 +69,8 @@
       <div class="acts">
         <button class="ghost" @click="ctl.closePlans()">关闭</button>
         <button class="ghost" v-if="ctl.planDetail" @click="ctl.backPlanList()"><ArrowLeft :size="14" aria-hidden="true" /> 回列表</button>
-        <button class="pri" v-if="!ctl.planDetail && !ctl.planCreating" @click="ctl.startPlanCreate()"><Plus :size="14" aria-hidden="true" /> 新建规划</button>
-        <button class="pri" v-else-if="ctl.planCreating" :disabled="!ctl.planForm.title.trim()" @click="ctl.submitPlan()">建规划</button>
+        <Button variant="primary" size="tool" class="pri" v-if="!ctl.planDetail && !ctl.planCreating" @click="ctl.startPlanCreate()"><Plus :size="14" aria-hidden="true" /> 新建规划</Button>
+        <Button variant="primary" size="tool" class="pri" v-else-if="ctl.planCreating" :disabled="!ctl.planForm.title.trim()" @click="ctl.submitPlan()">建规划</Button>
       </div>
     </div>
   </div>
@@ -78,6 +78,7 @@
 
 <script setup lang="ts">
 import { ArrowLeft, ArrowRight, Check, Plus } from 'lucide-vue-next'
+import Button from './ui/Button.vue'
 const props = defineProps<{ ctl: any }>()
 const ctl = props.ctl
 /** 拆分守卫反查锚点 */

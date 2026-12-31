@@ -30,15 +30,16 @@
 
     <div class="acts">
       <button class="ghost" @click="ctl.migrateTarget = null">取消</button>
-      <button class="pri" :disabled="ctl.migrateBusy" @click="ctl.confirmMigrate">
+      <Button variant="primary" size="tool" class="pri" :disabled="ctl.migrateBusy" @click="ctl.confirmMigrate">
         {{ ctl.migrateBusy ? '迁移中…' : (ctl.migrateTarget.empty ? '开始迁移' : '覆盖式迁入') }}
-      </button>
+      </Button>
     </div>
   </div>
 </div>
 </template>
 
 <script setup lang="ts">
+import Button from './ui/Button.vue'
 /** 切换数据目录（2026-11-02 · 后三刀第一刀「浮层」）：只搬模板，状态与动作仍住 App.vue */
 defineProps<{ ctl: any }>()
 </script>

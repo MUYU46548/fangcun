@@ -323,7 +323,7 @@
         </PopoverPortal>
       </PopoverRoot>
       <span class="views-grow"></span>
-        <button v-if="isTaskView" class="pri" title="新建任务（走完整表单）" @click="openNew">+ 新建</button>
+        <Button v-if="isTaskView" variant="primary" size="tool" class="pri" title="新建任务（走完整表单）" @click="openNew">+ 新建</Button>
         <!-- 2026-11-28 暮雨：“带保存图标的『备份』按钮太容易误导 —— 10000 人里 9999 个会觉得它是保存；
              但方寸没有任何保存功能，只有本地备份和 git 同步。” 不再用 💾（软盘 = 全世界的保存符），
              直接写“备份”两个字；状态点/转圈照旧。 -->

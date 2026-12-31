@@ -163,7 +163,7 @@
             <Button variant="ghost" size="tool" v-if="answers[curId] && answers[curId].kind !== 'void'" @click="startVoid(curId)"><CircleX :size="14" aria-hidden="true" /> 作废…</Button>
             <span class="qn-grow"></span>
             <Button variant="ghost" size="tool" @click="prev" :disabled="idx === 0"><ArrowLeft :size="14" aria-hidden="true" /> 上一题</Button>
-            <button class="pri" @click="next">{{ idx === total - 1 ? '答完了 · 看结果' : '下一题' }}<ArrowRight v-if="idx !== total - 1" :size="14" aria-hidden="true" /></button>
+            <Button variant="primary" size="tool" class="pri" @click="next">{{ idx === total - 1 ? '答完了 · 看结果' : '下一题' }}<ArrowRight v-if="idx !== total - 1" :size="14" aria-hidden="true" /></Button>
           </template>
           <template v-else>
             <Button variant="ghost" size="tool" @click="summary = false"><ArrowLeft :size="14" aria-hidden="true" /> 回去改</Button>
@@ -197,8 +197,8 @@
             <Button variant="ghost" size="tool" v-if="archivedAt" @click="unarchiveOne(deck.deck)"><Undo2 :size="14" aria-hidden="true" /> 放回列表</Button>
             <span class="qn-grow"></span>
             <span v-if="approved" class="qn-ok" :title="'存下来的是 UTC（' + approved + '），这里按你所在时区显示'">已落库 · {{ localStamp(approved) }}</span>
-            <button v-if="!approved" class="pri" :disabled="busy" @click="approve"><Check :size="14" aria-hidden="true" /> 批准并落库</button>
-            <button v-else class="pri" @click="$emit('close')">关闭</button>
+            <Button v-if="!approved" variant="primary" size="tool" class="pri" :disabled="busy" @click="approve"><Check :size="14" aria-hidden="true" /> 批准并落库</Button>
+            <Button v-else variant="primary" size="tool" class="pri" @click="$emit('close')">关闭</Button>
           </template>
         </div>
 

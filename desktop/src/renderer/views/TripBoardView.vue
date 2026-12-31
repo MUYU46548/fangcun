@@ -242,7 +242,7 @@
         <div class="trip-modal-f">
           <Button variant="ghost" size="tool" @click="tripResetSettings()">恢复默认</Button>
           <span class="trip-grow"></span>
-          <button class="pri" @click="tripCloseAfterSave()">保存</button>
+          <Button variant="primary" size="tool" class="pri" @click="tripCloseAfterSave()">保存</Button>
         </div>
       </div>
     </div>

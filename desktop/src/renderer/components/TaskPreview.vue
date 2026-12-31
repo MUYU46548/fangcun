@@ -269,14 +269,15 @@
                  没有其他去处，理由都填不了”。现在待审批与待验收共用同一个裁决弹窗：
                  待审批 →“批准”转正为“待办”/“驳回”；待验收 →“通过”/“驳回”。
                  理由一律写入结果记录，卡片上查得到。 -->
-            <button
+            <Button
+              variant="primary" size="tool"
               v-if="previewTask.status === '待验收' || previewTask.status === '待审批'"
               class="pri"
               :title="previewTask.status === '待审批'
                 ? '审批裁决：批准转正为“待办”/ 驳回（驳回必须填理由，会写进结果记录）'
                 : '正式验收裁决：通过 / 驳回（驳回必须填理由，会写进结果记录）'"
               @click="openReview(previewTask)"
-            ><Scale v-if="previewTask.status === '待审批'" :size="14" aria-hidden="true" /><CircleCheck v-else :size="14" aria-hidden="true" />{{ previewTask.status === '待审批' ? '审批裁决' : '验收裁决' }}</button>
+            ><Scale v-if="previewTask.status === '待审批'" :size="14" aria-hidden="true" /><CircleCheck v-else :size="14" aria-hidden="true" />{{ previewTask.status === '待审批' ? '审批裁决' : '验收裁决' }}</Button>
             <Button
               variant="success" size="tool"
               class="ok"
@@ -289,14 +290,15 @@
               @click="openDirectReject(previewTask)"
             ><X :size="14" aria-hidden="true" /> 驳回</button>
           </template>
-          <button
+          <Button
+            variant="primary" size="tool"
             v-if="smapProposal.ok"
             class="pri"
             :title="previewTask.status === '完成'
               ? '把这张卡里的结构地图写入项目方针卡：写前备份、写后读回，只替换「## 结构地图」一节'
               : '签字并应用：先把这张卡标为完成（= 你的签字），再把结构地图写入项目方针卡（写前备份、写后读回）'"
             @click="signAndApplySmap(previewTask)"
-          ><Map :size="14" aria-hidden="true" />{{ previewTask.status === '完成' ? '应用结构地图' : '签字并应用结构地图' }}</button>
+          ><Map :size="14" aria-hidden="true" />{{ previewTask.status === '完成' ? '应用结构地图' : '签字并应用结构地图' }}</Button>
           <button
             class="warning"
             title="移入归档视图（文件移到 task-data/archive/）。任何状态都可以归档"

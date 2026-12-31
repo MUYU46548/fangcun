@@ -88,7 +88,7 @@
       <div class="settings-foot">
         <Button variant="ghost" size="tool" @click="ctl.exportTasksToFile">导出任务 JSON</Button>
         <Button variant="ghost" size="tool" @click="ctl.importTasksFromFile">导入任务 JSON</Button>
-        <button class="pri" @click="ctl.showSettings_ = false">关闭</button>
+        <Button variant="primary" size="tool" class="pri" @click="ctl.showSettings_ = false">关闭</Button>
       </div>
       </div>
     </div>

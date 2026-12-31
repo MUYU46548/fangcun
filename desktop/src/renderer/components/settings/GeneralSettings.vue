@@ -202,12 +202,12 @@ onMounted(() => { void loadMemoryPrefs(); void loadAutoStart(); void loadAutoChe
               <Button variant="ghost" size="tool" class="ghost font-[inherit]" :disabled="updateState.busy" @click="checkUpdate">
                 {{ updateState.busy ? '检查中…' : '检查更新' }}
               </Button>
-              <button v-if="updateState.available" class="pri font-[inherit]" :disabled="updateState.busy" @click="downloadUpdate">
+              <Button v-if="updateState.available" variant="primary" size="tool" class="pri font-[inherit]" :disabled="updateState.busy" @click="downloadUpdate">
                 下载 v{{ updateState.version }}
-              </button>
-              <button v-if="updateState.downloaded" class="pri font-[inherit]" @click="installUpdate">
+              </Button>
+              <Button v-if="updateState.downloaded" variant="primary" size="tool" class="pri font-[inherit]" @click="installUpdate">
                 退出并安装
-              </button>
+              </Button>
             </div>
             <div class="hint">更新包托管在 GitHub Releases，检查与下载需联网。</div>
             <!-- 启动自动检查更新（2026-11-28）：默认开；关掉后只有手动点「检查更新」才联网。

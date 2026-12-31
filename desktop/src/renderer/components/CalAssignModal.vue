@@ -18,7 +18,7 @@
     </div>
     <div class="acts">
       <Button variant="ghost" size="tool" class="ghost" @click="ctl.calAssign_ = null">取消</Button>
-      <button class="pri" @click="ctl.saveCalAssign">保存</button>
+      <Button variant="primary" size="tool" class="pri" @click="ctl.saveCalAssign">保存</Button>
     </div>
   </div>
 </div>
