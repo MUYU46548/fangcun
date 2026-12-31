@@ -436,8 +436,8 @@ function switchMode(m: ArchMode): void {
         <template v-if="!rejecting">
           <Button v-if="mode === 'code'" variant="ghost" size="tool" :disabled="busy" title="这张图不认：写下哪里不行，方寸按诊断重画一版（不会改你的仓库）"
             @click="rejecting = true"><Undo2 :size="14" aria-hidden="true" /> 驳回重画</Button>
-          <button class="ok" :disabled="!canApprove || approved" :title="review?.ok ? '确认这张图，允许导出' : '校验没过，先把硬门修过'"
-            @click="emit('approve')"><CircleCheck v-if="approved || review?.ok" :size="14" aria-hidden="true" />{{ approved ? '已通过' : (review?.ok ? '通过这张图' : '硬门未过，不能通过') }}</button>
+          <Button variant="success" size="tool" class="ok" :disabled="!canApprove || approved" :title="review?.ok ? '确认这张图，允许导出' : '校验没过，先把硬门修过'"
+            @click="emit('approve')"><CircleCheck v-if="approved || review?.ok" :size="14" aria-hidden="true" />{{ approved ? '已通过' : (review?.ok ? '通过这张图' : '硬门未过，不能通过') }}</Button>
         </template>
         <template v-else>
           <input v-model="rejectText" class="archd-reject-in" placeholder="哪里不行（例如：主进程太碎 / 有一条线连错了）"

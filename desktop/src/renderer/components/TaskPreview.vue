@@ -95,7 +95,7 @@
             placeholder="哪里不行 / 要改成什么样（可以留空）"></textarea>
           <div class="reject-acts">
             <Button variant="ghost" size="tool" @click="rejectEdit = false">取消</Button>
-            <button class="ok" :disabled="rejectSaving" @click="saveRejectEdit">{{ rejectSaving ? '保存中…' : '保存理由' }}</button>
+            <Button variant="success" size="tool" class="ok" :disabled="rejectSaving" @click="saveRejectEdit">{{ rejectSaving ? '保存中…' : '保存理由' }}</Button>
           </div>
         </template>
         <template v-else>
@@ -277,11 +277,12 @@
                 : '正式验收裁决：通过 / 驳回（驳回必须填理由，会写进结果记录）'"
               @click="openReview(previewTask)"
             ><Scale v-if="previewTask.status === '待审批'" :size="14" aria-hidden="true" /><CircleCheck v-else :size="14" aria-hidden="true" />{{ previewTask.status === '待审批' ? '审批裁决' : '验收裁决' }}</button>
-            <button
+            <Button
+              variant="success" size="tool"
               class="ok"
               title="直接标记完成（跳过验收，适用于挂死/废弃任务）"
               @click="forceCloseTask(previewTask, '完成')"
-            ><Check :size="14" aria-hidden="true" /> 完成</button>
+            ><Check :size="14" aria-hidden="true" /> 完成</Button>
             <button
               class="danger"
               title="直接驳回（不要求先到待验收；理由可选，会留在卡上）"
@@ -304,7 +305,7 @@
         </div>
         <div class="acts-group">
           <span class="acts-label">操作</span>
-          <button class="ok" title="编辑任务的全部字段" @click="openEdit(previewTask)"><Pencil :size="14" aria-hidden="true" /> 编辑</button>
+          <Button variant="success" size="tool" class="ok" title="编辑任务的全部字段" @click="openEdit(previewTask)"><Pencil :size="14" aria-hidden="true" /> 编辑</Button>
           <Button variant="ghost" size="tool" title="指派开始/截止时间（时间段会显示在日历上）" @click="openCalAssignTask(previewTask)"><Calendar :size="14" aria-hidden="true" /> 指派时间</Button>
           <Button variant="ghost" size="tool" title="复制任务 ID" @click="copyId(previewTask.id)"><ClipboardList :size="14" aria-hidden="true" /> ID</Button>
           <Button variant="ghost" size="tool" title="在文件管理器中定位这个任务的 markdown 文件" @click="openTaskFile(previewTask)"><FileText :size="14" aria-hidden="true" /> 文件</Button>

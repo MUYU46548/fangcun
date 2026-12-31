@@ -478,7 +478,7 @@
         <input type="date" v-model="batchPostponeDate" class="log-filter bp-date" title="目标截止日" />
         <Button variant="ghost" size="tool" class="ghost" @click="batchPostpone(batchPostponeShift(7))">+7 天</Button>
         <Button variant="ghost" size="tool" class="ghost" @click="batchPostpone(batchPostponeShift(30))">+30 天</Button>
-        <button class="ok" title="把选中任务的截止日改成上面选的日期" @click="batchPostpone(batchPostponeDate)">确定改期</button>
+        <Button variant="success" size="tool" class="ok" title="把选中任务的截止日改成上面选的日期" @click="batchPostpone(batchPostponeDate)">确定改期</Button>
         <Button variant="ghost" size="tool" class="ghost" @click="batchPostponing = false">收起</Button>
       </div>
 

@@ -271,7 +271,7 @@
                       style="color:var(--ui-destructive);font-size:12px">这个文件现在不存在</span>
               </label>
               <div class="msf-acts">
-                <button class="ok" :disabled="ctl.noteSaving" @click.stop="ctl.saveNoteEdit()">{{ ctl.noteSaving ? '保存中…' : '保存' }}</button>
+                <Button variant="success" size="tool" class="ok" :disabled="ctl.noteSaving" @click.stop="ctl.saveNoteEdit()">{{ ctl.noteSaving ? '保存中…' : '保存' }}</Button>
                 <Button variant="ghost" size="tool" :disabled="ctl.noteSaving" @click.stop="ctl.cancelNoteEdit()">取消</Button>
                 <span class="msf-tip">保存后顶部出撤销条（Ctrl+Z 也能退）</span>
               </div>

@@ -487,6 +487,14 @@
       check('★★ 待验收卡详情里有一句“这是要你决定的事 + 签完写哪”',
         !!prevAcc && /这是要你决定的事/.test(prevAcc.textContent || '') && /完成/.test(prevAcc.textContent || ''),
         prevAcc ? (prevAcc.textContent || '').slice(0, 80) : '没有')
+      // 2026-12-31（卡 1231 · 第十二批）：任务详情里的 ok 语义按钮迁基座 Button（保留 .ok 钩子）
+      {
+        const accOk = $$('#rmodal button.ok[data-variant="success"]')
+        check('★★ 任务详情里的 ok 语义按钮已迁基座（完成 / 编辑；保留 .ok 钩子）',
+          accOk.length >= 2 && accOk.every((b) => b.classList.contains('ok'))
+            && accOk.some((b) => /完成/.test(b.textContent || '')) && accOk.some((b) => /编辑/.test(b.textContent || '')),
+          accOk.map((b) => (b.textContent || '').trim()).join('|'))
+      }
       maskClick('#roverlay'); await sleep(300)
       const appCard = $('.card[data-id="sign-app-1"]')
       if (appCard) appCard.click()
@@ -506,6 +514,28 @@
       maskClick('#roverlay'); await sleep(300)
 
       window.__fcTest.setTasks(savedAll)
+      clickText('待办'); await sleep(300); clickText('看板'); await sleep(500)
+    }
+
+    // 2026-12-31（卡 1231 · 第十二批）：任务详情的驳回理由就地编辑（“保存理由” ok 按钮迁基座）
+    {
+      const beforeReject = window.__fcTest.tasks()
+      window.__fcTest.setTasks(beforeReject.map((t) => t.id === 'task-demo-001'
+        ? Object.assign({}, t, { status: '待办', reject_at: '2026-12-20T10:00:00.000Z', reject_reason: '验收驳回：保存按钮点不动' })
+        : t))
+      clickText('待办'); await sleep(300); clickText('看板'); await sleep(600)
+      const rCard = $('.card[data-id="task-demo-001"]')
+      if (rCard) rCard.click()
+      await waitFor(() => !!$('#roverlay'), 3000, '驳回理由详情')
+      const editRejectBtn = $$('#roverlay button').find((b) => (b.textContent || '').trim() === '改理由')
+      check('★ 任务详情里带驳回理由时给“改理由”入口', !!editRejectBtn)
+      if (editRejectBtn) { editRejectBtn.click(); await sleep(250) }
+      const saveReasonBtn = $$('#roverlay .reject-acts button').find((b) => (b.textContent || '').trim() === '保存理由')
+      check('★★ 任务详情“保存理由”已迁基座 success（保留 .ok 钩子）',
+        !!saveReasonBtn && saveReasonBtn.getAttribute('data-variant') === 'success' && saveReasonBtn.classList.contains('ok'),
+        saveReasonBtn ? String(saveReasonBtn.outerHTML || '').slice(0, 120) : '(没有保存理由按钮)')
+      maskClick('#roverlay'); await sleep(300)
+      window.__fcTest.setTasks(beforeReject)
       clickText('待办'); await sleep(300); clickText('看板'); await sleep(500)
     }
 
@@ -1710,6 +1740,9 @@
 
             const confirmBtn = $$('.bp-panel button').find((b) => (b.textContent || '').trim() === '确定改期')
             check('  “确定改期”按钮在', !!confirmBtn)
+            check('  “确定改期”已迁基座 success（保留 .ok 钩子）',
+              !!confirmBtn && confirmBtn.getAttribute('data-variant') === 'success' && confirmBtn.classList.contains('ok'),
+              confirmBtn ? String(confirmBtn.outerHTML || '').slice(0, 120) : '')
             if (confirmBtn) {
               confirmBtn.click()
               await sleep(700)
@@ -9752,6 +9785,13 @@
         && ($$('#board.pv .ms-detail .msf-i')[0] || {}).value === '活跃开发中（演示夹具）'
         && ($$('#board.pv .ms-detail .msf-i')[2] || {}).value === 'E:/CODE/mock/demo',
         JSON.stringify($$('#board.pv .ms-detail .msf-i').map((i) => i.value)))
+      // 2026-12-31（卡 1231 · 第十二批）：项目手写字段的“保存” ok 按钮迁基座
+      {
+        const msSaveBtn = Array.from($$('#board.pv .ms-detail .msf-acts button')).find((b) => (b.textContent || '').indexOf('保存') >= 0)
+        check('★★ 项目手写字段“保存”已迁基座 success（保留 .ok 钩子）',
+          !!msSaveBtn && msSaveBtn.getAttribute('data-variant') === 'success' && msSaveBtn.classList.contains('ok'),
+          msSaveBtn ? String(msSaveBtn.outerHTML || '').slice(0, 120) : '(没有保存按钮)')
+      }
       check('  编辑块出现时只读那条不再同时挂着（同一块内容不重复渲染）',
         !$('#board.pv .ms-detail .ms-note'))
       const saveRes = await (async () => {
@@ -11884,6 +11924,13 @@
       check('★ 连线按证据类型分组（import / ipc / bridge 三组都在）',
         $$('#arch-modal .archd-edge').length === 3,
         $$('#arch-modal .archd-edge').map((e) => e.getAttribute('class')).join(' | '))
+      // 2026-12-31（卡 1231 · 第十二批）：架构图“通过这张图” ok 按钮迁基座
+      {
+        const archOk = $('#arch-modal button.ok')
+        check('★★ 架构图“通过这张图”已迁基座 success（保留 .ok 钩子）',
+          !!archOk && archOk.getAttribute('data-variant') === 'success' && archOk.classList.contains('ok'),
+          archOk ? String(archOk.outerHTML || '').slice(0, 120) : '(没有 button.ok)')
+      }
       // 2026-12-07（暮雨：「我还是不知道画完的图在哪里，什么都看不到。每次点进去只叫我重新画」）：
       // 「图在哪」必须长在面板上 —— 有路径就显示路径 + 能打开；没有就给「存成文件」出口。
       // 判据不是"文案里有字"，而是 **点得动、真走 IPC**。

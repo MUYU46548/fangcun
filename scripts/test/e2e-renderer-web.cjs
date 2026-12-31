@@ -625,6 +625,10 @@ function main() {
       // 2026-10-31：任务预览弹窗此前**没有截图证据**（拆分浮层刀时最容易只剩 DOM 断言）。
       // 拍一张详情弹窗：元信息 / 正文 / 关联日志 / 流转与操作两组按钮都要在画面里。
       ['看板', '列视图', 'task-preview', 'roverlay'],
+      // 2026-12-31（卡 1231 · 第十二批）：任务详情的驳回理由就地编辑态（“保存理由” ok 按钮）
+      ['看板', '列视图', 'task-preview-reject-edit', 'roverlayreject'],
+      // 2026-12-31（卡 1231 · 第十二批）：批量改期面板（“确定改期” ok 按钮）
+      ['看板', '列视图', 'batch-postpone-review', 'batchpostpone'],
       ['设置', '', 'settings'],
       // 2026-10-25：念头长度上限滑块（暮雨第 3 条跟进）—— 拍“拉到 15000”的成品态，
       // 目检就两件事：滑块位置对得上数值、数值与轨道在同一行不换行不溢出。
@@ -672,6 +676,8 @@ function main() {
       ['看板', '列视图', 'rework-bar', 'rework'],
       // 2026-10-30：方寸自绘架构图（面板打开态）+ 外观形态（两张小卡）
       ['项目', '项目墙', 'arch-self', 'archself'],
+      // 2026-12-31（卡 1231 · 第十二批）：项目主从详情的手写字段编辑块（“保存” ok 按钮）
+      ['项目', '主从', 'project-note-edit', 'projectnote'],
       ['看板', '列视图', 'settings-appearance', 'apui'],
       // 2026-10-30 二次返工：主日志 + 附属日志收进框里；绑定弹窗的六维筛选。
       ['日志', '', 'log-groups', 'loggroups'],
@@ -1306,6 +1312,23 @@ const SHOT_PRIOR = {
   const pcard = all('#board .col > .card')[0]
   if (pcard) pcard.click()
   await sleep(800)` : ''}
+  ${extra === 'roverlayreject' ? `
+  // 2026-12-31：任务详情里带驳回理由 → 点“改理由” → 展开就地编辑（“保存理由” ok 按钮）
+  {
+    const curT = window.__fcTest.tasks()
+    window.__fcTest.setTasks(curT.map((t) => t.id === 'task-demo-001'
+      ? Object.assign({}, t, { status: '待办', reject_at: '2026-12-20T10:00:00.000Z', reject_reason: '验收驳回：保存按钮点不动' })
+      : t))
+    clickText('待办'); await sleep(400); clickText('看板'); await sleep(800)
+    const rc = document.querySelector('#board .card[data-id="task-demo-001"]')
+    if (rc) { rc.click(); await sleep(900) }
+    const eb = all('#roverlay button').find((b) => (b.textContent || '').trim() === '改理由')
+    if (eb) { eb.click(); await sleep(500) }
+    const el = document.querySelector('#roverlay .reject-acts')
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' })
+    await sleep(400)
+  }
+  ` : ''}
   ${extra === 'wallbadge' ? `
   // 2026-12-25（筹划 sh-20261223-20lqur）：卡片墙也带阻塞角标；先回列视图点开一张卡再切墙。
   const colBtn = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('列视图') >= 0)
@@ -1440,6 +1463,17 @@ const SHOT_PRIOR = {
   if (gc2) { const gh = gc2.querySelector('h3'); if (gh) gh.click() }
   await sleep(600)
 ` : ''}
+  ${extra === 'batchpostpone' ? `
+  // 2026-12-31：批量模式 → 勾一张卡 → 批量栏点“改期” → 改期面板张开（“确定改期” ok 按钮）
+  {
+    const bm3 = all('#views .batch-mode-btn').find((b) => (b.textContent || '').indexOf('任务多选') >= 0)
+    if (bm3) { bm3.click(); await sleep(500) }
+    const c3 = all('#board .col > .card[data-id]')[0]
+    if (c3) { c3.click(); await sleep(350) }
+    const bpa = all('.batch-bar button').find((b) => (b.textContent || '').trim() === '改期')
+    if (bpa) { bpa.click(); await sleep(500) }
+  }
+  ` : ''}
   ${extra === 'riceplot' ? `
   // 散点整块进画面（原型里它是主角）：滚到图表顶
   const pw = document.querySelector('.rice .rice-plotwrap')
@@ -1499,6 +1533,16 @@ const SHOT_PRIOR = {
   if (one) one.click()
   await sleep(600)
 ` : ''}
+  ${extra === 'projectnote' ? `
+  // 2026-12-31：项目主从详情 → 点“改状态 / 路线图 / 说明 / 路径” → 就地编辑块（“保存” ok 按钮）
+  {
+    const msBtn = document.querySelector('#board.pv .ms-detail .ms-editbtn')
+    if (msBtn) { msBtn.click(); await sleep(600) }
+    const el = document.querySelector('#board.pv .ms-detail .msf-acts')
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' })
+    await sleep(400)
+  }
+  ` : ''}
   ${extra === 'memwalk' ? `
   // 2026-12-01：逐条审阅面板（可就地改一句 / 改原文）
   const wb = all('.memory-view .mem-search button').find((b) => /逐条审阅/.test(b.textContent || ''))
