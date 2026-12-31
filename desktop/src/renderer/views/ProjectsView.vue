@@ -417,7 +417,7 @@
                    去掉 emoji：它不解释任何事，只占位。文字必须自己说清动作。 -->
               <!-- 2026-11-20 加冷却：点一次 = 开一个模型会话，连点会开一堆。
                    冷却期内按钮禁用并显示倒计时（`dispatchButtonText`），点不动也看得见为什么。 -->
-              <Button class="oact" variant="ghost" size="tool" data-cost @click.stop="ctl.dispatchToDsh(ctl.pvCurrent)"
+          <Button class="oact" variant="ghost" size="tool" cost @click.stop="ctl.dispatchToDsh(ctl.pvCurrent)"
                       :disabled="!ctl.dispatchEnabled || ctl.dispatchCoolLeft(ctl.pvCurrent) > 0 || ctl.dispatchSendingNow(ctl.pvCurrent)"
                       :title="ctl.dispatchEnabled ? '把这份上下文包发送给 DSH：DSH 里会新开一个会话，会用你配置的模型，可能产生真实费用' : ctl.dispatchDisabledHint()">{{ ctl.dispatchButtonText(ctl.pvCurrent, '发送给 DSH') }}</Button>
               <!-- 2026-12-19（卡 40e612b6）：项目页旧规划入口已物理移除；

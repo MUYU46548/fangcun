@@ -354,7 +354,7 @@
                设置页 `DshAgentSettings.vue:96` 明写「所有『发送给 DSH…』都带金色 ¥ 角标」，
                但守卫 `e2e-dispatch-click-only.cjs` 只读 `ProjectsView.vue`，所以这里漏了半年没人发现。
                加了 data-cost 后 `app.css` 的 `button[data-cost]` 规则（金色描边 + 右上角 ¥）自动生效。 -->
-          <Button class="log-dsh-btn" variant="ghost" size="tool" data-cost
+          <Button class="log-dsh-btn" variant="ghost" size="tool" cost
             :disabled="!log.project || !ctl.dispatchEnabled || ctl.dispatchCoolLeft({ id: log.project }) > 0 || !!ctl.logDispatchSending[log.id]"
             :title="!ctl.dispatchEnabled
               ? ctl.dispatchDisabledHint()

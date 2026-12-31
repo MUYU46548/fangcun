@@ -150,13 +150,16 @@ const buttonVariants = cva(
 const props = defineProps<{
   variant?: 'primary' | 'outline' | 'ghost' | 'danger' | 'success' | 'warning' | 'ask' | 'bare'
   size?: 'tool' | 'sm' | 'inline' | 'md' | 'icon'
+  /** 真花钱入口统一真源（2026-12-31 · 卡 1231 机制病）：会开 DSH 会话 / 调模型的按钮一律传 cost，
+   *  基座渲染 data-cost（app.css 的金色描边 + ¥ 角标）；不要再在各个页面手写 data-cost。 */
+  cost?: boolean
   class?: any
 }>()
 </script>
 
 <template>
   <!-- type="button"：默认值是 submit，放进表单会意外提交 —— 组件不该有这种副作用 -->
-  <button type="button" :data-variant="props.variant" :class="cn(buttonVariants({ variant: props.variant, size: props.size }), props.class)">
+  <button type="button" :data-variant="props.variant" :data-cost="props.cost ? '' : undefined" :class="cn(buttonVariants({ variant: props.variant, size: props.size }), props.class)">
     <slot />
   </button>
 </template>

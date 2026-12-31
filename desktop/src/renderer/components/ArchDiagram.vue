@@ -279,7 +279,7 @@ function switchMode(m: ArchMode): void {
            而不是"这个图种不用 AI"。 -->
       <!-- 2026-12-07：按钮样式不动 —— 暮雨：「为什么降为次要按钮？东西没做好给我删掉干嘛？」
            他要的是「画完的图在哪」，不是把花钱的入口藏起来。入口权重与这个 bug 无关，不许顺手改。 -->
-      <Button class="archd-gen font-[inherit]" variant="ghost" size="tool" data-cost
+        <Button class="archd-gen font-[inherit]" variant="ghost" size="tool" cost
         :disabled="busy || mode !== 'code'"
         :title="mode !== 'code'
           ? '这一图种只读扫描出图，不走 DSH：它只认文档 / 调用事实，没有可审计的生成链路（不是坏了）'

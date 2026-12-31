@@ -173,7 +173,7 @@ async function submit(): Promise<void> {
             </span>
             <span class="flex-1"></span>
             <span v-if="hasDraft" class="text-[11.5px] font-semibold text-[var(--ui-primary)]">AI 已预写</span>
-            <Button v-if="hasDraft" variant="ghost" size="sm" :disabled="busy" @click="askAi">重新起草</Button>
+        <Button v-if="hasDraft" variant="ghost" size="sm" cost :disabled="busy" @click="askAi">重新起草</Button>
           </div>
 
           <div v-if="aiMsg" class="mb-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-muted)] px-3 py-2 text-[12px] leading-[1.55]">
@@ -197,7 +197,7 @@ async function submit(): Promise<void> {
             ></textarea>
             <div v-if="!hasDraft" class="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[var(--ui-muted-foreground)]">
               <span>还没有 AI 草稿也能开：交付物已按决策原文填好，改一句就行。</span>
-              <Button variant="outline" size="sm" :disabled="busy" @click="askAi">AI 起草</Button>
+        <Button variant="outline" size="sm" cost :disabled="busy" @click="askAi">AI 起草</Button>
               <Button variant="ghost" size="sm" :disabled="copying" @click="copyPrompt">复制指令</Button>
             </div>
           </div>

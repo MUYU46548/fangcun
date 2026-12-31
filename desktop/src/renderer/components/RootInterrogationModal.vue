@@ -105,7 +105,7 @@ onMounted(load)
         <span class="text-[11.5px] text-[var(--ui-muted-foreground)]">这不是通用模板；题目引用了你的卡和决策。</span>
         <span class="flex-1"></span>
         <Button variant="ghost" size="md" :disabled="copying || !markdown" @click="copyMd">复制 md</Button>
-        <Button variant="primary" size="md" data-root="ask-dsh" :disabled="loading || !markdown" @click="askDsh">派给 DSH 回答</Button>
+      <Button variant="primary" size="md" cost data-root="ask-dsh" :disabled="loading || !markdown" @click="askDsh">派给 DSH 回答</Button>
         <Button variant="ghost" size="md" @click="emit('close')">关闭</Button>
       </div>
     </div>

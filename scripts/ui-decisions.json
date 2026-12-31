@@ -1,0 +1,20 @@
+{
+  "note": "UI 治理口径（机器可读；2026-12-31 · 卡 1231 机制病）。守卫 scripts/test/check-paid-actions.cjs 读它；改这里要先想清楚，别只写在注释里。",
+  "paidActionCostProp": true,
+  "noEmojiOnPaidButtons": true,
+  "paidEntryFiles": [
+    "components/AiDocModal.vue",
+    "components/ArchDiagram.vue",
+    "views/AskView.vue",
+    "views/LogsView.vue",
+    "views/ProjectsView.vue"
+  ],
+  "paidDirectDispatchFiles": [
+    "components/RootInterrogationModal.vue",
+    "components/WorkOrderModal.vue"
+  ],
+  "sharedDispatchHelpers": [
+    "App.vue",
+    "composables/useAsk.ts"
+  ]
+}
