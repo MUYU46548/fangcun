@@ -494,6 +494,20 @@ function main() {
       ['看板', '列视图', 'skills-page', 'skills'],
       // 2026-12-31（卡 1231 · 界面体检/丑不自知）：服务页（skills-btn 行内按钮高度统一后）
       ['看板', '列视图', 'services-page', 'svcpage'],
+      // 2026-12-31（卡 1231 · 丑不自知 收尾）：补 11 个未覆盖可视块的真图用例
+      ['看板', '已取消', 'cancelled-view'],
+      ['设置', '', 'app-confirm-dialog', 'appconfirm'],
+      ['日志', '', 'cost-confirm-dialog', 'costconfirm'],
+      ['看板', '列视图', 'task-edit-modal', 'taskedit'],
+      // 撤销条只展开 5 秒（UNDO_BAR_MS）—— 这条截图的虚拟时间预算收紧到 8s，别在截图前过期
+      ['待办', '', 'undo-bar-shot', 'undobar', 8000],
+      ['决策', '', 'work-order-modal', 'workorder'],
+      ['决策', '', 'root-interrogation-modal', 'rootiq'],
+      ['日志', '', 'log-group-confirm-dialog', 'loggroupconfirm'],
+      ['项目', '竞品', 'competitor-view-page', 'competitor'],
+      ['项目', '主从', 'ai-doc-modal', 'aidoc'],
+      ['看板', '信息卡墙', 'card-wall-allhidden', 'pvwempty'],
+      ['规划', '筹划', 'shape-draft-leave-dialog', 'shapedraftleave'],
       ['看板', '列视图', 'plugins-page', 'plugins'],
       // 2026-12-23：装到本机 agent 区（含千问办公行）与 MCP 接入区（A/C 入口 + 千问办公行）滚到该区再拍
       ['看板', '列视图', 'skills-agents', 'skillsagents'],
@@ -1366,6 +1380,102 @@ const SHOT_PRIOR = {
       lc0.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: Math.round(r.left + 60), clientY: Math.round(r.top + 24) }))
       await sleep(700)
     }
+  }
+  ` : ''}
+  ${extra === 'shapedraftleave' ? `
+  // 2026-12-31（卡 1231）：筹划页输入框留一份没发出的草稿 → 切走看板 → 离开确认弹窗
+  {
+    const taD = document.querySelector('[data-shape-idea]')
+    if (taD) {
+      taD.value = '离开前还有一份没发出的筹划草稿'
+      taD.dispatchEvent(new Event('input', { bubbles: true }))
+      await sleep(700)
+      clickText('看板')
+      await sleep(900)
+    }
+  }
+  ` : ''}
+  ${extra === 'appconfirm' ? `
+  // 2026-12-31（卡 1231）：设置 → 数据与归档 → 修改目录… → 应用内确认框（停在确认框上）
+  {
+    const navA = all('#smodal .settings-nav-btn').find((b) => (b.textContent || '').indexOf('数据与归档') >= 0)
+    if (navA) { navA.click(); await sleep(450) }
+    window.__fcTest.setMigratePick('E:/demo/migrate-target')
+    const pickA = all('#smodal button').find((b) => (b.textContent || '').indexOf('修改目录') >= 0)
+    if (pickA) pickA.click()
+    await sleep(900)
+  }
+  ` : ''}
+  ${extra === 'costconfirm' ? `
+  // 2026-12-31（卡 1231）：日志页 “发送给 DSH” 为真花钱入口 → 付费确认弹窗（需 FC_E2E_COST_CONFIRM=1 才弹）
+  {
+    const cbtn = all('.log-dsh-btn')[0]
+    if (cbtn) { cbtn.click(); await sleep(900) }
+  }
+  ` : ''}
+  ${extra === 'taskedit' ? `
+  // 2026-12-31（卡 1231）：看板第一张卡 → 详情 → “编辑” → TaskEditModal
+  {
+    const c0 = document.querySelector('#board .col > .card')
+    if (c0) { c0.click(); await sleep(800) }
+    const edB = all('#rmodal button').find((b) => (b.textContent || '').trim() === '编辑')
+    if (edB) { edB.click(); await sleep(700) }
+  }
+  ` : ''}
+  ${extra === 'undobar' ? `
+  // 2026-12-31（卡 1231）：待办勾选 → 当场出现撤销条（点“完成”会开完成日志弹窗，不是直接改状态）
+  {
+    const chkU = all('.todo-chk').find((c) => !c.checked)
+    if (chkU) { chkU.click(); await sleep(900) }
+  }
+  ` : ''}
+  ${extra === 'workorder' ? `
+  // 2026-12-31（卡 1231）：决策页“开施工单” → WorkOrderModal
+  {
+    const woB = all('button').find((b) => (b.textContent || '').trim() === '开施工单')
+    if (woB) { woB.click(); await sleep(800) }
+  }
+  ` : ''}
+  ${extra === 'rootiq' ? `
+  // 2026-12-31（卡 1231）：决策页先按项目筛选（否则按钮置灰）→ “拷问项目” → RootInterrogationModal
+  {
+    const pf0 = document.querySelector('[data-dec="proj-filter"]')
+    if (pf0) { pf0.click(); await sleep(350) }
+    const po0 = document.querySelector('[data-proj-option][data-value="demo"]') || document.querySelector('[data-proj-option]')
+    if (po0) { po0.click(); await sleep(350) }
+    const iqB = document.querySelector('[data-dec="root-iq"]') || all('button').find((b) => (b.textContent || '').trim() === '拷问项目')
+    if (iqB) { iqB.click(); await sleep(800) }
+  }
+  ` : ''}
+  ${extra === 'loggroupconfirm' ? `
+  // 2026-12-31（卡 1231）：灌一组主/附属日志 → 点主日志上的“全组完成” → LogGroupConfirmDialog
+  window.__fcTest.setLogs([
+    { id: 'log-grp-main', title: '主日志·0.5.2 六件事收口', content: '这一轮把日志组重做。', status: 'active', running: true,
+      project: 'demo', created: '2026-10-30T03:00:00.000Z', attached: ['log-grp-a'] },
+    { id: 'log-grp-a', title: '附属·白屏修复（安装包附件）', content: '渲染进程崩了自动重载一次。', status: 'active',
+      project: 'demo', created: '2026-10-30T02:00:00.000Z', agentName: 'DSH' },
+  ])
+  clickText('看板'); await sleep(400); clickText('日志'); await sleep(750)
+  const gdone = document.querySelector('.log-card[data-log-id="log-grp-main"] .lg-done')
+  if (gdone) { gdone.click(); await sleep(800) }
+  ` : ''}
+  ${extra === 'aidoc' ? `
+  // 2026-12-31（卡 1231）：项目主从 → “文档拆卡” → AiDocModal
+  {
+    const docB = all('button').find((b) => (b.textContent || '').indexOf('文档拆卡') >= 0)
+    if (docB) { docB.click(); await sleep(800) }
+  }
+  ` : ''}
+  ${extra === 'pvwempty' ? `
+  // 2026-12-31（卡 1231）：所有任务设为完成 → 信息卡墙 → 勾“只看未完成” → 全被过滤提示
+  {
+    const curT0 = window.__fcTest.tasks()
+    window.__fcTest.setTasks(curT0.map((t) => Object.assign({}, t, { status: '完成' })))
+    clickText('待办'); await sleep(350); clickText('看板'); await sleep(750)
+    const cardsV0 = all('.pagehead button.vsb').find((b) => (b.textContent || '').indexOf('信息卡墙') >= 0)
+    if (cardsV0) { cardsV0.click(); await sleep(350) }
+    const sw0 = document.querySelector('.pvw-switch-chk')
+    if (sw0 && !sw0.checked) { sw0.click(); await sleep(900) }
   }
   ` : ''}
   ${extra === 'logprojectpicker' ? `

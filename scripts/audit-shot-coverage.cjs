@@ -62,7 +62,8 @@ const cases = (() => {
   }
   if (end < 0) return []
   const seg = stripComments(lines.slice(start + 1, end).join('\n'))
-  const re = /\[\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'(?:\s*,\s*'([^']*)')?\s*\]/g
+  // 用例元组支持第 5 列可选的虚拟时间预算（数字），别因为第 5 列就把整条用例漏算。
+  const re = /\[\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'(?:\s*,\s*'([^']*)')?(?:\s*,\s*(\d+))?\s*\]/g
   const out = []
   let m
   while ((m = re.exec(seg))) out.push({ page: m[1], view: m[2], name: m[3], extra: m[4] || '' })
@@ -84,6 +85,7 @@ const PAGE_ALIASES = {
   '插件': ['plugins'],
   '帮助手册': ['helptab'],
   '服务': ['svcpage'],
+  '已取消': ['cancelled-view'],
 }
 const PAGE_NOTES = {
   '归档': '补救：补一条归档页截图用例（切到归档页签；含归档提示条 + 按状态快选条）',
@@ -194,13 +196,13 @@ const SPECIAL = [
   { key: 'errbar', label: '顶栏运行错误条', sel: '.errbar', cases: [] },
   { key: 'errpanel', label: '运行错误详情抽屉', sel: '.errpanel', cases: [] },
   { key: 'batch-bar', label: '批量操作栏', sel: '.batch-bar', cases: ['board-group-select'] },
-  { key: 'undo-bar', label: '撤销条', sel: '#undo-bar', cases: [] },
+  { key: 'undo-bar', label: '撤销条', sel: '#undo-bar', cases: ['undo-bar-shot'] },
   { key: 'todo-pop', label: '“待我处理”浮层', sel: '.todo-pop', cases: ['todo-entry'] },
   { key: 'fpop', label: '筛选 / 分组 / 排序浮层', sel: '.fpop', cases: ['board-filter-chips'] },
   { key: 'board-banners', label: '看板横幅（待验收欠条 / 超期归档）', sel: '.board-banners', cases: ['board-cols'] },
   { key: 'pvw-switch', label: '卡片墙“只看未完成”开关', sel: '.pvw-switch', cases: ['board-cards'] },
   { key: 'emptyhint', label: '看板空分区提示', sel: '.emptyhint', cases: ['board-cols'] },
-  { key: 'pvw-allhidden', label: '卡片墙全被过滤提示', sel: '.pvw-allhidden', cases: [] },
+  { key: 'pvw-allhidden', label: '卡片墙全被过滤提示', sel: '.pvw-allhidden', cases: ['card-wall-allhidden'] },
   { key: 'empty-state', label: 'EmptyState 基座空态（各页复用）', sel: '<EmptyState', cases: [] },
 ]
 const allVueText = vueFiles.map((f) => read(f)).join('\n') + '\n' + appRaw
