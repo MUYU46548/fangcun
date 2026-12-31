@@ -509,6 +509,12 @@
           !!accReview && accReview.getAttribute('data-variant') === 'primary' && accReview.classList.contains('pri'),
           accReview ? String(accReview.outerHTML || '').slice(0, 120) : '(没有裁决按钮)')
       }
+      {
+        const accDanger = $$('#rmodal button.danger[data-variant="danger"]').find((b) => /驳回/.test(b.textContent || ''))
+        check('★★ 任务详情“驳回”danger 按钮已迁基座 Button（variant=danger，保留 .danger 钩子）',
+          !!accDanger && accDanger.classList.contains('danger'),
+          accDanger ? String(accDanger.outerHTML || '').slice(0, 120) : '(没有驳回按钮)')
+      }
       maskClick('#roverlay'); await sleep(300)
       const appCard = $('.card[data-id="sign-app-1"]')
       if (appCard) appCard.click()
@@ -5188,6 +5194,9 @@
     check('★ 带入也算改动：点取消不直接关，先出对话框内防丢条',
       await waitFor(() => !!$('.relay-discard'), 2000, 'relay-discard'))
     const dropOnRelay = $$('.relay-discard button').find(b => (b.textContent || '').trim() === '丢弃并关闭')
+    check('★★ 接力对话框“丢弃并关闭”danger 按钮已迁基座 Button（variant=danger，保留 .danger 钩子）',
+      !!dropOnRelay && dropOnRelay.getAttribute('data-variant') === 'danger' && dropOnRelay.classList.contains('danger'),
+      dropOnRelay ? String(dropOnRelay.outerHTML || '').slice(0, 120) : '(没有丢弃按钮)')
     if (dropOnRelay) dropOnRelay.click()
     check('丢弃并关闭后对话框关闭', await waitFor(() => !$('#relay-modal'), 2000, 'relay 关闭'))
 
@@ -7083,6 +7092,12 @@
         const t = $$('.trash-view .batch-bar button').map(b => (b.textContent || '').trim())
         return ['全选', '批量还原', '彻底删除', '取消'].every(x => t.some(y => y.indexOf(x) >= 0))
       })(), $$('.trash-view .batch-bar button').map(b => b.textContent.trim()).join('|'))
+    {
+      const purgeBtn = $$('.trash-view .batch-bar button.danger').find((b) => (b.textContent || '').trim() === '彻底删除')
+      check('★★ 回收站批量栏“彻底删除”danger 按钮已迁基座 Button（variant=danger，保留 .danger 钩子）',
+        !!purgeBtn && purgeBtn.getAttribute('data-variant') === 'danger' && purgeBtn.classList.contains('danger'),
+        purgeBtn ? String(purgeBtn.outerHTML || '').slice(0, 120) : '(没有批量彻底删除按钮)')
+    }
     // 批量还原（不需 confirm）
     const resBtn = $$('.trash-view .batch-bar button').find(b => (b.textContent || '').trim() === '批量还原')
     if (resBtn) resBtn.click()
@@ -7142,6 +7157,9 @@
         (($('.lpurge-preview') || {}).textContent || '').slice(0, 60))
       const okBtn = mBtn('确认彻底删除')
       check('  确认按钮在预览后才可用', !!okBtn && !okBtn.disabled)
+      check('★★ 回收站“确认彻底删除”danger 按钮已迁基座 Button（variant=danger，保留 .danger 钩子）',
+        !!okBtn && okBtn.getAttribute('data-variant') === 'danger' && okBtn.classList.contains('danger'),
+        okBtn ? String(okBtn.outerHTML || '').slice(0, 120) : '(没有确认彻底删除按钮)')
       if (okBtn) okBtn.click()
       check('★★ 确认后只删命中那条（trashPurge 的 name = old-1.md）',
         await waitFor(() => window.__fcTest.calls().some((c) => c.name === 'trashPurge' && (c.args || [])[0] === 'old-1.md'), 4000, 'purge old-1'),
@@ -7257,6 +7275,9 @@
     check('  条子出着时再点取消仍不关（与接力同交互，唯一丢弃入口在条上）',
       !!$('#log-edit-modal'), 'modal=' + !!$('#log-edit-modal'))
     const dropB = $$('#log-edit-modal .relay-discard button').find(b => (b.textContent || '').trim() === '丢弃并关闭')
+    check('★★ 日志编辑框“丢弃并关闭”danger 按钮已迁基座 Button（variant=danger，保留 .danger 钩子）',
+      !!dropB && dropB.getAttribute('data-variant') === 'danger' && dropB.classList.contains('danger'),
+      dropB ? String(dropB.outerHTML || '').slice(0, 120) : '(没有丢弃按钮)')
     if (dropB) dropB.click(); await sleep(300)
     check('★★ 点条上的“丢弃并关闭”才真关', $('#log-edit-overlay') === null)
 
@@ -7796,6 +7817,9 @@
       const rejBtn = ftBtns.find((b) => (b.textContent || '').trim() === '否决')
       check('★★ 底栏“反问”“否决”并排常驻（高频动作不进菜单）', !!askBtn && !!rejBtn,
         ftBtns.map((b) => (b.textContent || '').trim()).join(' | '))
+      check('★★ 问卷底栏“否决”danger 按钮已迁基座 Button（variant=danger，保留 .danger 钩子）',
+        !!rejBtn && rejBtn.getAttribute('data-variant') === 'danger' && rejBtn.classList.contains('danger'),
+        rejBtn ? String(rejBtn.outerHTML || '').slice(0, 120) : '(没有否决按钮)')
       if (askBtn) askBtn.click()
       await sleep(250)
       check('★ 点反问 → 出输入框，并写明会回给 agent 重写',
@@ -11296,6 +11320,12 @@
               !!aeSave && aeSave.getAttribute('data-variant') === 'primary' && aeSave.classList.contains('pri'),
               aeSave ? String(aeSave.outerHTML || '').slice(0, 120) : '(没有保存按钮)')
           }
+          {
+            const aeDel = $$('#app-edit-overlay .acts button.danger').find((b) => (b.textContent || '').trim() === '删除')
+            check('★★ 应用编辑弹窗“删除”danger 按钮已迁基座 Button（variant=danger，保留 .danger 钩子）',
+              !!aeDel && aeDel.getAttribute('data-variant') === 'danger' && aeDel.classList.contains('danger'),
+              aeDel ? String(aeDel.outerHTML || '').slice(0, 120) : '(没有删除按钮)')
+          }
           check('★★ 点“编辑”**不**触发启动（两个动作彻底分开）',
             window.__fcTest.callCount('launchpadLaunchApp') === beforeE,
             'calls=' + window.__fcTest.callCount('launchpadLaunchApp'))
@@ -12266,6 +12296,9 @@
         whyIn.dispatchEvent(new Event('input', { bubbles: true }))
       }
       const redoBtn = $$('#arch-modal button').find((b) => (b.textContent || '').indexOf('驳回并按诊断重画') >= 0)
+      check('★★ 架构图“驳回并按诊断重画”danger 按钮已迁基座 Button（variant=danger，保留 .danger 钩子）',
+        !!redoBtn && redoBtn.getAttribute('data-variant') === 'danger' && redoBtn.classList.contains('danger'),
+        redoBtn ? String(redoBtn.outerHTML || '').slice(0, 120) : '(没有驳回按钮)')
       if (redoBtn) redoBtn.click()
       check('★★ 驳回后真的重新派 DSH（带理由，不是把原图再贴一遍）',
         await waitFor(() => {

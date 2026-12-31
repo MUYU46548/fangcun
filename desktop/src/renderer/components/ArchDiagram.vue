@@ -443,7 +443,7 @@ function switchMode(m: ArchMode): void {
           <input v-model="rejectText" class="archd-reject-in" placeholder="哪里不行（例如：主进程太碎 / 有一条线连错了）"
             @keydown.enter="submitReject" />
           <Button variant="ghost" size="tool" @click="rejecting = false">取消</Button>
-          <button class="danger" :disabled="busy" @click="submitReject">驳回并按诊断重画</button>
+          <Button variant="danger" size="tool" class="danger" :disabled="busy" @click="submitReject">驳回并按诊断重画</Button>
         </template>
       </div>
     </div>

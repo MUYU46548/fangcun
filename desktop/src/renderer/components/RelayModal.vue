@@ -150,7 +150,7 @@
         <span class="rd-text"><TriangleAlert :size="14" aria-hidden="true" /> 这次的改动还没创建，关掉就没了：<b>{{ relayDirtyHint }}</b></span>
         <span class="rd-acts">
           <Button variant="ghost" size="tool" @click="relayDiscard_ = false">继续填写</Button>
-          <button class="danger" @click="discardRelay">丢弃并关闭</button>
+          <Button variant="danger" size="tool" class="danger" @click="discardRelay">丢弃并关闭</Button>
         </span>
       </div>
       <div class="acts">

@@ -43,7 +43,7 @@
         <span class="batch-count">已选 {{ selectedTrashBatch.length }}</span>
         <Button variant="ghost" size="tool" @click="toggleSelectAllTrash">{{ selectedTrashBatch.length === filteredTrash.length ? '取消全选' : '全选' }}</Button>
         <Button variant="ghost" size="tool" title="批量还原：终态回归档区，其余回活跃区；同名冲突不覆盖" @click="executeBatchTrashRestore">批量还原</Button>
-        <button class="danger" title="批量从磁盘彻底删除（会二次确认，不可撤销）" @click="executeBatchTrashPurge">彻底删除</button>
+        <Button variant="danger" size="tool" class="danger" title="批量从磁盘彻底删除（会二次确认，不可撤销）" @click="executeBatchTrashPurge">彻底删除</Button>
         <Button variant="ghost" size="tool" title="退出多选模式并清空选择" @click="exitTrashBatch">取消</Button>
       </div>
       <div class="trash-notebar">
@@ -145,8 +145,8 @@
         </div>
         <div class="lpurge-actions">
           <Button variant="ghost" size="tool" :disabled="trashPurgeBusy" @click="runTrashPurgePreview">预览命中</Button>
-          <button class="danger" :disabled="trashPurgeBusy || !trashPurgePreview || !trashPurgePreview.count"
-            @click="executeTrashPurge">确认彻底删除</button>
+          <Button variant="danger" size="tool" class="danger" :disabled="trashPurgeBusy || !trashPurgePreview || !trashPurgePreview.count"
+            @click="executeTrashPurge">确认彻底删除</Button>
           <Button variant="ghost" size="tool" @click="closeTrashPurge">取消</Button>
         </div>
         <div v-if="trashPurgePreview" class="lpurge-preview">

@@ -128,7 +128,7 @@ const emit = defineEmits<{
 
     <div v-if="mode === 'all'" class="qn-acts">
       <Button variant="ghost" size="tool" @click="emit('mark', q.id, 'skip')">跳过</Button>
-      <button class="danger" @click="emit('mark', q.id, 'reject')">否决</button>
+      <Button variant="danger" size="tool" class="danger" @click="emit('mark', q.id, 'reject')">否决</Button>
       <button class="ask" @click="emit('start-edit', q.id, 'askback')"><CircleAlert :size="14" aria-hidden="true" /> 反问…</button>
       <Button variant="ghost" size="tool" @click="emit('start-edit', q.id, 'amend')">改一句…</Button>
       <Button variant="ghost" size="tool" @click="emit('mark', q.id, 'self')"

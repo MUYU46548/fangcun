@@ -161,7 +161,7 @@
         <span class="rd-text"><TriangleAlert :size="14" aria-hidden="true" /> 这次的改动还没保存，关掉就没了：<b>{{ logDirtyNames().join('、') || '表单改动' }}</b></span>
         <span class="rd-acts">
           <Button variant="ghost" size="tool" @click="logDiscard_ = false">继续填写</Button>
-          <button class="danger" @click="discardLogEdit">丢弃并关闭</button>
+          <Button variant="danger" size="tool" class="danger" @click="discardLogEdit">丢弃并关闭</Button>
         </span>
       </div>
       <!-- 历史版本（2026-10-18 卡 001；2026-10-31 收口）：从"只能退一步"扩到
@@ -199,7 +199,7 @@
         <Button variant="ghost" size="tool" @click="closeLogEditor">取消</Button>
         <Button variant="ghost" size="tool" v-if="logEdit_.id" title="只复制日志 ID —— 贴给 AI 用来定位这一条" @click="copyId(logEdit_.id)">⧉ ID</Button>
         <Button variant="ghost" size="tool" v-if="logEdit_.id" title="复制成可直接粘给 agent 的提示词块" @click="copyLogAsPrompt(logEdit_.id)"><ClipboardList :size="14" aria-hidden="true" /> 复制为提示词</Button>
-        <button v-if="logEdit_.id && !logCompleting && !logArchiveMode" class="danger" title="彻底删除这条日志（不可撤销）" @click="destroyLogItem(logEdit_.id); closeLogNow()">彻底删除</button>
+        <Button v-if="logEdit_.id && !logCompleting && !logArchiveMode" variant="danger" size="tool" class="danger" title="彻底删除这条日志（不可撤销）" @click="destroyLogItem(logEdit_.id); closeLogNow()">彻底删除</Button>
         <!-- 2026-10-17 用户报障：完成/归档弹窗此前唯一的确认按钮不保存表单字段——补“保存修改”：
              只存内容、不碰状态。改完其实不想完成/归档的人有路可走，不用在“确认完成”和“丢弃”里二选一。 -->
         <Button variant="ghost" size="tool" v-if="logCompleting || logArchiveMode" title="只保存表单里改的内容，不改变完成/归档状态" @click="saveLogFieldsOnly">保存修改</Button>

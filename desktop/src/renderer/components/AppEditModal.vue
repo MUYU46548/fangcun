@@ -22,7 +22,7 @@
       <div class="hint app-path-hint">选中文件夹或 .lnk 时直接用系统“打开”；.bat/.cmd 经 cmd.exe 执行，.ps1 用 powershell 执行。</div>
       <div class="acts">
         <Button variant="ghost" size="tool" class="ghost" @click="ctl.closeAppEditor()">取消</Button>
-        <button v-if="!ctl.editApp_.isNew" class="danger" @click="ctl.removeApp(ctl.editApp_.id)">删除</button>
+        <Button v-if="!ctl.editApp_.isNew" variant="danger" size="tool" class="danger" @click="ctl.removeApp(ctl.editApp_.id)">删除</Button>
         <Button variant="primary" size="tool" class="pri" @click="ctl.saveEditApp">{{ ctl.editApp_.isNew ? '添加' : '保存' }}</Button>
       </div>
     </div>

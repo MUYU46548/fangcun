@@ -465,7 +465,7 @@
         <Button variant="ghost" size="tool" class="ghost" @click="batchSetStatus('驳回')">驳回</Button>
         <Button variant="ghost" size="tool" class="ghost" @click="executeBatchArchive">归档</Button>
         <Button variant="ghost" size="tool" class="ghost" @click="openBatchPostpone"><Calendar :size="14" aria-hidden="true" /> 改期</Button>
-        <button class="danger" title="批量删除（会二次确认，进入 trash 可人工找回）" @click="executeBatchDelete">删除</button>
+        <Button variant="danger" size="tool" class="danger" title="批量删除（会二次确认，进入 trash 可人工找回）" @click="executeBatchDelete">删除</Button>
       </div>
 
       <!-- 批量改期面板（2026-10-18 Bundle A“超期任务批量改期”）。典型路径：
@@ -936,7 +936,7 @@
       </button>
       <div class="uh-foot">
         <Button variant="ghost" size="tool" @click="undoHistOpen = false">收起</Button>
-        <button class="danger" @click="dismissUndo(); undoHistOpen = false">全部忘掉（不撤回）</button>
+        <Button variant="danger" size="tool" class="danger" @click="dismissUndo(); undoHistOpen = false">全部忘掉（不撤回）</Button>
       </div>
     </div>
 

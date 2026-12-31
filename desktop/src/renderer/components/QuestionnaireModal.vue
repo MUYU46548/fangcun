@@ -143,7 +143,7 @@
           <span class="qw-hint">答案不作数、决策卡一并撤下；原因必填 —— 三个月后只有这句话能解释</span>
           <input v-model="voidDraft" class="au-in" placeholder="作废原因（必填）" />
           <Button variant="ghost" size="tool" @click="voidOpen = false">取消</Button>
-          <button class="danger" :disabled="voidBusy" @click="doVoidDeck">确认作废</button>
+          <Button variant="danger" size="tool" class="danger" :disabled="voidBusy" @click="doVoidDeck">确认作废</Button>
         </div>
 
         <!-- 底栏 -->
@@ -155,7 +155,7 @@
           </template>
           <template v-else-if="!summary">
             <Button variant="ghost" size="tool" @click="mark(curId, 'skip')">跳过</Button>
-            <button class="danger" @click="mark(curId, 'reject')">否决</button>
+            <Button variant="danger" size="tool" class="danger" @click="mark(curId, 'reject')">否决</Button>
             <button class="ask" @click="startEdit(curId, 'askback')"><CircleAlert :size="14" aria-hidden="true" /> 反问…</button>
             <Button variant="ghost" size="tool" @click="startEdit(curId, 'amend')">改一句…</Button>
             <Button variant="ghost" size="tool" @click="mark(curId, 'self')"
@@ -189,7 +189,7 @@
             <!-- P22 的「继续上次规划」放在页头（见 .qn-hd）：已批准的卷打开就能看见，
                  不用先点「看结果」——它要回答的是"这卷答完了，下一步干吗"。 -->
             <Button variant="ghost" size="tool" v-if="voidedAt" @click="doReopen">恢复这卷</Button>
-            <button v-else class="danger" @click="voidOpen = !voidOpen"><CircleX :size="14" aria-hidden="true" /> 作废这卷</button>
+            <Button v-else variant="danger" size="tool" class="danger" @click="voidOpen = !voidOpen"><CircleX :size="14" aria-hidden="true" /> 作废这卷</Button>
             <!-- 历史卷（2026-11-11）：已批准、没人再引用了才能收起。收起不影响裁决 ——
                  决策卡、验收线照旧生效，只是列表里不再占位。 -->
             <Button variant="ghost" size="tool" v-if="approved && !voidedAt && !archivedAt" @click="archiveOne(deck.deck)"

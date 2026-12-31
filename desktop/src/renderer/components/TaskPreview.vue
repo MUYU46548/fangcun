@@ -240,12 +240,13 @@
           <span class="acts-label">流转</span>
           <!-- 2026-11-22 暮雨：「直接驳回，然后 AI 去读驳回的卡（且优先读）。只留驳回就够了，为什么一直退待办？」
                完成卡只给「驳回」这一条流转出口；退回待办只在归档还原那条路上还保留。 -->
-          <button
+          <Button
+            variant="danger" size="tool"
             v-if="previewTask.status === '完成'"
             class="danger"
             title="驳回这张完成卡：写清哪里不行；AI 会直接读这张卡返工（不用退回待办）"
             @click="openDirectReject(previewTask)"
-          ><Undo2 :size="14" aria-hidden="true" /> 驳回</button>
+          ><Undo2 :size="14" aria-hidden="true" /> 驳回</Button>
           <!-- 终态的“删除”不放这里：它与“操作”组里那个删除按钮重复（用户 2026-09-25 第 5 条）。
                底部“操作”组的删除对任何状态都在，单一入口，不重复。
                2026-10-06 用户报“驳回任务只能还原和归档，为了省事点了归档”——
@@ -284,11 +285,12 @@
               title="直接标记完成（跳过验收，适用于挂死/废弃任务）"
               @click="forceCloseTask(previewTask, '完成')"
             ><Check :size="14" aria-hidden="true" /> 完成</Button>
-            <button
+            <Button
+              variant="danger" size="tool"
               class="danger"
               title="直接驳回（不要求先到待验收；理由可选，会留在卡上）"
               @click="openDirectReject(previewTask)"
-            ><X :size="14" aria-hidden="true" /> 驳回</button>
+            ><X :size="14" aria-hidden="true" /> 驳回</Button>
           </template>
           <Button
             variant="primary" size="tool"
@@ -318,7 +320,7 @@
                卡上没有 `澄清: <卷>` 时点了会 toast 说明为什么不行 —— 那是设计，不是坏。 -->
           <Button variant="ghost" size="tool" title="拼一份可直接粘给 agent 的派工单（六字段 + 约束卡 + 验收四条；设计类卡另带前端施工纪律 R1–R5）"
             @click="copyTaskAsDispatch(previewTask)"><ClipboardCopy :size="14" aria-hidden="true" /> 派工单</Button>
-          <button class="danger" title="删除任务（会进入 trash，可人工找回）" @click="deleteTask(previewTask.id)"><Trash2 :size="14" aria-hidden="true" /> 删除</button>
+          <Button variant="danger" size="tool" class="danger" title="删除任务（会进入 trash，可人工找回）" @click="deleteTask(previewTask.id)"><Trash2 :size="14" aria-hidden="true" /> 删除</Button>
         </div>
       </div>
     </div>
