@@ -2726,38 +2726,14 @@ async function main() {  console.log('== 渲染层真实点击 e2e ==')
   await sleep(1600)
   check('★ 技能页投放遮罩也会自己消失', !(await js(`!!document.querySelector('.skills-dropmask')`)))
 
-  // ③ 装饰光斑必须真的在**背景层**（2026-09-28 用户第 1 条的真因）
-  //   `.blob` 是 position:fixed + z-index:0，而看板的 .col / 卡片都是**非定位的流内元素**。
-  //   按 CSS 绘制顺序（负 z 子层 → 流内块背景 → 行内内容 → z-index:0/auto 的已定位元素），
-  //   z-index:0 的它**画在所有正文之上** —— 460×460 的淡紫光斑正好糊在左上角第一列文字上。
-  //   它 pointer-events:none，所以既点不掉、也不会被命中测试抓到（上一轮"无盖字"断言因此漏报）。
-  //   修法：① 产品侧 .blob 落成 z-index:-1；② 审计侧临时放开 pointer-events（见 AUDIT_JS）。
-  //   这条断言直接验**绘制顺序**：放开命中后，光斑覆盖区里不许有任何一点命中 .blob。
+  // ③ 装饰光斑已移除（2026-12-29 · 问卷 N2=A）
+  //   旧设计是 `.blob.b1/.b2` 两团固定光斑（曾 z-index:0 盖在左上角正文上，后改负层级）；
+  //   2026-12-29 按 N2=A 连规则 / 元素 / 令牌一并移除，e2e-timefmt 的 D9/D16 已翻面断言。
+  //   这里验运行时：切回看板后 DOM 里不再挂任何 `.blob` 元素。
   await js(CLICK_BY_TEXT('看板'))
   await new Promise(r => setTimeout(r, 400))
-  const blobHit = await js(`
-    (() => {
-      const blob = document.querySelector('.blob.b1')
-      if (!blob) return { err: '找不到 .blob.b1' }
-      const prev = blob.style.pointerEvents
-      blob.style.pointerEvents = 'auto'
-      const r = blob.getBoundingClientRect()
-      const pts = []
-      for (const fy of [0.35, 0.5, 0.65]) for (const fx of [0.25, 0.5, 0.75]) {
-        pts.push([Math.round(r.left + r.width * fx), Math.round(r.top + r.height * fy)])
-      }
-      const hits = pts
-        .filter(([x, y]) => x > 0 && y > 0 && x < innerWidth && y < innerHeight)
-        .map(([x, y]) => { const h = document.elementFromPoint(x, y); return h ? (typeof h.className === 'string' && h.className ? h.className : h.tagName) : 'none' })
-      blob.style.pointerEvents = prev
-      return { z: getComputedStyle(blob).zIndex, hits }
-    })()`)
-  check('★ 左上角装饰光斑在背景层（z-index 为负），不再画在正文之上',
-    !blobHit.err && parseFloat(blobHit.z) < 0, JSON.stringify(blobHit))
-  check('★ 放开命中后，光斑覆盖区里没有任何一点命中 .blob（真·不挡字，而不是"点不穿所以查不到"）',
-    !blobHit.err && Array.isArray(blobHit.hits) && blobHit.hits.length > 0
-      && !blobHit.hits.some(h => /blob/.test(String(h))),
-    JSON.stringify(blobHit))
+  const blobLeft = await js(`document.querySelectorAll('.blob').length`)
+  check('★ 装饰光斑已移除：看板 DOM 里不再挂 .blob', blobLeft === 0, `仍有 ${blobLeft} 个 .blob`)
 
   // ② ③ 逐页签静态审计（盖字 + 对比度）
   const badViews = []
