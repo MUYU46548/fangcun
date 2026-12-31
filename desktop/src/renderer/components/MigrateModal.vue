@@ -1,5 +1,5 @@
 <template>
-  <div v-if="ctl.migrateTarget" class="overlay" @mousedown.self="ctl.migrateTarget = null">
+  <div v-if="ctl.migrateTarget" class="overlay overlay-top" @mousedown.self="ctl.migrateTarget = null">
   <div id="migrate-modal">
     <h3>切换数据目录</h3>
     <div class="mg-row"><span class="k">当前</span><span class="v">{{ ctl.dataDir }}</span></div>

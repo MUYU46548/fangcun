@@ -2254,10 +2254,7 @@ const SHOT_PRIOR = {
     if (pickBtn) { pickBtn.click(); await sleep(800) }
     const dlgCancel = document.querySelector('[data-confirm-cancel]')
     if (dlgCancel) { dlgCancel.click(); await sleep(600) }
-    // ⚠ 2026-12-31 实测：设置弹窗 (#soverlay) DOM 排在 MigrateModal 之后、两者同 z-index(60)，
-    //   迁入弹窗被盖住。截图先把设置关掉才看得到它；层叠缺陷另立卡记录，不在本批顺手改。
-    const closeSet = all('#smodal button').find((b) => (b.textContent || '').trim() === '关闭')
-    if (closeSet) { closeSet.click(); await sleep(700) }
+    // 2026-12-31（bug 卡 efdfb78a 修复）：迁入弹窗已抬到 z-index 80，直接盖在设置弹窗上可见可点。
   }
 ` : ''}
   ${extra === 'boardfilterchips' ? `

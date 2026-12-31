@@ -1108,6 +1108,10 @@ button.lpill:hover { border-color: var(--accent-soft); background: var(--tint-2)
    拖选时按下点永远在文本框里 → 不触发。
    ⚠ 静态守卫 `e2e-renderer-web.cjs` 里有断言钉住这条，别改回去。 */
 .overlay { position: fixed; inset: 0; background: var(--mask-bg); display: flex; align-items: center; justify-content: center; z-index: 60; transform: translateZ(0); }
+/* 2026-12-31（卡 1231 · 设置弹窗层叠缺陷）：通用确认框 / 迁入确认框可能从设置等弹窗里触发，
+   而它们在 App.vue 里排在设置弹窗之前、同为 .overlay z-index 60 → 被盖住。抬到 80：
+   高于所有常规弹窗（60）与浮层（61/62/70），低于方针（90）/ 向导（100）/ 撤销条（9999）。 */
+.overlay[data-app-confirm], .overlay.overlay-top { z-index: 80; }
 /* 弹层滚到底后不再把滚动串给页面（Web Interface Guidelines：overscroll-behavior: contain）。
    只加在**可滚面板**上，遮罩本身不滚。 */
 #modal, #rmodal, #smodal, .mem-edit, .vl-box { overscroll-behavior: contain; }

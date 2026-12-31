@@ -939,10 +939,26 @@
           window.__fcTest.setMigratePick('E:/demo/migrate-target')
           const pickM = $$('#smodal button').find((b) => (b.textContent || '').indexOf('修改目录') >= 0)
           if (pickM) pickM.click()
-          await waitFor(() => !!$('[data-confirm-cancel]'), 3000, '目录切换确认框')
+          const dlgShown = await waitFor(() => !!$('[data-confirm-cancel]'), 3000, '目录切换确认框')
+          {
+            const dlgEl = $('#app-confirm-modal')
+            const r = dlgEl ? dlgEl.getBoundingClientRect() : null
+            const hit = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null
+            check('★★ 设置弹窗里点“修改目录…”→ 应用内确认框在顶层可点（不被设置浮层盖住）',
+              !!dlgShown && !!r && r.width > 0 && !!hit && dlgEl.contains(hit),
+              JSON.stringify({ dlg: !!dlgEl, hit: hit ? (hit.id || hit.className || hit.tagName) : null }))
+          }
           const dlgCancel = $('[data-confirm-cancel]')
           if (dlgCancel) dlgCancel.click()
           const migOpen = await waitFor(() => !!$('#migrate-modal'), 3000, '迁入确认弹窗')
+          {
+            const migEl = $('#migrate-modal')
+            const r = migEl ? migEl.getBoundingClientRect() : null
+            const hit = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null
+            check('★★ 迁入确认弹窗在顶层可点（不被设置浮层盖住；#migrate-modal 抬到 z-index 80）',
+              !!migOpen && !!r && r.width > 0 && !!hit && migEl.contains(hit),
+              JSON.stringify({ mig: !!migEl, hit: hit ? (hit.id || hit.className || hit.tagName) : null }))
+          }
           const migCancel = migOpen ? $$('#migrate-modal .acts button').find((b) => (b.textContent || '').trim() === '取消') : null
           check('★★ 数据目录迁入确认弹窗“取消”ghost 按钮已迁基座 Button（variant=ghost，保留 .ghost 钩子）',
             !!migCancel && migCancel.getAttribute('data-variant') === 'ghost' && migCancel.classList.contains('ghost'),
